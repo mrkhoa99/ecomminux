@@ -1,2 +1,28 @@
 # ecomminux
 An open-source commerce platform, built in Rust, for building, customizing, and running your business with AI agents.
+
+**Status:** early development. Modules can be set up and started, but there are no shop features yet.
+
+## Try it with Docker
+
+```bash
+docker compose up --build --wait
+curl -s 127.0.0.1:4001/status
+```
+
+This starts PostgreSQL and the sample project. Stop it with `docker compose down`. Add `-v` to delete the data too.
+
+## Develop
+
+You need Rust 1.94 or newer, and Docker for PostgreSQL.
+
+```bash
+docker compose up --wait postgres
+export DATABASE_URL=postgres://postgres:postgres@127.0.0.1:54320/postgres
+cargo run -p hello -- run
+cargo test --workspace
+```
+
+- [Add a module](docs/guides/add-a-module.md)
+- [Spec map](specs/README.md): what is planned, and what is done
+- [Project rules](.specify/memory/constitution.md)
