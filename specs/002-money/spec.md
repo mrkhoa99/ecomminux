@@ -4,7 +4,7 @@
 
 **Created**: 2026-12-24
 
-**Status**: Draft
+**Status**: Approved
 
 **Map code**: F2. **Needs**: F1 (module setup)
 

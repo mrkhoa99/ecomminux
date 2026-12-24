@@ -1,6 +1,7 @@
 //! The contract that every ecomminux module follows, and the code that sets modules up.
 
 mod module;
+pub mod money;
 mod registry;
 mod setup;
 mod status;
