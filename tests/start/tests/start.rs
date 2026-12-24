@@ -1,0 +1,294 @@
+//! Starts the test project as a real program. Needs PostgreSQL, see `DATABASE_URL`.
+
+use std::io::{BufRead, BufReader, Read, Write};
+use std::net::TcpStream;
+use std::process::{Child, Command, Stdio};
+use std::sync::{Arc, Mutex};
+use std::thread;
+use std::time::{Duration, Instant};
+
+use serde_json::{Value, json};
+use sqlx::postgres::PgPool;
+use sqlx::{AssertSqlSafe, ConnectOptions, Connection, PgConnection};
+
+const PATIENCE: Duration = Duration::from_secs(20);
+
+/// A running copy of the program. It is killed when the test ends.
+struct Copy {
+    process: Child,
+    log: Arc<Mutex<String>>,
+}
+
+impl Drop for Copy {
+    fn drop(&mut self) {
+        let _ = self.process.kill();
+        let _ = self.process.wait();
+    }
+}
+
+impl Copy {
+    fn start(url: &str, project: &str, flags: &[&str]) -> Self {
+        let mut process = Command::new(env!("CARGO_BIN_EXE_start-tests"))
+            .args(["run", "--listen=127.0.0.1:0", "--ops-listen=127.0.0.1:0"])
+            .args(flags)
+            .env("DATABASE_URL", url)
+            .env("TEST_PROJECT", project)
+            .env("RUST_LOG", "info")
+            .env("NO_COLOR", "1")
+            .stderr(Stdio::piped())
+            .spawn()
+            .unwrap();
+        let log = Arc::new(Mutex::new(String::new()));
+        let lines = BufReader::new(process.stderr.take().unwrap()).lines();
+        let copy = Arc::clone(&log);
+        thread::spawn(move || {
+            for line in lines.map_while(Result::ok) {
+                *copy.lock().unwrap() += &(line + "\n");
+            }
+        });
+        Self { process, log }
+    }
+
+    fn log(&self) -> String {
+        self.log.lock().unwrap().clone()
+    }
+
+    /// Waits for the log to say which port was opened.
+    fn port(&self, name: &str) -> u16 {
+        let text = format!("{name} address open");
+        let line = wait_for(&text, || {
+            let log = self.log();
+            let line = log.lines().find(|line| line.contains(&text))?;
+            Some(line.to_owned())
+        });
+        line.rsplit(':').next().unwrap().trim().parse().unwrap()
+    }
+
+    fn wait_until_ready(&self) {
+        let port = self.port("operator");
+        wait_for("ready", || (get(port, "/ready").0 == 200).then_some(()));
+        // The program opens its public address just after the modules are ready.
+        wait_for("role", || self.log().contains(" ready role=").then_some(()));
+    }
+
+    fn exit_code(&mut self) -> i32 {
+        let status = wait_for("exit", || self.process.try_wait().unwrap());
+        thread::sleep(Duration::from_millis(100)); // The log thread reads the last lines.
+        status.code().unwrap()
+    }
+
+    #[cfg(unix)]
+    fn signal(&self, name: &str) {
+        let id = self.process.id().to_string();
+        let sent = Command::new("kill").args([name, &id]).status().unwrap();
+        assert!(sent.success());
+    }
+}
+
+fn wait_for<T>(what: &str, mut check: impl FnMut() -> Option<T>) -> T {
+    let start = Instant::now();
+    loop {
+        if let Some(value) = check() {
+            return value;
+        }
+        assert!(start.elapsed() < PATIENCE, "waited too long for: {what}");
+        thread::sleep(Duration::from_millis(20));
+    }
+}
+
+fn get(port: u16, path: &str) -> (u16, String) {
+    let mut stream = TcpStream::connect(("127.0.0.1", port)).unwrap();
+    write!(
+        stream,
+        "GET {path} HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n"
+    )
+    .unwrap();
+    let mut answer = String::new();
+    stream.read_to_string(&mut answer).unwrap();
+    let (head, body) = answer.split_once("\r\n\r\n").unwrap();
+    (head[9..12].parse().unwrap(), body.to_owned())
+}
+
+fn url(db: &PgPool) -> String {
+    db.connect_options().to_url_lossy().to_string()
+}
+
+async fn number(db: &PgPool, sql: &'static str) -> i64 {
+    sqlx::query_scalar(sql).fetch_one(db).await.unwrap()
+}
+
+const SCHEMAS: &str = "SELECT count(*) FROM pg_namespace WHERE nspname IN ('first', 'second')";
+
+#[sqlx::test]
+async fn each_role_reports_itself_and_does_only_its_work(db: PgPool) {
+    for (role, public) in [("server", true), ("worker", false), ("all", true)] {
+        let copy = Copy::start(&url(&db), "", &["--role", role]);
+        copy.wait_until_ready();
+        let ops = copy.port("operator");
+        assert_eq!(get(ops, "/live").0, 200);
+        let status: Value = serde_json::from_str(&get(ops, "/status").1).unwrap();
+        let expected = json!({
+            "role": role,
+            "ready": true,
+            "database": "ok",
+            "modules": [
+                { "name": "first", "state": "ready" },
+                { "name": "second", "state": "ready" },
+            ],
+        });
+        assert_eq!(status, expected);
+        assert_eq!(copy.log().contains("public address open"), public, "{role}");
+        if public {
+            assert_eq!(get(copy.port("public"), "/status").0, 404);
+        }
+    }
+}
+
+#[cfg(unix)]
+#[sqlx::test]
+async fn both_stop_signals_end_with_code_0(db: PgPool) {
+    for signal in ["-TERM", "-INT"] {
+        let mut copy = Copy::start(&url(&db), "", &[]);
+        copy.wait_until_ready();
+        copy.signal(signal);
+        assert_eq!(copy.exit_code(), 0, "{signal}");
+    }
+}
+
+#[sqlx::test]
+async fn a_mistake_in_the_list_ends_with_code_2_and_no_changes(db: PgPool) {
+    let mut copy = Copy::start(&url(&db), "missing", &[]);
+    assert_eq!(copy.exit_code(), 2);
+    let log = copy.log();
+    assert!(
+        log.contains("module \"second\" needs module \"first\""),
+        "{log}"
+    );
+    assert_eq!(number(&db, SCHEMAS).await, 0);
+}
+
+#[sqlx::test]
+async fn a_failed_change_ends_with_code_1(db: PgPool) {
+    let mut copy = Copy::start(&url(&db), "failing", &[]);
+    assert_eq!(copy.exit_code(), 1);
+    let log = copy.log();
+    assert!(
+        log.contains("module \"first\", storage change 1 failed"),
+        "{log}"
+    );
+}
+
+#[sqlx::test]
+async fn five_real_copies_start_together(db: PgPool) {
+    for round in 0..10 {
+        let copies: Vec<_> = (0..5).map(|_| Copy::start(&url(&db), "", &[])).collect();
+        copies.iter().for_each(Copy::wait_until_ready);
+        let rows = "SELECT (SELECT count(*) FROM first.item) * 10
+            + (SELECT count(*) FROM second.item)";
+        assert_eq!(number(&db, rows).await, 11, "round {round}");
+        drop(copies);
+        sqlx::raw_sql("DROP SCHEMA first CASCADE; DROP SCHEMA second CASCADE")
+            .execute(&db)
+            .await
+            .unwrap();
+    }
+}
+
+#[sqlx::test]
+async fn a_start_killed_during_a_change_can_be_repeated(db: PgPool) {
+    sqlx::raw_sql("CREATE TABLE public.slow ()")
+        .execute(&db)
+        .await
+        .unwrap();
+    let mut copy = Copy::start(&url(&db), "slow", &[]);
+    let ops = copy.port("operator");
+    let sleeping = "SELECT count(*) FROM pg_stat_activity
+        WHERE datname = current_database() AND wait_event = 'PgSleep'";
+    while number(&db, sleeping).await == 0 {
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    // Alive, but not ready, and the status shows where it is.
+    assert_eq!(get(ops, "/live").0, 200);
+    assert_eq!(get(ops, "/ready").0, 503);
+    assert!(get(ops, "/status").1.contains("\"setting_up\""));
+    copy.process.kill().unwrap();
+    copy.process.wait().unwrap();
+
+    sqlx::raw_sql("DROP TABLE public.slow")
+        .execute(&db)
+        .await
+        .unwrap();
+    let copy = Copy::start(&url(&db), "slow", &[]);
+    copy.wait_until_ready();
+    assert_eq!(number(&db, "SELECT count(*) FROM first.item").await, 1);
+}
+
+#[sqlx::test]
+async fn a_lost_database_shows_as_not_ready_until_it_returns(db: PgPool) {
+    let copy = Copy::start(&url(&db), "", &[]);
+    copy.wait_until_ready();
+    let ops = copy.port("operator");
+
+    let name = db.connect_options().get_database().unwrap().to_owned();
+    let server = std::env::var("DATABASE_URL").unwrap();
+    let mut server = PgConnection::connect(&server).await.unwrap();
+    let allow =
+        |yes: bool| AssertSqlSafe(format!("ALTER DATABASE \"{name}\" ALLOW_CONNECTIONS {yes}"));
+    sqlx::query(allow(false))
+        .execute(&mut server)
+        .await
+        .unwrap();
+    sqlx::query("SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = $1")
+        .bind(&name)
+        .execute(&mut server)
+        .await
+        .unwrap();
+    wait_for("503", || (get(ops, "/ready").0 == 503).then_some(()));
+    assert!(get(ops, "/status").1.contains("\"unavailable\""));
+    assert_eq!(get(ops, "/live").0, 200);
+
+    sqlx::query(allow(true)).execute(&mut server).await.unwrap();
+    wait_for("200", || (get(ops, "/ready").0 == 200).then_some(()));
+}
+
+#[test]
+fn no_database_at_start_ends_with_code_1_and_hides_the_password() {
+    // Port 1 is closed.
+    let url = "postgres://someone:TopSecret@127.0.0.1:1/shop";
+    let mut copy = Copy::start(url, "", &["--database-wait=2"]);
+    assert_eq!(get(copy.port("operator"), "/ready").0, 503);
+    assert_eq!(copy.exit_code(), 1);
+    let log = copy.log();
+    assert!(
+        log.contains("the database did not answer within 2 seconds"),
+        "{log}"
+    );
+    assert!(!log.contains("TopSecret"), "{log}");
+}
+
+#[test]
+fn a_wrong_address_ends_with_code_2_and_hides_the_password() {
+    for url in [
+        "TopSecret",
+        "mysql://a:TopSecret@h/x",
+        "postgres://a:TopSecret@h:port/x",
+    ] {
+        let mut copy = Copy::start(url, "", &[]);
+        assert_eq!(copy.exit_code(), 2);
+        let log = copy.log();
+        assert!(
+            log.contains("DATABASE_URL") && !log.contains("TopSecret"),
+            "{log}"
+        );
+    }
+    let help = Command::new(env!("CARGO_BIN_EXE_start-tests"))
+        .args(["run", "--help"])
+        .env("DATABASE_URL", "postgres://a:TopSecret@h/x")
+        .output()
+        .unwrap();
+    assert!(
+        !String::from_utf8(help.stdout)
+            .unwrap()
+            .contains("TopSecret")
+    );
+}

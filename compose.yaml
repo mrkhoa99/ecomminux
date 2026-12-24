@@ -1,0 +1,41 @@
+# For local use only: the password is public.
+#
+#   docker compose up --build --wait       PostgreSQL and the program
+#   docker compose up --wait postgres      only PostgreSQL, to run the program with cargo
+name: ecomminux
+services:
+  postgres:
+    image: postgres:18-alpine
+    environment:
+      POSTGRES_PASSWORD: postgres
+    ports:
+      # Not 5432, so it does not clash with a PostgreSQL that is already installed.
+      - "127.0.0.1:54320:5432"
+    volumes:
+      - postgres:/var/lib/postgresql
+    healthcheck:
+      # -h: the image runs a temporary server on the socket only, while it sets up.
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "postgres"]
+      interval: 1s
+      timeout: 3s
+      retries: 60
+
+  app:
+    build:
+      context: .
+      args:
+        # The sample project, until the core has modules of its own.
+        BIN: ${BIN:-hello}
+    environment:
+      DATABASE_URL: postgres://postgres:postgres@postgres:5432/postgres
+      # Open inside the container, but published only to this computer.
+      ECOMMINUX_OPS_LISTEN: 0.0.0.0:4001
+    ports:
+      - "127.0.0.1:4000:4000"
+      - "127.0.0.1:4001:4001"
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+volumes:
+  postgres:

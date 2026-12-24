@@ -1,0 +1,88 @@
+# Spec map
+
+The core modules, divided into small specs. Each row becomes one Spec Kit feature.
+
+- **Code** is permanent, such as `C2`. The folder number, such as `001-`, is given when the spec is written.
+- **Needs** lists the specs that must be done first.
+- **Status**: `planned` (only a row here), `draft` (written, waiting for approval), `approved`, `building`, `done`.
+- The size rules are in the [constitution](../.specify/memory/constitution.md), principle I.
+
+## Stage 1: foundation
+
+| Code | Spec | Done when | Needs | Status |
+|---|---|---|---|---|
+| F1 | [Module setup](001-module-setup/spec.md) | A new module starts with the platform and sets up its own storage | - | building |
+| F2 | [Money](002-money/spec.md) | Amounts add, split and round exactly in every supported currency | F1 | draft |
+| F3 | [Commands](003-commands/spec.md) | A change across two modules is saved fully or not at all | F1 | draft |
+| F4 | Change log | Concurrent writers and a killed reader lose no changes | F3 | planned |
+| F5 | Safe retries | The same request sent twice has one effect | F3 | planned |
+| F6 | Identity and permissions | A person, app or agent can do only what its scopes allow | F3 | planned |
+| F7 | Audit record | Every command shows who ran it, for whom, and the result | F6 | planned |
+| F8 | Background worker | A job interrupted by a crash is finished by another worker | F4 | planned |
+| F9 | HTTP API rules | Errors, paging and versions look the same on every endpoint | F5, F6 | planned |
+| F10 | Dry run | A command reports its exact changes without saving them | F4 | planned |
+| F11 | Hooks | A module adds a check or adjustment at a named place, in a clear order | F3 | planned |
+| F12 | Replaceable services | A module replaces a named service, and two replacements stop the start | F1 | planned |
+
+## Stage 2: catalog and search
+
+| Code | Spec | Done when | Needs | Status |
+|---|---|---|---|---|
+| C1 | Products and variants | Staff can create, edit and archive a product with variants | F4, F6 | planned |
+| C2 | Custom attributes | Staff can add a validated attribute without a developer | C1 | planned |
+| C3 | Categories | A product appears in a category tree, in a chosen order | C1 | planned |
+| C4 | Markets and channels | A product can be sold in one market and hidden in another | C1 | planned |
+| C5 | Market-specific values | A name can differ by market or channel, with a clear fallback | C2, C4 | planned |
+| C6 | Product media | Images can be added, ordered and linked to variants | C1 | planned |
+| C7 | Bulk changes | A large file can be loaded again without duplicates | C2, F5 | planned |
+| X1 | Product index | An edited product is updated in the index without a rebuild | C2, C3, C4, F8 | planned |
+| X2 | Full index rebuild | A rebuild finishes while shoppers read and staff edit | X1 | planned |
+| X3 | Search and filters | A shopper can search, filter, sort and page | X1, F9 | planned |
+| X4 | Response cache | An edit clears only the pages that show that product | X1, F9 | planned |
+
+## Stage 3: price, stock and customers
+
+| Code | Spec | Done when | Needs | Status |
+|---|---|---|---|---|
+| U1 | Customer accounts | A shopper can register, sign in and reset a password | F9 | planned |
+| U2 | Customer groups | Staff can put customers in groups, such as wholesale | U1 | planned |
+| U3 | Customer addresses | A customer can save and choose addresses | U1 | planned |
+| P1 | Base prices | A variant has a price in each market | F2, C4 | planned |
+| P2 | Price lists | A group, quantity or date can have its own price | P1, U2 | planned |
+| P3 | Price calculation | The same input always gives the same price and the reasons | P2, F11 | planned |
+| P4 | Prices in the index | Lists can be sorted and filtered by price | P1, X1 | planned |
+| I1 | Stock levels | Staff can count and correct stock at each location | F4, C1 | planned |
+| I2 | Stock reservation | Many buyers cannot reserve more units than exist | I1 | planned |
+
+## Stage 4: cart and totals
+
+| Code | Spec | Done when | Needs | Status |
+|---|---|---|---|---|
+| A1 | Cart lines | A guest can add, change and remove products | P3, I1, F9, F11 | planned |
+| A2 | Guest cart after sign-in | Guest and customer carts join in a predictable way | A1, U1 | planned |
+| M1 | Promotion rules | A discount applies with a reason and never passes its limit | P3 | planned |
+| M2 | Coupon codes | A code with 100 uses cannot be used 101 times | M1 | planned |
+| S1 | Shipping rates | A cart and address give the available methods and prices | F2, C4, F12 | planned |
+| T1 | Tax calculation | Tax is correct for prices with and without tax included | F2, C4, F12 | planned |
+| A3 | Cart totals | Subtotal, discount, shipping and tax always add up | A1, M1, S1, T1 | planned |
+
+## Stage 5: payment and orders
+
+| Code | Spec | Done when | Needs | Status |
+|---|---|---|---|---|
+| Y1 | Payment provider contract | A test provider can approve, decline and time out | F2, F5, F12 | planned |
+| O1 | Place an order | Stock and a pending order are saved together | A3, I2, Y1 | planned |
+| O2 | Finish an order | A payment result confirms the order or releases stock, once | O1 | planned |
+| O3 | Recover stuck orders | A crash at any point ends in a correct order | O2, F8 | planned |
+| O4 | Calculation record | A past order can be calculated again with the same result | O2 | planned |
+| Y2 | Provider notices | Late, repeated and out-of-order notices are safe | O2, F9 | planned |
+| Y3 | Capture and refund | Staff can refund part of a payment, never more than was paid | Y1, O2 | planned |
+| O5 | Cancel an order | Cancelling returns stock and money correctly | Y3 | planned |
+| O6 | Fulfil an order | Staff can ship an order in several parcels | O2 | planned |
+
+O4 must be done before the first real order. An order saved without its inputs can never be replayed.
+
+## Later
+
+Plugins, change sets, agent tools, importers, the admin and the storefront get their own rows when
+the stage they depend on is close to done.
