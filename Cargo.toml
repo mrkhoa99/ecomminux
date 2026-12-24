@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["crates/*", "examples/*", "tests/*"]
+members = ["framework/*", "examples/*", "tests/*"]
 
 [workspace.package]
 version = "0.1.0"
@@ -9,8 +9,8 @@ rust-version = "1.94"
 publish = false
 
 [workspace.dependencies]
-ecomminux-kernel = { path = "crates/kernel" }
-ecomminux-cli = { path = "crates/cli" }
+ecomminux-kernel = { path = "framework/kernel" }
+ecomminux-cli = { path = "framework/cli" }
 
 axum = { version = "0.8.9", default-features = false, features = ["http1", "json", "tokio"] }
 clap = { version = "4.6", features = ["derive", "env"] }

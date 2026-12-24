@@ -7,7 +7,19 @@ The core modules, divided into small specs. Each row becomes one Spec Kit featur
 - **Status**: `planned` (only a row here), `draft` (written, waiting for approval), `approved`, `building`, `done`.
 - The size rules are in the [constitution](../.specify/memory/constitution.md), principle I.
 
-## Stage 1: foundation
+## Build order
+
+The stages group specs by subject. We do not finish the whole framework before the first module, because
+a framework that no module uses is a guess.
+
+1. **Core framework:** F1, F2, F3, F4, F5, F6, F9, F11.
+2. **First real module:** C1. If the framework is awkward to use, we fix it here.
+3. **Everything else, in map order.** A framework spec is built just before the first module that needs it,
+   such as F16 before X1. F7 and F10 are built before staff or agents can change a real shop.
+
+The folders are described in [Project structure](../docs/guides/project-structure.md).
+
+## Stage 1: framework
 
 | Code | Spec | Done when | Needs | Status |
 |---|---|---|---|---|
@@ -23,22 +35,28 @@ The core modules, divided into small specs. Each row becomes one Spec Kit featur
 | F10 | Dry run | A command reports its exact changes without saving them | F4 | planned |
 | F11 | Hooks | A module adds a check or adjustment at a named place, in a clear order | F3 | planned |
 | F12 | Replaceable services | A module replaces a named service, and two replacements stop the start | F1 | planned |
+| F13 | Settings | A module declares a setting with a type and default, and staff can change it | F3, F6 | planned |
+| F14 | Scheduled jobs | A job runs on time, once, however many workers there are | F8 | planned |
+| F15 | Tagged cache | Clearing a tag removes every answer that used it, on every copy | F8 | planned |
+| F16 | Indexing engine | An index follows the change log, and can be rebuilt while it is read | F8 | planned |
+| F17 | File storage | A module saves and serves files, on disk or in cloud storage | F3 | planned |
+| F18 | Create a module | One command creates a new module that starts and passes its tests | F9, F11 | planned |
 
 ## Stage 2: catalog and search
 
 | Code | Spec | Done when | Needs | Status |
 |---|---|---|---|---|
-| C1 | Products and variants | Staff can create, edit and archive a product with variants | F4, F6 | planned |
+| C1 | Products and variants | Staff can create, edit and archive a product with variants | F4, F6, F9, F11 | planned |
 | C2 | Custom attributes | Staff can add a validated attribute without a developer | C1 | planned |
 | C3 | Categories | A product appears in a category tree, in a chosen order | C1 | planned |
 | C4 | Markets and channels | A product can be sold in one market and hidden in another | C1 | planned |
 | C5 | Market-specific values | A name can differ by market or channel, with a clear fallback | C2, C4 | planned |
-| C6 | Product media | Images can be added, ordered and linked to variants | C1 | planned |
+| C6 | Product media | Images can be added, ordered and linked to variants | C1, F17 | planned |
 | C7 | Bulk changes | A large file can be loaded again without duplicates | C2, F5 | planned |
-| X1 | Product index | An edited product is updated in the index without a rebuild | C2, C3, C4, F8 | planned |
-| X2 | Full index rebuild | A rebuild finishes while shoppers read and staff edit | X1 | planned |
+| X1 | Product index | An edited product is updated in the index without a rebuild | C2, C3, C4, F16 | planned |
+| X2 | Full product rebuild | A rebuild of a large catalog finishes while shoppers read and staff edit | X1 | planned |
 | X3 | Search and filters | A shopper can search, filter, sort and page | X1, F9 | planned |
-| X4 | Response cache | An edit clears only the pages that show that product | X1, F9 | planned |
+| X4 | Response cache | An edit clears only the pages that show that product | X1, F9, F15 | planned |
 
 ## Stage 3: price, stock and customers
 
