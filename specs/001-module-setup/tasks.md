@@ -16,8 +16,8 @@
 
 ## Phase 2: Foundation
 
-- [X] T004 Define the `Module` trait in `crates/kernel/src/module.rs`, as in `contracts/module.md`
-- [X] T005 [P] Define module states in `crates/kernel/src/status.rs`, as in the States section of `data-model.md`
+- [X] T004 Define the `Module` trait in `framework/kernel/src/module.rs`, as in `contracts/module.md`
+- [X] T005 [P] Define module states in `framework/kernel/src/status.rs`, as in the States section of `data-model.md`
 
 ## Phase 3: User Story 1 - Add a module (P1)
 
@@ -25,10 +25,10 @@
 
 **Independent Test**: start a sample module on an empty database and read its state.
 
-- [X] T006 [P] [US1] Test dependency order, whatever the list order, in `crates/kernel/src/registry.rs`
-- [X] T007 [P] [US1] Test first start, second start, separate schemas and a removed module in `crates/kernel/tests/setup.rs`
-- [X] T008 [US1] Sort modules by dependency in `crates/kernel/src/registry.rs`
-- [X] T009 [US1] Apply changes through a private one-connection pool in `crates/kernel/src/setup.rs`
+- [X] T006 [P] [US1] Test dependency order, whatever the list order, in `framework/kernel/src/registry.rs`
+- [X] T007 [P] [US1] Test first start, second start, separate schemas and a removed module in `framework/kernel/tests/setup.rs`
+- [X] T008 [US1] Sort modules by dependency in `framework/kernel/src/registry.rs`
+- [X] T009 [US1] Apply changes through a private one-connection pool in `framework/kernel/src/setup.rs`
 
 ## Phase 4: User Story 2 - Understand a failed start (P2)
 
@@ -36,10 +36,10 @@
 
 **Independent Test**: start lists with one deliberate mistake each.
 
-- [X] T010 [P] [US2] Test bad names, same name twice, missing module, cycle and a change without a transaction in `crates/kernel/src/registry.rs`
-- [X] T011 [P] [US2] Test edited, unknown and failing changes, and that a failure releases the lock, in `crates/kernel/tests/setup.rs`
-- [X] T012 [US2] Check the list before any storage changes in `crates/kernel/src/registry.rs`, with the errors in `data-model.md`
-- [X] T013 [US2] Turn sqlx errors into errors that name the module and change in `crates/kernel/src/setup.rs`
+- [X] T010 [P] [US2] Test bad names, same name twice, missing module, cycle and a change without a transaction in `framework/kernel/src/registry.rs`
+- [X] T011 [P] [US2] Test edited, unknown and failing changes, and that a failure releases the lock, in `framework/kernel/tests/setup.rs`
+- [X] T012 [US2] Check the list before any storage changes in `framework/kernel/src/registry.rs`, with the errors in `data-model.md`
+- [X] T013 [US2] Turn sqlx errors into errors that name the module and change in `framework/kernel/src/setup.rs`
 
 ## Phase 5: User Story 3 - Choose a role (P3)
 
@@ -47,11 +47,11 @@
 
 **Independent Test**: start the real program in each role and read `/status`.
 
-- [X] T014 [P] [US3] Test 100 rounds of 5 concurrent setups in `crates/kernel/tests/setup.rs`
+- [X] T014 [P] [US3] Test 100 rounds of 5 concurrent setups in `framework/kernel/tests/setup.rs`
 - [X] T015 [P] [US3] Add a test project in `tests/start/src/main.rs`, and test roles, exit codes, 5 real copies, a killed start, a lost database and hidden passwords in `tests/start/tests/start.rs`
-- [X] T016 [US3] Read flags and environment in `crates/cli/src/config.rs`, as in `contracts/operator.md`
-- [X] T017 [US3] Serve `/live`, `/ready` and `/status` in `crates/cli/src/ops.rs`
-- [X] T018 [US3] Join start, role, shutdown and exit codes in `crates/cli/src/lib.rs` and `crates/cli/src/main.rs`
+- [X] T016 [US3] Read flags and environment in `framework/cli/src/config.rs`, as in `contracts/operator.md`
+- [X] T017 [US3] Serve `/live`, `/ready` and `/status` in `framework/cli/src/ops.rs`
+- [X] T018 [US3] Join start, role, shutdown and exit codes in `framework/cli/src/lib.rs` and `framework/cli/src/main.rs`
 
 ## Phase 6: Finish
 

@@ -68,7 +68,7 @@ specs/001-module-setup/
 Cargo.toml                     # workspace, shared dependency versions
 compose.yaml                   # PostgreSQL 18, and the program built from the Dockerfile
 Dockerfile                     # image of the program, added on request during the build
-crates/
+framework/
 ├── kernel/
 │   ├── src/
 │   │   ├── module.rs          # Module trait

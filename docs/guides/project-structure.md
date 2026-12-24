@@ -1,0 +1,46 @@
+# Project structure
+
+ecomminux has two layers. The **framework** knows nothing about shops. **Modules** are the shop.
+
+Folders marked `*` do not exist yet. Each one is created by the first spec that needs it.
+
+```text
+framework/
+  kernel/       module contract and setup. Later: money, commands, change log, hooks
+  cli/          starts a project
+  http/ *       API rules, sign-in, permissions
+  worker/ *     background and scheduled jobs
+  cache/ *      tagged cache
+  index/ *      indexing engine
+modules/ *      catalog, pricing, inventory, cart, order, payment, customer, promotion, shipping, tax
+examples/       sample projects
+tests/          tests that start a whole project
+specs/          one folder for each spec, and the map
+docs/           guides and posts
+```
+
+## Two rules
+
+1. Modules use the framework. The framework never uses a module.
+2. A module uses another module only through its `api.rs`.
+
+## Inside a module
+
+```text
+modules/catalog/
+  Cargo.toml
+  build.rs          tells Cargo to watch `migrations`
+  migrations/       storage changes for the module's own tables
+  src/
+    lib.rs          registers the module, and exports only `api`
+    api.rs          what other modules can use
+    commands/       changes, such as "create product"
+    queries/        reads
+    routes.rs       HTTP endpoints
+    jobs.rs         background work
+  tests/            tests on a real PostgreSQL
+```
+
+A small module leaves out the files that it does not need. Everything outside `api.rs` is private, so the
+Rust compiler refuses code that breaks rule 2. Rule 1 has no automatic check yet. Spec C1 adds one, together
+with the first module.

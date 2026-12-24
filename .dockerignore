@@ -2,6 +2,7 @@
 *
 !Cargo.toml
 !Cargo.lock
-!crates
+!framework
+!modules
 !examples
 !tests

@@ -24,5 +24,6 @@ cargo test --workspace
 ```
 
 - [Add a module](docs/guides/add-a-module.md)
+- [Project structure](docs/guides/project-structure.md)
 - [Spec map](specs/README.md): what is planned, and what is done
 - [Project rules](.specify/memory/constitution.md)

@@ -14,7 +14,8 @@ Rationale: a small spec can be read, reviewed and rejected in one sitting.
 ### II. Modules Own Their Data
 
 - Only the owning module may read or write its tables.
-- Modules MUST call each other through public interfaces.
+- Modules MUST call each other only through the other module's `api.rs`.
+- Modules MAY use the framework. The framework MUST NOT use a module.
 - Modules MUST announce changes through the change log, not by calling subscribers.
 
 Rationale: a module can then change its storage without breaking the others.
@@ -74,11 +75,12 @@ Rationale: their licences do not allow it on our terms.
 - The backend serves APIs only. The storefront and admin are clients.
 - A new dependency MUST be justified in the plan that adds it.
 
-The reasons are in `docs/architecture.md`.
+The folders are described in `docs/guides/project-structure.md`.
 
 ## Spec Workflow
 
-1. Choose the next spec in `specs/README.md` whose dependencies are done.
+1. Choose the next spec in `specs/README.md`, following its build order. A framework spec is built
+   when a module first needs it, not earlier.
 2. Run `/speckit-specify`, then `/speckit-clarify` if anything is unclear. A maintainer approves the spec.
 3. Run `/speckit-plan`. A maintainer approves the plan.
 4. Run `/speckit-tasks`, then `/speckit-analyze`, and fix what it reports.
@@ -97,4 +99,4 @@ An amendment needs a pull request that explains the reason and lists the affecte
 maintainer's approval. Versions follow semantic versioning: MAJOR for removing or redefining a
 principle, MINOR for adding one, PATCH for wording.
 
-**Version**: 1.0.0 | **Ratified**: 2026-12-24 | **Last Amended**: 2026-12-24
+**Version**: 1.1.0 | **Ratified**: 2026-12-24 | **Last Amended**: 2026-12-24
