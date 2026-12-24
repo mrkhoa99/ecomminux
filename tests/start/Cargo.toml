@@ -10,10 +10,10 @@ publish.workspace = true
 ecomminux-cli.workspace = true
 ecomminux-kernel.workspace = true
 sqlx.workspace = true
+tokio = { workspace = true, features = ["rt-multi-thread", "time"] }
 
 [dev-dependencies]
 serde_json.workspace = true
-tokio.workspace = true
 
 [lints]
 workspace = true

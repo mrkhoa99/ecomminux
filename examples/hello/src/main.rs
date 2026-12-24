@@ -3,17 +3,7 @@
 use std::process::ExitCode;
 
 use ecomminux_kernel::{Migrator, Module};
-
-struct People;
-
-impl Module for People {
-    fn name(&self) -> &'static str {
-        "people"
-    }
-    fn migrations(&self) -> Option<Migrator> {
-        Some(sqlx::migrate!("migrations/people"))
-    }
-}
+use hello::people::People;
 
 struct Greeting;
 
