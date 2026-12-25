@@ -47,7 +47,8 @@ impl Problems {
         self.0.iter()
     }
 
-    pub(crate) fn into_result(self) -> Result<(), CommandError> {
+    /// For a command that finds problems only in [`run`](super::Command::run).
+    pub fn into_result(self) -> Result<(), CommandError> {
         if self.0.is_empty() {
             Ok(())
         } else {

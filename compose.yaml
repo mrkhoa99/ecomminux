@@ -24,8 +24,8 @@ services:
     build:
       context: .
       args:
-        # The sample project, until the core has modules of its own.
-        BIN: ${BIN:-hello}
+        # Use `hello` for the sample project.
+        BIN: ${BIN:-ecomminux}
     environment:
       DATABASE_URL: postgres://postgres:postgres@postgres:5432/postgres
       # Open inside the container, but published only to this computer.

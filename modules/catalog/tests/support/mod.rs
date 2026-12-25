@@ -1,0 +1,181 @@
+//! A shop with the catalog, and short ways to change it. Commands get the same JSON as over HTTP.
+
+#![allow(dead_code, reason = "not every test file needs everything")]
+#![allow(clippy::unwrap_used, reason = "a failed unwrap is a failed test")]
+
+use catalog::Catalog;
+use catalog::api::{CreateProduct, EditProduct, SavedProduct, SetProductState};
+use ecomminux_http::Api;
+use ecomminux_kernel::access::Caller;
+use ecomminux_kernel::api::Input;
+use ecomminux_kernel::command::{Command, CommandError, Database};
+use ecomminux_kernel::{Module, Registry, Status, set_up};
+use serde::de::DeserializeOwned;
+use serde_json::{Value, json};
+use sqlx::postgres::PgPool;
+
+pub(crate) static TEST: Caller = Caller::system("test");
+
+pub(crate) struct Shop {
+    pub(crate) database: Database,
+    pub(crate) router: axum::Router,
+}
+
+pub(crate) async fn shop(db: &PgPool) -> Shop {
+    shop_with(db, vec![]).await
+}
+
+pub(crate) async fn shop_with(db: &PgPool, others: Vec<Box<dyn Module>>) -> Shop {
+    let mut modules: Vec<Box<dyn Module>> = vec![Box::new(Catalog)];
+    modules.extend(others);
+    let registry = Registry::new(modules).unwrap();
+    let options = db.connect_options();
+    set_up(&registry, &options, &Status::new(&registry))
+        .await
+        .unwrap();
+    let database = Database::new((*options).clone(), &registry);
+    let router = Api::new(&registry).unwrap().router(database.clone());
+    Shop { database, router }
+}
+
+pub(crate) type Saved = Result<SavedProduct, CommandError>;
+
+impl Shop {
+    pub(crate) async fn run<C: Command + DeserializeOwned>(
+        &self,
+        json: Value,
+    ) -> Result<C::Output, CommandError> {
+        let Value::Object(body) = json else {
+            panic!("{json}")
+        };
+        let input = Input {
+            body,
+            ..Input::default()
+        };
+        let command: C = input.read().map_err(CommandError::Invalid)?;
+        self.database.execute(&TEST, &command).await
+    }
+
+    pub(crate) async fn create(&self, json: Value) -> Saved {
+        self.run::<CreateProduct>(json).await
+    }
+
+    /// Edits the newest version.
+    pub(crate) async fn edit(&self, id: i64, mut json: Value) -> Saved {
+        json["id"] = json!(id.to_string());
+        json["version"] = json!(self.version(id).await.to_string());
+        self.run::<EditProduct>(json).await
+    }
+
+    pub(crate) async fn set_state(&self, id: i64, state: &str) -> Saved {
+        let version = self.version(id).await.to_string();
+        let json = json!({"id": id.to_string(), "version": version, "state": state});
+        self.run::<SetProductState>(json).await
+    }
+
+    pub(crate) async fn version(&self, id: i64) -> i64 {
+        sqlx::query_scalar("SELECT version FROM catalog.product WHERE id = $1")
+            .bind(id)
+            .fetch_optional(self.database.read())
+            .await
+            .unwrap()
+            .unwrap_or(1)
+    }
+
+    /// The product as clients see it.
+    pub(crate) async fn read(&self, id: i64) -> Value {
+        self.get(&format!("/products/{id}")).await
+    }
+
+    pub(crate) async fn get(&self, address: &str) -> Value {
+        use ecomminux_kernel::api::Request;
+        let (path, query) = address.split_once('?').unwrap_or((address, ""));
+        let endpoints = Catalog.endpoints();
+        let (endpoint, id) = endpoints
+            .iter()
+            .filter(|e| e.method() == ecomminux_kernel::api::Method::Get)
+            .find_map(|e| match e.address().strip_suffix("{id}") {
+                Some(start) => Some((e, Some(path.strip_prefix(start)?))),
+                None => (e.address() == path).then_some((e, None)),
+            })
+            .unwrap();
+        let mut input = Input::default();
+        input
+            .address
+            .extend(id.map(|id| ("id".to_owned(), id.to_owned())));
+        for part in query.split('&').filter(|part| !part.is_empty()) {
+            let (name, value) = part.split_once('=').unwrap();
+            input.address.insert(name.to_owned(), value.to_owned());
+        }
+        let request = Request {
+            database: self.database.clone(),
+            caller: TEST.clone(),
+            input,
+            retry_key: None,
+        };
+        let reply = endpoint.answer(request).await.unwrap();
+        serde_json::from_slice(&reply.body).unwrap()
+    }
+
+    /// The names of the listed products.
+    pub(crate) async fn list(&self, query: &str) -> Vec<String> {
+        let page = self.get(&format!("/products?{query}")).await;
+        let items = page["items"].as_array().unwrap().iter();
+        items.map(|item| text(&item["name"])).collect()
+    }
+
+    /// The actions in the change log.
+    pub(crate) async fn changes(&self, id: i64) -> Vec<String> {
+        sqlx::query_scalar(
+            "SELECT action FROM kernel.change WHERE kind = 'catalog.product' AND record_id = $1
+             ORDER BY id",
+        )
+        .bind(id)
+        .fetch_all(self.database.read())
+        .await
+        .unwrap()
+    }
+}
+
+pub(crate) fn text(value: &Value) -> String {
+    value.as_str().unwrap().to_owned()
+}
+
+pub(crate) fn number(value: &Value) -> i64 {
+    value.as_str().unwrap().parse().unwrap()
+}
+
+/// The wrong fields with their codes, in the order in which they were found.
+pub(crate) fn problems(saved: Saved) -> Vec<(String, &'static str)> {
+    match saved {
+        Err(CommandError::Invalid(problems)) => {
+            problems.iter().map(|p| (p.field.clone(), p.code)).collect()
+        }
+        other => panic!("{other:?}"),
+    }
+}
+
+/// A T-shirt in S and M, in blue and red. The SKUs are `<sku>-s-blue` and so on.
+pub(crate) fn t_shirt(sku: &str) -> Value {
+    let variant = |size: &str, colour: &str| {
+        json!({
+            "sku": format!("{sku}-{size}-{colour}").to_lowercase(),
+            "values": {"Size": size, "Colour": colour},
+        })
+    };
+    json!({
+        "name": "T-shirt",
+        "description": "Soft cotton",
+        "options": [
+            {"name": "Size", "values": ["S", "M"]},
+            {"name": "Colour", "values": ["Blue", "Red"]},
+        ],
+        "variants": [
+            variant("S", "Blue"), variant("S", "Red"), variant("M", "Blue"), variant("M", "Red"),
+        ],
+    })
+}
+
+pub(crate) fn book(sku: &str) -> Value {
+    json!({"name": "Book", "variants": [{"sku": sku}]})
+}

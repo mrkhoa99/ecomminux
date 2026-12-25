@@ -1,0 +1,184 @@
+//! What other modules can do with the catalog. Needs PostgreSQL, see `DATABASE_URL`.
+
+#![allow(clippy::unwrap_used, reason = "a failed unwrap is a failed test")]
+
+mod support;
+
+use catalog::api::{
+    BEFORE_SAVE_PRODUCT, DeliveryKind, Product, Shipped, State, add_delivery_kind, delivery_kinds,
+    variants,
+};
+use ecomminux_kernel::Module;
+use ecomminux_kernel::command::CommandError;
+use ecomminux_kernel::hook::{Checking, Hook};
+use serde_json::json;
+use sqlx::postgres::PgPool;
+use support::{book, number, problems, shop, shop_with, t_shirt};
+
+struct Barcodes;
+
+impl Module for Barcodes {
+    fn name(&self) -> &'static str {
+        "barcodes"
+    }
+    fn hooks(&self) -> Vec<Hook> {
+        vec![Hook::check(&BEFORE_SAVE_PRODUCT, has_barcodes)]
+    }
+}
+
+async fn has_barcodes(mut check: Checking<'_, Product>) -> Result<(), CommandError> {
+    let product = check.input;
+    // Everything has its real ID, and is already written.
+    assert!(product.id > 0 && product.variants.iter().all(|variant| variant.id > 0));
+    let saved: (String, i64) = sqlx::query_as(
+        "SELECT p.state, count(*) FROM catalog.product p JOIN catalog.variant v ON v.product_id = p.id
+         WHERE p.id = $1 GROUP BY p.id",
+    )
+    .bind(product.id)
+    .fetch_one(check.db().await?)
+    .await?;
+    assert_eq!(saved.0 == "active", product.state == State::Active);
+    assert_eq!(saved.1, i64::try_from(product.variants.len()).unwrap());
+    for (n, variant) in product.variants.iter().enumerate() {
+        if variant.barcode.is_none() {
+            let field = format!("variants[{n}].barcode");
+            check.refuse(&field, "required", "Enter a barcode");
+        }
+    }
+    Ok(())
+}
+
+struct GiftCards(&'static str);
+
+impl Module for GiftCards {
+    fn name(&self) -> &'static str {
+        self.0
+    }
+    fn hooks(&self) -> Vec<Hook> {
+        let kind = DeliveryKind::new("gift_card", "A code, sent by email", Shipped::No);
+        vec![add_delivery_kind(kind)]
+    }
+}
+
+#[sqlx::test]
+async fn a_module_refuses_products_without_a_barcode(db: PgPool) {
+    // These are older than the rule.
+    let old = shop(&db).await;
+    let [active, draft] = ["OLD-1", "OLD-2"].map(book);
+    let active = old.create(active).await.unwrap().id;
+    old.set_state(active, "active").await.unwrap();
+    let draft = old.create(draft).await.unwrap().id;
+
+    let shop = shop_with(&db, vec![Box::new(Barcodes)]).await;
+    let missing = vec![("variants[0].barcode".to_owned(), "required")];
+    assert_eq!(problems(shop.create(book("NEW")).await), missing);
+    assert_eq!(
+        problems(shop.edit(draft, json!({"name": "x"})).await),
+        missing
+    );
+    assert_eq!(problems(shop.set_state(draft, "active").await), missing);
+    assert_eq!(shop.list("sku=NEW").await.len(), 0);
+    assert_eq!(shop.version(draft).await, 1);
+
+    // They can still be archived and restored, and then get a barcode.
+    shop.set_state(active, "archived").await.unwrap();
+    shop.set_state(active, "draft").await.unwrap();
+    let variant = shop.read(active).await["variants"][0]["id"].clone();
+    let edit = json!({"variants": [{"id": variant, "barcode": "123"}]});
+    shop.edit(active, edit).await.unwrap();
+    shop.set_state(active, "active").await.unwrap();
+}
+
+#[sqlx::test]
+async fn a_module_adds_a_delivery_kind(db: PgPool) {
+    let with = shop_with(&db, vec![Box::new(GiftCards("gift_cards"))]).await;
+    let kinds = with.get("/delivery-kinds?limit=2").await;
+    assert_eq!(kinds["items"][0]["name"], "shipped");
+    assert_eq!(kinds["items"][1]["shipped"], false);
+    let next = format!("/delivery-kinds?after={}", support::text(&kinds["next"]));
+    let expected = json!({"items": [
+        {"name": "gift_card", "description": "A code, sent by email", "shipped": false}
+    ], "next": null});
+    assert_eq!(with.get(&next).await, expected);
+
+    let mut card = book("CARD");
+    card["variants"][0]["delivery"] = json!("gift_card");
+    let id = with.create(card.clone()).await.unwrap().id;
+    with.set_state(id, "active").await.unwrap();
+    assert_eq!(with.read(id).await["variants"][0]["for_sale"], true);
+
+    // The module is removed from the project.
+    let without = shop(&db).await;
+    let product = without.read(id).await;
+    assert_eq!(product["variants"][0]["for_sale"], false);
+    assert_eq!(product["variants"][0]["delivery"], "gift_card");
+    card["variants"][0]["sku"] = json!("CARD-2");
+    let refused = without.create(card).await.unwrap_err();
+    let CommandError::Invalid(found) = refused else {
+        panic!("{refused:?}")
+    };
+    let problem = found.iter().next().unwrap();
+    assert_eq!(problem.field, "variants[0].delivery");
+    assert!(problem.message.contains("gift_card"));
+    // The rest can still be edited, and staff can choose another kind.
+    without.edit(id, json!({"name": "Card"})).await.unwrap();
+    let variant = &product["variants"][0]["id"];
+    let edit = json!({"variants": [{"id": variant, "delivery": "virtual"}]});
+    without.edit(id, edit).await.unwrap();
+    assert_eq!(without.read(id).await["variants"][0]["for_sale"], true);
+}
+
+#[sqlx::test]
+async fn two_modules_with_the_same_kind_are_noticed(db: PgPool) {
+    let twice: Vec<Box<dyn Module>> = vec![Box::new(GiftCards("one")), Box::new(GiftCards("two"))];
+    let shop = shop_with(&db, twice).await;
+    let error = shop.create(book("B")).await.unwrap_err();
+    assert_eq!(error.kind(), "internal");
+}
+
+#[sqlx::test]
+async fn other_modules_can_ask_about_variants(db: PgPool) {
+    let shop = shop_with(&db, vec![Box::new(GiftCards("gift_cards"))]).await;
+    let mut shirt = t_shirt("TS");
+    shirt["variants"][1]["delivery"] = json!("gift_card");
+    let shirt = shop.create(shirt).await.unwrap().id;
+    let draft = shop.create(book("B")).await.unwrap().id;
+    let ids: Vec<_> = {
+        let product = shop.read(shirt).await;
+        (0..3)
+            .map(|n| number(&product["variants"][n]["id"]))
+            .collect()
+    };
+    let archive = json!({"variants": [{"id": ids[2].to_string(), "archived": true}]});
+    shop.edit(shirt, archive).await.unwrap();
+    shop.set_state(shirt, "active").await.unwrap();
+    let book = number(&shop.read(draft).await["variants"][0]["id"]);
+
+    let ask = async |hooks| {
+        let kinds = delivery_kinds(hooks).unwrap();
+        let ids = [book, 999_999, ids[2], ids[1], ids[0]];
+        variants(shop.database.read(), &kinds, &ids).await.unwrap()
+    };
+    let found = ask(shop.database.hooks()).await;
+    let list: Vec<_> = found
+        .iter()
+        .map(|v| {
+            (
+                v.product_id,
+                &*v.sku,
+                v.for_sale,
+                v.delivery.unwrap().is_shipped(),
+            )
+        })
+        .collect();
+    let expected = [
+        (shirt, "ts-s-blue", true, true),
+        (shirt, "ts-s-red", true, false),
+        (shirt, "ts-m-blue", false, true),
+        (draft, "B", false, true),
+    ];
+    assert_eq!(list, expected);
+    let without = support::shop(&db).await;
+    let found = ask(without.database.hooks()).await;
+    assert_eq!((found[1].for_sale, found[1].delivery), (false, None));
+}

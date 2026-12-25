@@ -1,0 +1,38 @@
+//! The catalog: what a shop sells. Other modules use only [`api`].
+
+pub mod api;
+mod commands;
+mod delivery;
+mod endpoints;
+mod product;
+mod queries;
+mod store;
+
+use ecomminux_kernel::access::Permission;
+use ecomminux_kernel::api::Endpoint;
+use ecomminux_kernel::hook::Place;
+use ecomminux_kernel::{Migrator, Module};
+
+/// The module, for the list in `main`.
+pub struct Catalog;
+
+impl Module for Catalog {
+    fn name(&self) -> &'static str {
+        "catalog"
+    }
+    fn permissions(&self) -> &'static [Permission] {
+        &[api::VIEW, api::EDIT]
+    }
+    fn endpoints(&self) -> Vec<Endpoint> {
+        endpoints::all()
+    }
+    fn places(&self) -> Vec<Place> {
+        vec![
+            api::BEFORE_SAVE_PRODUCT.into(),
+            delivery::DELIVERY_KINDS.into(),
+        ]
+    }
+    fn migrations(&self) -> Option<Migrator> {
+        Some(sqlx::migrate!())
+    }
+}

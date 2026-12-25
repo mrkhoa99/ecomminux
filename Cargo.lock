@@ -181,6 +181,20 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "776dfebd015e2d8732c684a2c71003674ccb49457b539b9e82151ba38e96dd7c"
 
 [[package]]
+name = "catalog"
+version = "0.1.0"
+dependencies = [
+ "axum",
+ "ecomminux-http",
+ "ecomminux-kernel",
+ "serde",
+ "serde_json",
+ "sqlx",
+ "tokio",
+ "tower",
+]
+
+[[package]]
 name = "cc"
 version = "1.15.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -343,6 +357,14 @@ name = "dotenvy"
 version = "0.15.7"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "1aaf95b3e5c8f23aa320147307562d361db0ae0d51242340f558153b4eb2439b"
+
+[[package]]
+name = "ecomminux"
+version = "0.1.0"
+dependencies = [
+ "catalog",
+ "ecomminux-cli",
+]
 
 [[package]]
 name = "ecomminux-cli"
