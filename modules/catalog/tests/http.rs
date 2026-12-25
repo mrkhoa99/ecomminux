@@ -212,6 +212,58 @@ async fn an_app_builds_a_tree(db: PgPool) {
 }
 
 #[sqlx::test]
+async fn an_app_opens_a_market(db: PgPool) {
+    let shop = shop(&db).await;
+    let id = shop.create(support::book("B")).await.unwrap().id;
+    shop.set_state(id, "active").await.unwrap();
+    let all = app(
+        &shop,
+        &["catalog.view", "catalog.edit", "catalog.manage_markets"],
+    )
+    .await;
+    let editor = app(&shop, &["catalog.edit"]).await;
+    let viewer = app(&shop, &["catalog.view"]).await;
+    let market = json!({"code": "eu", "name": "Europe", "currency": "EUR"});
+    let channel = json!({"code": "web", "name": "Web", "market": "1"});
+    let open = json!({"version": "1", "open": true});
+    let offers = json!({"market": "1", "products": ["1"], "offered": "yes"});
+    let requests: [(_, Call<'_>); 9] = [
+        ("market", ("POST", "/markets", Some(&market))),
+        ("market", ("POST", "/channels", Some(&channel))),
+        ("market", ("PATCH", "/markets/1", Some(&open))),
+        ("market", ("PATCH", "/channels/1", Some(&open))),
+        // Here, the market is ready.
+        ("view", ("GET", "/channels/1/products", None)),
+        ("view", ("GET", "/products/1/offers", None)),
+        ("view", ("GET", "/markets", None)),
+        ("view", ("GET", "/channels?market=1", None)),
+        ("edit", ("PUT", "/offers", Some(&offers))),
+    ];
+    for (n, (needs, request)) in requests.into_iter().enumerate() {
+        for (key, name) in [(&editor, "edit"), (&viewer, "view")] {
+            let answer = send(&shop, Some(key), &n.to_string(), request).await;
+            let status = if name == needs { 200 } else { 403 };
+            assert_eq!(answer.0, status, "{name} {request:?}");
+        }
+        let (status, answer) = send(&shop, Some(&all), &n.to_string(), request).await;
+        assert_eq!(status, 200, "{request:?} {answer}");
+        match n {
+            4 => assert_eq!(answer["items"][0]["id"], "1"),
+            5 => assert_eq!(answer["items"][0]["channels"][0]["for_sale"], true),
+            // The editor has already changed it.
+            8 => assert_eq!(answer, json!({"changed": 0})),
+            _ => {}
+        }
+    }
+    for address in ["/channels/9/products", "/products/9/offers"] {
+        assert_eq!(
+            send(&shop, Some(&all), "", ("GET", address, None)).await.0,
+            404
+        );
+    }
+}
+
+#[sqlx::test]
 async fn attributes_have_their_own_permission(db: PgPool) {
     let shop = shop(&db).await;
     let products = app(&shop, &["catalog.view", "catalog.edit"]).await;

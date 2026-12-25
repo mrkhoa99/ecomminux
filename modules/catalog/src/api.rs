@@ -10,9 +10,11 @@ pub use crate::attribute::{
 };
 pub use crate::category::Position;
 pub use crate::commands::{
-    AddAttribute, AddCategory, ChangedCategory, CreateProduct, DeleteCategory, EditAttribute,
-    EditCategory, EditOption, EditProduct, EditValue, EditVariant, MoveCategory, NewOption,
-    NewVariant, PlaceProducts, SavedAttribute, SavedCategory, SavedProduct, SetProductState,
+    AddAttribute, AddCategory, AddChannel, AddMarket, ChangedCategory, ChangedOffers,
+    CreateProduct, DeleteCategory, EditAttribute, EditCategory, EditChannel, EditMarket,
+    EditOption, EditProduct, EditValue, EditVariant, MoveCategory, NewOption, NewVariant,
+    OfferSetting, PlaceProducts, SavedAttribute, SavedCategory, SavedPlace, SavedProduct,
+    SetOffers, SetProductState,
 };
 pub use crate::delivery::{
     DeliveryKind, DeliveryKinds, Shipped, add_delivery_kind, delivery_kinds,
@@ -35,6 +37,11 @@ pub const MANAGE_ATTRIBUTES: Permission = Permission::new(
 pub const MANAGE_CATEGORIES: Permission = Permission::new(
     "catalog.manage_categories",
     "Add, change, move and delete categories",
+);
+
+pub const MANAGE_MARKETS: Permission = Permission::new(
+    "catalog.manage_markets",
+    "Add, change, open and close markets and channels",
 );
 
 /// Other modules can refuse a product here. They get the product as it would be after the change.

@@ -2,6 +2,8 @@ mod attribute;
 mod category;
 mod create;
 mod edit;
+mod market;
+mod offer;
 mod placement;
 mod state;
 
@@ -22,6 +24,8 @@ pub use category::{
 };
 pub use create::{CreateProduct, NewOption, NewVariant};
 pub use edit::{EditOption, EditProduct, EditValue, EditVariant};
+pub use market::{AddChannel, AddMarket, EditChannel, EditMarket, SavedPlace};
+pub use offer::{ChangedOffers, OfferSetting, SetOffers};
 pub use placement::PlaceProducts;
 pub use state::SetProductState;
 

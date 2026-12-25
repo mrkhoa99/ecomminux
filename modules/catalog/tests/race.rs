@@ -4,11 +4,14 @@
 
 mod support;
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicI64, Ordering};
 
-use catalog::api::{AddCategory, DeleteCategory, EditProduct, MoveCategory, PlaceProducts};
+use catalog::api::{
+    AddCategory, AddMarket, DeleteCategory, EditMarket, EditProduct, MoveCategory, PlaceProducts,
+    SetOffers,
+};
 use serde_json::{Value, json};
 use sqlx::postgres::PgPool;
 use support::{Shop, shop};
@@ -412,4 +415,143 @@ async fn nothing_points_to_a_deleted_category(db: PgPool) {
     println!("kept {kept}, deleted {gone}");
     let tree = shop.get("/categories").await;
     assert_eq!(tree["items"].as_array().unwrap().len(), kept * 2);
+}
+
+#[sqlx::test]
+async fn a_country_goes_to_one_of_ten_markets(db: PgPool) {
+    let shop = Arc::new(shop(&db).await);
+    let countries = ["DE", "FR", "IT", "ES", "JP", "US", "GB", "VN", "PL", "SE"];
+    for n in 0..10 {
+        let market = json!({"code": format!("m{n}"), "name": "M", "currency": "EUR"});
+        shop.run::<AddMarket>(market).await.unwrap();
+    }
+    let workers: Vec<_> = (1..=10)
+        .map(|market| {
+            let shop = Arc::clone(&shop);
+            tokio::spawn(async move {
+                let mut own = Vec::new();
+                for country in countries {
+                    own.push(country);
+                    let edit = json!({
+                        "id": market.to_string(), "version": (own.len()).to_string(), "countries": own,
+                    });
+                    let edited = shop.run::<EditMarket>(edit).await;
+                    if edited.is_err() {
+                        let found = support::problems(edited);
+                        assert_eq!(found, [(format!("countries[{}]", own.len() - 1), "taken")]);
+                        own.pop();
+                    }
+                }
+            })
+        })
+        .collect();
+    for worker in workers {
+        worker.await.unwrap();
+    }
+    let sql = "SELECT unnest(countries) c FROM catalog.market ORDER BY c";
+    let saved: Vec<String> = sqlx::query_scalar(sql).fetch_all(&db).await.unwrap();
+    let mut expected = countries.to_vec();
+    expected.sort_unstable();
+    assert_eq!(saved, expected);
+}
+
+#[sqlx::test]
+async fn callers_with_the_same_offers_do_not_block_each_other(db: PgPool) {
+    let shop = Arc::new(shop(&db).await);
+    sqlx::raw_sql(
+        "INSERT INTO catalog.product (name, description, state)
+         SELECT 'P', '', 'active' FROM generate_series(1, 200);
+         INSERT INTO catalog.market (code, name, currency, countries, offers_all, open)
+         VALUES ('m', 'M', 'EUR', '{}', true, true);",
+    )
+    .execute(&db)
+    .await
+    .unwrap();
+    let workers: Vec<_> = (0..10)
+        .map(|worker| {
+            let shop = Arc::clone(&shop);
+            tokio::spawn(async move {
+                let mut changed = 0;
+                for n in 0..30 {
+                    // The same products for all. Every second caller has them in the other order.
+                    let mut products: Vec<_> = (1..=200).map(|id| id.to_string()).collect();
+                    if worker % 2 == 0 {
+                        products.reverse();
+                    }
+                    let offered = ["yes", "no", "default"][(n + worker) % 3];
+                    let json = json!({"market": "1", "products": products, "offered": offered});
+                    changed += i64::from(shop.run::<SetOffers>(json).await.unwrap().changed);
+                }
+                changed
+            })
+        })
+        .collect();
+    let mut changed = 0;
+    for worker in workers {
+        changed += worker.await.unwrap();
+    }
+    let sql = "SELECT count(*) FROM kernel.change WHERE action = 'offers_changed'";
+    let recorded: i64 = sqlx::query_scalar(sql).fetch_one(&db).await.unwrap();
+    assert_eq!(recorded, changed);
+    // The command would try again, so a deadlock is only slow.
+    let sql = "SELECT deadlocks FROM pg_stat_database WHERE datname = current_database()";
+    let deadlocks: i64 = sqlx::query_scalar(sql).fetch_one(&db).await.unwrap();
+    assert_eq!(deadlocks, 0);
+}
+
+#[sqlx::test]
+async fn no_offer_is_lost(db: PgPool) {
+    let shop = Arc::new(shop(&db).await);
+    sqlx::raw_sql(
+        "INSERT INTO catalog.product (name, description, state)
+         SELECT 'P', '', 'active' FROM generate_series(1, 20);
+         INSERT INTO catalog.market (code, name, currency, countries, offers_all, open)
+         VALUES ('m', 'M', 'EUR', '{}', true, true);
+         INSERT INTO catalog.channel (market_id, code, name, open)
+         SELECT 1, 'c' || n, 'C', true FROM generate_series(1, 10) n;",
+    )
+    .execute(&db)
+    .await
+    .unwrap();
+    let workers: Vec<_> = (1..=10_u64)
+        .map(|worker| {
+            let shop = Arc::clone(&shop);
+            tokio::spawn(async move {
+                let (mut state, mut changed) = (worker, 0);
+                let mut last = HashMap::new();
+                for _ in 0..100 {
+                    // All callers use the same products, each in another order and for its own channel.
+                    let products: HashSet<_> = (0..5).map(|_| random(&mut state, 20) + 1).collect();
+                    let offered = ["yes", "no"][random(&mut state, 2)];
+                    last.extend(products.iter().map(|product| (*product, offered)));
+                    let products: Vec<_> = products.iter().map(ToString::to_string).collect();
+                    let json = json!({
+                        "channel": worker.to_string(), "products": products, "offered": offered,
+                    });
+                    changed += shop.run::<SetOffers>(json).await.unwrap().changed;
+                }
+                (worker, last, changed)
+            })
+        })
+        .collect();
+    let mut changed = 0;
+    for worker in workers {
+        let (channel, expected, count) = worker.await.unwrap();
+        changed += i64::from(count);
+        let saved: Vec<(i64, bool)> = sqlx::query_as(
+            "SELECT product_id, offered FROM catalog.channel_product WHERE channel_id = $1",
+        )
+        .bind(i64::try_from(channel).unwrap())
+        .fetch_all(&db)
+        .await
+        .unwrap();
+        assert_eq!(saved.len(), expected.len());
+        for (product, offered) in saved {
+            let expected = expected[&usize::try_from(product).unwrap()] == "yes";
+            assert_eq!(offered, expected);
+        }
+    }
+    let sql = "SELECT count(*) FROM kernel.change WHERE action = 'offers_changed'";
+    let recorded: i64 = sqlx::query_scalar(sql).fetch_one(&db).await.unwrap();
+    assert_eq!(recorded, changed);
 }

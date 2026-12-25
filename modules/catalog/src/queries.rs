@@ -1,3 +1,5 @@
+mod market;
+
 use std::collections::HashSet;
 
 use ecomminux_kernel::api::{Page, PageRequest, Read};
@@ -10,6 +12,8 @@ use crate::category::{self, Shown};
 use crate::delivery::delivery_kinds;
 use crate::product::key;
 use crate::store;
+
+pub(crate) use market::{list_channel_products, list_channels, list_markets, offers_of_product};
 
 #[derive(Deserialize)]
 pub(crate) struct OneRecord {

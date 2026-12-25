@@ -1,0 +1,153 @@
+//! Staff set up markets and channels. Needs PostgreSQL, see `DATABASE_URL`.
+
+#![allow(clippy::unwrap_used, reason = "a failed unwrap is a failed test")]
+
+mod support;
+
+use catalog::api::{AddChannel, AddMarket, EditChannel, EditMarket};
+use ecomminux_kernel::command::Version;
+use serde_json::{Value, json};
+use sqlx::postgres::PgPool;
+use support::{Shop, field, problems, shop};
+
+fn europe() -> Value {
+    json!({"code": "eu", "name": "Europe", "currency": "EUR", "countries": ["FR", "DE"]})
+}
+
+async fn first(shop: &Shop, address: &str) -> Value {
+    shop.get(address).await["items"][0].clone()
+}
+
+#[sqlx::test]
+async fn a_market_and_a_channel_are_added_and_opened(db: PgPool) {
+    let shop = shop(&db).await;
+    shop.run::<AddMarket>(europe()).await.unwrap();
+    let web = json!({"code": "web", "name": "Website", "market": "1"});
+    shop.run::<AddChannel>(web).await.unwrap();
+    assert_eq!(
+        first(&shop, "/markets").await,
+        json!({
+            "id": "1", "version": "1", "code": "eu", "name": "Europe", "currency": "EUR",
+            "countries": ["DE", "FR"], "offers_all": true, "open": false,
+        })
+    );
+    let channel = json!({
+        "id": "1", "version": "1", "code": "web", "name": "Website", "market": "1", "open": false,
+    });
+    assert_eq!(first(&shop, "/channels").await, channel);
+    assert_eq!(first(&shop, "/channels?market=1").await, channel);
+    assert_eq!(first(&shop, "/channels?market=2").await, json!(null));
+
+    let edit = json!({
+        "id": "1", "version": "1", "name": "EU", "countries": ["FR", "IT"], "offers_all": false,
+        "open": true,
+    });
+    // The second time changes nothing.
+    for version in ["1", "2"] {
+        let mut edit = edit.clone();
+        edit["version"] = json!(version);
+        let saved = shop.run::<EditMarket>(edit).await.unwrap();
+        assert_eq!(saved.version, Version::new(2));
+    }
+    let market = first(&shop, "/markets").await;
+    for name in ["name", "countries", "offers_all", "open"] {
+        assert_eq!(market[name], edit[name]);
+    }
+    for version in ["1", "2"] {
+        let edit = json!({"id": "1", "version": version, "name": "Shop", "open": true});
+        shop.run::<EditChannel>(edit).await.unwrap();
+    }
+    let channel = first(&shop, "/channels").await;
+    assert_eq!(
+        (&channel["name"], &channel["open"]),
+        (&json!("Shop"), &json!(true))
+    );
+    for kind in ["catalog.market", "catalog.channel"] {
+        assert_eq!(shop.changes_of(kind, 1).await, ["created", "edited"]);
+    }
+    let old = json!({"id": "1", "version": "1", "name": "Old"});
+    let error = shop.run::<EditMarket>(old.clone()).await.unwrap_err();
+    assert_eq!(error.kind(), "conflict");
+    assert_eq!(
+        shop.run::<EditChannel>(old).await.unwrap_err().kind(),
+        "conflict"
+    );
+}
+
+#[sqlx::test]
+async fn all_problems_are_named_together(db: PgPool) {
+    let shop = shop(&db).await;
+    shop.run::<AddMarket>(europe()).await.unwrap();
+    let mut wrong = europe();
+    wrong["countries"] = json!(["JP", "UK", "FR", "JP"]);
+    assert_eq!(
+        problems(shop.run::<AddMarket>(wrong).await),
+        [
+            field("code", "taken"),
+            field("countries[1]", "invalid"),
+            field("countries[2]", "taken"),
+            field("countries[3]", "repeated"),
+        ]
+    );
+    let wrong = json!({"code": "Japan", "name": " ", "currency": "YEN"});
+    assert_eq!(
+        problems(shop.run::<AddMarket>(wrong).await),
+        [field("currency", "invalid")]
+    );
+    let wrong = json!({"code": "Japan", "name": " ", "currency": "JPY"});
+    let found = problems(shop.run::<AddMarket>(wrong).await);
+    assert_eq!(found, [field("code", "invalid"), field("name", "required")]);
+
+    let japan = json!({"code": "jp", "name": "Japan", "currency": "JPY", "countries": ["JP"]});
+    let japan = shop.run::<AddMarket>(japan).await.unwrap().id.to_string();
+    let take = json!({"id": japan, "version": "1", "countries": ["JP", "DE"]});
+    assert_eq!(
+        problems(shop.run::<EditMarket>(take).await),
+        [field("countries[1]", "taken")]
+    );
+    // Its own countries are not taken, and a country can move after the other market gave it up.
+    let less = json!({"id": "1", "version": "1", "countries": ["FR"]});
+    shop.run::<EditMarket>(less).await.unwrap();
+    let take = json!({"id": japan, "version": "1", "countries": ["JP", "DE"]});
+    shop.run::<EditMarket>(take).await.unwrap();
+
+    let web = json!({"code": "web", "name": "Web", "market": "1"});
+    shop.run::<AddChannel>(web).await.unwrap();
+    let wrong = json!({"code": "web", "name": "", "market": "9"});
+    assert_eq!(
+        problems(shop.run::<AddChannel>(wrong).await),
+        [
+            field("code", "taken"),
+            field("name", "required"),
+            field("market", "unknown")
+        ]
+    );
+    let missing = json!({"id": "9", "version": "1"});
+    let error = shop.run::<EditMarket>(missing.clone()).await.unwrap_err();
+    assert_eq!(error.kind(), "not_found");
+    assert_eq!(
+        shop.run::<EditChannel>(missing).await.unwrap_err().kind(),
+        "not_found"
+    );
+}
+
+#[sqlx::test]
+async fn there_is_a_limit(db: PgPool) {
+    let shop = shop(&db).await;
+    sqlx::raw_sql(
+        "INSERT INTO catalog.market (code, name, currency, countries, offers_all, open)
+         SELECT 'm' || n, 'M', 'EUR', '{}', true, true FROM generate_series(1, 249) n;
+         INSERT INTO catalog.channel (market_id, code, name, open)
+         SELECT 1, 'c' || n, 'C', true FROM generate_series(1, 499) n;",
+    )
+    .execute(&db)
+    .await
+    .unwrap();
+    for (n, allowed) in [(1, true), (2, false)] {
+        let code = format!("last{n}");
+        let market = json!({"code": code, "name": "M", "currency": "EUR"});
+        assert_eq!(shop.run::<AddMarket>(market).await.is_ok(), allowed);
+        let channel = json!({"code": code, "name": "C", "market": "1"});
+        assert_eq!(shop.run::<AddChannel>(channel).await.is_ok(), allowed);
+    }
+}
