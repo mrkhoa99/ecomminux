@@ -39,7 +39,7 @@ pub enum CommandError {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
 pub enum Temporary {
-    #[error("the change took too long")]
+    #[error("it took too long")]
     TimeLimit,
     #[error("other changes were in the way")]
     Busy,

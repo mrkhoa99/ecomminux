@@ -36,7 +36,8 @@ The database address contains a password. It must never appear in logs, errors o
 }
 ```
 
-The public address answers `404` to everything until spec F9 adds routes.
+The public address serves the endpoints of the modules, see
+[what a client sees](../../008-http-api-rules/contracts/http.md).
 
 ## End of the process
 

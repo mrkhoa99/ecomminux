@@ -15,7 +15,8 @@ a framework that no module uses is a guess.
 1. **Core framework:** F1, F2, F3, F4, F5, F6, F9, F11.
 2. **First real module:** C1. If the framework is awkward to use, we fix it here.
 3. **Everything else, in map order.** A framework spec is built just before the first module that needs it,
-   such as F16 before X1. F7, F10 and F19 are built before staff or agents can change a real shop.
+   such as F16 before X1. F7, F10 and F19 are built before staff or agents can change a real shop,
+   and F20 before a shop is open to the internet.
 
 The folders are described in [Project structure](../docs/guides/project-structure.md).
 
@@ -31,7 +32,7 @@ The folders are described in [Project structure](../docs/guides/project-structur
 | F6 | [Identity and permissions](006-identity-permissions/spec.md) | A person, app or agent can do only what its scopes allow | F3, F4, F5 | done |
 | F7 | [Audit record](007-audit-record/spec.md) | Every command shows who ran it, for whom, and the result | F6 | done |
 | F8 | Background worker | A job interrupted by a crash is finished by another worker | F4 | planned |
-| F9 | HTTP API rules | Errors, paging and versions look the same on every endpoint | F5, F6 | planned |
+| F9 | [HTTP API rules](008-http-api-rules/spec.md) | Errors, paging and versions look the same on every endpoint | F5, F6, F7 | done |
 | F10 | Dry run | A command reports its exact changes without saving them | F4 | planned |
 | F11 | Hooks | A module adds a check or adjustment at a named place, in a clear order | F3 | planned |
 | F12 | Replaceable services | A module replaces a named service, and two replacements stop the start | F1 | planned |
@@ -42,6 +43,8 @@ The folders are described in [Project structure](../docs/guides/project-structur
 | F17 | File storage | A module saves and serves files, on disk or in cloud storage | F3 | planned |
 | F18 | Create a module | One command creates a new module that starts and passes its tests | F9, F11 | planned |
 | F19 | Staff sign-in | A staff member can sign in, sign out and reset a password | F6, F9 | planned |
+| F20 | Request limits | One caller that sends too much does not slow down the others | F9 | planned |
+| F21 | API description | A program can read which endpoints exist, and a client library is made from it | F9 | planned |
 
 ## Stage 2: catalog and search
 

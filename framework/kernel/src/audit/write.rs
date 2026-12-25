@@ -2,6 +2,7 @@ use std::time::Duration;
 
 use sqlx::postgres::PgPool;
 use tokio::time::timeout;
+use tracing::Instrument;
 
 use crate::access::Caller;
 use crate::command::CommandError;
@@ -23,7 +24,7 @@ pub(crate) async fn save_failure(
 ) {
     let result = error.kind();
     // A task of its own, so that a caller who leaves now cannot stop it.
-    let task = tokio::spawn(async move {
+    let work = async move {
         let entry = insert(&pool, command, &caller, &error, lost);
         let cause = match timeout(WITHIN, entry).await {
             Ok(Ok(())) => return,
@@ -33,8 +34,9 @@ pub(crate) async fn save_failure(
         };
         let caller = caller.to_string();
         tracing::error!(command, caller, result, cause, "no audit entry");
-    });
-    let _ = task.await;
+    };
+    // The log lines of the task still belong to the request.
+    let _ = tokio::spawn(work.in_current_span()).await;
 }
 
 async fn insert(

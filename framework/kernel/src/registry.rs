@@ -1,6 +1,7 @@
 use std::collections::HashSet;
 
 use crate::Module;
+use crate::api::{Endpoint, kernel_endpoints};
 
 const MAX_NAME_LENGTH: usize = 40;
 
@@ -56,6 +57,16 @@ impl Registry {
         check_changes(&modules)?;
         check_permissions(&modules)?;
         sort(modules).map(Self)
+    }
+
+    /// The endpoints of every module, each with the name of the module. The kernel has some too.
+    pub fn endpoints(&self) -> Vec<(&'static str, Endpoint)> {
+        let own = |module: &dyn Module| {
+            let name = module.name();
+            module.endpoints().into_iter().map(move |e| (name, e))
+        };
+        let kernel = kernel_endpoints().into_iter().map(|e| ("kernel", e));
+        kernel.chain(self.modules().flat_map(own)).collect()
     }
 
     pub fn modules(&self) -> impl Iterator<Item = &dyn Module> {

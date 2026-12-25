@@ -1,0 +1,303 @@
+use std::collections::BTreeMap;
+use std::collections::btree_map::Entry;
+use std::panic::{AssertUnwindSafe, catch_unwind};
+use std::pin::pin;
+use std::sync::Arc;
+use std::task::Poll;
+use std::time::{Duration, Instant};
+
+use axum::body::Bytes;
+use axum::extract::{FromRequest, FromRequestParts, Query, RawPathParams, Request};
+use axum::http::header::{ALLOW, CACHE_CONTROL, CONTENT_TYPE, LINK};
+use axum::http::{HeaderMap, HeaderName, HeaderValue, StatusCode, Uri};
+use axum::middleware::Next;
+use axum::response::{IntoResponse, Response};
+use ecomminux_kernel::access::Access;
+use ecomminux_kernel::api::{self, Endpoint, Input, Kind};
+use ecomminux_kernel::command::{CommandError, Database, Problems, RetryKey, Temporary};
+use serde_json::{Map, Value};
+use tokio::time::timeout;
+use tracing::Instrument;
+
+use crate::caller::{Who, hex, new_visitor_text};
+use crate::error::Failure;
+
+/// A body that arrives more slowly is refused.
+const BODY_WITHIN: Duration = Duration::from_secs(10);
+
+/// Commands have their own limit. This one is for reads.
+const READ_WITHIN: Duration = Duration::from_secs(30);
+
+const REQUEST_ID: HeaderName = HeaderName::from_static("request-id");
+const RETRY_KEY: HeaderName = HeaderName::from_static("idempotency-key");
+const REPEATED: HeaderName = HeaderName::from_static("idempotency-replayed");
+const DEPRECATION: HeaderName = HeaderName::from_static("deprecation");
+
+/// An endpoint in one version of the API.
+pub(crate) struct Served {
+    pub(crate) endpoint: Endpoint,
+    /// Such as `/v1/catalog/products/{id}`.
+    pub(crate) address: Arc<str>,
+    /// The address without the names of the fields.
+    pub(crate) route: String,
+    pub(crate) fields: Vec<&'static str>,
+    pub(crate) version: u16,
+    /// The day of the replacement, in seconds since 1970.
+    pub(crate) deprecated: Option<u64>,
+    /// The version that has the replacement at the same address.
+    pub(crate) replacement: Option<u16>,
+}
+
+/// The address for the log. The real one can contain personal data.
+#[derive(Clone)]
+struct Address(Arc<str>);
+
+/// Gives each request an ID, and each answer the same form.
+pub(crate) async fn every_request(request: Request, next: Next) -> Response {
+    let mut bytes = [0; 16];
+    if getrandom::fill(&mut bytes).is_err() {
+        // Without random bytes, an ID would be a lie. The log has the time of the request.
+        tracing::error!("the operating system gave no random bytes");
+    }
+    let id = hex(&bytes);
+    // Always on, so that every line of the request has the ID.
+    let span = tracing::error_span!("request", id);
+    async {
+        let begin = Instant::now();
+        let method = request.method().clone();
+        let answer = without_panic(next.run(request)).await;
+        let mut response = answer.unwrap_or_else(|| Failure::INTERNAL.into_response());
+        let failure = response.extensions_mut().remove::<Failure>();
+        if let Some(failure) = failure {
+            let headers = std::mem::take(response.headers_mut());
+            let address = response.extensions_mut().remove::<Address>();
+            response = failure.answer(&id);
+            keep(&headers, response.headers_mut());
+            if let Some(address) = address {
+                response.extensions_mut().insert(address);
+            }
+        }
+        let address = response.extensions_mut().remove::<Address>();
+        let address = address.map_or_else(|| "unknown".into(), |address| address.0);
+        tracing::info!(
+            method = method.as_str(),
+            address = &*address,
+            status = response.status().as_u16(),
+            duration_ms = u64::try_from(begin.elapsed().as_millis()).unwrap_or(u64::MAX),
+            "request"
+        );
+        let headers = response.headers_mut();
+        if let Ok(id) = HeaderValue::from_str(&id) {
+            headers.insert(REQUEST_ID, id);
+        }
+        // An answer can depend on the caller, so nobody on the way may keep it.
+        headers.insert(CACHE_CONTROL, HeaderValue::from_static("no-store"));
+        response
+    }
+    .instrument(span)
+    .await
+}
+
+/// A panic is a mistake in our code. The client gets a normal error, and other requests continue.
+async fn without_panic<T>(work: impl Future<Output = T>) -> Option<T> {
+    let mut work = pin!(work);
+    std::future::poll_fn(|context| {
+        match catch_unwind(AssertUnwindSafe(|| work.as_mut().poll(context))) {
+            Ok(Poll::Pending) => Poll::Pending,
+            Ok(Poll::Ready(output)) => Poll::Ready(Some(output)),
+            Err(_) => {
+                tracing::error!("a panic ended the request");
+                Poll::Ready(None)
+            }
+        }
+    })
+    .await
+}
+
+/// A new text for a visitor. It changes nothing, so it needs no retry key.
+pub(crate) async fn new_visitor() -> Response {
+    match new_visitor_text() {
+        Ok(text) => json(serde_json::json!({ "visitor": text }).to_string().into()),
+        Err(error) => failed(&error, true).into_response(),
+    }
+}
+
+impl Served {
+    pub(crate) async fn answer(self: Arc<Self>, database: Database, request: Request) -> Response {
+        let uri = request.uri().clone();
+        let result = self.run(database, request).await;
+        let mut response = result.unwrap_or_else(IntoResponse::into_response);
+        let headers = response.headers_mut();
+        if let Some(seconds) = self.deprecated {
+            // RFC 9745.
+            if let Ok(value) = HeaderValue::from_str(&format!("@{seconds}")) {
+                headers.insert(DEPRECATION, value);
+            }
+        }
+        if let Some(version) = self.replacement {
+            let start = format!("/v{}/", self.version);
+            let new = uri.path().replacen(&start, &format!("/v{version}/"), 1);
+            let link = format!("<{new}>; rel=\"successor-version\"");
+            if let Ok(value) = HeaderValue::from_str(&link) {
+                headers.insert(LINK, value);
+            }
+        }
+        let address = Address(Arc::clone(&self.address));
+        response.extensions_mut().insert(address);
+        response
+    }
+
+    async fn run(&self, database: Database, request: Request) -> Result<Response, Failure> {
+        let (mut parts, body) = request.into_parts();
+        let who = Who::find(&parts.headers, &database)
+            .await
+            .map_err(|error| failed(&error, false))?;
+        let is_visitor = who.is_visitor();
+        let failed = |error: CommandError| failed(&error, is_visitor);
+
+        let kind = self.endpoint.kind();
+        let mut retry_key = None;
+        if kind != Kind::Read {
+            // The command would say the same, but the client should not need other headers first.
+            if let Access::Needs(permission) = self.endpoint.access()
+                && is_visitor
+            {
+                return Err(failed(CommandError::NotAllowed(permission.name().into())));
+            }
+            let has_key = parts.headers.contains_key(RETRY_KEY);
+            if kind == Kind::Change {
+                let key = read_retry_key(&parts.headers).ok_or(Failure::RETRY_KEY_REQUIRED)?;
+                retry_key = Some(key);
+                // As a new visitor, a repeat would not be recognised.
+                if matches!(who, Who::Nobody(_)) {
+                    return Err(Failure::VISITOR_REQUIRED.into());
+                }
+            } else if has_key {
+                return Err(Failure::RETRY_KEY_NOT_SUPPORTED.into());
+            }
+        }
+
+        let values = RawPathParams::from_request_parts(&mut parts, &()).await;
+        let values = values.map_err(|_| Failure::UNKNOWN_ADDRESS)?;
+        let values = values.iter().map(|(_, value)| value.to_owned());
+        let fields = self.fields.iter().map(|&name| name.to_owned());
+        let mut address: BTreeMap<_, _> = fields.zip(values).collect();
+        read_query(&parts.uri, kind, &mut address).map_err(|p| failed(CommandError::Invalid(p)))?;
+        let body = if kind == Kind::Read {
+            Map::new()
+        } else {
+            read_body(Request::from_parts(parts, body)).await?
+        };
+
+        let work = self.endpoint.answer(api::Request {
+            database,
+            caller: who.into_caller(),
+            input: Input { address, body },
+            retry_key,
+        });
+        let reply = if kind == Kind::Read {
+            let too_late = |_| CommandError::Temporary(Temporary::TimeLimit);
+            let result = timeout(READ_WITHIN, work).await.map_err(too_late);
+            result.and_then(|result| result)
+        } else {
+            work.await
+        };
+        let reply = reply.map_err(|error| match kind {
+            Kind::Read => failed(error),
+            // The command has explained it in the log.
+            _ => Failure::from_command(&error, is_visitor),
+        })?;
+        let mut response = json(reply.body.into());
+        if kind == Kind::Change {
+            let repeated = HeaderValue::from_static(if reply.repeated { "true" } else { "false" });
+            response.headers_mut().insert(REPEATED, repeated);
+        }
+        Ok(response)
+    }
+}
+
+fn failed(error: &CommandError, is_visitor: bool) -> Failure {
+    if let CommandError::Internal(cause) = error {
+        tracing::error!(?cause, "internal error");
+    }
+    Failure::from_command(error, is_visitor)
+}
+
+fn json(body: Bytes) -> Response {
+    let mut response = body.into_response();
+    let json = HeaderValue::from_static("application/json");
+    response.headers_mut().insert(CONTENT_TYPE, json);
+    response
+}
+
+/// Headers that belong to the answer also when it is an error.
+fn keep(from: &HeaderMap, to: &mut HeaderMap) {
+    for name in [ALLOW, LINK, DEPRECATION] {
+        if let Some(value) = from.get(&name) {
+            to.insert(name, value.clone());
+        }
+    }
+}
+
+fn read_retry_key(headers: &HeaderMap) -> Option<RetryKey> {
+    let mut keys = headers.get_all(RETRY_KEY).iter();
+    let key = keys.next()?.to_str().ok()?;
+    let is_only_one = keys.next().is_none();
+    RetryKey::new(key).ok().filter(|_| is_only_one)
+}
+
+/// Adds the part after `?`. A change takes its input only from the body, because addresses are written
+/// to many logs.
+fn read_query(
+    uri: &Uri,
+    kind: Kind,
+    address: &mut BTreeMap<String, String>,
+) -> Result<(), Problems> {
+    let mut problems = Problems::default();
+    match Query::<Vec<(String, String)>>::try_from_uri(uri) {
+        Ok(Query(parts)) => {
+            for (name, value) in parts {
+                if kind != Kind::Read {
+                    let message = "Send the input of a change in the body";
+                    problems.add(name, "unknown_field", message);
+                    continue;
+                }
+                match address.entry(name) {
+                    Entry::Vacant(place) => drop(place.insert(value)),
+                    Entry::Occupied(place) => {
+                        problems.add(place.key(), "invalid", "Send this field once");
+                    }
+                }
+            }
+        }
+        Err(_) => problems.add("", "invalid", "The part after ? is not valid"),
+    }
+    if problems.iter().next().is_none() {
+        Ok(())
+    } else {
+        Err(problems)
+    }
+}
+
+async fn read_body(request: Request) -> Result<Map<String, Value>, Failure> {
+    let content_type = request.headers().get(CONTENT_TYPE).cloned();
+    let body = timeout(BODY_WITHIN, Bytes::from_request(request, &()))
+        .await
+        .map_err(|_| Failure::TOO_SLOW)?;
+    let body = body.map_err(|rejection| match rejection.status() {
+        StatusCode::PAYLOAD_TOO_LARGE => Failure::BODY_TOO_LARGE,
+        _ => Failure::UNREADABLE_BODY,
+    })?;
+    // A command without any input needs no body.
+    if body.is_empty() && content_type.is_none() {
+        return Ok(Map::new());
+    }
+    let is_json = content_type
+        .as_ref()
+        .and_then(|value| value.to_str().ok()?.split(';').next())
+        .is_some_and(|value| value.trim().eq_ignore_ascii_case("application/json"));
+    if !is_json {
+        return Err(Failure::WRONG_CONTENT_TYPE.into());
+    }
+    serde_json::from_slice(&body).map_err(|_| Failure::UNREADABLE_BODY.into())
+}

@@ -18,6 +18,10 @@ const GRACE: Duration = Duration::from_secs(1);
 /// giving up here makes the result unknown.
 const SAVE_WITHIN: Duration = Duration::from_secs(10);
 
+/// How long a read waits for a connection, so that a client soon hears that the database is away.
+/// Commands have their own limit.
+const READ_CONNECTION_WITHIN: Duration = Duration::from_secs(5);
+
 /// The way to the shop's data: commands to change it, and a read-only pool to read it. Clones share
 /// the same connections.
 #[derive(Clone, Debug)]
@@ -34,7 +38,9 @@ impl Database {
             .options([("default_transaction_read_only", "on")]);
         Self {
             write: PgPoolOptions::new().connect_lazy_with(options),
-            read: PgPoolOptions::new().connect_lazy_with(read_only),
+            read: PgPoolOptions::new()
+                .acquire_timeout(READ_CONNECTION_WITHIN)
+                .connect_lazy_with(read_only),
         }
     }
 

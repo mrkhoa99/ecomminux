@@ -1,6 +1,7 @@
 use sqlx::migrate::Migrator;
 
 use crate::access::Permission;
+use crate::api::Endpoint;
 
 /// A named part of the platform with its own storage.
 pub trait Module: Send + Sync + 'static {
@@ -17,6 +18,11 @@ pub trait Module: Send + Sync + 'static {
     /// module, such as `catalog.edit`.
     fn permissions(&self) -> &'static [Permission] {
         &[]
+    }
+
+    /// What clients can call, below `/v1/<module>`.
+    fn endpoints(&self) -> Vec<Endpoint> {
+        Vec::new()
     }
 
     /// The module's storage changes, usually `Some(sqlx::migrate!())`.

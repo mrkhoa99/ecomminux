@@ -46,7 +46,14 @@ impl Database {
         let valid = (1..=100).contains(&search.limit);
         problems.check(valid, "limit", "invalid", "Enter 1 to 100");
         problems.into_result()?;
+        self.find_audit(search).await
+    }
 
+    /// Without the checks of [`audit`](Self::audit).
+    pub(crate) async fn find_audit(
+        &self,
+        search: &AuditSearch,
+    ) -> Result<Vec<AuditEntry>, CommandError> {
         let mut sql = query(search);
         let rows: Vec<Row> = within(sql.build_query_as().fetch_all(self.read())).await?;
         Ok(rows.into_iter().map(entry).collect())
@@ -62,13 +69,23 @@ impl Database {
         skip: i64,
     ) -> Result<Vec<AuditChange>, CommandError> {
         self.check(caller, &READ_AUDIT).await?;
+        self.find_changes(entry, skip, CHANGES).await
+    }
+
+    /// Without the check of [`audit_changes`](Self::audit_changes).
+    pub(crate) async fn find_changes(
+        &self,
+        entry: i64,
+        skip: i64,
+        limit: i64,
+    ) -> Result<Vec<AuditChange>, CommandError> {
         let rows = sqlx::query_as(
             "SELECT kind, record_id, action FROM kernel.audit_change
              WHERE audit_id = $1 AND position > $2 ORDER BY position LIMIT $3",
         )
         .bind(entry)
         .bind(skip)
-        .bind(CHANGES)
+        .bind(limit)
         .fetch_all(self.read());
         Ok(within(rows).await?.into_iter().map(change).collect())
     }

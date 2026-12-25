@@ -88,7 +88,8 @@ export DATABASE_URL=postgres://postgres:postgres@127.0.0.1:54320/postgres
 cargo test -p hello
 ```
 
-Each test gets its own empty database, so your data is safe. HTTP endpoints for commands come with spec F9.
+Each test gets its own empty database, so your data is safe. To let clients use the command over HTTP, see
+[Add an endpoint](add-an-endpoint.md).
 
 ## Say who may run it
 
