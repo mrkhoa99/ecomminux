@@ -108,8 +108,8 @@ impl ForReader {
                 channel,
                 language: language.clone(),
             };
-            name = name.or_else(|| special.name.map(&text));
-            description = description.or_else(|| special.description.map(&text));
+            name = name.or_else(|| special.name.map(text));
+            description = description.or_else(|| special.description.map(text));
             for (code, value) in special.attributes {
                 let language = language.clone().filter(|_| is_text(&code));
                 attributes.entry(code).or_insert(Sourced {
