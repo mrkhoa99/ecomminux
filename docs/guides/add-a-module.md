@@ -52,6 +52,7 @@ The table is `visits.visit`. Each module has its own PostgreSQL schema.
 ## Rules
 
 - If your module needs another one, name it in `needs()`. The order of the list does not matter.
+- List the module's permissions in `permissions()`, see [Control access](control-access.md).
 - Never edit a storage change after a release. Add `0002_...sql` instead.
 - Do not write `BEGIN`, `COMMIT` or `-- no-transaction` in a storage change.
 - Do not read or change another module's tables.

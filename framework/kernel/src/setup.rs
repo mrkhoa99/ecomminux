@@ -2,6 +2,7 @@ use sqlx::migrate::{MigrateError, Migrator};
 use sqlx::postgres::{PgConnectOptions, PgPool, PgPoolOptions};
 use sqlx::{AssertSqlSafe, Executor};
 
+use crate::access::{KERNEL_PERMISSIONS, Permission};
 use crate::{ModuleState, Registry, Status};
 
 /// A problem while setting up storage. Changes applied before it stay applied.
@@ -64,6 +65,9 @@ async fn set_up_all(registry: &Registry, pool: &PgPool, status: &Status) -> Resu
     notice_another_server(pool)
         .await
         .map_err(|error| explain(KERNEL, error.into()))?;
+    save_permissions(KERNEL_PERMISSIONS, pool)
+        .await
+        .map_err(|error| explain(KERNEL, error.into()))?;
     for module in registry.modules() {
         status.set(module.name(), ModuleState::SettingUp);
         if let Some(migrator) = module.migrations() {
@@ -72,6 +76,9 @@ async fn set_up_all(registry: &Registry, pool: &PgPool, status: &Status) -> Resu
                 .await
                 .map_err(|error| explain(module.name(), error))?;
         }
+        save_permissions(module.permissions(), pool)
+            .await
+            .map_err(|error| explain(module.name(), error.into()))?;
         status.set(module.name(), ModuleState::Ready);
         tracing::info!(module = module.name(), "module ready");
     }
@@ -100,6 +107,28 @@ async fn notice_another_server(pool: &PgPool) -> Result<(), sqlx::Error> {
         .await?;
     }
     transaction.commit().await
+}
+
+/// Permissions that are no longer declared stay, because an older copy of the program may still run.
+async fn save_permissions(permissions: &[Permission], pool: &PgPool) -> Result<(), sqlx::Error> {
+    if permissions.is_empty() {
+        return Ok(());
+    }
+    let names: Vec<_> = permissions.iter().map(Permission::name).collect();
+    let descriptions: Vec<_> = permissions.iter().map(Permission::description).collect();
+    // Always in the same order, so that copies which start together do not block each other.
+    sqlx::query(
+        "INSERT INTO kernel.permission AS old (name, description)
+         SELECT name, description FROM unnest($1::text[], $2::text[]) AS new (name, description)
+         ORDER BY name
+         ON CONFLICT (name) DO UPDATE SET description = excluded.description
+         WHERE old.description <> excluded.description",
+    )
+    .bind(names)
+    .bind(descriptions)
+    .execute(pool)
+    .await?;
+    Ok(())
 }
 
 async fn set_up_schema(

@@ -11,7 +11,8 @@ use std::time::Duration;
 
 use axum::Router;
 use clap::Parser;
-use ecomminux_kernel::command::Database;
+use ecomminux_kernel::access::{AddOwner, Caller};
+use ecomminux_kernel::command::{CommandError, Database, Problem};
 use ecomminux_kernel::{Module, Registry, SetupError, Status, set_up};
 use sqlx::postgres::{PgConnectOptions, PgConnection};
 use sqlx::{ConnectOptions, Connection};
@@ -21,7 +22,7 @@ use tokio::task::JoinSet;
 use tokio::time::{Instant, sleep, timeout, timeout_at};
 use tracing_subscriber::EnvFilter;
 
-use config::{Cli, Command, RunArgs};
+use config::{AddOwnerArgs, Cli, Command, RunArgs};
 use ops::Ops;
 
 const RETRY_EVERY: Duration = Duration::from_millis(500);
@@ -43,14 +44,31 @@ enum RunError {
     Database(#[source] sqlx::Error),
     #[error(transparent)]
     Setup(#[from] SetupError),
+    #[error("{}", explain(.0))]
+    Command(#[from] CommandError),
     #[error(transparent)]
     Io(#[from] io::Error),
 }
 
+/// The problems of invalid input are more useful than "the input is not valid".
+fn explain(error: &CommandError) -> String {
+    match error {
+        CommandError::Invalid(problems) => {
+            let problem = |p: &Problem| format!("{}: {}", p.field, p.message);
+            problems.iter().map(problem).collect::<Vec<_>>().join(", ")
+        }
+        other => other.to_string(),
+    }
+}
+
 /// Reads the settings, sets up the modules and runs until the process is told to stop.
 pub fn run(modules: Vec<Box<dyn Module>>) -> ExitCode {
-    let Command::Run(args) = Cli::parse().command;
-    let (registry, database) = match (Registry::new(modules), args.database()) {
+    let command = Cli::parse().command;
+    let database = match &command {
+        Command::Run(args) => &args.database,
+        Command::AddOwner(args) => &args.database,
+    };
+    let (registry, database) = match (Registry::new(modules), database.options()) {
         (Ok(registry), Ok(database)) => (registry, database),
         (Err(error), _) => return fail(&error, MISTAKE),
         (_, Err(error)) => return fail(&error, MISTAKE),
@@ -64,7 +82,10 @@ pub fn run(modules: Vec<Box<dyn Module>>) -> ExitCode {
 
     let result = tokio::runtime::Runtime::new()
         .map_err(RunError::from)
-        .and_then(|runtime| runtime.block_on(start(args, registry, database)));
+        .and_then(|runtime| match command {
+            Command::Run(args) => runtime.block_on(start(args, registry, database)),
+            Command::AddOwner(args) => runtime.block_on(add_owner(args, registry, database)),
+        });
     match result {
         Ok(()) => ExitCode::SUCCESS,
         Err(error) => fail(&error, 1),
@@ -74,6 +95,20 @@ pub fn run(modules: Vec<Box<dyn Module>>) -> ExitCode {
 fn fail(error: &dyn std::error::Error, code: u8) -> ExitCode {
     eprintln!("error: {error}");
     ExitCode::from(code)
+}
+
+async fn add_owner(
+    args: AddOwnerArgs,
+    registry: Registry,
+    database: PgConnectOptions,
+) -> Result<(), RunError> {
+    wait_for_database(&database, args.database.wait()).await?;
+    set_up(&registry, &database, &Status::new(&registry)).await?;
+    let caller = Caller::system("add_owner");
+    let owner = AddOwner { name: args.name };
+    let id = Database::new(database).execute(&caller, &owner).await?;
+    println!("{id}");
+    Ok(())
 }
 
 async fn start(
@@ -96,7 +131,7 @@ async fn start(
     serve(&mut servers, "operator", args.ops_listen, ops, &stopped).await?;
 
     let set_up = async {
-        wait_for_database(&database, args.database_wait()).await?;
+        wait_for_database(&database, args.database.wait()).await?;
         set_up(&registry, &database, &status).await?;
         Ok::<_, RunError>(())
     };

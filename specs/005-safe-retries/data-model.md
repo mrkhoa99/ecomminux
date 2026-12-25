@@ -16,7 +16,7 @@ It is a new storage change, `framework/kernel/migrations/kernel/0002_request.sql
 
 | Type | Purpose |
 |---|---|
-| `RetryKey` | A caller and a key, already checked |
+| `RetryKey` | A key, already checked. The caller is given to `execute_once` (spec F6) |
 | `Answer<T>` | The output, and `repeated`: true if the work was done by an earlier copy |
 
 ## New errors

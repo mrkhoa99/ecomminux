@@ -6,6 +6,7 @@ use sqlx::postgres::{PgConnectOptions, PgPool, PgPoolOptions};
 use tokio::time::{Instant, sleep, timeout, timeout_at};
 
 use super::{Command, CommandError, Problems, Temporary, Tx};
+use crate::access::{Caller, check};
 
 pub(super) const ATTEMPTS: u32 = 3;
 
@@ -46,16 +47,22 @@ impl Database {
         self.write.connect_options()
     }
 
-    /// Runs a command, and saves all of its changes or none.
-    pub async fn execute<C: Command>(&self, command: &C) -> Result<C::Output, CommandError> {
+    /// Runs a command for a caller, and saves all of its changes or none. A caller without the
+    /// permission in [`Command::ACCESS`] is refused before the command starts.
+    pub async fn execute<C: Command>(
+        &self,
+        caller: &Caller,
+        command: &C,
+    ) -> Result<C::Output, CommandError> {
         let mut record = Record::new(C::NAME);
-        let result = self.try_execute(command, &mut record).await;
+        let result = self.try_execute(caller, command, &mut record).await;
         record.finish(result.as_ref().map(|_| "saved"));
         result
     }
 
     pub(super) async fn try_execute<C: Command>(
         &self,
+        caller: &Caller,
         command: &C,
         record: &mut Record,
     ) -> Result<C::Output, CommandError> {
@@ -67,7 +74,7 @@ impl Database {
         let last_attempt = record.attempts + ATTEMPTS;
         loop {
             record.attempts += 1;
-            match self.attempt(command, deadline).await {
+            match self.attempt(caller, command, deadline).await {
                 Err(error) if error.can_retry() && record.attempts < last_attempt => {
                     let pause = random_pause(record.attempts);
                     if Instant::now() + pause >= deadline {
@@ -82,6 +89,7 @@ impl Database {
 
     async fn attempt<C: Command>(
         &self,
+        caller: &Caller,
         command: &C,
         deadline: Instant,
     ) -> Result<C::Output, CommandError> {
@@ -89,9 +97,12 @@ impl Database {
         let transaction = timeout_at(deadline, self.write.begin())
             .await
             .map_err(too_late)??;
-        let mut tx = Tx::new(transaction);
+        let mut tx = Tx::new(caller.clone(), transaction);
         let change = async {
-            set_limit(&mut tx, deadline).await?;
+            // This also limits the time in PostgreSQL. Without that, it would continue a query after we
+            // stop waiting, and keep its locks.
+            let left = deadline.saturating_duration_since(Instant::now());
+            check(tx.db(), caller, C::ACCESS, C::NAME, left).await?;
             let output = command.run(&mut tx).await?;
             tx.check(C::NAME).await?;
             Ok::<_, CommandError>(output)
@@ -107,18 +118,6 @@ impl Database {
             Err(_) => Err(CommandError::UnknownResult),
         }
     }
-}
-
-/// Without this, PostgreSQL would continue a query after we stop waiting, and keep its locks.
-async fn set_limit(tx: &mut Tx, deadline: Instant) -> Result<(), CommandError> {
-    let left = deadline.saturating_duration_since(Instant::now());
-    // 0 would mean no limit.
-    let milliseconds = left.as_millis().max(1);
-    sqlx::query("SELECT set_config('transaction_timeout', $1, true)")
-        .bind(milliseconds.to_string())
-        .execute(tx.db())
-        .await?;
-    Ok(())
 }
 
 /// 10 to 50 ms after the first attempt, and twice that after the second. Random, so that two

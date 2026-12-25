@@ -25,6 +25,7 @@ pub struct RenamePerson {
 
 impl Command for RenamePerson {
     const NAME: &'static str = "people.rename_person";
+    const ACCESS: Access = Access::Needs(&EDIT);
     type Output = Version;
 
     fn validate(&self, problems: &mut Problems) {
@@ -66,15 +67,15 @@ use ecomminux_kernel::command::{Command, CommandError, Problems, Tx, Version};
     async fn the_second_of_two_edits_is_refused(db: PgPool) {
         let database = database(&db).await;
         let name = "Anna".to_owned();
-        let id = database.execute(&AddPerson { name }).await.unwrap();
+        let id = database.execute(&TEST, &AddPerson { name }).await.unwrap();
         let rename = |name: &str| RenamePerson {
             id,
             version: Version::new(1),
             name: name.to_owned(),
         };
-        let first = database.execute(&rename("Anne")).await;
+        let first = database.execute(&TEST, &rename("Anne")).await;
         assert_eq!(first, Ok(Version::new(2)));
-        let second = database.execute(&rename("Hanna")).await;
+        let second = database.execute(&TEST, &rename("Hanna")).await;
         assert_eq!(second.unwrap_err().kind(), "conflict");
     }
 ```
@@ -88,6 +89,12 @@ cargo test -p hello
 ```
 
 Each test gets its own empty database, so your data is safe. HTTP endpoints for commands come with spec F9.
+
+## Say who may run it
+
+`ACCESS` names the permission that the caller needs. `EDIT` is declared at the top of the file. A command without
+`ACCESS` does not compile. In the tests, the caller `TEST` is the platform itself, which may do everything. See
+[Control access](control-access.md).
 
 ## Say what changed
 
@@ -121,8 +128,8 @@ A caller that loses the answer does not know what happened. With a retry key, it
 again. The work is done once, and a repeat gets the first answer:
 
 ```rust
-let key = RetryKey::new("staff 1", "7f3c-91aa")?; // who sends it, and a new text for each action
-let answer = database.execute_once(&key, &AddPerson { name }).await?;
+let key = RetryKey::new("7f3c-91aa")?; // a new text for each action
+let answer = database.execute_once(&caller, &key, &AddPerson { name }).await?;
 answer.output;   // the ID from the first time
 answer.repeated; // true if an earlier copy did the work
 ```
@@ -130,6 +137,7 @@ answer.repeated; // true if an earlier copy did the work
 For this, the command needs `#[derive(Serialize)]`, and its output needs `Serialize` and `Deserialize`.
 
 - The answer is saved for 24 hours. Never put a password or a secret token in it.
+- Each caller has its own keys, so two callers can choose the same text.
 - A key used for another request gives the error `KeyReused`.
 - When you add a field to a command later, make it an `Option` with
   `#[serde(skip_serializing_if = "Option::is_none")]`. If not, a request from before your update is refused

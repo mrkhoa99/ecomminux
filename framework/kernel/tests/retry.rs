@@ -9,6 +9,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::{Duration, Instant};
 
+use ecomminux_kernel::access::{Access, Caller};
 use ecomminux_kernel::command::{
     Answer, Command, CommandError, Database, KEEP_REQUESTS, Problems, RetryKey, Temporary, Tx,
 };
@@ -20,6 +21,8 @@ use tokio::task::JoinSet;
 use tokio::time::{sleep, timeout};
 
 use support::proxy;
+
+static TEST: Caller = Caller::system("test");
 
 async fn prepare(db: &PgPool) -> Database {
     let registry = Registry::new(vec![]).unwrap();
@@ -43,7 +46,7 @@ async fn number(db: &PgPool, sql: &'static str) -> i64 {
 const PLACED: &str = "SELECT count(*) FROM placed";
 
 fn key(text: &str) -> RetryKey {
-    RetryKey::new("customer 1", text).unwrap()
+    RetryKey::new(text).unwrap()
 }
 
 #[derive(Clone, Copy, Default, PartialEq)]
@@ -80,6 +83,7 @@ fn order(cart: i64) -> PlaceOrder {
 
 impl Command for PlaceOrder {
     const NAME: &'static str = "order.place";
+    const ACCESS: Access = Access::Public;
     type Output = i64;
 
     fn validate(&self, problems: &mut Problems) {
@@ -123,21 +127,30 @@ fn repeat<T>(output: T) -> Result<Answer<T>, CommandError> {
 #[sqlx::test]
 async fn a_repeat_gets_the_first_answer_and_changes_nothing(db: PgPool) {
     let database = prepare(&db).await;
-    assert_eq!(database.execute_once(&key("a"), &order(7)).await, first(1));
+    assert_eq!(
+        database.execute_once(&TEST, &key("a"), &order(7)).await,
+        first(1)
+    );
     for _ in 0..3 {
-        assert_eq!(database.execute_once(&key("a"), &order(7)).await, repeat(1));
+        assert_eq!(
+            database.execute_once(&TEST, &key("a"), &order(7)).await,
+            repeat(1)
+        );
     }
     assert_eq!(number(&db, PLACED).await, 1);
     assert_eq!(number(&db, "SELECT count(*) FROM kernel.change").await, 1);
     // Without a key, or with another one, it is a new order.
-    assert_eq!(database.execute(&order(7)).await, Ok(2));
-    assert_eq!(database.execute_once(&key("b"), &order(7)).await, first(3));
+    assert_eq!(database.execute(&TEST, &order(7)).await, Ok(2));
+    assert_eq!(
+        database.execute_once(&TEST, &key("b"), &order(7)).await,
+        first(3)
+    );
 }
 
 #[sqlx::test]
 async fn a_failed_request_does_not_use_up_its_key(db: PgPool) {
     let database = prepare(&db).await;
-    let invalid = database.execute_once(&key("a"), &order(-1)).await;
+    let invalid = database.execute_once(&TEST, &key("a"), &order(-1)).await;
     assert_eq!(invalid.unwrap_err().kind(), "invalid_input");
     for (trouble, kind) in [
         (Trouble::Error, "conflict"),
@@ -149,11 +162,17 @@ async fn a_failed_request_does_not_use_up_its_key(db: PgPool) {
             bad_attempts: u32::MAX,
             ..order(7)
         };
-        let error = database.execute_once(&key("a"), &bad).await.unwrap_err();
+        let error = database
+            .execute_once(&TEST, &key("a"), &bad)
+            .await
+            .unwrap_err();
         assert_eq!(error.kind(), kind);
         assert_eq!(number(&db, "SELECT count(*) FROM kernel.request").await, 0);
     }
-    let answer = database.execute_once(&key("a"), &order(7)).await.unwrap();
+    let answer = database
+        .execute_once(&TEST, &key("a"), &order(7))
+        .await
+        .unwrap();
     assert!(!answer.repeated);
     assert_eq!(number(&db, PLACED).await, 1);
 }
@@ -170,11 +189,17 @@ async fn a_lost_connection_while_saving_gives_a_clear_answer(db: PgPool) {
     .await;
     let database = Database::new(through);
     let lost = order(1);
-    let answer = database.execute_once(&key("a"), &lost).await.unwrap();
+    let answer = database
+        .execute_once(&TEST, &key("a"), &lost)
+        .await
+        .unwrap();
     assert!(!answer.repeated, "the first attempt was not saved");
     assert_eq!(lost.attempts.load(Ordering::Relaxed), 2);
     let saved = order(2);
-    let answer = database.execute_once(&key("b"), &saved).await.unwrap();
+    let answer = database
+        .execute_once(&TEST, &key("b"), &saved)
+        .await
+        .unwrap();
     assert!(answer.repeated, "the first attempt was saved");
     assert_eq!(saved.attempts.load(Ordering::Relaxed), 1);
     assert_eq!(number(&db, PLACED).await, 2);
@@ -200,11 +225,11 @@ async fn an_unknown_result_is_never_reported_as_not_saved(db: PgPool) {
     .execute(&db)
     .await
     .unwrap();
-    let result = database.execute_once(&key("a"), &order(1)).await;
+    let result = database.execute_once(&TEST, &key("a"), &order(1)).await;
     assert_eq!(result, Err(CommandError::UnknownResult));
     assert_eq!(number(&db, PLACED).await, 1);
     // Without a lost answer, the same trouble is a normal temporary error.
-    let result = database.execute_once(&key("b"), &order(1)).await;
+    let result = database.execute_once(&TEST, &key("b"), &order(1)).await;
     let unavailable = CommandError::Temporary(Temporary::Unavailable);
     assert_eq!(result, Err(unavailable));
 }
@@ -230,7 +255,7 @@ async fn a_thousand_requests_with_failures_have_one_effect_each(db: PgPool) {
                 order.trouble = troubles[(choice % 4) as usize];
                 order.bad_attempts = u32::MAX;
             }
-            let work = database.execute_once(&key, &order);
+            let work = database.execute_once(&TEST, &key, &order);
             // Sometimes the caller leaves before it gets the answer.
             let patience = if send == 0 && (choice / 12).is_multiple_of(4) {
                 Duration::from_micros(choice / 48 % 6000)
@@ -295,7 +320,12 @@ async fn copies_sent_together_have_one_effect_and_one_answer(db: PgPool) {
         for _ in 0..5 {
             let database = database.clone();
             let key = key(&format!("cart {cart}"));
-            copies.spawn(async move { database.execute_once(&key, &order(cart)).await.unwrap() });
+            copies.spawn(async move {
+                database
+                    .execute_once(&TEST, &key, &order(cart))
+                    .await
+                    .unwrap()
+            });
         }
         let answers = copies.join_all().await;
         let firsts = answers.iter().filter(|answer| !answer.repeated).count();
@@ -321,7 +351,7 @@ async fn a_copy_waits_for_the_first_one_and_other_keys_do_not(db: PgPool) {
         };
         let start = |order: PlaceOrder| {
             let (database, key) = (database.clone(), key(&name));
-            tokio::spawn(async move { database.execute_once(&key, &order).await })
+            tokio::spawn(async move { database.execute_once(&TEST, &key, &order).await })
         };
         let running = start(running);
         made.notified().await;
@@ -330,7 +360,7 @@ async fn a_copy_waits_for_the_first_one_and_other_keys_do_not(db: PgPool) {
         let quick = order(8);
         timeout(
             Duration::from_secs(3),
-            database.execute_once(&other, &quick),
+            database.execute_once(&TEST, &other, &quick),
         )
         .await
         .expect("another key must not wait")
@@ -359,6 +389,7 @@ struct Impatient;
 
 impl Command for Impatient {
     const NAME: &'static str = "order.impatient";
+    const ACCESS: Access = Access::Public;
     const LIMIT: Duration = Duration::from_millis(400);
     type Output = ();
     async fn run(&self, tx: &mut Tx) -> Result<(), CommandError> {
@@ -371,18 +402,18 @@ impl Command for Impatient {
 async fn a_copy_does_not_wait_longer_than_the_time_limit(db: PgPool) {
     let database = prepare(&db).await;
     let mut open = db.begin().await.unwrap();
-    sqlx::raw_sql("INSERT INTO kernel.request VALUES ('customer 1', 'a', 'x')")
+    sqlx::raw_sql("INSERT INTO kernel.request VALUES ('system test', 'a', 'x')")
         .execute(&mut *open)
         .await
         .unwrap();
     let start = Instant::now();
-    let result = database.execute_once(&key("a"), &Impatient).await;
+    let result = database.execute_once(&TEST, &key("a"), &Impatient).await;
     let too_long = CommandError::Temporary(Temporary::TimeLimit);
     assert_eq!(result, Err(too_long));
     assert!(start.elapsed() < Duration::from_secs(2));
     open.rollback().await.unwrap();
     assert_eq!(
-        database.execute_once(&key("a"), &Impatient).await,
+        database.execute_once(&TEST, &key("a"), &Impatient).await,
         first(())
     );
 }
@@ -396,32 +427,45 @@ async fn a_key_works_for_one_request_of_one_caller(db: PgPool) {
     }
     impl Command for CancelOrder {
         const NAME: &'static str = "order.cancel";
+        const ACCESS: Access = Access::Public;
         type Output = i64;
         async fn run(&self, _: &mut Tx) -> Result<i64, CommandError> {
             panic!("must not run for cart {}", self.cart)
         }
     }
     let database = prepare(&db).await;
-    let answer = database.execute_once(&key("a"), &order(7)).await;
+    let answer = database.execute_once(&TEST, &key("a"), &order(7)).await;
     assert_eq!(answer, first(1));
-    let reused = database.execute_once(&key("a"), &order(8)).await;
+    let reused = database.execute_once(&TEST, &key("a"), &order(8)).await;
     assert_eq!(reused, Err(CommandError::KeyReused));
     let reused = database
-        .execute_once(&key("a"), &CancelOrder { cart: 7 })
+        .execute_once(&TEST, &key("a"), &CancelOrder { cart: 7 })
         .await;
     assert_eq!(reused, Err(CommandError::KeyReused));
     assert_eq!(number(&db, PLACED).await, 1);
     // The key still works for its own request, and another caller can choose the same one.
-    assert_eq!(database.execute_once(&key("a"), &order(7)).await, repeat(1));
-    let other = RetryKey::new("customer 2", "a").unwrap();
-    assert_eq!(database.execute_once(&other, &order(7)).await, first(2));
+    assert_eq!(
+        database.execute_once(&TEST, &key("a"), &order(7)).await,
+        repeat(1)
+    );
+    let visitor = |id: &str| Caller::visitor(id);
+    for (id, answer) in [("1", first(2)), ("2", first(3)), ("1", repeat(2))] {
+        let result = database
+            .execute_once(&visitor(id), &key("a"), &order(7))
+            .await;
+        assert_eq!(result, answer, "visitor {id}");
+    }
+    // Visitors without an ID would share their keys.
+    let nobody = database
+        .execute_once(&visitor(""), &key("a"), &order(7))
+        .await;
+    assert_eq!(nobody.unwrap_err().kind(), "internal");
 
     for bad in [String::new(), "x".repeat(256), "a\0b".to_owned()] {
-        let error = RetryKey::new("customer 1", bad).unwrap_err();
+        let error = RetryKey::new(bad).unwrap_err();
         assert_eq!(error.kind(), "invalid_input");
     }
-    assert!(RetryKey::new("customer 1", "é".repeat(255)).is_ok());
-    assert_eq!(RetryKey::new("", "a").unwrap_err().kind(), "internal");
+    assert!(RetryKey::new("é".repeat(255)).is_ok());
 }
 
 #[sqlx::test]
@@ -439,6 +483,7 @@ async fn the_input_is_not_saved_and_the_answer_can_be_anything(db: PgPool) {
     }
     impl Command for Register {
         const NAME: &'static str = "customer.register";
+        const ACCESS: Access = Access::Public;
         type Output = Welcome;
         async fn run(&self, tx: &mut Tx) -> Result<Welcome, CommandError> {
             tx.nothing_to_record();
@@ -453,9 +498,12 @@ async fn the_input_is_not_saved_and_the_answer_can_be_anything(db: PgPool) {
         extra: (0..20).map(|n| (n.to_string(), "Hanoi".into())).collect(),
     };
     let database = prepare(&db).await;
-    let answer = database.execute_once(&key("a"), &register()).await.unwrap();
+    let answer = database
+        .execute_once(&TEST, &key("a"), &register())
+        .await
+        .unwrap();
     for _ in 0..20 {
-        let again = database.execute_once(&key("a"), &register()).await;
+        let again = database.execute_once(&TEST, &key("a"), &register()).await;
         assert_eq!(again, repeat(answer.output.clone()));
     }
     let leaks = "SELECT count(*) FROM kernel.request r
@@ -467,7 +515,7 @@ async fn the_input_is_not_saved_and_the_answer_can_be_anything(db: PgPool) {
         .execute(&db)
         .await
         .unwrap();
-    let result = database.execute_once(&key("a"), &register()).await;
+    let result = database.execute_once(&TEST, &key("a"), &register()).await;
     assert_eq!(result, Err(CommandError::AlreadyDone));
 }
 
@@ -475,7 +523,7 @@ async fn the_input_is_not_saved_and_the_answer_can_be_anything(db: PgPool) {
 async fn old_keys_are_removed_and_newer_ones_still_work(db: PgPool) {
     let database = prepare(&db).await;
     for name in ["old", "new"] {
-        let answer = database.execute_once(&key(name), &order(1)).await;
+        let answer = database.execute_once(&TEST, &key(name), &order(1)).await;
         assert!(!answer.unwrap().repeated);
     }
     sqlx::raw_sql(
@@ -488,9 +536,9 @@ async fn old_keys_are_removed_and_newer_ones_still_work(db: PgPool) {
     .unwrap();
     let removed = database.remove_old_requests(KEEP_REQUESTS).await;
     assert_eq!(removed, Ok(10_002));
-    let new = database.execute_once(&key("new"), &order(1)).await;
+    let new = database.execute_once(&TEST, &key("new"), &order(1)).await;
     assert_eq!(new, repeat(2));
     // After the keeping time, the same request counts as new.
-    let old = database.execute_once(&key("old"), &order(1)).await;
+    let old = database.execute_once(&TEST, &key("old"), &order(1)).await;
     assert!(!old.unwrap().repeated);
 }

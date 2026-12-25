@@ -2,10 +2,12 @@ use sqlx::postgres::PgConnection;
 use sqlx::{Postgres, Transaction};
 
 use super::{Command, CommandError, Problems};
+use crate::access::Caller;
 
 /// The open transaction of a command. Only [`Database::execute`](super::Database::execute) can make
 /// one, and only it can save.
 pub struct Tx {
+    caller: Caller,
     transaction: Transaction<'static, Postgres>,
     failed: bool,
     entries: Vec<Entry>,
@@ -20,13 +22,19 @@ struct Entry {
 }
 
 impl Tx {
-    pub(super) fn new(transaction: Transaction<'static, Postgres>) -> Self {
+    pub(super) fn new(caller: Caller, transaction: Transaction<'static, Postgres>) -> Self {
         Self {
+            caller,
             transaction,
             failed: false,
             entries: Vec::new(),
             stated: false,
         }
+    }
+
+    /// Who the request comes from. Use it for questions such as "is this order yours?".
+    pub fn caller(&self) -> &Caller {
+        &self.caller
     }
 
     /// The connection, for sqlx queries. Do not run `COMMIT` or `ROLLBACK` on it.

@@ -5,6 +5,7 @@ use sqlx::{ConnectOptions, PgExecutor};
 use tokio::time::timeout;
 
 use super::Change;
+use crate::access::{Access, Caller};
 use crate::command::{Command, CommandError, Database, Temporary, Tx};
 
 /// The longest wait for one answer about the log or the position.
@@ -241,7 +242,7 @@ impl Reader {
     }
 
     /// Runs a command and finishes the batch in the same transaction, so the command's changes are
-    /// saved exactly once.
+    /// saved exactly once. The caller is the system, with the name of the reader.
     pub async fn finish_with<C: Command>(
         &mut self,
         batch: &Batch,
@@ -249,7 +250,7 @@ impl Reader {
     ) -> Result<C::Output, ReaderError> {
         Ok(self
             .database
-            .execute(&FinishWith { batch, command })
+            .execute(&Caller::system(self.name), &FinishWith { batch, command })
             .await?)
     }
 
@@ -302,6 +303,7 @@ struct FinishWith<'a, C> {
 
 impl<C: Command> Command for FinishWith<'_, C> {
     const NAME: &'static str = C::NAME;
+    const ACCESS: Access = C::ACCESS;
     const LIMIT: Duration = C::LIMIT;
     type Output = C::Output;
 

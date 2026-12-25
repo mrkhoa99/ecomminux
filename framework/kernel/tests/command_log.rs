@@ -7,13 +7,17 @@ use std::io::Write;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+use ecomminux_kernel::access::{Access, Caller};
 use ecomminux_kernel::command::{Command, CommandError, Database, Tx};
 use sqlx::postgres::PgPool;
+
+static TEST: Caller = Caller::system("test");
 
 struct Greet(Result<&'static str, CommandError>);
 
 impl Command for Greet {
     const NAME: &'static str = "customer.greet";
+    const ACCESS: Access = Access::Public;
     type Output = ();
     async fn run(&self, tx: &mut Tx) -> Result<(), CommandError> {
         sqlx::query("SELECT $1")
@@ -51,6 +55,7 @@ async fn the_record_has_the_result_and_no_personal_data(db: PgPool) {
     struct Secret(&'static str);
     impl Command for Secret {
         const NAME: &'static str = "customer.secret";
+        const ACCESS: Access = Access::Public;
         type Output = ();
         async fn run(&self, tx: &mut Tx) -> Result<(), CommandError> {
             sqlx::query(self.0)
@@ -77,7 +82,7 @@ async fn the_record_has_the_result_and_no_personal_data(db: PgPool) {
 
     // The input is personal data here, and it must not be in any line.
     database
-        .execute(&Greet(Ok("anna@example.com")))
+        .execute(&TEST, &Greet(Ok("anna@example.com")))
         .await
         .unwrap();
     let line = log.take();
@@ -91,7 +96,7 @@ async fn the_record_has_the_result_and_no_personal_data(db: PgPool) {
     }
     assert!(!line.contains("anna"), "{line}");
     let refused = Greet(Err(CommandError::Conflict("on purpose")));
-    database.execute(&refused).await.unwrap_err();
+    database.execute(&TEST, &refused).await.unwrap_err();
     assert!(log.take().contains("result=\"conflict\""));
 
     for (sql, cause) in [
@@ -105,7 +110,7 @@ async fn the_record_has_the_result_and_no_personal_data(db: PgPool) {
             "database error 42703: column",
         ),
     ] {
-        let error = database.execute(&Secret(sql)).await.unwrap_err();
+        let error = database.execute(&TEST, &Secret(sql)).await.unwrap_err();
         let line = log.take();
         assert!(line.contains(cause) && line.contains("ERROR"), "{line}");
         assert!(!line.contains("anna"), "{line}");
@@ -113,6 +118,6 @@ async fn the_record_has_the_result_and_no_personal_data(db: PgPool) {
     }
 
     let greet = Greet(Ok("anna"));
-    let _ = tokio::time::timeout(Duration::ZERO, database.execute(&greet)).await;
+    let _ = tokio::time::timeout(Duration::ZERO, database.execute(&TEST, &greet)).await;
     assert!(log.take().contains("result=\"caller_left\""));
 }

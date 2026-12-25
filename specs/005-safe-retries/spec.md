@@ -109,7 +109,7 @@ A developer uses a key by mistake for another request. The platform refuses it, 
 
 - The caller makes a new key for each new action, and uses the same key only to send that action again.
 - After the keeping time, a key counts as new. A request sent again later than that can have a second effect.
-- F6 decides who the caller is. Until then, the code that runs a command names the caller.
+- F6 decides who the caller is.
 - F9 decides how a key is sent over HTTP, and which requests must have one.
 - This covers changes in the shop's database. Payment providers and other outside services need their own key, and that belongs to the payment specs.
 - Some answers can contain personal data, so they are removed after the keeping time. F14 runs the removal on a schedule.

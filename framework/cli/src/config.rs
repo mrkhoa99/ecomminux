@@ -17,6 +17,8 @@ pub(crate) struct Cli {
 pub(crate) enum Command {
     /// Set up storage, then answer requests, do background work, or both
     Run(RunArgs),
+    /// Set up storage, create a staff member who may do everything, and print the ID
+    AddOwner(AddOwnerArgs),
 }
 
 #[derive(Args)]
@@ -25,11 +27,8 @@ pub(crate) struct RunArgs {
     #[arg(long, env = "ECOMMINUX_ROLE", value_enum, default_value_t = Role::All)]
     pub(crate) role: Role,
 
-    /// PostgreSQL address. Prefer the environment, because other users can see flags
-    // It holds a password: hide it in the help, and check it ourselves, because clap repeats a wrong
-    // value in its message.
-    #[arg(long, env = "DATABASE_URL", hide_env_values = true)]
-    database_url: String,
+    #[command(flatten)]
+    pub(crate) database: DatabaseArgs,
 
     /// Public address, for the roles "server" and "all"
     #[arg(long, env = "ECOMMINUX_LISTEN", default_value = "127.0.0.1:4000")]
@@ -38,15 +37,34 @@ pub(crate) struct RunArgs {
     /// Operator address, for health and status. Do not make it public
     #[arg(long, env = "ECOMMINUX_OPS_LISTEN", default_value = "127.0.0.1:4001")]
     pub(crate) ops_listen: SocketAddr,
+}
+
+#[derive(Args)]
+pub(crate) struct AddOwnerArgs {
+    /// The name that other staff see
+    #[arg(long)]
+    pub(crate) name: String,
+
+    #[command(flatten)]
+    pub(crate) database: DatabaseArgs,
+}
+
+#[derive(Args)]
+pub(crate) struct DatabaseArgs {
+    /// PostgreSQL address. Prefer the environment, because other users can see flags
+    // It holds a password: hide it in the help, and check it ourselves, because clap repeats a wrong
+    // value in its message.
+    #[arg(long, env = "DATABASE_URL", hide_env_values = true)]
+    database_url: String,
 
     /// How many seconds to wait for the database at start
     #[arg(long, env = "ECOMMINUX_DATABASE_WAIT", default_value_t = 30)]
     database_wait: u64,
 }
 
-impl RunArgs {
+impl DatabaseArgs {
     /// The error has no details on purpose, because the address holds a password.
-    pub(crate) fn database(&self) -> Result<PgConnectOptions, InvalidDatabaseUrl> {
+    pub(crate) fn options(&self) -> Result<PgConnectOptions, InvalidDatabaseUrl> {
         let url = &self.database_url;
         if !url.starts_with("postgres://") && !url.starts_with("postgresql://") {
             return Err(InvalidDatabaseUrl);
@@ -54,7 +72,7 @@ impl RunArgs {
         PgConnectOptions::from_str(url).map_err(|_| InvalidDatabaseUrl)
     }
 
-    pub(crate) fn database_wait(&self) -> Duration {
+    pub(crate) fn wait(&self) -> Duration {
         Duration::from_secs(self.database_wait)
     }
 }

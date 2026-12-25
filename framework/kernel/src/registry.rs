@@ -26,6 +26,24 @@ pub enum RegistryError {
          because a failed change must leave nothing behind"
     )]
     ChangeWithoutTransaction { module: &'static str, change: i64 },
+    #[error(
+        "module \"{module}\", permission {permission:?}: the name must be \"{module}.\" and 1 to 40 \
+         lowercase letters, digits or underscores, starting with a letter"
+    )]
+    InvalidPermission {
+        module: &'static str,
+        permission: &'static str,
+    },
+    #[error("module \"{module}\" declares the permission \"{permission}\" twice")]
+    DuplicatePermission {
+        module: &'static str,
+        permission: &'static str,
+    },
+    #[error("module \"{module}\", permission \"{permission}\": the description is empty")]
+    PermissionWithoutDescription {
+        module: &'static str,
+        permission: &'static str,
+    },
 }
 
 /// The checked module list. Each module comes after the modules it needs.
@@ -36,6 +54,7 @@ impl Registry {
         check_names(&modules)?;
         check_needs(&modules)?;
         check_changes(&modules)?;
+        check_permissions(&modules)?;
         sort(modules).map(Self)
     }
 
@@ -60,12 +79,16 @@ fn check_names(modules: &[Box<dyn Module>]) -> Result<(), RegistryError> {
 
 /// Names become part of SQL text, so this is also a security check.
 fn is_valid_name(name: &str) -> bool {
+    is_word(name)
+        && !name.starts_with("pg_")
+        && !["public", "information_schema", "kernel"].contains(&name)
+}
+
+fn is_word(name: &str) -> bool {
     let allowed = |c: char| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_';
     name.starts_with(|c: char| c.is_ascii_lowercase())
         && name.len() <= MAX_NAME_LENGTH
         && name.chars().all(allowed)
-        && !name.starts_with("pg_")
-        && !["public", "information_schema", "kernel"].contains(&name)
 }
 
 fn check_needs(modules: &[Box<dyn Module>]) -> Result<(), RegistryError> {
@@ -92,6 +115,39 @@ fn check_changes(modules: &[Box<dyn Module>]) -> Result<(), RegistryError> {
                 module: module.name(),
                 change: change.version,
             });
+        }
+    }
+    Ok(())
+}
+
+/// Two modules cannot declare the same permission, because its name starts with the module's name.
+fn check_permissions(modules: &[Box<dyn Module>]) -> Result<(), RegistryError> {
+    for module in modules {
+        let mut seen = HashSet::new();
+        let name = module.name();
+        for declared in module.permissions() {
+            let permission = declared.name();
+            let right = permission
+                .strip_prefix(name)
+                .and_then(|rest| rest.strip_prefix('.'));
+            if !right.is_some_and(is_word) {
+                return Err(RegistryError::InvalidPermission {
+                    module: name,
+                    permission,
+                });
+            }
+            if !seen.insert(permission) {
+                return Err(RegistryError::DuplicatePermission {
+                    module: name,
+                    permission,
+                });
+            }
+            if declared.description().trim().is_empty() {
+                return Err(RegistryError::PermissionWithoutDescription {
+                    module: name,
+                    permission,
+                });
+            }
         }
     }
     Ok(())
@@ -138,6 +194,7 @@ mod tests {
     use sqlx::{AssertSqlSafe, SqlSafeStr};
 
     use super::*;
+    use crate::access::Permission;
 
     struct Fake(&'static str, &'static [&'static str]);
 
@@ -257,5 +314,44 @@ mod tests {
             change: 7,
         };
         assert_eq!(error, expected);
+    }
+
+    #[test]
+    fn a_wrong_permission_is_named() {
+        struct Shop(&'static [Permission]);
+        impl Module for Shop {
+            fn name(&self) -> &'static str {
+                "shop"
+            }
+            fn permissions(&self) -> &'static [Permission] {
+                self.0
+            }
+        }
+        const EDIT: Permission = Permission::new("shop.edit", "Edit");
+        const EMPTY: Permission = Permission::new("shop.view", " ");
+        const WRONG: [&[Permission]; 6] = [
+            &[Permission::new("edit", "x")],
+            &[Permission::new("other.edit", "x")],
+            &[Permission::new("shopedit", "x")],
+            &[Permission::new("shop.", "x")],
+            &[Permission::new("shop.Edit", "x")],
+            &[Permission::new("shop.edit.all", "x")],
+        ];
+        let check = |list| Registry::new(vec![Box::new(Shop(list))]).map(|_| ());
+        assert_eq!(check(&[EDIT]), Ok(()));
+        for list in WRONG {
+            let expected = RegistryError::InvalidPermission {
+                module: "shop",
+                permission: list[0].name(),
+            };
+            assert_eq!(check(list), Err(expected));
+        }
+        let twice = check(&[EDIT, EDIT]).unwrap_err();
+        assert_eq!(
+            twice.to_string(),
+            "module \"shop\" declares the permission \"shop.edit\" twice"
+        );
+        let empty = check(&[EMPTY]).unwrap_err().to_string();
+        assert!(empty.contains("\"shop.view\""), "{empty}");
     }
 }

@@ -5,13 +5,13 @@ The names are final when this spec is done.
 ## Running a command once
 
 ```rust
-let key = RetryKey::new("customer 42", "7f3c-91aa")?;
-let answer = database.execute_once(&key, &PlaceOrder { cart }).await?;
+let key = RetryKey::new("7f3c-91aa")?;
+let answer = database.execute_once(&caller, &key, &PlaceOrder { cart }).await?;
 answer.output;    // what the command returned the first time
 answer.repeated;  // true if an earlier copy did the work
 ```
 
-The first argument names the caller. Use an ID, not a name or an email address. F6 will supply it.
+Each caller has its own keys. Spec F6 defines the caller.
 
 The command and its output need `serde`:
 
