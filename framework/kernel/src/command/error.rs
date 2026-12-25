@@ -63,6 +63,9 @@ impl fmt::Debug for Internal {
     }
 }
 
+/// PostgreSQL refuses everything after an error, until the transaction ends.
+const IGNORED: &str = "the command ignored a database error";
+
 impl CommandError {
     /// `text` goes to the log, and callers never see it. Do not put input or personal data in it.
     pub fn internal(text: impl Into<String>) -> Self {
@@ -83,6 +86,11 @@ impl CommandError {
             Self::UnknownResult => "unknown_result",
             Self::Internal(_) => "internal",
         }
+    }
+
+    /// Did an earlier statement fail, and nobody said so?
+    pub(crate) fn is_after_ignored(&self) -> bool {
+        matches!(self, Self::Internal(internal) if internal.0 == IGNORED)
     }
 
     /// Trying again at once can help only when nothing was saved and the cause may be gone.
@@ -138,7 +146,7 @@ fn from_database(error: &dyn DatabaseError) -> CommandError {
         "25P04" | "57014" => CommandError::Temporary(Temporary::TimeLimit),
         // The server is stopping or starting, or the connection was ended.
         "57P01" | "57P02" | "57P03" => CommandError::Temporary(Temporary::Unavailable),
-        "25P02" => CommandError::internal("the command ignored a database error"),
+        "25P02" => CommandError::internal(IGNORED),
         _ => {
             let mut text = format!("database error {code}");
             if let Some(constraint) = error.constraint() {

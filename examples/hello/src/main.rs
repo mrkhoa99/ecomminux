@@ -1,9 +1,10 @@
-//! A sample project with two small modules. Copy it to start your own.
+//! A sample project with three small modules. Copy it to start your own.
 
 use std::process::ExitCode;
 
 use ecomminux_kernel::{Migrator, Module};
 use hello::people::People;
+use hello::short_names::ShortNames;
 
 struct Greeting;
 
@@ -20,6 +21,11 @@ impl Module for Greeting {
 }
 
 fn main() -> ExitCode {
-    // The order here does not matter. `People` is set up first, because `Greeting` needs it.
-    ecomminux_cli::run(vec![Box::new(Greeting), Box::new(People)])
+    // `People` is set up first, because the others need it. Otherwise this order counts, for setup and
+    // for hooks.
+    ecomminux_cli::run(vec![
+        Box::new(Greeting),
+        Box::new(People),
+        Box::new(ShortNames),
+    ])
 }

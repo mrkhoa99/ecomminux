@@ -63,7 +63,7 @@ async fn a_key_is_in_neither_the_database_nor_the_log(db: PgPool) {
     set_up(&registry, &db.connect_options(), &Status::new(&registry))
         .await
         .unwrap();
-    let database = Database::new((*db.connect_options()).clone());
+    let database = Database::new((*db.connect_options()).clone(), &registry);
     let name = "Stock".to_owned();
     let caller = database.execute(&TEST, &AddApp { name }).await.unwrap();
     let mut keys = Vec::new();

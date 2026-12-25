@@ -8,7 +8,8 @@ use std::time::Duration;
 use ecomminux_kernel::access::{Access, AddStaff, Caller, MANAGE_ACCESS};
 use ecomminux_kernel::api::{Endpoint, Method};
 use ecomminux_kernel::command::{Command, CommandError, Database, RetryKey, Tx};
-use ecomminux_kernel::{Migrator, Module};
+use ecomminux_kernel::hook::{CheckPlace, Checking, Hook, Place};
+use ecomminux_kernel::{Migrator, Module, Registry};
 use sqlx::migrate::{Migration, MigrationType};
 use sqlx::postgres::PgConnectOptions;
 use sqlx::{AssertSqlSafe, SqlSafeStr};
@@ -18,6 +19,30 @@ struct Sample {
     needs: &'static [&'static str],
     sql: &'static str,
     endpoints: fn() -> Vec<Endpoint>,
+    places: fn() -> Vec<Place>,
+}
+
+const SAVE: CheckPlace<Note> = CheckPlace::new("first.save", "Before a note is saved");
+const OLD: CheckPlace<Note> =
+    CheckPlace::new("first.old_save", "Before a note is saved").replaced_by("first.save");
+
+/// Joins in at the places of the module `first`.
+struct Joins {
+    name: &'static str,
+    hooks: fn() -> Vec<Hook>,
+}
+
+impl Module for Joins {
+    fn name(&self) -> &'static str {
+        self.name
+    }
+    fn hooks(&self) -> Vec<Hook> {
+        (self.hooks)()
+    }
+}
+
+async fn allow(_: Checking<'_, Note>) -> Result<(), CommandError> {
+    Ok(())
 }
 
 impl Module for Sample {
@@ -29,6 +54,9 @@ impl Module for Sample {
     }
     fn endpoints(&self) -> Vec<Endpoint> {
         (self.endpoints)()
+    }
+    fn places(&self) -> Vec<Place> {
+        (self.places)()
     }
     fn migrations(&self) -> Option<Migrator> {
         let sql = AssertSqlSafe(self.sql).into_sql_str();
@@ -124,7 +152,10 @@ fn run_commands() -> ExitCode {
     let result: Result<(), CommandError> = runtime.block_on(async {
         let url = std::env::var("DATABASE_URL").expect("DATABASE_URL");
         let options: PgConnectOptions = url.parse().expect("a valid DATABASE_URL");
-        let database = Database::new(options.application_name("audit test"));
+        let database = Database::new(
+            options.application_name("audit test"),
+            &Registry::new(vec![]).expect("an empty list"),
+        );
         let name = "Anna".to_owned();
         let staff = AddStaff { name };
         let id = database.execute(&Caller::system("test"), &staff).await?;
@@ -148,7 +179,10 @@ fn run_command(once: bool) -> ExitCode {
     let runtime = tokio::runtime::Runtime::new().expect("a runtime");
     let result = runtime.block_on(async {
         let url = std::env::var("DATABASE_URL").expect("DATABASE_URL");
-        let database = Database::new(url.parse().expect("a valid DATABASE_URL"));
+        let database = Database::new(
+            url.parse().expect("a valid DATABASE_URL"),
+            &Registry::new(vec![]).expect("an empty list"),
+        );
         let caller = Caller::system("test");
         if once {
             let key = RetryKey::new("always the same")?;
@@ -172,12 +206,14 @@ fn main() -> ExitCode {
         needs: &[],
         sql,
         endpoints: Vec::new,
+        places: Vec::new,
     };
     let second = Sample {
         name: "second",
         needs: &["first"],
         sql: "CREATE TABLE item (id bigint); INSERT INTO item SELECT id FROM first.item;",
         endpoints: Vec::new,
+        places: Vec::new,
     };
     let fast = "CREATE TABLE item (id bigint); INSERT INTO item VALUES (1);";
     // Same text and checksum at every start. It is slow only while the table `slow` exists.
@@ -200,5 +236,30 @@ fn main() -> ExitCode {
         Ok("slow") => vec![second, first(slow)],
         _ => vec![second, first(fast)],
     };
-    ecomminux_cli::run(modules.into_iter().map(|m| Box::new(m) as _).collect())
+    let mut modules: Vec<Box<dyn Module>> = modules.into_iter().map(|m| Box::new(m) as _).collect();
+    match std::env::var("TEST_PROJECT").as_deref() {
+        Ok("hooks") => {
+            let places = || vec![OLD.into(), SAVE.into()];
+            modules = vec![
+                Box::new(Joins {
+                    name: "late",
+                    hooks: || vec![Hook::check(&SAVE, allow), Hook::check(&OLD, allow)],
+                }),
+                Box::new(Sample {
+                    places,
+                    ..first(fast)
+                }),
+                Box::new(Joins {
+                    name: "a_last",
+                    hooks: || vec![Hook::check(&SAVE, allow)],
+                }),
+            ];
+        }
+        Ok("unknown place") => modules.push(Box::new(Joins {
+            name: "lost",
+            hooks: || vec![Hook::check(&SAVE, allow)],
+        })),
+        _ => {}
+    }
+    ecomminux_cli::run(modules)
 }

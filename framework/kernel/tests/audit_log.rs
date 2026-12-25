@@ -80,7 +80,7 @@ async fn the_log_has_what_the_audit_record_cannot_have(db: PgPool) {
     set_up(&registry, &db.connect_options(), &Status::new(&registry))
         .await
         .unwrap();
-    let database = Database::new((*db.connect_options()).clone());
+    let database = Database::new((*db.connect_options()).clone(), &registry);
 
     let log = Log::default();
     let writer = log.clone();

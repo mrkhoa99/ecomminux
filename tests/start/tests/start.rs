@@ -5,6 +5,7 @@ mod support;
 use std::process::Command;
 use std::time::Duration;
 
+use ecomminux_kernel::Registry;
 use ecomminux_kernel::access::{AddStaff, Caller, GiveRole};
 use ecomminux_kernel::command::Database;
 use serde_json::{Value, json};
@@ -212,7 +213,10 @@ async fn an_operator_can_add_the_first_owner(db: PgPool) {
         .parse()
         .unwrap();
 
-    let database = Database::new((*db.connect_options()).clone());
+    let database = Database::new(
+        (*db.connect_options()).clone(),
+        &Registry::new(vec![]).unwrap(),
+    );
     let anna = Caller::staff(id);
     let staff = AddStaff {
         name: "Bo".to_owned(),
@@ -247,7 +251,10 @@ async fn an_operator_can_search_the_audit_record(db: PgPool) {
     };
     let (_, id, _) = run(&["add-owner", "--name", "Anna"]);
     let anna = Caller::staff(id.trim().parse().unwrap());
-    let database = Database::new((*db.connect_options()).clone());
+    let database = Database::new(
+        (*db.connect_options()).clone(),
+        &Registry::new(vec![]).unwrap(),
+    );
     let name = |name: &str| name.to_owned();
     let staff = AddStaff { name: name("Bo") };
     let bo = database.execute(&anna, &staff).await.unwrap();

@@ -1,14 +1,19 @@
+use std::sync::Arc;
+
 use sqlx::postgres::PgConnection;
 use sqlx::{Postgres, Transaction};
 
 use super::{Command, CommandError, Problems};
 use crate::access::Caller;
+use crate::hook::Hooks;
 
 /// The open transaction of a command. Only [`Database::execute`](super::Database::execute) can make
 /// one, and only it can save.
 pub struct Tx {
     caller: Caller,
     transaction: Transaction<'static, Postgres>,
+    hooks: Arc<Hooks>,
+    /// A nested command or a place has failed, so nothing can be saved.
     failed: bool,
     entries: Vec<Entry>,
     /// The result for the audit record.
@@ -24,10 +29,15 @@ struct Entry {
 }
 
 impl Tx {
-    pub(super) fn new(caller: Caller, transaction: Transaction<'static, Postgres>) -> Self {
+    pub(super) fn new(
+        caller: Caller,
+        transaction: Transaction<'static, Postgres>,
+        hooks: Arc<Hooks>,
+    ) -> Self {
         Self {
             caller,
             transaction,
+            hooks,
             failed: false,
             entries: Vec::new(),
             result: "saved",
@@ -43,6 +53,24 @@ impl Tx {
     /// The connection, for sqlx queries. Do not run `COMMIT` or `ROLLBACK` on it.
     pub fn db(&mut self) -> &mut PgConnection {
         &mut self.transaction
+    }
+
+    /// The hooks of the project, for [`AdjustPlace::run`](crate::hook::AdjustPlace::run).
+    pub fn hooks(&self) -> &Hooks {
+        &self.hooks
+    }
+
+    pub(crate) fn shared_hooks(&self) -> Arc<Hooks> {
+        Arc::clone(&self.hooks)
+    }
+
+    /// Returns the value before.
+    pub(crate) fn set_failed(&mut self, failed: bool) -> bool {
+        std::mem::replace(&mut self.failed, failed)
+    }
+
+    pub(crate) fn parts(&mut self) -> (&Caller, &mut PgConnection) {
+        (&self.caller, &mut self.transaction)
     }
 
     /// Adds a change to the change log. It is saved together with the command. `kind` is
@@ -104,7 +132,7 @@ impl Tx {
     pub(super) async fn check(&mut self, command: &str) -> Result<i64, CommandError> {
         if self.failed {
             return Err(CommandError::internal(
-                "the command ignored a failed nested command",
+                "the command ignored a failed nested command or a failed place",
             ));
         }
         self.check_stated(command)?;

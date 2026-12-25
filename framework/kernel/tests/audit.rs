@@ -37,7 +37,7 @@ async fn prepare(db: &PgPool) -> Database {
         .execute(db)
         .await
         .unwrap();
-    Database::new((*db.connect_options()).clone())
+    Database::new((*db.connect_options()).clone(), &registry)
 }
 
 async fn number(db: &PgPool, sql: &'static str) -> i64 {
@@ -351,7 +351,7 @@ async fn an_entry_is_true_when_the_connection_is_lost_while_saving(db: PgPool) {
     let through = proxy(&db.connect_options(), |commit| Some(commit == 1)).await;
     for (id, result) in [(1, "unknown_result"), (2, "saved")] {
         // A new one each time, so that the entry of the failure needs a new connection too.
-        let database = Database::new(through.clone());
+        let database = Database::new(through.clone(), &Registry::new(vec![]).unwrap());
         let error = database.execute(&TEST, &make(id)).await.unwrap_err();
         assert_eq!(error, CommandError::UnknownResult);
         let entries = all(&direct).await;

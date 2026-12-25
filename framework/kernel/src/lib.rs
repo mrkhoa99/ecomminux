@@ -5,13 +5,17 @@ pub mod api;
 pub mod audit;
 pub mod change;
 pub mod command;
+pub mod hook;
 mod module;
 pub mod money;
+mod panic;
 mod registry;
 mod setup;
 mod status;
 
 pub use module::Module;
+#[doc(hidden)]
+pub use panic::without_panic;
 pub use registry::{Registry, RegistryError};
 pub use setup::{SetupError, set_up};
 pub use sqlx::migrate::Migrator;

@@ -15,7 +15,7 @@ problem that we have.
 | Create and connect objects | Object Manager, `di.xml` | Container (Awilix) | Normal Rust code in `main` | built |
 | Use another module | Service contracts (PHP interfaces) | Module services, module links | The other module's `api.rs` | rule set, first used in C1 |
 | Save several things safely | Transaction in a resource model | Workflow: undoes earlier steps | Command: one database transaction | built, F3 |
-| Add a check or adjust a result | Plugin (Interception) | Workflow hook, API middleware | Named hook | planned, F11 |
+| Add a check or adjust a result | Plugin (Interception) | Workflow hook, API middleware | Named hook, see [Add a hook](add-a-hook.md) | built, F11 |
 | Replace an implementation | Preference | Another module or provider | Replaceable service | planned, F12 |
 | Avoid doing a request twice | Up to each API or module | Idempotency keys in workflows | Retry key: `execute_once` | built, F5 |
 | Decide who may do what | ACL (`acl.xml`), integrations | Users, API keys | Permission on each command: `ACCESS` | built, F6 |
@@ -110,6 +110,17 @@ let total = price.multiply(3)?; // 37.50 USD
 
 Code: `framework/kernel/src/money/`.
 
+### Hook
+
+A module offers a named place, and other modules add a check or adjust a value there. The compiler checks the types,
+and `ecomminux hooks` prints what runs, in which order.
+
+```rust
+vec![Hook::check(&BEFORE_ADD, is_short)]
+```
+
+Code: `framework/kernel/src/hook/`. Guide: [Add a hook](add-a-hook.md).
+
 ## Patterns we do not use
 
 - **Object Manager.** Magento chooses classes from configuration while it runs. Here, `main` creates the
@@ -117,7 +128,7 @@ Code: `framework/kernel/src/money/`.
 - **Proxy.** Magento connects many objects for each request, and a Proxy delays the expensive ones. Our
   program creates its services once, at the start, and requests share them.
 - **Plugins around any method.** Several plugins on one Magento method can conflict, and it is hard to see
-  what really runs. Our hooks will exist only at named places, in a clear order.
+  what really runs. Our hooks exist only at named places, in a clear order.
 
 This has a cost: you cannot change every method from outside. If the place you need has no hook, the module
 must add one.

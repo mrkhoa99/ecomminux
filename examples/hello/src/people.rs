@@ -1,11 +1,16 @@
 use ecomminux_kernel::access::{Access, Permission};
 use ecomminux_kernel::api::{Endpoint, Method, Page, PageRequest, Read};
 use ecomminux_kernel::command::{Command, CommandError, Problems, Tx};
+use ecomminux_kernel::hook::{CheckPlace, Place};
 use ecomminux_kernel::{Migrator, Module};
 use serde::{Deserialize, Serialize};
 
 pub const VIEW: Permission = Permission::new("people.view", "See the list of people");
 pub const EDIT: Permission = Permission::new("people.edit", "Add and edit people");
+
+/// Other modules can refuse a new person here.
+pub const BEFORE_ADD: CheckPlace<AddPerson> =
+    CheckPlace::new("people.before_add_person", "Before a person is added");
 
 pub struct People;
 
@@ -21,6 +26,9 @@ impl Module for People {
             Endpoint::command::<AddPerson>(Method::Post, "/people"),
             Endpoint::list("/people", Access::Needs(&VIEW), list_people),
         ]
+    }
+    fn places(&self) -> Vec<Place> {
+        vec![BEFORE_ADD.into()]
     }
     fn migrations(&self) -> Option<Migrator> {
         Some(sqlx::migrate!("migrations/people"))
@@ -44,6 +52,7 @@ impl Command for AddPerson {
     }
 
     async fn run(&self, tx: &mut Tx) -> Result<i64, CommandError> {
+        BEFORE_ADD.run(tx, self).await?;
         let id = sqlx::query_scalar("INSERT INTO people.person (name) VALUES ($1) RETURNING id")
             .bind(&self.name)
             .fetch_one(tx.db())
@@ -105,7 +114,7 @@ mod tests {
         set_up(&registry, &options, &Status::new(&registry))
             .await
             .unwrap();
-        Database::new((*options).clone())
+        Database::new((*options).clone(), &registry)
     }
 
     #[sqlx::test]

@@ -36,7 +36,7 @@ async fn prepare(db: &PgPool) -> Database {
     .execute(db)
     .await
     .unwrap();
-    Database::new((*db.connect_options()).clone())
+    Database::new((*db.connect_options()).clone(), &registry)
 }
 
 async fn number(db: &PgPool, sql: &'static str) -> i64 {
@@ -187,7 +187,7 @@ async fn a_lost_connection_while_saving_gives_a_clear_answer(db: PgPool) {
         _ => None,
     })
     .await;
-    let database = Database::new(through);
+    let database = Database::new(through, &Registry::new(vec![]).unwrap());
     let lost = order(1);
     let answer = database
         .execute_once(&TEST, &key("a"), &lost)
@@ -210,7 +210,7 @@ async fn an_unknown_result_is_never_reported_as_not_saved(db: PgPool) {
     prepare(&db).await;
     // The order is saved, and its answer is lost.
     let through = proxy(&db.connect_options(), |_| Some(true)).await;
-    let database = Database::new(through);
+    let database = Database::new(through, &Registry::new(vec![]).unwrap());
     // The second attempt fails before it knows whether the key exists.
     sqlx::raw_sql(
         "CREATE FUNCTION once_only() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN
@@ -242,7 +242,7 @@ async fn a_thousand_requests_with_failures_have_one_effect_each(db: PgPool) {
         (commit % 10 == 9).then_some(commit % 20 == 19)
     })
     .await;
-    let database = Database::new(through);
+    let database = Database::new(through, &Registry::new(vec![]).unwrap());
     let send = |cart: i64, choice: u64, database: Database| async move {
         let key = key(&format!("request {cart}"));
         let mut failures = Vec::new();

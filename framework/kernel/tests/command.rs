@@ -37,7 +37,7 @@ async fn prepare(db: &PgPool) -> Database {
     .execute(db)
     .await
     .unwrap();
-    Database::new((*db.connect_options()).clone())
+    Database::new((*db.connect_options()).clone(), &registry)
 }
 
 async fn number(db: &PgPool, sql: &'static str) -> i64 {
@@ -263,7 +263,7 @@ async fn a_connection_lost_while_saving_gives_an_unknown_result(db: PgPool) {
         _ => None,
     })
     .await;
-    let database = Database::new(through);
+    let database = Database::new(through, &Registry::new(vec![]).unwrap());
     for (run, saved) in [(1, 0), (2, 2)] {
         let order = PlaceOrder::new(run, Trouble::None, 0);
         let result = database.execute(&TEST, &order).await;
@@ -284,7 +284,7 @@ async fn a_thousand_failures_at_random_points_save_nothing_by_half(db: PgPool) {
         (commit % 10 == 9).then_some(commit % 20 == 19)
     })
     .await;
-    let database = Database::new(through);
+    let database = Database::new(through, &Registry::new(vec![]).unwrap());
     let mut runs = JoinSet::new();
     let mut results = Vec::new();
     let mut random: u64 = 1;

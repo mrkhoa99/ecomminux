@@ -1,7 +1,9 @@
 use std::collections::HashSet;
+use std::sync::Arc;
 
 use crate::Module;
 use crate::api::{Endpoint, kernel_endpoints};
+use crate::hook::{Hooks, Place};
 
 const MAX_NAME_LENGTH: usize = 40;
 
@@ -45,10 +47,55 @@ pub enum RegistryError {
         module: &'static str,
         permission: &'static str,
     },
+    #[error(
+        "module \"{module}\", place {place:?}: the name must be \"{module}.\" and 1 to 40 lowercase \
+         letters, digits or underscores, starting with a letter"
+    )]
+    InvalidPlace {
+        module: &'static str,
+        place: &'static str,
+    },
+    #[error("module \"{module}\" lists the place \"{place}\" twice")]
+    DuplicatePlace {
+        module: &'static str,
+        place: &'static str,
+    },
+    #[error("module \"{module}\", place \"{place}\": the description is empty")]
+    PlaceWithoutDescription {
+        module: &'static str,
+        place: &'static str,
+    },
+    #[error(
+        "module \"{module}\", place \"{place}\": it is replaced by \"{by}\", which is not another place \
+         of this module"
+    )]
+    UnknownReplacement {
+        module: &'static str,
+        place: &'static str,
+        by: &'static str,
+    },
+    #[error(
+        "module \"{module}\" has a hook at the place \"{place}\", which no module in the list offers"
+    )]
+    UnknownPlace {
+        module: &'static str,
+        place: &'static str,
+    },
+    #[error(
+        "module \"{module}\" has a hook at the place \"{place}\", but for other types. Use the \
+         constant of the module that offers the place"
+    )]
+    WrongHook {
+        module: &'static str,
+        place: &'static str,
+    },
 }
 
 /// The checked module list. Each module comes after the modules it needs.
-pub struct Registry(Vec<Box<dyn Module>>);
+pub struct Registry {
+    modules: Vec<Box<dyn Module>>,
+    hooks: Arc<Hooks>,
+}
 
 impl Registry {
     pub fn new(modules: Vec<Box<dyn Module>>) -> Result<Self, RegistryError> {
@@ -56,7 +103,9 @@ impl Registry {
         check_needs(&modules)?;
         check_changes(&modules)?;
         check_permissions(&modules)?;
-        sort(modules).map(Self)
+        let modules = sort(modules)?;
+        let hooks = Arc::new(collect_hooks(&modules)?);
+        Ok(Self { modules, hooks })
     }
 
     /// The endpoints of every module, each with the name of the module. The kernel has some too.
@@ -70,7 +119,16 @@ impl Registry {
     }
 
     pub fn modules(&self) -> impl Iterator<Item = &dyn Module> {
-        self.0.iter().map(|module| &**module)
+        self.modules.iter().map(|module| &**module)
+    }
+
+    /// Every place in the project, with its hooks.
+    pub fn hooks(&self) -> &Hooks {
+        &self.hooks
+    }
+
+    pub(crate) fn shared_hooks(&self) -> Arc<Hooks> {
+        Arc::clone(&self.hooks)
     }
 }
 
@@ -138,10 +196,7 @@ fn check_permissions(modules: &[Box<dyn Module>]) -> Result<(), RegistryError> {
         let name = module.name();
         for declared in module.permissions() {
             let permission = declared.name();
-            let right = permission
-                .strip_prefix(name)
-                .and_then(|rest| rest.strip_prefix('.'));
-            if !right.is_some_and(is_word) {
+            if !is_name_of(name, permission) {
                 return Err(RegistryError::InvalidPermission {
                     module: name,
                     permission,
@@ -159,6 +214,66 @@ fn check_permissions(modules: &[Box<dyn Module>]) -> Result<(), RegistryError> {
                     permission,
                 });
             }
+        }
+    }
+    Ok(())
+}
+
+/// Is it the name of the module, a dot, and one word?
+fn is_name_of(module: &str, name: &str) -> bool {
+    let rest = name
+        .strip_prefix(module)
+        .and_then(|rest| rest.strip_prefix('.'));
+    rest.is_some_and(is_word)
+}
+
+/// Checks the places and hooks. `modules` is sorted, so the hooks are too.
+fn collect_hooks(modules: &[Box<dyn Module>]) -> Result<Hooks, RegistryError> {
+    let mut places: Vec<Place> = Vec::new();
+    for module in modules {
+        let own = module.places();
+        check_places(module.name(), &own)?;
+        places.extend(own);
+    }
+    let mut hooks = Vec::new();
+    for module in modules {
+        let name = module.name();
+        for hook in module.hooks() {
+            let place = hook.place();
+            let known = places.iter().find(|known| known.name() == place);
+            let known = known.ok_or(RegistryError::UnknownPlace {
+                module: name,
+                place,
+            })?;
+            if !hook.fits(known) {
+                return Err(RegistryError::WrongHook {
+                    module: name,
+                    place,
+                });
+            }
+            hooks.push((name, hook));
+        }
+    }
+    Ok(Hooks::new(places, hooks))
+}
+
+fn check_places(module: &'static str, places: &[Place]) -> Result<(), RegistryError> {
+    let mut seen = HashSet::new();
+    for listed in places {
+        let place = listed.name();
+        if !is_name_of(module, place) {
+            return Err(RegistryError::InvalidPlace { module, place });
+        }
+        if !seen.insert(place) {
+            return Err(RegistryError::DuplicatePlace { module, place });
+        }
+        if listed.description().trim().is_empty() {
+            return Err(RegistryError::PlaceWithoutDescription { module, place });
+        }
+        if let Some(by) = listed.replaced_by()
+            && (by == place || !places.iter().any(|other| other.name() == by))
+        {
+            return Err(RegistryError::UnknownReplacement { module, place, by });
         }
     }
     Ok(())
@@ -206,6 +321,7 @@ mod tests {
 
     use super::*;
     use crate::access::Permission;
+    use crate::command::CommandError;
 
     struct Fake(&'static str, &'static [&'static str]);
 
@@ -364,5 +480,105 @@ mod tests {
         );
         let empty = check(&[EMPTY]).unwrap_err().to_string();
         assert!(empty.contains("\"shop.view\""), "{empty}");
+    }
+
+    #[test]
+    fn a_wrong_place_or_hook_is_named() {
+        use crate::hook::{AdjustPlace, CheckPlace, Checking, Hook};
+
+        type Places = fn() -> Vec<Place>;
+        type Hooks = fn() -> Vec<Hook>;
+        struct Shop(&'static str, Places, Hooks);
+        impl Module for Shop {
+            fn name(&self) -> &'static str {
+                self.0
+            }
+            fn places(&self) -> Vec<Place> {
+                (self.1)()
+            }
+            fn hooks(&self) -> Vec<Hook> {
+                (self.2)()
+            }
+        }
+        const SAVE: CheckPlace<u8> = CheckPlace::new("shop.save", "Before it is saved");
+        const PRICE: AdjustPlace<u8, u8> = AdjustPlace::new("shop.price", "A price", |_, _| true);
+        async fn allow<I>(_: Checking<'_, I>) -> Result<(), CommandError> {
+            Ok(())
+        }
+        fn both() -> Vec<Place> {
+            vec![SAVE.into(), PRICE.into()]
+        }
+        let check = |places: Places, hooks: Hooks| {
+            let other = Shop("other", Vec::new, hooks);
+            let shop = Shop("shop", places, Vec::new);
+            let error = Registry::new(vec![Box::new(other), Box::new(shop)]).err();
+            error.map(|error| error.to_string()).unwrap_or_default()
+        };
+        // The compiler accepts a constant of another type, so the start must notice it.
+        let good: Hooks = || {
+            let price = |_: &u8, price| Ok(price);
+            vec![Hook::check(&SAVE, allow), Hook::adjust(&PRICE, price)]
+        };
+        assert_eq!(check(both, good), "");
+        assert!(check(Vec::new, good).contains("\"other\" has a hook at the place \"shop.save\""));
+        let cases: [(Places, Hooks, &str); 8] = [
+            (
+                || vec![CheckPlace::<u8>::new("save", "x").into()],
+                Vec::new,
+                "the name must be \"shop.\"",
+            ),
+            (
+                || vec![CheckPlace::<u8>::new("other.save", "x").into()],
+                Vec::new,
+                "the name must be \"shop.\"",
+            ),
+            (
+                || vec![SAVE.into(), SAVE.into()],
+                Vec::new,
+                "lists the place \"shop.save\" twice",
+            ),
+            (
+                || vec![CheckPlace::<u8>::new("shop.save", " ").into()],
+                Vec::new,
+                "the description is empty",
+            ),
+            (
+                || vec![SAVE.replaced_by("shop.other").into()],
+                Vec::new,
+                "replaced by \"shop.other\"",
+            ),
+            (
+                || vec![SAVE.replaced_by("shop.save").into()],
+                Vec::new,
+                "replaced by \"shop.save\"",
+            ),
+            (
+                both,
+                || {
+                    let wrong = CheckPlace::<u16>::new("shop.save", "x");
+                    vec![Hook::check(&wrong, allow)]
+                },
+                "but for other types",
+            ),
+            (
+                both,
+                || {
+                    let wrong = CheckPlace::<u8>::new("shop.price", "x");
+                    vec![Hook::check(&wrong, allow)]
+                },
+                "but for other types",
+            ),
+        ];
+        for (places, hooks, expected) in cases {
+            let message = check(places, hooks);
+            assert!(message.contains(expected), "{message}");
+        }
+        assert_eq!(
+            check(
+                || vec![SAVE.replaced_by("shop.price").into(), PRICE.into()],
+                good
+            ),
+            ""
+        );
     }
 }

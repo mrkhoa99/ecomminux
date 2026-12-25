@@ -22,6 +22,8 @@ pub(crate) enum Command {
     AddOwner(AddOwnerArgs),
     /// Set up storage, then show who did what, newest first
     Audit(AuditArgs),
+    /// Show every place where a module can join in, and what runs there. Needs no database
+    Hooks,
 }
 
 #[derive(Args)]
