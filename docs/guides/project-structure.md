@@ -7,12 +7,13 @@ Folders marked `*` do not exist yet. Each one is created by the first spec that 
 ```text
 framework/
   kernel/       module contract and setup, money, commands, endpoints, hooks, change log, permissions, audit record
-  cli/          starts a project
+  cli/          starts a project, and has the commands for operators
   http/         API rules: callers, errors, retry keys, versions. Later: sign-in
   worker/ *     background and scheduled jobs
   cache/ *      tagged cache
   index/ *      indexing engine
-modules/ *      catalog, pricing, inventory, cart, order, payment, customer, promotion, shipping, tax
+modules/        catalog. Later: pricing, inventory, cart, order, payment, customer, promotion, shipping, tax
+shop/           the default project: the program `ecomminux` with all core modules
 examples/       sample projects
 tests/          tests that start a whole project
 specs/          one folder for each spec, and the map
@@ -32,7 +33,7 @@ modules/catalog/
   build.rs          tells Cargo to watch `migrations`
   migrations/       storage changes for the module's own tables
   src/
-    lib.rs          registers the module, and exports only `api`
+    lib.rs          registers the module, and exports only it and `api`
     api.rs          what other modules can use
     commands/       changes, such as "create product"
     queries/        reads
@@ -42,5 +43,7 @@ modules/catalog/
 ```
 
 A small module leaves out the files that it does not need. Everything outside `api.rs` is private, so the
-Rust compiler refuses code that breaks rule 2. Rule 1 has no automatic check yet. Spec C1 adds one, together
-with the first module.
+Rust compiler refuses code that breaks rule 2. For rule 1, the test `layers` in `tests/start` fails if a framework
+crate uses a module.
+
+`modules/catalog` is the first real module, so look there for an example.

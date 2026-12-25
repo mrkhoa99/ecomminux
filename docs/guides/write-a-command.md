@@ -91,6 +91,12 @@ cargo test -p hello
 Each test gets its own empty database, so your data is safe. To let clients use the command over HTTP, see
 [Add an endpoint](add-an-endpoint.md).
 
+## Problems that need the database
+
+`validate` runs before the database is used. If a rule needs data, such as "this SKU is taken", collect the problems in
+`run` and end with `problems.into_result()?`. If you want all problems in one answer, check everything there, as
+`CreateProduct` in `modules/catalog` does.
+
 ## Say who may run it
 
 `ACCESS` names the permission that the caller needs. `EDIT` is declared at the top of the file. A command without
@@ -152,6 +158,8 @@ For this, the command needs `#[derive(Serialize)]`, and its output needs `Serial
 
 - Never call a network service, a plugin or an AI model inside `run`. The transaction holds locks.
 - Before you rely on a value, lock its row with `FOR UPDATE`, or put the condition in the `UPDATE`.
+- Lock the main record first, and read its parts with a second statement. One statement that does both can give a new
+  version with old parts.
 - When you change several rows, lock them in the same order every time, such as by ID.
 - `run` can be repeated after a conflict, so do not keep results outside it.
 - Never put personal data in a `Problems` message or in `CommandError::internal`.

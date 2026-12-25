@@ -1,0 +1,72 @@
+//! What other modules can use.
+
+use ecomminux_kernel::access::Permission;
+use ecomminux_kernel::command::CommandError;
+use ecomminux_kernel::hook::CheckPlace;
+use sqlx::postgres::PgExecutor;
+
+pub use crate::commands::{
+    CreateProduct, EditOption, EditProduct, EditValue, EditVariant, NewOption, NewVariant,
+    SavedProduct, SetProductState,
+};
+pub use crate::delivery::{
+    DeliveryKind, DeliveryKinds, Shipped, add_delivery_kind, delivery_kinds,
+};
+pub use crate::product::{OptionValue, Product, ProductOption, State, Variant};
+
+pub const VIEW: Permission = Permission::new("catalog.view", "See products, also drafts");
+pub const EDIT: Permission = Permission::new(
+    "catalog.edit",
+    "Create, edit and archive products, and put them on sale",
+);
+
+/// Other modules can refuse a product here. They get the product as it would be after the change.
+///
+/// It runs when a product is created, edited or made active, but not when it is archived or restored.
+/// Otherwise, a new rule would make it impossible to archive old products.
+pub const BEFORE_SAVE_PRODUCT: CheckPlace<Product> = CheckPlace::new(
+    "catalog.before_save_product",
+    "Before a product is created, edited or made active",
+);
+
+/// What another module needs to know about a variant.
+#[derive(Clone, Debug, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct VariantInfo {
+    pub id: i64,
+    pub product_id: i64,
+    pub sku: String,
+    /// The product is active, the variant is not archived, and its delivery kind is known.
+    pub for_sale: bool,
+    /// `None` if no module in the project offers its delivery kind.
+    pub delivery: Option<DeliveryKind>,
+}
+
+/// The variants with these IDs, in the order of the IDs. One that does not exist is left out.
+///
+/// The answer is true at this moment. It does not stop staff from archiving a product afterwards.
+pub async fn variants(
+    db: impl PgExecutor<'_>,
+    kinds: &DeliveryKinds,
+    ids: &[i64],
+) -> Result<Vec<VariantInfo>, CommandError> {
+    let rows: Vec<(i64, i64, String, String, bool)> = sqlx::query_as(
+        "SELECT v.id, v.product_id, v.sku, v.delivery, p.state = 'active' AND NOT v.archived
+         FROM catalog.variant v JOIN catalog.product p ON p.id = v.product_id
+         WHERE v.id = ANY($1) ORDER BY v.id",
+    )
+    .bind(ids)
+    .fetch_all(db)
+    .await?;
+    let info = |(id, product_id, sku, delivery, on_sale): (_, _, _, String, bool)| {
+        let delivery = kinds.find(&delivery).copied();
+        VariantInfo {
+            id,
+            product_id,
+            sku,
+            for_sale: on_sale && delivery.is_some(),
+            delivery,
+        }
+    };
+    Ok(rows.into_iter().map(info).collect())
+}

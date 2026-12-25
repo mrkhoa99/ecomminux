@@ -50,8 +50,9 @@ The folders are described in [Project structure](../docs/guides/project-structur
 
 | Code | Spec | Done when | Needs | Status |
 |---|---|---|---|---|
-| C1 | Products and variants | Staff can create, edit and archive a product with variants | F4, F6, F9, F11 | planned |
+| C1 | [Products and variants](010-products/spec.md) | Staff can create, edit and archive a product with variants | F4, F6, F9, F11 | done |
 | C2 | Custom attributes | Staff can add a validated attribute without a developer | C1 | planned |
+| C10 | Product types | Staff can make a type, such as "Shoes", that gives its options and attributes to new products | C2 | planned |
 | C3 | Categories | A product appears in a category tree, in a chosen order | C1 | planned |
 | C4 | Markets and channels | A product can be sold in one market and hidden in another | C1 | planned |
 | C5 | Market-specific values | A name can differ by market or channel, with a clear fallback | C2, C4 | planned |
@@ -75,6 +76,7 @@ The folders are described in [Project structure](../docs/guides/project-structur
 | P4 | Prices in the index | Lists can be sorted and filtered by price | P1, X1 | planned |
 | I1 | Stock levels | Staff can count and correct stock at each location | F4, C1 | planned |
 | I2 | Stock reservation | Many buyers cannot reserve more units than exist | I1 | planned |
+| C9 | Bundles | Several variants are sold together, with the right price and stock | C1, P3, I2 | planned |
 
 ## Stage 4: cart and totals
 
@@ -101,6 +103,7 @@ The folders are described in [Project structure](../docs/guides/project-structur
 | Y3 | Capture and refund | Staff can refund part of a payment, never more than was paid | Y1, O2 | planned |
 | O5 | Cancel an order | Cancelling returns stock and money correctly | Y3 | planned |
 | O6 | Fulfil an order | Staff can ship an order in several parcels | O2 | planned |
+| C8 | Downloadable products | A buyer can download a file after payment, within its limits | C1, F17, O2 | planned |
 
 O4 must be done before the first real order. An order saved without its inputs can never be replayed.
 

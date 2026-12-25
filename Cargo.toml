@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["framework/*", "examples/*", "tests/*"]
+members = ["framework/*", "modules/*", "shop", "examples/*", "tests/*"]
 
 [workspace.package]
 version = "0.1.0"
@@ -13,6 +13,8 @@ publish = false
 ecomminux-kernel = { path = "framework/kernel" }
 ecomminux-cli = { path = "framework/cli" }
 ecomminux-http = { path = "framework/http" }
+
+catalog = { path = "modules/catalog" }
 
 axum = { version = "0.8.9", default-features = false, features = ["http1", "json", "tokio"] }
 clap = { version = "4.6", features = ["derive", "env"] }
