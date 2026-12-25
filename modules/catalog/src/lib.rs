@@ -6,6 +6,7 @@ mod category;
 mod commands;
 mod delivery;
 mod endpoints;
+mod market;
 mod product;
 mod queries;
 mod store;
@@ -28,6 +29,7 @@ impl Module for Catalog {
             api::EDIT,
             api::MANAGE_ATTRIBUTES,
             api::MANAGE_CATEGORIES,
+            api::MANAGE_MARKETS,
         ]
     }
     fn endpoints(&self) -> Vec<Endpoint> {

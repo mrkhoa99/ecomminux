@@ -1,0 +1,61 @@
+//! Where and how a shop sells. The database is only in `store`.
+
+mod country;
+pub(crate) mod store;
+
+use std::collections::HashSet;
+
+use ecomminux_kernel::command::Version;
+use ecomminux_kernel::money::Currency;
+use serde::Serialize;
+
+use crate::product::Found;
+
+/// A group of countries with one currency.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, sqlx::FromRow)]
+pub(crate) struct Market {
+    pub(crate) id: i64,
+    pub(crate) version: Version,
+    pub(crate) code: String,
+    pub(crate) name: String,
+    pub(crate) currency: Currency,
+    /// In the order of the alphabet.
+    pub(crate) countries: Vec<String>,
+    /// Does it offer products that have no setting?
+    pub(crate) offers_all: bool,
+    pub(crate) open: bool,
+}
+
+/// One way to sell in a market, such as a website.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, sqlx::FromRow)]
+pub(crate) struct Channel {
+    pub(crate) id: i64,
+    pub(crate) version: Version,
+    pub(crate) code: String,
+    pub(crate) name: String,
+    pub(crate) market: i64,
+    pub(crate) open: bool,
+}
+
+/// Checks the codes, and sorts them. `taken` are those of other markets.
+pub(crate) fn check_countries(
+    countries: &[String],
+    taken: &[String],
+    found: &mut Found,
+) -> Vec<String> {
+    let mut named = HashSet::new();
+    for (place, code) in countries.iter().enumerate() {
+        let field = format!("countries[{place}]");
+        if !country::is_country(code) {
+            let message = "Enter a country code with two letters, such as FR or GB";
+            found.add(field, "invalid", message);
+        } else if !named.insert(code) {
+            found.add(field, "repeated", "Name each country once");
+        } else if taken.contains(code) {
+            found.add(field, "taken", "Another market has this country");
+        }
+    }
+    let mut sorted = countries.to_vec();
+    sorted.sort_unstable();
+    sorted
+}

@@ -54,7 +54,7 @@ The folders are described in [Project structure](../docs/guides/project-structur
 | C2 | [Custom attributes](011-custom-attributes/spec.md) | Staff can add a validated attribute without a developer | C1 | done |
 | C10 | Product types | Staff can make a type, such as "Shoes", that gives its options and attributes to new products | C2 | planned |
 | C3 | [Categories](012-categories/spec.md) | A product appears in a category tree, in a chosen order | C1 | done |
-| C4 | Markets and channels | A product can be sold in one market and hidden in another | C1 | planned |
+| C4 | [Markets and channels](013-markets-channels/spec.md) | A product can be sold in one market and hidden in another | C1 | done |
 | C5 | Market-specific values | A name can differ by market or channel, with a clear fallback | C2, C4 | planned |
 | C6 | Product media | Images can be added, ordered and linked to variants | C1, F17 | planned |
 | C7 | Bulk changes | A large file can be loaded again without duplicates | C2, F5 | planned |

@@ -224,3 +224,61 @@ async fn a_large_tree_is_fast(db: PgPool) {
     shop.run::<catalog::api::MoveCategory>(to).await.unwrap();
     println!("move a branch: {:?}", begin.elapsed());
 }
+
+/// SC-003 and SC-004 of markets and channels: 100,000 products and 50 channels.
+#[sqlx::test]
+#[ignore = "a measurement"]
+async fn many_channels_are_fast(db: PgPool) {
+    let shop = shop(&db).await;
+    // Market 1 offers all but every tenth product, and market 2 only one of 500.
+    sqlx::raw_sql(
+        "INSERT INTO catalog.market (code, name, currency, countries, offers_all, open)
+         SELECT 'm' || n, 'M', 'EUR', '{}', n <> 2, true FROM generate_series(1, 10) n;
+         INSERT INTO catalog.channel (market_id, code, name, open)
+         SELECT (n - 1) % 10 + 1, 'c' || n, 'C', true FROM generate_series(1, 50) n;
+         INSERT INTO catalog.product (name, description, state)
+         SELECT 'Product ' || n, repeat('text ', 50), 'active' FROM generate_series(1, 100000) n;
+         INSERT INTO catalog.market_product (market_id, product_id, offered)
+         SELECT 1, n * 10, false FROM generate_series(1, 10000) n
+         UNION ALL SELECT 2, n * 500, true FROM generate_series(1, 200) n;
+         INSERT INTO catalog.channel_product (channel_id, product_id, offered)
+         SELECT c, n * 20, true FROM generate_series(1, 50) c, generate_series(1, 5000) n WHERE c <> 2;
+         ANALYZE;",
+    )
+    .execute(&db)
+    .await
+    .unwrap();
+    for channel in [1, 2] {
+        let mut slowest = std::time::Duration::ZERO;
+        let (mut pages, mut after) = (0, String::new());
+        loop {
+            let begin = Instant::now();
+            let address = format!("/channels/{channel}/products?limit=100{after}");
+            let page = shop.get(&address).await;
+            slowest = slowest.max(begin.elapsed());
+            pages += 1;
+            if page["next"].is_null() {
+                break;
+            }
+            after = format!("&after={}", text(&page["next"]));
+        }
+        println!("{pages} pages of channel {channel}, the slowest: {slowest:?}");
+    }
+    let begin = Instant::now();
+    shop.get("/products/20/offers").await;
+    println!("all places of a product: {:?}", begin.elapsed());
+    for (offered, start) in [("no", 1), ("yes", 1), ("default", 1), ("no", 50_001)] {
+        let products: Vec<_> = (start..start + 1000).map(|n: i64| n.to_string()).collect();
+        let json = json!({"market": "3", "products": products, "offered": offered});
+        let begin = Instant::now();
+        let changed = shop
+            .run::<catalog::api::SetOffers>(json)
+            .await
+            .unwrap()
+            .changed;
+        println!(
+            "{offered:?} for 1,000 products, {changed} changed: {:?}",
+            begin.elapsed()
+        );
+    }
+}

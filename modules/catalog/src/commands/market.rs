@@ -1,0 +1,218 @@
+use ecomminux_kernel::access::Access;
+use ecomminux_kernel::command::{Command, CommandError, Tx, Version};
+use ecomminux_kernel::money::Currency;
+use serde::{Deserialize, Serialize};
+
+use crate::api::MANAGE_MARKETS;
+use crate::delivery::is_name;
+use crate::market::{Channel, Market, check_countries, store};
+use crate::product::Found;
+
+/// The kinds of these entries in the change log.
+const MARKET: &str = "catalog.market";
+const CHANNEL: &str = "catalog.channel";
+
+const MOST_MARKETS: i64 = 250;
+const MOST_CHANNELS: i64 = 500;
+
+/// The answer of a change of a market or channel.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SavedPlace {
+    pub id: i64,
+    /// Send it with the next edit.
+    pub version: Version,
+}
+
+fn check_code(code: &str, is_taken: bool, found: &mut Found) {
+    if !is_name(code) {
+        let message = "Enter 1 to 40 lowercase letters, digits or underscores";
+        found.add("code", "invalid", message);
+    } else if is_taken {
+        found.add("code", "taken", "This code is already used");
+    }
+}
+
+/// Adds a market. It is closed, unless the request says something else.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct AddMarket {
+    /// 1 to 40 lowercase letters, digits or underscores. It never changes.
+    pub code: String,
+    pub name: String,
+    /// It never changes.
+    pub currency: Currency,
+    /// Codes with two letters, such as `FR`.
+    pub countries: Option<Vec<String>>,
+    /// Does it offer products that have no setting? Without it, yes.
+    pub offers_all: Option<bool>,
+    pub open: Option<bool>,
+}
+
+impl Command for AddMarket {
+    const NAME: &'static str = "catalog.add_market";
+    const ACCESS: Access = Access::Needs(&MANAGE_MARKETS);
+    type Output = SavedPlace;
+
+    async fn run(&self, tx: &mut Tx) -> Result<SavedPlace, CommandError> {
+        store::lock(tx.db()).await?;
+        let [(count, is_taken), _] = store::count(tx.db(), &self.code).await?;
+        if count >= MOST_MARKETS {
+            let message = "a shop can have at most 250 markets";
+            return Err(CommandError::Conflict(message));
+        }
+        let mut found = Found::default();
+        check_code(&self.code, is_taken, &mut found);
+        let name = found.text("name", &self.name, 100);
+        let taken = store::countries_except(tx.db(), 0).await?;
+        let countries = self.countries.as_deref().unwrap_or_default();
+        let countries = check_countries(countries, &taken, &mut found);
+        found.into_problems().into_result()?;
+        let version = Version::new(1);
+        let market = Market {
+            id: 0,
+            version,
+            code: self.code.clone(),
+            name,
+            currency: self.currency,
+            countries,
+            offers_all: self.offers_all.unwrap_or(true),
+            open: self.open.unwrap_or(false),
+        };
+        let id = store::insert_market(tx.db(), &market).await?;
+        tx.record(MARKET, id, "created");
+        Ok(SavedPlace { id, version })
+    }
+}
+
+/// Changes only what is given.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct EditMarket {
+    pub id: i64,
+    /// The version that the caller read.
+    pub version: Version,
+    pub name: Option<String>,
+    /// The complete new list.
+    pub countries: Option<Vec<String>>,
+    pub offers_all: Option<bool>,
+    pub open: Option<bool>,
+}
+
+impl Command for EditMarket {
+    const NAME: &'static str = "catalog.edit_market";
+    const ACCESS: Access = Access::Needs(&MANAGE_MARKETS);
+    type Output = SavedPlace;
+
+    async fn run(&self, tx: &mut Tx) -> Result<SavedPlace, CommandError> {
+        store::lock(tx.db()).await?;
+        let id = self.id;
+        let before = store::market(tx.db(), id).await?;
+        let next = self.version.check(before.version)?;
+        let mut after = before.clone();
+        let mut found = Found::default();
+        if let Some(name) = &self.name {
+            after.name = found.text("name", name, 100);
+        }
+        if let Some(countries) = &self.countries {
+            let taken = store::countries_except(tx.db(), id).await?;
+            after.countries = check_countries(countries, &taken, &mut found);
+        }
+        after.offers_all = self.offers_all.unwrap_or(before.offers_all);
+        after.open = self.open.unwrap_or(before.open);
+        found.into_problems().into_result()?;
+        if after == before {
+            tx.nothing_to_record();
+            let version = before.version;
+            return Ok(SavedPlace { id, version });
+        }
+        after.version = next;
+        store::update_market(tx.db(), &after).await?;
+        tx.record(MARKET, id, "edited");
+        Ok(SavedPlace { id, version: next })
+    }
+}
+
+/// Adds a channel to a market. It is closed, unless the request says something else.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct AddChannel {
+    /// 1 to 40 lowercase letters, digits or underscores. It never changes.
+    pub code: String,
+    pub name: String,
+    /// It never changes.
+    pub market: i64,
+    pub open: Option<bool>,
+}
+
+impl Command for AddChannel {
+    const NAME: &'static str = "catalog.add_channel";
+    const ACCESS: Access = Access::Needs(&MANAGE_MARKETS);
+    type Output = SavedPlace;
+
+    async fn run(&self, tx: &mut Tx) -> Result<SavedPlace, CommandError> {
+        store::lock(tx.db()).await?;
+        let [_, (count, is_taken)] = store::count(tx.db(), &self.code).await?;
+        if count >= MOST_CHANNELS {
+            let message = "a shop can have at most 500 channels";
+            return Err(CommandError::Conflict(message));
+        }
+        let mut found = Found::default();
+        check_code(&self.code, is_taken, &mut found);
+        let name = found.text("name", &self.name, 100);
+        match store::market(tx.db(), self.market).await {
+            Err(CommandError::NotFound(_)) => {
+                found.add("market", "unknown", "This market does not exist");
+            }
+            market => drop(market?),
+        }
+        found.into_problems().into_result()?;
+        let version = Version::new(1);
+        let channel = Channel {
+            id: 0,
+            version,
+            code: self.code.clone(),
+            name,
+            market: self.market,
+            open: self.open.unwrap_or(false),
+        };
+        let id = store::insert_channel(tx.db(), &channel).await?;
+        tx.record(CHANNEL, id, "created");
+        Ok(SavedPlace { id, version })
+    }
+}
+
+/// Changes only what is given.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct EditChannel {
+    pub id: i64,
+    /// The version that the caller read.
+    pub version: Version,
+    pub name: Option<String>,
+    pub open: Option<bool>,
+}
+
+impl Command for EditChannel {
+    const NAME: &'static str = "catalog.edit_channel";
+    const ACCESS: Access = Access::Needs(&MANAGE_MARKETS);
+    type Output = SavedPlace;
+
+    async fn run(&self, tx: &mut Tx) -> Result<SavedPlace, CommandError> {
+        store::lock(tx.db()).await?;
+        let id = self.id;
+        let before = store::channel(tx.db(), id).await?;
+        let next = self.version.check(before.version)?;
+        let mut after = before.clone();
+        let mut found = Found::default();
+        if let Some(name) = &self.name {
+            after.name = found.text("name", name, 100);
+        }
+        after.open = self.open.unwrap_or(before.open);
+        found.into_problems().into_result()?;
+        if after == before {
+            tx.nothing_to_record();
+            let version = before.version;
+            return Ok(SavedPlace { id, version });
+        }
+        after.version = next;
+        store::update_channel(tx.db(), &after).await?;
+        tx.record(CHANNEL, id, "edited");
+        Ok(SavedPlace { id, version: next })
+    }
+}
