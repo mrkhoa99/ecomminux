@@ -31,6 +31,7 @@ impl Command for AddPerson {
             .bind(&self.name)
             .fetch_one(tx.db())
             .await?;
+        tx.record("people.person", id, "created");
         Ok(id)
     }
 }
@@ -64,6 +65,12 @@ mod tests {
             .await
             .unwrap();
         assert_eq!(saved, "Anna");
+        let entry: (String, i64, String) =
+            sqlx::query_as("SELECT kind, record_id, action FROM kernel.change")
+                .fetch_one(database.read())
+                .await
+                .unwrap();
+        assert_eq!(entry, ("people.person".into(), id, "created".into()));
     }
 
     #[sqlx::test]

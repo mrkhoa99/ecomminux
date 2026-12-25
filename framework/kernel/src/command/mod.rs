@@ -29,7 +29,7 @@ pub trait Command: Send + Sync {
     /// Checks the input without the database. Reports every problem, not only the first.
     fn validate(&self, _problems: &mut Problems) {}
 
-    /// Makes the change. It can run more than once, each time in a new transaction. Do not call a
+    /// Makes the change, and says what changed with [`Tx::record`]. It can run more than once, each time in a new transaction. Do not call a
     /// network service here, because the transaction holds locks.
     fn run(&self, tx: &mut Tx) -> impl Future<Output = Result<Self::Output, CommandError>> + Send;
 }

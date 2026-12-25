@@ -1,4 +1,5 @@
 use std::hash::{BuildHasher, RandomState};
+use std::sync::Arc;
 use std::time::Duration;
 
 use sqlx::postgres::{PgConnectOptions, PgPool, PgPoolOptions};
@@ -38,6 +39,11 @@ impl Database {
     /// Connections for reading. PostgreSQL refuses a change through them.
     pub fn read(&self) -> &PgPool {
         &self.read
+    }
+
+    /// For a connection of its own, outside the pools.
+    pub(crate) fn options(&self) -> Arc<PgConnectOptions> {
+        self.write.connect_options()
     }
 
     /// Runs a command, and saves all of its changes or none.
@@ -86,7 +92,7 @@ impl Database {
         let change = async {
             set_limit(&mut tx, deadline).await?;
             let output = command.run(&mut tx).await?;
-            tx.check().await?;
+            tx.check(C::NAME).await?;
             Ok::<_, CommandError>(output)
         };
         // Leaving here drops the transaction, and nothing is saved.

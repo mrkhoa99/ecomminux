@@ -97,7 +97,18 @@ Indexer:       reads seq > 2 and never sees seq 1
 
 We reproduced this on PostgreSQL 18, and change 1 was lost permanently. No error appears. One product simply shows the wrong price.
 
-The fix is to store the transaction ID, and read only transactions older than every transaction that is still running:
+### A fix that is not enough
+
+> **Correction, 25 December 2026:** the first version of this post recommended the fix below. It loses nothing, but it can return changes in the wrong order.
+
+The common advice is to store the transaction ID, read only transactions older than every one that is still running, and sort by `(xid, seq)`. It has two problems:
+
+- **Wrong order.** PostgreSQL gives a transaction its ID at its first write. Transaction B can get its ID first, wait for a lock, and change a product *after* transaction A. In our test with 20 writers on 50 records, 4,485 of 15,928 changes were in the wrong order for their record.
+- **It stops for strangers.** A long write transaction in *any* database on the same server delays the reader.
+
+### What works: read by snapshot
+
+A PostgreSQL snapshot says which transactions were finished at one moment. Save it as the reader's position. The new changes are those that are finished in the new snapshot and were not finished in the old one:
 
 ```sql
 CREATE TABLE change_log (
@@ -106,26 +117,32 @@ CREATE TABLE change_log (
   entity    text   NOT NULL,
   entity_id bigint NOT NULL
 );
-CREATE INDEX ON change_log (xid, seq);
+CREATE INDEX ON change_log (xid);
 
-SELECT xid, seq, entity, entity_id
+-- First: SELECT pg_current_snapshot() gives $new. $old is the saved position.
+SELECT seq, entity, entity_id
 FROM change_log
-WHERE (xid, seq) > ($last_xid, $last_seq)
-  AND xid < pg_snapshot_xmin(pg_current_snapshot())
-ORDER BY xid, seq
-LIMIT 1000;
+WHERE xid >= pg_snapshot_xmin($old::pg_snapshot)
+  AND xid <  pg_snapshot_xmax($new::pg_snapshot)
+  AND NOT pg_visible_in_snapshot(xid, $old::pg_snapshot)
+  AND pg_visible_in_snapshot(xid, $new::pg_snapshot)
+ORDER BY seq;
 ```
 
-In the same test, this reader waited while transaction A was open, then returned both changes.
+When the work is done, save `$new` as the position. In the same test, with the reader killed 139 times, no change was missed and none was in the wrong order.
 
-The trade-off: any long write transaction in the database delays all indexing. Set `idle_in_transaction_session_timeout`, and alert when the index falls behind.
+Three things to know:
+
+- Write to the log at the **end** of the transaction, while it still holds the locks of the rows it changed. Then `seq` follows the real order for each row.
+- To read in smaller parts, keep `$new` until the whole part is done, and also remember the last `seq`.
+- Transaction IDs belong to one server. After we restored a backup on another server, the reader saw none of its 1.1 million changes, without an error. Compare `system_identifier` from `pg_control_system()` at the start, and rebuild if it is different.
 
 ## What ecomminux will do
 
 | Magento | ecomminux |
 |---|---|
 | One changelog per index, written by triggers | One shared log, written by commands. Optional triggers for shops that also write with SQL |
-| Cron each minute | A worker that wakes on `NOTIFY`, and also polls in case a message is missed |
+| Cron each minute | A worker that asks for new changes after a short pause |
 | Row per product, website and group | Row per product and market. Customer rules are applied at read time |
 | Replica table and rename | New version, catch up from the log, then switch |
 | Forked processes | Worker tasks with a fixed limit on database connections |

@@ -33,6 +33,7 @@ impl Command for RenameProduct {
             .bind(self.id)
             .execute(tx.db())
             .await?;
+        tx.record("catalog.product", self.id, "edited"); // since spec F4
         Ok(next)
     }
 }

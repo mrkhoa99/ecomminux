@@ -6,9 +6,10 @@ use axum::extract::State;
 use axum::http::StatusCode;
 use axum::routing::get;
 use axum::{Json, Router};
+use ecomminux_kernel::change::ReaderStatus;
+use ecomminux_kernel::command::Database;
 use ecomminux_kernel::{ModuleStatus, Status};
 use serde::Serialize;
-use sqlx::PgPool;
 
 use crate::config::Role;
 
@@ -18,7 +19,7 @@ const DATABASE_TIMEOUT: Duration = Duration::from_secs(2);
 pub(crate) struct Ops {
     pub(crate) role: Role,
     pub(crate) status: Status,
-    pub(crate) database: PgPool,
+    pub(crate) database: Database,
 }
 
 #[derive(Serialize)]
@@ -27,6 +28,8 @@ struct Report {
     ready: bool,
     database: &'static str,
     modules: Vec<ModuleStatus>,
+    /// `null` when the database does not answer in time.
+    readers: Option<Vec<ReaderStatus>>,
 }
 
 pub(crate) fn router(ops: Ops) -> Router {
@@ -46,17 +49,19 @@ async fn ready(State(ops): State<Ops>) -> StatusCode {
 }
 
 async fn status(State(ops): State<Ops>) -> Json<Report> {
-    let database = database_answers(&ops.database).await;
+    let readers = tokio::time::timeout(DATABASE_TIMEOUT, ops.database.readers());
+    let (database, readers) = tokio::join!(database_answers(&ops.database), readers);
     Json(Report {
         role: ops.role,
         ready: database && ops.status.all_ready(),
         database: if database { "ok" } else { "unavailable" },
         modules: ops.status.modules(),
+        readers: readers.ok().and_then(Result::ok),
     })
 }
 
-async fn database_answers(database: &PgPool) -> bool {
-    let query = sqlx::query("SELECT 1").execute(database);
+async fn database_answers(database: &Database) -> bool {
+    let query = sqlx::query("SELECT 1").execute(database.read());
     matches!(
         tokio::time::timeout(DATABASE_TIMEOUT, query).await,
         Ok(Ok(_))

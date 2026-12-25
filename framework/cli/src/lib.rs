@@ -11,8 +11,9 @@ use std::time::Duration;
 
 use axum::Router;
 use clap::Parser;
+use ecomminux_kernel::command::Database;
 use ecomminux_kernel::{Module, Registry, SetupError, Status, set_up};
-use sqlx::postgres::{PgConnectOptions, PgConnection, PgPoolOptions};
+use sqlx::postgres::{PgConnectOptions, PgConnection};
 use sqlx::{ConnectOptions, Connection};
 use tokio::net::TcpListener;
 use tokio::sync::watch;
@@ -90,7 +91,7 @@ async fn start(
     let ops = ops::router(Ops {
         role: args.role,
         status: status.clone(),
-        database: PgPoolOptions::new().connect_lazy_with(database.clone()),
+        database: Database::new(database.clone()),
     });
     serve(&mut servers, "operator", args.ops_listen, ops, &stopped).await?;
 

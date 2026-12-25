@@ -9,7 +9,7 @@ const MAX_NAME_LENGTH: usize = 40;
 pub enum RegistryError {
     #[error(
         "module name {0:?} is not allowed: use 1 to 40 lowercase letters, digits or underscores, \
-         start with a letter, and avoid names reserved by PostgreSQL"
+         start with a letter, and avoid reserved names"
     )]
     InvalidName(String),
     #[error("two modules are named \"{0}\"")]
@@ -65,7 +65,7 @@ fn is_valid_name(name: &str) -> bool {
         && name.len() <= MAX_NAME_LENGTH
         && name.chars().all(allowed)
         && !name.starts_with("pg_")
-        && !["public", "information_schema"].contains(&name)
+        && !["public", "information_schema", "kernel"].contains(&name)
 }
 
 fn check_needs(modules: &[Box<dyn Module>]) -> Result<(), RegistryError> {
@@ -193,6 +193,7 @@ mod tests {
             "public",
             "pg_cart",
             "information_schema",
+            "kernel",
             LONG,
         ] {
             let error = names(vec![Fake(name, &[])]).unwrap_err();
