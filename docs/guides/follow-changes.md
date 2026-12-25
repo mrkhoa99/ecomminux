@@ -14,6 +14,7 @@ struct UpdateNames {
 
 impl Command for UpdateNames {
     const NAME: &'static str = "search.update_names";
+    const ACCESS: Access = Access::Needs(&UPDATE); // a permission that the module declares
     type Output = ();
 
     async fn run(&self, tx: &mut Tx) -> Result<(), CommandError> {
@@ -52,7 +53,7 @@ async fn follow_people(database: &Database) -> Result<(), ReaderError> {
                 let ids = sqlx::query_scalar("SELECT id FROM people.person")
                     .fetch_all(database.read())
                     .await?;
-                database.execute(&UpdateNames { ids }).await?;
+                database.execute(&Caller::system("search"), &UpdateNames { ids }).await?;
                 reader.finish_rebuild().await?;
             }
             Err(error) => return Err(error),

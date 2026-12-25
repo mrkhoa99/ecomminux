@@ -7,6 +7,8 @@ use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::{Duration, Instant};
 
+use ecomminux_kernel::access::{AddStaff, Caller, GiveRole};
+use ecomminux_kernel::command::Database;
 use serde_json::{Value, json};
 use sqlx::postgres::PgPool;
 use sqlx::{AssertSqlSafe, ConnectOptions, Connection, PgConnection};
@@ -292,4 +294,44 @@ fn a_wrong_address_ends_with_code_2_and_hides_the_password() {
             .unwrap()
             .contains("TopSecret")
     );
+}
+
+#[sqlx::test]
+async fn an_operator_can_add_the_first_owner(db: PgPool) {
+    let add = |name: &str| {
+        Command::new(env!("CARGO_BIN_EXE_start-tests"))
+            .args(["add-owner", "--name", name])
+            .env("DATABASE_URL", url(&db))
+            .output()
+            .unwrap()
+    };
+    // The database is empty, so this also sets up the storage.
+    let anna = add("Anna");
+    assert!(anna.status.success(), "{anna:?}");
+    // The output is only the ID, so that a script can use it.
+    let id: i64 = String::from_utf8(anna.stdout)
+        .unwrap()
+        .trim()
+        .parse()
+        .unwrap();
+
+    let database = Database::new((*db.connect_options()).clone());
+    let anna = Caller::staff(id);
+    let staff = AddStaff {
+        name: "Bo".to_owned(),
+    };
+    let bo = database.execute(&anna, &staff).await.unwrap();
+    let role = sqlx::query_scalar("SELECT id FROM kernel.role WHERE owner")
+        .fetch_one(&db)
+        .await
+        .unwrap();
+    let give = GiveRole { caller: bo, role };
+    database.execute(&anna, &give).await.unwrap();
+
+    // Later, it helps a shop that has lost its owner.
+    assert!(add("Chi").status.success());
+    let wrong = add(" ");
+    assert_eq!(wrong.status.code(), Some(1));
+    let message = String::from_utf8(wrong.stderr).unwrap();
+    assert!(message.contains("name: Enter 1 to 100"), "{message}");
 }

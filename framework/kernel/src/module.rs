@@ -1,5 +1,7 @@
 use sqlx::migrate::Migrator;
 
+use crate::access::Permission;
+
 /// A named part of the platform with its own storage.
 pub trait Module: Send + Sync + 'static {
     /// A unique name. It is also the name of the module's PostgreSQL schema, so it must be 1 to 40
@@ -8,6 +10,12 @@ pub trait Module: Send + Sync + 'static {
 
     /// The names of the modules that must be set up before this one.
     fn needs(&self) -> &'static [&'static str] {
+        &[]
+    }
+
+    /// The permissions that the module's commands and reads need. Each name starts with the name of the
+    /// module, such as `catalog.edit`.
+    fn permissions(&self) -> &'static [Permission] {
         &[]
     }
 

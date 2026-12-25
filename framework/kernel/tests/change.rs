@@ -7,6 +7,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::time::{Duration, Instant, SystemTime};
 
+use ecomminux_kernel::access::{Access, Caller};
 use ecomminux_kernel::change::{Change, Reader, ReaderError};
 use ecomminux_kernel::command::{Command, CommandError, Database, Temporary, Tx};
 use ecomminux_kernel::{Registry, Status, set_up};
@@ -14,6 +15,8 @@ use sqlx::postgres::PgPool;
 use tokio::sync::Notify;
 use tokio::task::JoinSet;
 use tokio::time::sleep;
+
+static TEST: Caller = Caller::system("test");
 
 const ITEM: &str = "catalog.item";
 const NEVER: Duration = Duration::from_secs(3600);
@@ -65,6 +68,7 @@ fn edit(ids: &[i64]) -> Edit {
 
 impl Command for Edit {
     const NAME: &'static str = "catalog.edit";
+    const ACCESS: Access = Access::Public;
     const LIMIT: Duration = Duration::from_secs(20);
     type Output = ();
 
@@ -97,6 +101,7 @@ struct Receive(Vec<Change>);
 
 impl Command for Receive {
     const NAME: &'static str = "test.receive";
+    const ACCESS: Access = Access::Public;
     type Output = ();
 
     async fn run(&self, tx: &mut Tx) -> Result<(), CommandError> {
@@ -151,12 +156,12 @@ async fn an_entry_is_saved_with_its_change_or_not_at_all(db: PgPool) {
     let database = prepare(&db).await;
     let mut reader = follow(&database, "search").await;
     let before = SystemTime::now() - Duration::from_secs(60);
-    database.execute(&edit(&[2, 1])).await.unwrap();
+    database.execute(&TEST, &edit(&[2, 1])).await.unwrap();
     let failing = Edit {
         fail: true,
         ..edit(&[3])
     };
-    database.execute(&failing).await.unwrap_err();
+    database.execute(&TEST, &failing).await.unwrap_err();
 
     let batch = reader.next(10).await.unwrap();
     let ids: Vec<_> = batch.changes().iter().map(|c| c.record_id).collect();
@@ -173,6 +178,7 @@ async fn a_command_that_forgets_to_record_fails(db: PgPool) {
     struct Forgets;
     impl Command for Forgets {
         const NAME: &'static str = "test.forgets";
+        const ACCESS: Access = Access::Public;
         type Output = ();
         async fn run(&self, tx: &mut Tx) -> Result<(), CommandError> {
             sqlx::raw_sql("UPDATE item SET edits = 100 WHERE id = 1")
@@ -187,6 +193,7 @@ async fn a_command_that_forgets_to_record_fails(db: PgPool) {
     }
     impl Command for Outer {
         const NAME: &'static str = "test.outer";
+        const ACCESS: Access = Access::Public;
         type Output = ();
         async fn run(&self, tx: &mut Tx) -> Result<(), CommandError> {
             if self.record_first {
@@ -200,13 +207,13 @@ async fn a_command_that_forgets_to_record_fails(db: PgPool) {
         }
     }
     let database = prepare(&db).await;
-    let mut errors = vec![database.execute(&Forgets).await.unwrap_err()];
+    let mut errors = vec![database.execute(&TEST, &Forgets).await.unwrap_err()];
     for record_first in [false, true] {
         let outer = Outer {
             nested: true,
             record_first,
         };
-        errors.push(database.execute(&outer).await.unwrap_err());
+        errors.push(database.execute(&TEST, &outer).await.unwrap_err());
     }
     for error in errors {
         assert_eq!(error.kind(), "internal");
@@ -218,7 +225,7 @@ async fn a_command_that_forgets_to_record_fails(db: PgPool) {
         nested: false,
         record_first: false,
     };
-    database.execute(&outer).await.unwrap();
+    database.execute(&TEST, &outer).await.unwrap();
     assert_eq!(number(&db, "SELECT count(*) FROM kernel.change").await, 1);
 }
 
@@ -233,12 +240,12 @@ async fn a_slow_command_is_not_missed_and_delays_nobody(db: PgPool) {
     };
     let slow = tokio::spawn({
         let database = database.clone();
-        async move { database.execute(&slow).await }
+        async move { database.execute(&TEST, &slow).await }
     });
     made.notified().await;
     // The slow command is still open. Another one, on another record, does not wait for it.
     let quick = edit(&[2]);
-    tokio::time::timeout(Duration::from_secs(5), database.execute(&quick))
+    tokio::time::timeout(Duration::from_secs(5), database.execute(&TEST, &quick))
         .await
         .unwrap()
         .unwrap();
@@ -260,7 +267,7 @@ async fn an_open_log_entry_does_not_block_other_commands(db: PgPool) {
         .unwrap();
     let database = Database::new((*db.connect_options()).clone());
     let mut reader = follow(&database, "search").await;
-    tokio::time::timeout(Duration::from_secs(5), database.execute(&edit(&[2])))
+    tokio::time::timeout(Duration::from_secs(5), database.execute(&TEST, &edit(&[2])))
         .await
         .unwrap()
         .unwrap();
@@ -281,7 +288,7 @@ async fn edits_of_one_record_arrive_in_the_order_of_saving(db: PgPool) {
         .execute(&mut *b)
         .await
         .unwrap();
-    database.execute(&edit(&[1])).await.unwrap();
+    database.execute(&TEST, &edit(&[1])).await.unwrap();
     sqlx::raw_sql("UPDATE item SET edits = 2 WHERE id = 1")
         .execute(&mut *b)
         .await
@@ -304,14 +311,14 @@ async fn small_batches_give_everything_once(db: PgPool) {
     let ids: Vec<i64> = (1..=20).collect();
     for limit in [1, 5, 7, 20, 21] {
         for part in ids.chunks(3) {
-            database.execute(&edit(part)).await.unwrap();
+            database.execute(&TEST, &edit(part)).await.unwrap();
         }
         assert_eq!(take(&mut reader, limit).await, ids, "{limit}");
     }
     // 0 cannot mean "nothing is left".
-    database.execute(&edit(&[1, 2])).await.unwrap();
+    database.execute(&TEST, &edit(&[1, 2])).await.unwrap();
     assert_eq!(take(&mut reader, 1).await, [1, 2]);
-    database.execute(&edit(&[1, 2])).await.unwrap();
+    database.execute(&TEST, &edit(&[1, 2])).await.unwrap();
     assert_eq!(reader.next(0).await.unwrap().changes().len(), 1);
 }
 
@@ -319,7 +326,7 @@ async fn small_batches_give_everything_once(db: PgPool) {
 async fn an_unfinished_batch_comes_again_with_the_same_ids(db: PgPool) {
     let database = prepare(&db).await;
     let mut reader = follow(&database, "webhook").await;
-    database.execute(&edit(&[1, 2, 3])).await.unwrap();
+    database.execute(&TEST, &edit(&[1, 2, 3])).await.unwrap();
     let first = reader.next(2).await.unwrap();
     reader.finish(&first).await.unwrap();
     let batch = reader.next(2).await.unwrap();
@@ -352,7 +359,7 @@ async fn one_copy_works_at_a_time_and_readers_are_independent(db: PgPool) {
     let mut search = follow(&database, "search").await;
     let mut cache = follow(&database, "cache").await;
     assert!(database.reader("search", &[]).await.unwrap().is_none());
-    database.execute(&edit(&[1, 2])).await.unwrap();
+    database.execute(&TEST, &edit(&[1, 2])).await.unwrap();
     // `search` stops in the middle, and `cache` continues.
     let batch = search.next(1).await.unwrap();
     assert_eq!(take(&mut cache, 10).await, [1, 2]);
@@ -378,7 +385,7 @@ async fn one_copy_works_at_a_time_and_readers_are_independent(db: PgPool) {
 async fn a_copy_that_lost_its_lock_cannot_move_the_reader(db: PgPool) {
     let database = prepare(&db).await;
     let mut old = follow(&database, "search").await;
-    database.execute(&edit(&[1, 2])).await.unwrap();
+    database.execute(&TEST, &edit(&[1, 2])).await.unwrap();
     let batch = old.next(1).await.unwrap();
     kill_reader(&db).await;
     let mut new = open(&database, "search").await;
@@ -433,7 +440,7 @@ async fn twenty_writers_and_a_killed_reader_lose_nothing(db: PgPool) {
                     wait: Duration::from_millis(if next(10) == 0 { next(20) } else { 0 }),
                     meet: None,
                 };
-                let result = database.execute(&edit).await;
+                let result = database.execute(&TEST, &edit).await;
                 assert_eq!(result.is_err(), edit.fail, "{result:?}");
             }
         });
@@ -514,7 +521,7 @@ async fn a_reader_that_missed_removed_entries_must_rebuild(db: PgPool) {
         .unwrap();
     other.begin_rebuild().await.unwrap();
     other.finish_rebuild().await.unwrap();
-    database.execute(&edit(&[1, 2, 3])).await.unwrap();
+    database.execute(&TEST, &edit(&[1, 2, 3])).await.unwrap();
     take(&mut done, 10).await;
     let batch = middle.next(2).await.unwrap();
     middle.finish(&batch).await.unwrap();
@@ -543,7 +550,7 @@ async fn a_reader_that_missed_removed_entries_must_rebuild(db: PgPool) {
     let mut behind = open(&database, "behind").await;
     assert_eq!(behind.next(10).await.unwrap_err(), ReaderError::MustRebuild);
     behind.begin_rebuild().await.unwrap();
-    database.execute(&edit(&[4])).await.unwrap(); // while the reader loads the data
+    database.execute(&TEST, &edit(&[4])).await.unwrap(); // while the reader loads the data
     behind.finish_rebuild().await.unwrap();
     assert_eq!(take(&mut behind, 10).await, [4]);
 }
@@ -562,7 +569,7 @@ async fn an_unfinished_rebuild_must_start_again(db: PgPool) {
 
     // Entries that are removed during the rebuild are missing afterwards.
     reader.begin_rebuild().await.unwrap();
-    database.execute(&edit(&[1])).await.unwrap();
+    database.execute(&TEST, &edit(&[1])).await.unwrap();
     sleep(Duration::from_millis(5)).await;
     assert_eq!(database.remove_old_changes(Duration::ZERO).await, Ok(1));
     assert_eq!(reader.finish_rebuild().await, Err(ReaderError::MustRebuild));
@@ -573,6 +580,7 @@ async fn a_reader_gets_only_its_kinds_and_a_new_kind_needs_a_rebuild(db: PgPool)
     struct Order;
     impl Command for Order {
         const NAME: &'static str = "order.place";
+        const ACCESS: Access = Access::Public;
         type Output = ();
         async fn run(&self, tx: &mut Tx) -> Result<(), CommandError> {
             tx.record("order.order", 77, "placed");
@@ -600,8 +608,8 @@ async fn a_reader_gets_only_its_kinds_and_a_new_kind_needs_a_rebuild(db: PgPool)
         };
         assert_eq!(reader.next(10).await.is_ok(), works, "{kinds:?}");
         if works {
-            database.execute(&edit(&[1])).await.unwrap();
-            database.execute(&Order).await.unwrap();
+            database.execute(&TEST, &edit(&[1])).await.unwrap();
+            database.execute(&TEST, &Order).await.unwrap();
             let expected: &[i64] = if kinds.len() == 2 { &[1, 77] } else { &[77] };
             assert_eq!(take(&mut reader, 10).await, expected);
             // Entries of other kinds are passed over for good, and do not count as waiting.
@@ -618,7 +626,7 @@ async fn a_reader_gets_only_its_kinds_and_a_new_kind_needs_a_rebuild(db: PgPool)
 async fn a_restore_on_another_server_forces_a_rebuild(db: PgPool) {
     let database = prepare(&db).await;
     let mut reader = follow(&database, "search").await;
-    database.execute(&edit(&[1])).await.unwrap();
+    database.execute(&TEST, &edit(&[1])).await.unwrap();
     start_program(&db).await; // the same server: nothing happens
     let batch = reader.next(10).await.unwrap();
     assert_eq!(batch.changes().len(), 1);
@@ -638,7 +646,7 @@ async fn a_restore_on_another_server_forces_a_rebuild(db: PgPool) {
     reader.finish(&batch).await.unwrap_err();
     reader.begin_rebuild().await.unwrap();
     reader.finish_rebuild().await.unwrap();
-    database.execute(&edit(&[5])).await.unwrap();
+    database.execute(&TEST, &edit(&[5])).await.unwrap();
     assert_eq!(take(&mut reader, 10).await, [5]);
 }
 
@@ -661,7 +669,7 @@ async fn a_reader_far_behind_catches_up_and_delays_nobody(db: PgPool) {
     let mut rounds = 0;
     while !catch_up.is_finished() || rounds < 5 {
         let start = Instant::now();
-        database.execute(&edit(&[7])).await.unwrap();
+        database.execute(&TEST, &edit(&[7])).await.unwrap();
         loop {
             let batch = near.next(10).await.unwrap();
             if !batch.is_empty() {

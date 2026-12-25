@@ -18,6 +18,7 @@ problem that we have.
 | Add a check or adjust a result | Plugin (Interception) | Workflow hook, API middleware | Named hook | planned, F11 |
 | Replace an implementation | Preference | Another module or provider | Replaceable service | planned, F12 |
 | Avoid doing a request twice | Up to each API or module | Idempotency keys in workflows | Retry key: `execute_once` | built, F5 |
+| Decide who may do what | ACL (`acl.xml`), integrations | Users, API keys | Permission on each command: `ACCESS` | built, F6 |
 | React after a change | Event and observer | Event and subscriber | Change log | built, F4 |
 
 ## Patterns in the code
@@ -41,7 +42,7 @@ Each change to shop data is one type. Its fields are the input. It has a name, c
 
 ```rust
 let name = "Anna".to_owned();
-let id = database.execute(&AddPerson { name }).await?;
+let id = database.execute(&caller, &AddPerson { name }).await?;
 ```
 
 Code: `framework/kernel/src/command/mod.rs`. Guide: [Write a command](write-a-command.md).
@@ -80,7 +81,7 @@ A caller can send the same request twice, and it is done once. The key is saved 
 change, so PostgreSQL makes a second copy wait for the first one.
 
 ```rust
-let answer = database.execute_once(&key, &AddPerson { name }).await?;
+let answer = database.execute_once(&caller, &key, &AddPerson { name }).await?;
 ```
 
 Code: `framework/kernel/src/command/once.rs`. Guide: [Write a command](write-a-command.md#safe-to-send-twice).

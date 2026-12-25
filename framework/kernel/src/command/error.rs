@@ -11,8 +11,13 @@ use super::Problems;
 pub enum CommandError {
     #[error("the input is not valid")]
     Invalid(Problems),
-    #[error("not allowed")]
-    NotAllowed,
+    /// Names the missing permission, such as `catalog.edit`, or `owner` when only an owner may do it.
+    #[error("not allowed: this needs \"{0}\"")]
+    NotAllowed(String),
+    /// The access key is unknown, expired or cancelled, or the caller is switched off. It does not say
+    /// which, because that would help someone who tries keys.
+    #[error("the caller is not known or no longer active")]
+    UnknownCaller,
     /// Names the kind of record, such as `product`.
     #[error("{0} not found")]
     NotFound(&'static str),
@@ -68,7 +73,8 @@ impl CommandError {
     pub fn kind(&self) -> &'static str {
         match self {
             Self::Invalid(_) => "invalid_input",
-            Self::NotAllowed => "not_allowed",
+            Self::NotAllowed(_) => "not_allowed",
+            Self::UnknownCaller => "unknown_caller",
             Self::NotFound(_) => "not_found",
             Self::Conflict(_) => "conflict",
             Self::KeyReused => "key_reused",

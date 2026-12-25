@@ -1,12 +1,18 @@
+use ecomminux_kernel::access::{Access, Permission};
 use ecomminux_kernel::command::{Command, CommandError, Problems, Tx};
 use ecomminux_kernel::{Migrator, Module};
 use serde::Serialize;
+
+pub const EDIT: Permission = Permission::new("people.edit", "Add and edit people");
 
 pub struct People;
 
 impl Module for People {
     fn name(&self) -> &'static str {
         "people"
+    }
+    fn permissions(&self) -> &'static [Permission] {
+        &[EDIT]
     }
     fn migrations(&self) -> Option<Migrator> {
         Some(sqlx::migrate!("migrations/people"))
@@ -21,6 +27,7 @@ pub struct AddPerson {
 
 impl Command for AddPerson {
     const NAME: &'static str = "people.add_person";
+    const ACCESS: Access = Access::Needs(&EDIT);
     type Output = i64;
 
     fn validate(&self, problems: &mut Problems) {
@@ -40,11 +47,14 @@ impl Command for AddPerson {
 
 #[cfg(test)]
 mod tests {
+    use ecomminux_kernel::access::{AddRole, AddStaff, Caller, GiveRole};
     use ecomminux_kernel::command::{Database, RetryKey};
     use ecomminux_kernel::{Registry, Status, set_up};
     use sqlx::postgres::PgPool;
 
     use super::*;
+
+    const TEST: Caller = Caller::system("test");
 
     /// Sets up the module in the empty database of a test.
     async fn database(db: &PgPool) -> Database {
@@ -60,7 +70,7 @@ mod tests {
     async fn a_person_is_added(db: PgPool) {
         let database = database(&db).await;
         let name = "Anna".to_owned();
-        let id = database.execute(&AddPerson { name }).await.unwrap();
+        let id = database.execute(&TEST, &AddPerson { name }).await.unwrap();
         let saved: String = sqlx::query_scalar("SELECT name FROM people.person WHERE id = $1")
             .bind(id)
             .fetch_one(database.read())
@@ -76,13 +86,36 @@ mod tests {
     }
 
     #[sqlx::test]
+    async fn only_a_caller_with_the_permission_can_add_a_person(db: PgPool) {
+        let database = database(&db).await;
+        let add = AddPerson {
+            name: "Anna".to_owned(),
+        };
+        let name = "Bo".to_owned();
+        let id = database.execute(&TEST, &AddStaff { name }).await.unwrap();
+        let bo = Caller::staff(id);
+        let refused = database.execute(&bo, &add).await;
+        let missing = CommandError::NotAllowed("people.edit".to_owned());
+        assert_eq!(refused, Err(missing));
+
+        let editor = AddRole {
+            name: "Editor".to_owned(),
+            permissions: vec![EDIT.name().to_owned()],
+        };
+        let role = database.execute(&TEST, &editor).await.unwrap();
+        let give = GiveRole { caller: id, role };
+        database.execute(&TEST, &give).await.unwrap();
+        assert!(database.execute(&bo, &add).await.is_ok());
+    }
+
+    #[sqlx::test]
     async fn a_request_sent_twice_adds_one_person(db: PgPool) {
         let database = database(&db).await;
-        let key = RetryKey::new("staff 1", "7f3c-91aa").unwrap();
+        let key = RetryKey::new("7f3c-91aa").unwrap();
         let name = "Anna".to_owned();
         let add = AddPerson { name };
-        let first = database.execute_once(&key, &add).await.unwrap();
-        let second = database.execute_once(&key, &add).await.unwrap();
+        let first = database.execute_once(&TEST, &key, &add).await.unwrap();
+        let second = database.execute_once(&TEST, &key, &add).await.unwrap();
         assert_eq!(first.output, second.output);
         assert!(second.repeated);
     }
@@ -90,7 +123,10 @@ mod tests {
     #[sqlx::test]
     async fn a_name_is_required(db: PgPool) {
         let name = " ".to_owned();
-        let result = database(&db).await.execute(&AddPerson { name }).await;
+        let result = database(&db)
+            .await
+            .execute(&TEST, &AddPerson { name })
+            .await;
         assert_eq!(result.unwrap_err().kind(), "invalid_input");
     }
 }

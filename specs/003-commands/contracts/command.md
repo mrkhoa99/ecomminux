@@ -13,6 +13,7 @@ pub struct RenameProduct {
 
 impl Command for RenameProduct {
     const NAME: &'static str = "catalog.rename_product";
+    const ACCESS: Access = Access::Needs(&EDIT); // since spec F6
     type Output = Version;
 
     fn validate(&self, problems: &mut Problems) {
@@ -44,7 +45,7 @@ impl Command for RenameProduct {
 ## Running a command
 
 ```rust
-let version = database.execute(&RenameProduct { id, version, name }).await?;
+let version = database.execute(&caller, &RenameProduct { id, version, name }).await?;
 ```
 
 Inside another command, also one from a different module:

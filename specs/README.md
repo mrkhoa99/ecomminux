@@ -15,7 +15,7 @@ a framework that no module uses is a guess.
 1. **Core framework:** F1, F2, F3, F4, F5, F6, F9, F11.
 2. **First real module:** C1. If the framework is awkward to use, we fix it here.
 3. **Everything else, in map order.** A framework spec is built just before the first module that needs it,
-   such as F16 before X1. F7 and F10 are built before staff or agents can change a real shop.
+   such as F16 before X1. F7, F10 and F19 are built before staff or agents can change a real shop.
 
 The folders are described in [Project structure](../docs/guides/project-structure.md).
 
@@ -28,7 +28,7 @@ The folders are described in [Project structure](../docs/guides/project-structur
 | F3 | [Commands](003-commands/spec.md) | A change across two modules is saved fully or not at all | F1 | building |
 | F4 | [Change log](004-change-log/spec.md) | Concurrent writers and a killed reader lose no changes | F3 | done |
 | F5 | [Safe retries](005-safe-retries/spec.md) | The same request sent twice has one effect | F3 | done |
-| F6 | Identity and permissions | A person, app or agent can do only what its scopes allow | F3 | planned |
+| F6 | [Identity and permissions](006-identity-permissions/spec.md) | A person, app or agent can do only what its scopes allow | F3, F4, F5 | done |
 | F7 | Audit record | Every command shows who ran it, for whom, and the result | F6 | planned |
 | F8 | Background worker | A job interrupted by a crash is finished by another worker | F4 | planned |
 | F9 | HTTP API rules | Errors, paging and versions look the same on every endpoint | F5, F6 | planned |
@@ -41,6 +41,7 @@ The folders are described in [Project structure](../docs/guides/project-structur
 | F16 | Indexing engine | An index follows the change log, and can be rebuilt while it is read | F8 | planned |
 | F17 | File storage | A module saves and serves files, on disk or in cloud storage | F3 | planned |
 | F18 | Create a module | One command creates a new module that starts and passes its tests | F9, F11 | planned |
+| F19 | Staff sign-in | A staff member can sign in, sign out and reset a password | F6, F9 | planned |
 
 ## Stage 2: catalog and search
 

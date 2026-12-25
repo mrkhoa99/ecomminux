@@ -8,6 +8,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::{Duration, Instant};
 
+use ecomminux_kernel::access::{Access, Caller};
 use ecomminux_kernel::command::{
     Command, CommandError, Database, Problems, Temporary, Tx, Version,
 };
@@ -17,6 +18,8 @@ use tokio::sync::Barrier;
 use tokio::task::JoinSet;
 
 use support::proxy;
+
+static TEST: Caller = Caller::system("test");
 
 /// Two modules, `stock` and `orders`, with one table each.
 async fn prepare(db: &PgPool) -> Database {
@@ -78,6 +81,7 @@ struct TakeStock {
 
 impl Command for TakeStock {
     const NAME: &'static str = "stock.take";
+    const ACCESS: Access = Access::Public;
     type Output = ();
 
     fn validate(&self, problems: &mut Problems) {
@@ -118,6 +122,7 @@ impl PlaceOrder {
 
 impl Command for PlaceOrder {
     const NAME: &'static str = "orders.place";
+    const ACCESS: Access = Access::Public;
     type Output = i64;
 
     async fn run(&self, tx: &mut Tx) -> Result<i64, CommandError> {
@@ -154,7 +159,7 @@ impl Command for PlaceOrder {
 async fn commands_of_two_modules_are_saved_together(db: PgPool) {
     let database = prepare(&db).await;
     let order = PlaceOrder::new(7, Trouble::None, 0);
-    assert_eq!(database.execute(&order).await, Ok(7));
+    assert_eq!(database.execute(&TEST, &order).await, Ok(7));
     assert_eq!(rows(&db).await, (2, 2));
 }
 
@@ -163,7 +168,9 @@ async fn a_failure_in_either_module_saves_nothing(db: PgPool) {
     let database = prepare(&db).await;
     for step in 0..=5 {
         for trouble in [Trouble::Error, Trouble::Sql, Trouble::Kill] {
-            let result = database.execute(&PlaceOrder::new(1, trouble, step)).await;
+            let result = database
+                .execute(&TEST, &PlaceOrder::new(1, trouble, step))
+                .await;
             let kind = result.unwrap_err().kind();
             let expected = match trouble {
                 Trouble::Error => "conflict",
@@ -180,7 +187,7 @@ async fn a_failure_in_either_module_saves_nothing(db: PgPool) {
 async fn a_nested_command_checks_its_input_too(db: PgPool) {
     let database = prepare(&db).await;
     let order = PlaceOrder::new(-1, Trouble::None, 0);
-    let error = database.execute(&order).await.unwrap_err();
+    let error = database.execute(&TEST, &order).await.unwrap_err();
     assert_eq!(error.kind(), "invalid_input");
     assert_eq!(rows(&db).await, (0, 0));
 }
@@ -190,6 +197,7 @@ async fn invalid_input_is_refused_before_any_change(db: PgPool) {
     struct Bad;
     impl Command for Bad {
         const NAME: &'static str = "test.bad";
+        const ACCESS: Access = Access::Public;
         type Output = ();
         fn validate(&self, problems: &mut Problems) {
             problems.check(false, "name", "required", "Enter a name");
@@ -199,7 +207,7 @@ async fn invalid_input_is_refused_before_any_change(db: PgPool) {
             panic!("must not run")
         }
     }
-    let error = prepare(&db).await.execute(&Bad).await.unwrap_err();
+    let error = prepare(&db).await.execute(&TEST, &Bad).await.unwrap_err();
     let CommandError::Invalid(problems) = error else {
         panic!("{error:?}")
     };
@@ -212,6 +220,7 @@ async fn ignored_errors_are_never_reported_as_saved(db: PgPool) {
     struct Ignores(Trouble);
     impl Command for Ignores {
         const NAME: &'static str = "test.ignores";
+        const ACCESS: Access = Access::Public;
         type Output = ();
         async fn run(&self, tx: &mut Tx) -> Result<(), CommandError> {
             let first = TakeStock {
@@ -233,7 +242,10 @@ async fn ignored_errors_are_never_reported_as_saved(db: PgPool) {
     }
     let database = prepare(&db).await;
     for trouble in [Trouble::Sql, Trouble::Error] {
-        let error = database.execute(&Ignores(trouble)).await.unwrap_err();
+        let error = database
+            .execute(&TEST, &Ignores(trouble))
+            .await
+            .unwrap_err();
         assert_eq!(error.kind(), "internal");
         assert_eq!(error.to_string(), "internal error");
         assert!(format!("{error:?}").contains("ignored"), "{error:?}");
@@ -254,14 +266,14 @@ async fn a_connection_lost_while_saving_gives_an_unknown_result(db: PgPool) {
     let database = Database::new(through);
     for (run, saved) in [(1, 0), (2, 2)] {
         let order = PlaceOrder::new(run, Trouble::None, 0);
-        let result = database.execute(&order).await;
+        let result = database.execute(&TEST, &order).await;
         assert_eq!(result, Err(CommandError::UnknownResult));
         // It must not be tried again, because it may be saved.
         assert_eq!(order.attempts.load(Ordering::Relaxed), 1);
         assert_eq!(rows(&db).await, (saved, saved));
     }
     let order = PlaceOrder::new(3, Trouble::None, 0);
-    assert_eq!(database.execute(&order).await, Ok(3));
+    assert_eq!(database.execute(&TEST, &order).await, Ok(3));
 }
 
 #[sqlx::test]
@@ -292,7 +304,7 @@ async fn a_thousand_failures_at_random_points_save_nothing_by_half(db: PgPool) {
             u32::MAX
         };
         let database = database.clone();
-        runs.spawn(async move { (run, database.execute(&order).await) });
+        runs.spawn(async move { (run, database.execute(&TEST, &order).await) });
         if runs.len() == 8 {
             results.push(runs.join_next().await.unwrap().unwrap());
         }
@@ -341,6 +353,7 @@ struct EditNote {
 
 impl Command for EditNote {
     const NAME: &'static str = "orders.edit_note";
+    const ACCESS: Access = Access::Public;
     type Output = Version;
 
     async fn run(&self, tx: &mut Tx) -> Result<Version, CommandError> {
@@ -379,7 +392,7 @@ async fn only_one_of_two_simultaneous_edits_succeeds(db: PgPool) {
             text: text.to_owned(),
         };
         let (a, b) = (edit("a"), edit("b"));
-        let (a, b) = tokio::join!(database.execute(&a), database.execute(&b));
+        let (a, b) = tokio::join!(database.execute(&TEST, &a), database.execute(&TEST, &b));
         let (good, bad) = if a.is_ok() { (a, b) } else { (b, a) };
         assert_eq!(good, Ok(Version::new(2)), "note {id}");
         let changed = CommandError::Conflict("the record has changed");
@@ -393,7 +406,7 @@ async fn only_one_of_two_simultaneous_edits_succeeds(db: PgPool) {
         version: Version::new(1),
         text: String::new(),
     };
-    let result = database.execute(&missing).await;
+    let result = database.execute(&TEST, &missing).await;
     assert_eq!(result, Err(CommandError::NotFound("note")));
 }
 
@@ -407,6 +420,7 @@ async fn a_deadlock_is_tried_again_from_fresh_data(db: PgPool) {
     }
     impl Command for Both {
         const NAME: &'static str = "orders.both";
+        const ACCESS: Access = Access::Public;
         type Output = ();
         async fn run(&self, tx: &mut Tx) -> Result<(), CommandError> {
             let first = self.attempts.fetch_add(1, Ordering::Relaxed) == 0;
@@ -441,7 +455,7 @@ async fn a_deadlock_is_tried_again_from_fresh_data(db: PgPool) {
         attempts: AtomicU32::new(0),
     };
     let (a, b) = (both([1, 2]), both([2, 1]));
-    let results = tokio::join!(database.execute(&a), database.execute(&b));
+    let results = tokio::join!(database.execute(&TEST, &a), database.execute(&TEST, &b));
     assert_eq!(results, (Ok(()), Ok(())));
     let attempts = a.attempts.into_inner() + b.attempts.into_inner();
     assert_eq!(attempts, 3, "one of them must run twice");
@@ -458,6 +472,7 @@ struct Slow {
 
 impl Command for Slow {
     const NAME: &'static str = "orders.slow";
+    const ACCESS: Access = Access::Public;
     const LIMIT: Duration = Duration::from_millis(300);
     type Output = ();
 
@@ -484,7 +499,7 @@ async fn a_slow_command_stops_and_frees_its_locks(db: PgPool) {
         .unwrap();
     for in_database in [true, false] {
         let start = Instant::now();
-        let result = database.execute(&Slow { in_database }).await;
+        let result = database.execute(&TEST, &Slow { in_database }).await;
         let too_long = CommandError::Temporary(Temporary::TimeLimit);
         assert_eq!(result, Err(too_long));
         sqlx::raw_sql("UPDATE orders.note SET edits = edits + 1 WHERE id = 1")
@@ -504,7 +519,8 @@ async fn nothing_is_saved_when_the_caller_leaves(db: PgPool) {
         .await
         .unwrap();
     let slow = Slow { in_database: true };
-    let left = tokio::time::timeout(Duration::from_millis(100), database.execute(&slow)).await;
+    let left =
+        tokio::time::timeout(Duration::from_millis(100), database.execute(&TEST, &slow)).await;
     assert!(left.is_err());
     // Waits for the lock, so the slow command is over after this.
     sqlx::raw_sql("UPDATE orders.note SET edits = edits + 1")

@@ -4,6 +4,7 @@
 use std::process::ExitCode;
 use std::time::Duration;
 
+use ecomminux_kernel::access::{Access, Caller};
 use ecomminux_kernel::command::{Command, CommandError, Database, RetryKey, Tx};
 use ecomminux_kernel::{Migrator, Module};
 use sqlx::migrate::{Migration, MigrationType};
@@ -35,6 +36,7 @@ struct TwoChanges;
 
 impl Command for TwoChanges {
     const NAME: &'static str = "test.two_changes";
+    const ACCESS: Access = Access::Public;
     type Output = ();
 
     async fn run(&self, tx: &mut Tx) -> Result<(), CommandError> {
@@ -55,12 +57,13 @@ fn run_command(once: bool) -> ExitCode {
     let result = runtime.block_on(async {
         let url = std::env::var("DATABASE_URL").expect("DATABASE_URL");
         let database = Database::new(url.parse().expect("a valid DATABASE_URL"));
+        let caller = Caller::system("test");
         if once {
-            let key = RetryKey::new("test", "always the same")?;
-            database.execute_once(&key, &TwoChanges).await?;
+            let key = RetryKey::new("always the same")?;
+            database.execute_once(&caller, &key, &TwoChanges).await?;
             return Ok(());
         }
-        database.execute(&TwoChanges).await
+        database.execute(&caller, &TwoChanges).await
     });
     ExitCode::from(u8::from(result.is_err()))
 }

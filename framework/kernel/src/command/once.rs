@@ -7,6 +7,7 @@ use sha2::{Digest, Sha256};
 
 use super::database::{ATTEMPTS, Record};
 use super::{Command, CommandError, Database, Problems, Temporary, Tx};
+use crate::access::{Access, Caller, MAINTAIN};
 
 /// How long retry keys and answers are kept, unless a shop chooses another time.
 pub const KEEP_REQUESTS: Duration = Duration::from_secs(24 * 60 * 60);
@@ -14,28 +15,23 @@ pub const KEEP_REQUESTS: Duration = Duration::from_secs(24 * 60 * 60);
 /// Removing more at once would hold locks for longer.
 const REMOVE_AT_ONCE: i64 = 10_000;
 
+const CLEAN_UP: Caller = Caller::system("clean_up");
+
 /// A text that a caller chooses for one action, such as placing one order. Sending the action again
 /// with the same key is safe.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct RetryKey {
-    caller: String,
-    key: String,
-}
+pub struct RetryKey(String);
 
 impl RetryKey {
-    /// `caller` says who sends the request, so that callers never meet each other's keys. Use an ID,
-    /// not a name or an email address.
-    pub fn new(caller: impl Into<String>, key: impl Into<String>) -> Result<Self, CommandError> {
-        let (caller, key) = (caller.into(), key.into());
-        if caller.is_empty() {
-            return Err(CommandError::internal("a retry key without a caller"));
-        }
+    /// Each caller has its own keys, so two callers can choose the same text.
+    pub fn new(key: impl Into<String>) -> Result<Self, CommandError> {
+        let key = key.into();
         let valid = (1..=255).contains(&key.chars().count()) && !key.contains(char::is_control);
         let mut problems = Problems::default();
         let message = "Enter 1 to 255 characters, without control characters";
         problems.check(valid, "retry_key", "invalid", message);
         problems.into_result()?;
-        Ok(Self { caller, key })
+        Ok(Self(key))
     }
 }
 
@@ -55,6 +51,7 @@ impl Database {
     /// not saved. It must look the same each time, so do not use a `HashSet` in it.
     pub async fn execute_once<C>(
         &self,
+        caller: &Caller,
         key: &RetryKey,
         command: &C,
     ) -> Result<Answer<C::Output>, CommandError>
@@ -63,13 +60,14 @@ impl Database {
         C::Output: Serialize + DeserializeOwned,
     {
         let once = Once {
+            caller: caller.to_string(),
             key,
             command,
             fingerprint: fingerprint(command)?,
             knows: AtomicBool::new(false),
         };
         let mut record = Record::new(C::NAME);
-        let mut result = self.try_execute(&once, &mut record).await;
+        let mut result = self.try_execute(caller, &once, &mut record).await;
         for _ in 1..ATTEMPTS {
             if !matches!(result, Err(CommandError::UnknownResult)) {
                 break;
@@ -77,7 +75,7 @@ impl Database {
             // Trying again finds the saved answer, or does the work if nothing was saved. If the
             // transaction is still open on the server, the key makes this attempt wait for it.
             once.knows.store(false, Ordering::Relaxed);
-            result = self.try_execute(&once, &mut record).await;
+            result = self.try_execute(caller, &once, &mut record).await;
             if result.is_err() && !once.knows.load(Ordering::Relaxed) {
                 // "Nothing was saved" would be a guess.
                 result = Err(CommandError::UnknownResult);
@@ -96,7 +94,7 @@ impl Database {
     pub async fn remove_old_requests(&self, keep: Duration) -> Result<u64, CommandError> {
         let mut total = 0;
         loop {
-            let removed = self.execute(&RemoveOldRequests { keep }).await?;
+            let removed = self.execute(&CLEAN_UP, &RemoveOldRequests { keep }).await?;
             total += removed;
             if removed < REMOVE_AT_ONCE.unsigned_abs() {
                 return Ok(total);
@@ -114,6 +112,7 @@ fn fingerprint<C: Command + Serialize>(command: &C) -> Result<Vec<u8>, CommandEr
 }
 
 struct Once<'a, C> {
+    caller: String,
     key: &'a RetryKey,
     command: &'a C,
     fingerprint: Vec<u8>,
@@ -127,6 +126,7 @@ where
     C::Output: Serialize + DeserializeOwned,
 {
     const NAME: &'static str = C::NAME;
+    const ACCESS: Access = C::ACCESS;
     const LIMIT: Duration = C::LIMIT;
     type Output = Answer<C::Output>;
 
@@ -141,8 +141,8 @@ where
             "INSERT INTO kernel.request (caller, key, fingerprint) VALUES ($1, $2, $3)
              ON CONFLICT DO NOTHING",
         )
-        .bind(&self.key.caller)
-        .bind(&self.key.key)
+        .bind(&self.caller)
+        .bind(&self.key.0)
         .bind(&self.fingerprint)
         .execute(tx.db())
         .await?;
@@ -160,8 +160,8 @@ where
         let answer = serde_json::to_string(&output)
             .map_err(|_| CommandError::internal("cannot turn the answer into JSON"))?;
         sqlx::query("UPDATE kernel.request SET answer = $3::json WHERE caller = $1 AND key = $2")
-            .bind(&self.key.caller)
-            .bind(&self.key.key)
+            .bind(&self.caller)
+            .bind(&self.key.0)
             .bind(answer)
             .execute(tx.db())
             .await?;
@@ -180,8 +180,8 @@ where
         let saved: Option<(Vec<u8>, String)> = sqlx::query_as(
             "SELECT fingerprint, answer::text FROM kernel.request WHERE caller = $1 AND key = $2",
         )
-        .bind(&self.key.caller)
-        .bind(&self.key.key)
+        .bind(&self.caller)
+        .bind(&self.key.0)
         .fetch_optional(tx.db())
         .await?;
         // The key was removed just now, because it was old. The next attempt does the work.
@@ -200,6 +200,7 @@ struct RemoveOldRequests {
 
 impl Command for RemoveOldRequests {
     const NAME: &'static str = "kernel.remove_old_requests";
+    const ACCESS: Access = Access::Needs(&MAINTAIN);
     type Output = u64;
 
     async fn run(&self, tx: &mut Tx) -> Result<u64, CommandError> {

@@ -2,6 +2,7 @@ use std::time::Duration;
 
 use serde::Serialize;
 
+use crate::access::{Access, Caller, MAINTAIN};
 use crate::command::{Command, CommandError, Database, Tx};
 
 /// How long entries stay in the log, unless a shop chooses another time.
@@ -9,6 +10,8 @@ pub const KEEP_CHANGES: Duration = Duration::from_secs(7 * 24 * 60 * 60);
 
 /// Removing more at once would hold locks for longer.
 const REMOVE_AT_ONCE: i64 = 10_000;
+
+const CLEAN_UP: Caller = Caller::system("clean_up");
 
 /// How far a reader is, for operators.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
@@ -55,7 +58,7 @@ impl Database {
     pub async fn remove_old_changes(&self, keep: Duration) -> Result<u64, CommandError> {
         let mut total = 0;
         loop {
-            let removed = self.execute(&RemoveOldChanges { keep }).await?;
+            let removed = self.execute(&CLEAN_UP, &RemoveOldChanges { keep }).await?;
             total += removed.unsigned_abs();
             if removed < REMOVE_AT_ONCE {
                 return Ok(total);
@@ -65,7 +68,7 @@ impl Database {
 
     /// Forgets a reader that is no longer used.
     pub async fn remove_reader(&self, name: &str) -> Result<(), CommandError> {
-        self.execute(&RemoveReader { name }).await
+        self.execute(&CLEAN_UP, &RemoveReader { name }).await
     }
 }
 
@@ -75,6 +78,7 @@ struct RemoveOldChanges {
 
 impl Command for RemoveOldChanges {
     const NAME: &'static str = "kernel.remove_old_changes";
+    const ACCESS: Access = Access::Needs(&MAINTAIN);
     type Output = i64;
 
     async fn run(&self, tx: &mut Tx) -> Result<i64, CommandError> {
@@ -115,6 +119,7 @@ struct RemoveReader<'a> {
 
 impl Command for RemoveReader<'_> {
     const NAME: &'static str = "kernel.remove_reader";
+    const ACCESS: Access = Access::Needs(&MAINTAIN);
     type Output = ();
 
     async fn run(&self, tx: &mut Tx) -> Result<(), CommandError> {
