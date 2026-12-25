@@ -3,7 +3,7 @@ mod market;
 use std::collections::HashSet;
 
 use ecomminux_kernel::api::{Page, PageRequest, Read};
-use ecomminux_kernel::command::{CommandError, Version};
+use ecomminux_kernel::command::{CommandError, Problems, Version};
 use serde::{Deserialize, Serialize};
 
 use crate::api::{AttributeOwner, AttributeValues, ProductOption, State, Variant};
@@ -11,6 +11,7 @@ use crate::attribute::{self, Attribute};
 use crate::category::{self, Shown};
 use crate::delivery::delivery_kinds;
 use crate::product::key;
+use crate::product_type::{self, ProductType};
 use crate::store;
 
 pub(crate) use market::{list_channel_products, list_channels, list_markets, offers_of_product};
@@ -26,6 +27,8 @@ pub(crate) struct ShownProduct {
     id: i64,
     version: Version,
     state: State,
+    #[serde(rename = "type")]
+    product_type: Option<i64>,
     name: String,
     description: String,
     attributes: AttributeValues,
@@ -53,6 +56,7 @@ pub(crate) async fn one_product(read: Read<OneRecord>) -> Result<ShownProduct, C
         id: product.id,
         version: product.version,
         state: product.state,
+        product_type: product.product_type,
         name: product.name,
         description: product.description,
         attributes: product.attributes,
@@ -63,6 +67,26 @@ pub(crate) async fn one_product(read: Read<OneRecord>) -> Result<ShownProduct, C
 
 pub(crate) async fn one_attribute(read: Read<OneRecord>) -> Result<Attribute, CommandError> {
     attribute::store::load(read.database.read(), read.input.id).await
+}
+
+pub(crate) async fn one_product_type(read: Read<OneRecord>) -> Result<ProductType, CommandError> {
+    product_type::store::load(read.database.read(), read.input.id).await
+}
+
+#[derive(Deserialize)]
+pub(crate) struct ListProductTypes {
+    /// Without it, archived types are left out.
+    archived: Option<bool>,
+}
+
+pub(crate) async fn list_product_types(
+    read: Read<ListProductTypes>,
+    page: PageRequest,
+) -> Result<Page<ProductType>, CommandError> {
+    let archived = read.input.archived.unwrap_or(false);
+    let (after, limit) = (page.after()?, page.one_more());
+    let list = product_type::store::list(read.database.read(), archived, after, limit).await?;
+    Ok(Page::new(list, &page, |product_type| product_type.id))
 }
 
 #[derive(Deserialize)]
@@ -97,6 +121,9 @@ pub(crate) struct ListProducts {
     state: Option<State>,
     /// Finds one product, also an archived one.
     sku: Option<String>,
+    /// Only those of this type. It cannot be used together with `sku`.
+    #[serde(rename = "type")]
+    product_type: Option<i64>,
 }
 
 #[derive(Serialize, sqlx::FromRow)]
@@ -117,8 +144,13 @@ pub(crate) async fn list_products(
     page: PageRequest,
 ) -> Result<Page<ListedProduct>, CommandError> {
     let state = read.input.state.map(State::as_str);
-    // Three texts, so that PostgreSQL can use the best index for each.
+    // One text for each case, so that PostgreSQL can use the best index.
     let products = if let Some(sku) = &read.input.sku {
+        if read.input.product_type.is_some() {
+            let mut problems = Problems::default();
+            problems.add("type", "invalid", "Send only one of sku and type");
+            return Err(CommandError::Invalid(problems));
+        }
         let sql = "SELECT p.id, p.name, p.state, p.version
                    FROM catalog.variant v JOIN catalog.product p ON p.id = v.product_id
                    WHERE v.sku_key = $3 AND ($4::text IS NULL OR p.state = $4)
@@ -128,6 +160,16 @@ pub(crate) async fn list_products(
             .bind(page.after::<i64>()?)
             .bind(page.one_more())
             .bind(key(sku))
+            .bind(state)
+    } else if let Some(product_type) = read.input.product_type {
+        let sql = "SELECT id, name, state, version FROM catalog.product
+                   WHERE type_id = $3 AND id > coalesce($1::bigint, 0)
+                       AND CASE WHEN $4::text IS NULL THEN state <> 'archived' ELSE state = $4 END
+                   ORDER BY id LIMIT $2";
+        sqlx::query_as(sql)
+            .bind(page.after::<i64>()?)
+            .bind(page.one_more())
+            .bind(product_type)
             .bind(state)
     } else if let Some(state) = state {
         let sql = "SELECT id, name, state, version FROM catalog.product

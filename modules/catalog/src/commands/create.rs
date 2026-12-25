@@ -5,7 +5,9 @@ use ecomminux_kernel::command::{Command, CommandError, Tx};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use super::{EditOption, EditValue, EditVariant, SavedProduct, changed, finish, keep_attributes};
+use super::{
+    EditOption, EditValue, EditVariant, SavedProduct, changed, finish, keep_attributes, type_of,
+};
 use crate::api::EDIT;
 use crate::product::{Changes, Product};
 use crate::store;
@@ -14,16 +16,20 @@ use crate::store;
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct CreateProduct {
     pub name: String,
+    /// A kind of product that staff have defined.
+    #[serde(rename = "type", skip_serializing_if = "Option::is_none")]
+    pub product_type: Option<i64>,
     pub description: Option<String>,
     /// Values by the code of their attribute. `None` removes one.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub attributes: Option<BTreeMap<String, Option<Value>>>,
+    /// Without them, the product gets those of its type.
     pub options: Option<Vec<NewOption>>,
     /// At least one, also for a product without options.
     pub variants: Vec<NewVariant>,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct NewOption {
     pub name: String,
     pub values: Vec<String>,
@@ -42,17 +48,22 @@ pub struct NewVariant {
     pub attributes: Option<BTreeMap<String, Option<Value>>>,
 }
 
-impl CreateProduct {
-    fn changes(&self) -> Changes {
+impl From<&NewOption> for EditOption {
+    fn from(option: &NewOption) -> Self {
         let value = |value: &String| EditValue {
             id: None,
             value: value.clone(),
         };
-        let option = |option: &NewOption| EditOption {
+        Self {
             id: None,
             name: option.name.clone(),
             values: option.values.iter().map(value).collect(),
-        };
+        }
+    }
+}
+
+impl CreateProduct {
+    fn changes(&self) -> Changes {
         let variant = |variant: &NewVariant| EditVariant {
             id: None,
             sku: Some(variant.sku.clone()),
@@ -66,10 +77,17 @@ impl CreateProduct {
             }),
         };
         Changes {
+            product_type: self.product_type,
             name: Some(self.name.clone()),
             description: self.description.clone(),
             attributes: self.attributes.clone(),
-            options: Some(self.options.iter().flatten().map(option).collect()),
+            options: Some(
+                self.options
+                    .iter()
+                    .flatten()
+                    .map(EditOption::from)
+                    .collect(),
+            ),
             variants: self.variants.iter().map(variant).collect(),
             value_field: "",
         }
@@ -85,8 +103,13 @@ impl Command for CreateProduct {
     // all other problems.
     async fn run(&self, tx: &mut Tx) -> Result<SavedProduct, CommandError> {
         let before = Product::empty();
-        let changes = self.changes();
+        let mut changes = self.changes();
         keep_attributes(tx, &changes).await?;
+        if self.options.is_none()
+            && let Some(own) = type_of(tx, self.product_type).await?
+        {
+            changes.options = Some(own.options.iter().map(EditOption::from).collect());
+        }
         let mut product = changed(tx, &before, &changes).await?;
         product.id = store::insert(tx.db(), &product).await?;
         finish(tx, &before, product, "created").await

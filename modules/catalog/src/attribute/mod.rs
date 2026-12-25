@@ -11,6 +11,7 @@ use serde_json::Value;
 
 use crate::delivery::is_name;
 use crate::product::{Found, key};
+use crate::product_type::ProductType;
 use value::{DECIMALS, Number, check};
 
 pub use value::AttributeValue;
@@ -309,12 +310,14 @@ fn check_choices(choices: &[Choice], found: &mut Found) -> Vec<Choice> {
 /// The values in a request, by the code of their attribute. `None` removes one.
 pub(crate) type NewValues = Option<BTreeMap<String, Option<Value>>>;
 
-/// Sets the values that a request names. `field` is where they are, such as `variants[2].`.
+/// Sets the values that a request names. `field` is where they are, such as `variants[2].`. With a
+/// type, a value for another attribute can only be removed.
 pub(crate) fn set_values(
     values: &mut AttributeValues,
     changes: &NewValues,
     owner: AttributeOwner,
     attributes: &Attributes,
+    product_type: Option<&ProductType>,
     field: &str,
     found: &mut Found,
 ) {
@@ -330,6 +333,11 @@ pub(crate) fn set_values(
                 AttributeOwner::Product => "Only variants have this attribute",
                 AttributeOwner::Variant => "Only products have this attribute",
             };
+            found.add(field, "unknown", message);
+            continue;
+        }
+        if value.is_some() && product_type.is_some_and(|own| !own.has(code)) {
+            let message = "Products of this type do not have this attribute";
             found.add(field, "unknown", message);
             continue;
         }

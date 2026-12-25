@@ -8,6 +8,7 @@ mod delivery;
 mod endpoints;
 mod market;
 mod product;
+mod product_type;
 mod queries;
 mod store;
 

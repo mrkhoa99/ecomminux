@@ -271,7 +271,15 @@ async fn attributes_have_their_own_permission(db: PgPool) {
     let add = json!({"code": "a", "name": "A", "owner": "product", "kind": "text"});
     let edit = json!({"version": "1", "name": "B"});
     let book = support::book("B");
-    let requests: [(_, (&str, &str, Option<&Value>)); 5] = [
+    let shoes = json!({"name": "Shoes", "options": [{"name": "Size", "values": ["36"]}]});
+    let boot =
+        json!({"name": "Boot", "type": "1", "variants": [{"sku": "S", "values": {"Size": "36"}}]});
+    let requests: [(_, (&str, &str, Option<&Value>)); 10] = [
+        (false, ("POST", "/product-types", Some(&shoes))),
+        (true, ("POST", "/products", Some(&boot))),
+        (false, ("PATCH", "/product-types/1", Some(&edit))),
+        (true, ("GET", "/product-types", None)),
+        (true, ("GET", "/product-types/1", None)),
         (false, ("POST", "/attributes", Some(&add))),
         (false, ("PATCH", "/attributes/1", Some(&edit))),
         (true, ("GET", "/attributes", None)),
@@ -284,6 +292,20 @@ async fn attributes_have_their_own_permission(db: PgPool) {
             let status = if allowed { 200 } else { 403 };
             assert_eq!(answer.0, status, "{request:?} {answer:?}");
         }
+    }
+}
+
+#[sqlx::test]
+async fn a_list_is_by_sku_or_type(db: PgPool) {
+    let shop = shop(&db).await;
+    let viewer = app(&shop, &["catalog.view"]).await;
+    for (address, status) in [
+        ("/products?type=1&sku=A", 422),
+        ("/products?type=1", 200),
+        ("/product-types/9", 404),
+    ] {
+        let answer = send(&shop, Some(&viewer), "", ("GET", address, None)).await;
+        assert_eq!(answer.0, status, "{address} {answer:?}");
     }
 }
 
