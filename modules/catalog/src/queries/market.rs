@@ -4,7 +4,9 @@ use serde::{Deserialize, Serialize};
 
 use super::{ListedProduct, NoFilters, OneRecord};
 use crate::api::OfferSetting;
+use crate::language;
 use crate::market::{Channel, Market, store};
+use crate::product::Found;
 
 pub(crate) async fn list_markets(
     read: Read<NoFilters>,
@@ -28,28 +30,59 @@ pub(crate) async fn list_channels(
     Ok(Page::new(list, &page, |channel| channel.id))
 }
 
-/// The active products that a channel offers, also before it opens, so that staff can check them.
+#[derive(Deserialize)]
+pub(crate) struct ListChannelProducts {
+    id: i64,
+    /// Without it, the main one.
+    language: Option<String>,
+}
+
+/// The active products that a channel offers, also before it opens, so that staff can check them. The
+/// names are those for this channel and the language.
 pub(crate) async fn list_channel_products(
-    read: Read<OneRecord>,
+    read: Read<ListChannelProducts>,
     page: PageRequest,
 ) -> Result<Page<ListedProduct>, CommandError> {
+    let input = read.input;
+    let mut language = None;
+    if input.language.is_some() {
+        let languages = language::store::all(read.database.read()).await?;
+        let mut found = Found::default();
+        let code = input.language.as_deref();
+        let other = languages.other_than_main(code, "language", &mut found);
+        found.into_problems().into_result()?;
+        language = other.map(|language| language.id);
+    }
+    // The names are looked up only for this page. The order is the same as in
+    // `special::ForReader::choose`.
     let products: Vec<ListedProduct> = sqlx::query_as(
-        "SELECT p.id, p.name, p.state, p.version
-         FROM catalog.channel c JOIN catalog.market m ON m.id = c.market_id
-         JOIN catalog.product p ON p.state = 'active'
-         LEFT JOIN catalog.channel_product cp ON cp.product_id = p.id AND cp.channel_id = c.id
-         LEFT JOIN catalog.market_product mp ON mp.product_id = p.id AND mp.market_id = m.id
-         WHERE c.id = $3 AND p.id > coalesce($1::bigint, 0)
-             AND coalesce(cp.offered, mp.offered, m.offers_all)
-         ORDER BY p.id LIMIT $2",
+        "SELECT page.id, coalesce((
+             SELECT s.name FROM catalog.special_value s
+             WHERE s.product_id = page.id AND s.name IS NOT NULL
+                 AND (s.language_id IS NULL OR s.language_id = $4)
+                 AND (s.channel_id = $3 OR s.market_id = page.market_id
+                     OR (s.market_id IS NULL AND s.channel_id IS NULL))
+             ORDER BY s.language_id IS NULL, s.channel_id IS NULL, s.market_id IS NULL LIMIT 1
+         ), page.name) AS name, page.state, page.version
+         FROM (
+             SELECT p.id, p.name, p.state, p.version, c.market_id
+             FROM catalog.channel c JOIN catalog.market m ON m.id = c.market_id
+             JOIN catalog.product p ON p.state = 'active'
+             LEFT JOIN catalog.channel_product cp ON cp.product_id = p.id AND cp.channel_id = c.id
+             LEFT JOIN catalog.market_product mp ON mp.product_id = p.id AND mp.market_id = m.id
+             WHERE c.id = $3 AND p.id > coalesce($1::bigint, 0)
+                 AND coalesce(cp.offered, mp.offered, m.offers_all)
+             ORDER BY p.id LIMIT $2
+         ) AS page ORDER BY page.id",
     )
     .bind(page.after::<i64>()?)
     .bind(page.one_more())
-    .bind(read.input.id)
+    .bind(input.id)
+    .bind(language)
     .fetch_all(read.database.read())
     .await?;
     if products.is_empty() {
-        store::channel(read.database.read(), read.input.id).await?;
+        store::channel(read.database.read(), input.id).await?;
     }
     Ok(Page::new(products, &page, |product| product.id))
 }

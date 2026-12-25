@@ -5,8 +5,9 @@
 mod support;
 
 use catalog::api::{
-    AddProductType, AttributeValue, BEFORE_SAVE_PRODUCT, DeliveryKind, Product, Shipped, State,
-    add_delivery_kind, delivery_kinds, variants,
+    AddLanguage, AddProductType, AttributeValue, BEFORE_SAVE_PRODUCT, BEFORE_SAVE_SPECIAL_VALUES,
+    DeliveryKind, Product, SetSpecialValues, Shipped, SpecialValues, State, add_delivery_kind,
+    delivery_kinds, variants,
 };
 use ecomminux_kernel::Module;
 use ecomminux_kernel::command::CommandError;
@@ -256,4 +257,49 @@ async fn a_module_sees_the_type(db: PgPool) {
     );
     new["variants"][0]["delivery"] = json!("shipped");
     without.create(new).await.unwrap();
+}
+
+struct NoShouting;
+
+impl Module for NoShouting {
+    fn name(&self) -> &'static str {
+        "no_shouting"
+    }
+    fn hooks(&self) -> Vec<Hook> {
+        vec![Hook::check(&BEFORE_SAVE_SPECIAL_VALUES, is_quiet)]
+    }
+}
+
+async fn is_quiet(mut check: Checking<'_, SpecialValues>) -> Result<(), CommandError> {
+    let values = check.input;
+    assert_eq!(
+        (values.product, values.market, values.channel),
+        (1, None, None)
+    );
+    assert_eq!(values.language.as_deref(), Some("fr"));
+    // Also what this request does not name.
+    assert_eq!(values.description.as_deref(), Some("Doux"));
+    if values.name.as_ref().is_some_and(|name| name.contains('!')) {
+        check.refuse("name", "invalid", "Do not shout");
+    }
+    Ok(())
+}
+
+#[sqlx::test]
+async fn a_module_checks_special_values(db: PgPool) {
+    let shop = shop_with(&db, vec![Box::new(NoShouting)]).await;
+    shop.create(book("B")).await.unwrap();
+    for code in ["en", "fr"] {
+        let json = json!({"code": code, "name": code});
+        shop.run::<AddLanguage>(json).await.unwrap();
+    }
+    let mut json = json!({"id": "1", "language": "fr", "description": "Doux"});
+    let saved = shop.run::<SetSpecialValues>(json.clone()).await.unwrap();
+    json = json!({"id": "1", "language": "fr", "name": "Livre!"});
+    json["version"] = json!(json!(saved.version).to_string());
+    let refused = shop.run::<SetSpecialValues>(json.clone()).await;
+    assert_eq!(problems(refused), [support::field("name", "invalid")]);
+    assert_eq!(shop.changes(1).await, ["created", "values_changed"]);
+    json["name"] = json!("Livre");
+    shop.run::<SetSpecialValues>(json).await.unwrap();
 }

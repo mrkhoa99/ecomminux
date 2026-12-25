@@ -1,20 +1,23 @@
 mod market;
+mod special;
 
 use std::collections::HashSet;
 
 use ecomminux_kernel::api::{Page, PageRequest, Read};
-use ecomminux_kernel::command::{CommandError, Problems, Version};
+use ecomminux_kernel::command::{CommandError, Database, Problems, Version};
 use serde::{Deserialize, Serialize};
 
 use crate::api::{AttributeOwner, AttributeValues, ProductOption, State, Variant};
 use crate::attribute::{self, Attribute};
 use crate::category::{self, Shown};
 use crate::delivery::delivery_kinds;
-use crate::product::key;
+use crate::language;
+use crate::product::{Found, key};
 use crate::product_type::{self, ProductType};
 use crate::store;
 
 pub(crate) use market::{list_channel_products, list_channels, list_markets, offers_of_product};
+pub(crate) use special::{list_languages, list_special_values, values_of_product};
 
 #[derive(Deserialize)]
 pub(crate) struct OneRecord {
@@ -121,9 +124,11 @@ pub(crate) struct ListProducts {
     state: Option<State>,
     /// Finds one product, also an archived one.
     sku: Option<String>,
-    /// Only those of this type. It cannot be used together with `sku`.
+    /// Only those of this type.
     #[serde(rename = "type")]
     product_type: Option<i64>,
+    /// Only those without a name in this language that counts everywhere.
+    without_name_in: Option<String>,
 }
 
 #[derive(Serialize, sqlx::FromRow)]
@@ -138,19 +143,46 @@ pub(crate) struct ListedProduct {
     place: i64,
 }
 
+/// The ID of a language that is not the main one.
+async fn other_language(db: &Database, code: &str) -> Result<i64, CommandError> {
+    let languages = language::store::all(db.read()).await?;
+    let mut found = Found::default();
+    let field = "without_name_in";
+    let language = languages.other_than_main(Some(code), field, &mut found);
+    if languages.is_main(Some(code)) {
+        let message = "Every product has a name in the main language";
+        found.add(field, "invalid", message);
+    }
+    found.into_problems().into_result()?;
+    let language = language.ok_or_else(|| CommandError::internal("a language is missing"))?;
+    Ok(language.id)
+}
+
 /// In the order in which they were added.
 pub(crate) async fn list_products(
     read: Read<ListProducts>,
     page: PageRequest,
 ) -> Result<Page<ListedProduct>, CommandError> {
     let state = read.input.state.map(State::as_str);
+    let input = &read.input;
+    let filters = [
+        input.sku.is_some(),
+        input.product_type.is_some(),
+        input.without_name_in.is_some(),
+    ];
+    if filters.iter().filter(|is_used| **is_used).count() > 1 {
+        let field = if filters[2] {
+            "without_name_in"
+        } else {
+            "type"
+        };
+        let mut problems = Problems::default();
+        let message = "Send only one of sku, type and without_name_in";
+        problems.add(field, "invalid", message);
+        return Err(CommandError::Invalid(problems));
+    }
     // One text for each case, so that PostgreSQL can use the best index.
     let products = if let Some(sku) = &read.input.sku {
-        if read.input.product_type.is_some() {
-            let mut problems = Problems::default();
-            problems.add("type", "invalid", "Send only one of sku and type");
-            return Err(CommandError::Invalid(problems));
-        }
         let sql = "SELECT p.id, p.name, p.state, p.version
                    FROM catalog.variant v JOIN catalog.product p ON p.id = v.product_id
                    WHERE v.sku_key = $3 AND ($4::text IS NULL OR p.state = $4)
@@ -170,6 +202,21 @@ pub(crate) async fn list_products(
             .bind(page.after::<i64>()?)
             .bind(page.one_more())
             .bind(product_type)
+            .bind(state)
+    } else if let Some(code) = &read.input.without_name_in {
+        let language = other_language(&read.database, code).await?;
+        let sql = "SELECT id, name, state, version FROM catalog.product p
+                   WHERE id > coalesce($1::bigint, 0)
+                       AND CASE WHEN $4::text IS NULL THEN state <> 'archived' ELSE state = $4 END
+                       AND NOT EXISTS (
+                           SELECT FROM catalog.special_value s
+                           WHERE s.product_id = p.id AND s.market_id IS NULL AND s.channel_id IS NULL
+                               AND s.language_id = $3 AND s.name IS NOT NULL)
+                   ORDER BY id LIMIT $2";
+        sqlx::query_as(sql)
+            .bind(page.after::<i64>()?)
+            .bind(page.one_more())
+            .bind(language)
             .bind(state)
     } else if let Some(state) = state {
         let sql = "SELECT id, name, state, version FROM catalog.product

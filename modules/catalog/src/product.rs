@@ -112,6 +112,10 @@ impl Found {
         }
     }
 
+    pub(crate) fn has_problems(&self) -> bool {
+        self.0.iter().next().is_some()
+    }
+
     pub(crate) fn into_problems(self) -> Problems {
         self.0
     }
@@ -141,6 +145,20 @@ impl Found {
 /// Two texts with the same key count as the same.
 pub(crate) fn key(text: &str) -> String {
     text.trim().to_lowercase()
+}
+
+pub(crate) fn check_name(name: &str, found: &mut Found) -> String {
+    found.text("name", name, 255)
+}
+
+/// It can have more than one line, unlike other texts.
+pub(crate) fn check_description(description: &str, found: &mut Found) -> String {
+    let description = description.trim();
+    if description.chars().count() > 50_000 {
+        let message = "Enter at most 50000 characters";
+        found.add("description", "too_long", message);
+    }
+    description.to_owned()
 }
 
 impl Product {
@@ -191,14 +209,10 @@ impl Product {
         found: &mut Found,
     ) -> HashMap<i64, usize> {
         if let Some(name) = &changes.name {
-            self.name = found.text("name", name, 255);
+            self.name = check_name(name, found);
         }
         if let Some(description) = &changes.description {
-            description.trim().clone_into(&mut self.description);
-            if self.description.chars().count() > 50_000 {
-                let message = "Enter at most 50000 characters";
-                found.add("description", "too_long", message);
-            }
+            self.description = check_description(description, found);
         }
         set_values(
             &mut self.attributes,

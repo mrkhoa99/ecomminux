@@ -52,6 +52,16 @@ pub(crate) async fn load(db: impl PgExecutor<'_>, id: i64) -> Result<Product, Co
     Ok(product)
 }
 
+/// The state and the type, for a change that does not need the rest.
+pub(crate) async fn state_and_type(
+    db: impl PgExecutor<'_>,
+    id: i64,
+) -> Result<(String, Option<i64>), CommandError> {
+    let sql = "SELECT state, type_id FROM catalog.product WHERE id = $1";
+    let found = sqlx::query_as(sql).bind(id).fetch_optional(db).await?;
+    found.ok_or(CommandError::NotFound("product"))
+}
+
 /// Waits until nobody else saves one of these new SKUs, and keeps them until the transaction ends.
 ///
 /// The database checks SKUs only at the end of a statement. Without this, two callers with the same SKU

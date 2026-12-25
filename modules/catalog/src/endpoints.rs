@@ -2,14 +2,16 @@ use ecomminux_kernel::access::Access;
 use ecomminux_kernel::api::{Endpoint, Method};
 
 use crate::api::{
-    AddAttribute, AddCategory, AddChannel, AddMarket, AddProductType, CreateProduct,
-    DeleteCategory, EditAttribute, EditCategory, EditChannel, EditMarket, EditProduct,
-    EditProductType, MoveCategory, PlaceProducts, SetOffers, SetProductState, VIEW,
+    AddAttribute, AddCategory, AddChannel, AddLanguage, AddMarket, AddProductType, CreateProduct,
+    DeleteCategory, EditAttribute, EditCategory, EditChannel, EditLanguage, EditMarket,
+    EditProduct, EditProductType, MoveCategory, PlaceProducts, RemoveLanguage, SetOffers,
+    SetProductState, SetSpecialValues, VIEW,
 };
 use crate::queries::{
     categories_of_product, category_tree, list_attributes, list_category_products,
-    list_channel_products, list_channels, list_delivery_kinds, list_markets, list_product_types,
-    list_products, offers_of_product, one_attribute, one_category, one_product, one_product_type,
+    list_channel_products, list_channels, list_delivery_kinds, list_languages, list_markets,
+    list_product_types, list_products, list_special_values, offers_of_product, one_attribute,
+    one_category, one_product, one_product_type, values_of_product,
 };
 
 pub(crate) fn all() -> Vec<Endpoint> {
@@ -38,6 +40,13 @@ pub(crate) fn all() -> Vec<Endpoint> {
         Endpoint::command::<EditChannel>(Method::Patch, "/channels/{id}"),
         Endpoint::list("/channels", view, list_channels),
         Endpoint::list("/channels/{id}/products", view, list_channel_products),
+        Endpoint::command::<AddLanguage>(Method::Post, "/languages"),
+        Endpoint::command::<EditLanguage>(Method::Patch, "/languages/{id}"),
+        Endpoint::command::<RemoveLanguage>(Method::Delete, "/languages/{id}"),
+        Endpoint::list("/languages", view, list_languages),
+        Endpoint::command::<SetSpecialValues>(Method::Patch, "/products/{id}/special-values"),
+        Endpoint::list("/products/{id}/special-values", view, list_special_values),
+        Endpoint::read("/products/{id}/values", view, values_of_product),
         Endpoint::command::<AddAttribute>(Method::Post, "/attributes"),
         Endpoint::command::<EditAttribute>(Method::Patch, "/attributes/{id}"),
         Endpoint::read("/attributes/{id}", view, one_attribute),

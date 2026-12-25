@@ -2,7 +2,7 @@ use ecomminux_kernel::command::{CommandError, Version};
 use sqlx::AssertSqlSafe;
 use sqlx::postgres::{PgConnection, PgExecutor};
 
-use super::{Attribute, AttributeOwner, Attributes, Stricter};
+use super::{Attribute, AttributeKind, AttributeOwner, Attributes, Stricter};
 
 /// An attribute as JSON, for a query on `catalog.attribute a`.
 macro_rules! attribute {
@@ -113,6 +113,16 @@ pub(crate) async fn list(
     list.iter().map(|json| read(json)).collect()
 }
 
+/// The codes of all attributes of this kind for products.
+pub(crate) async fn codes_of_kind(
+    db: impl PgExecutor<'_>,
+    kind: AttributeKind,
+) -> Result<Vec<String>, CommandError> {
+    let sql = "SELECT code FROM catalog.attribute WHERE owner = 'product' AND kind = $1";
+    let codes = sqlx::query_scalar(sql).bind(kind.as_str());
+    Ok(codes.fetch_all(db).await?)
+}
+
 /// How many attributes are not archived.
 pub(crate) async fn count(db: &mut PgConnection) -> Result<i64, CommandError> {
     let sql = "SELECT count(*) FROM catalog.attribute WHERE NOT archived";
@@ -180,14 +190,18 @@ fn choices(attribute: &Attribute) -> Result<String, CommandError> {
         .map_err(|_| CommandError::internal("cannot turn the choices into JSON"))
 }
 
-/// How many products have a value that breaks this rule of the attribute, also archived products.
+/// How many products have a value that breaks this rule of the attribute, also archived products and
+/// special values.
 pub(crate) async fn count_broken(
     db: &mut PgConnection,
     attribute: &Attribute,
     rule: Stricter,
 ) -> Result<i64, CommandError> {
     let table = match attribute.owner {
-        AttributeOwner::Product => "SELECT id AS product, attributes FROM catalog.product",
+        AttributeOwner::Product => {
+            "SELECT id AS product, attributes FROM catalog.product
+             UNION ALL SELECT product_id, attributes FROM catalog.special_value"
+        }
         AttributeOwner::Variant => "SELECT product_id AS product, attributes FROM catalog.variant",
     };
     // `limits` is a list, so that every rule can use the same statement.

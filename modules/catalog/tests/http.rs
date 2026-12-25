@@ -303,6 +303,15 @@ async fn a_list_is_by_sku_or_type(db: PgPool) {
         ("/products?type=1&sku=A", 422),
         ("/products?type=1", 200),
         ("/product-types/9", 404),
+        ("/products?type=1&without_name_in=fr", 422),
+        ("/products?sku=A&without_name_in=fr", 422),
+        ("/products?without_name_in=fr", 422),
+        ("/products/9/values", 404),
+        ("/products/9/values?language=fr", 422),
+        ("/products/9/values?channel=1", 422),
+        ("/products/9/special-values", 404),
+        ("/products/9/special-values?language=fr", 422),
+        ("/channels/1/products?language=fr", 422),
     ] {
         let answer = send(&shop, Some(&viewer), "", ("GET", address, None)).await;
         assert_eq!(answer.0, status, "{address} {answer:?}");
@@ -338,6 +347,81 @@ async fn each_request_needs_its_permission(db: PgPool) {
             let key = key.map(String::as_str);
             let answer = send(&shop, key, &retry, request).await;
             assert_eq!(answer.0, status, "{request:?} {answer:?}");
+        }
+    }
+}
+
+/// SC-001: one request adds a language, and one translates a product.
+#[sqlx::test]
+async fn an_app_translates_a_product(db: PgPool) {
+    let shop = shop(&db).await;
+    shop.create(support::book("B")).await.unwrap();
+    let all = ["catalog.view", "catalog.edit", "catalog.manage_markets"];
+    let all = app(&shop, &all).await;
+    let editor = app(&shop, &["catalog.edit"]).await;
+    let viewer = app(&shop, &["catalog.view"]).await;
+    let markets = app(&shop, &["catalog.manage_markets"]).await;
+    let en = json!({"code": "en", "name": "English"});
+    let fr = json!({"code": "fr", "name": "French"});
+    let livre = json!({"language": "fr", "name": "Livre"});
+    let back = json!({"language": "fr", "version": "1", "name": ""});
+    let edit = json!({"version": "1", "name": "Français"});
+    let requests: [(_, Call<'_>, Option<Value>); 10] = [
+        (
+            "markets",
+            ("POST", "/languages", Some(&en)),
+            Some(json!({"id": "1", "version": "1"})),
+        ),
+        (
+            "markets",
+            ("POST", "/languages", Some(&fr)),
+            Some(json!({"id": "2", "version": "1"})),
+        ),
+        (
+            "edit",
+            ("PATCH", "/products/1/special-values", Some(&livre)),
+            Some(json!({"id": "1", "version": "1"})),
+        ),
+        (
+            "view",
+            ("GET", "/products/1/values?language=fr", None),
+            None,
+        ),
+        ("view", ("GET", "/products/1/special-values", None), None),
+        (
+            "view",
+            ("GET", "/products?without_name_in=fr", None),
+            Some(json!({"items": [], "next": null})),
+        ),
+        (
+            "edit",
+            ("PATCH", "/products/1/special-values", Some(&back)),
+            Some(json!({"id": "1", "version": null})),
+        ),
+        (
+            "markets",
+            ("PATCH", "/languages/2", Some(&edit)),
+            Some(json!({"id": "2", "version": "2"})),
+        ),
+        ("view", ("GET", "/languages", None), None),
+        (
+            "markets",
+            ("DELETE", "/languages/2", None),
+            Some(json!({"id": "2"})),
+        ),
+    ];
+    for (n, (needs, request, expected)) in requests.into_iter().enumerate() {
+        for (key, name) in [(&editor, "edit"), (&viewer, "view"), (&markets, "markets")] {
+            if name != needs {
+                let answer = send(&shop, Some(key), &n.to_string(), request).await;
+                assert_eq!(answer.0, 403, "{name} {request:?}");
+            }
+        }
+        let (status, answer) = send(&shop, Some(&all), &n.to_string(), request).await;
+        assert_eq!(status, 200, "{request:?} {answer}");
+        assert!(expected.as_ref().is_none_or(|e| *e == answer), "{answer}");
+        if n == 3 {
+            assert_eq!(answer["name"]["value"], "Livre");
         }
     }
 }
