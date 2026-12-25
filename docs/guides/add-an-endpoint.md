@@ -1,0 +1,98 @@
+# Add an endpoint
+
+An endpoint lets apps, agents and visitors use a command or a read over HTTP. The platform checks the caller, the
+retry key and the input, so you write only what is special. This guide continues with `RenamePerson` from
+[Write a command](write-a-command.md).
+
+**1. Let the platform read the input.** In `examples/hello/src/people.rs`, add this line above `pub struct RenamePerson`:
+
+```rust
+#[derive(Serialize, Deserialize)]
+```
+
+**2. Add the endpoint** to the list in `endpoints`:
+
+```rust
+Endpoint::command::<RenamePerson>(Method::Patch, "/people/{id}"),
+```
+
+The address is `/v1/people/people/{id}`: the version, the module, and your text. `{id}` fills the field `id`, and the
+body has the other fields. The permission comes from the command.
+
+**3. Test it.** Add this inside `mod tests`:
+
+```rust
+    #[sqlx::test]
+    async fn a_visitor_cannot_rename_a_person(db: PgPool) {
+        let database = database(&db).await;
+        let rename = Request::patch("/v1/people/people/1").body(Body::empty());
+        let (status, body) = send(&database, rename.unwrap()).await;
+        assert_eq!(status, StatusCode::UNAUTHORIZED);
+        assert!(body.contains("not_allowed"));
+    }
+```
+
+**4. Run the tests:**
+
+```bash
+docker compose up --wait postgres
+export DATABASE_URL=postgres://postgres:postgres@127.0.0.1:54320/postgres
+cargo test -p hello
+```
+
+The test `a_person_is_added_and_listed_over_http` shows a complete request with an access key.
+
+## Read data
+
+`list_people` in the same file is a list. Use `Endpoint::read` for one record:
+
+```rust
+Endpoint::read("/people/{id}", Access::Needs(&VIEW), one_person),
+```
+
+- The function gets a `Read` with `database`, `caller` and `input`. Use `read.database.read()` for the query.
+- The platform has checked the permission. "Is this order yours?" is still your check, with `read.caller`.
+- Write `Access::Public` only for data that everybody may see.
+
+## Lists
+
+A list also gets a `PageRequest`:
+
+- `page.after::<i64>()?` is the place where the page before ended, or `None`.
+- Read `page.one_more()` records, and give them to `Page::new` with a function that returns the place of a record.
+- The order must never change for a record. The ID is a good one.
+
+The input cannot have fields with the names `limit` and `after`.
+
+## Input and output
+
+- A field that may be missing is an `Option`. Do not use `#[serde(default)]`.
+- `#[serde(flatten)]`, untagged enums, and enums with data do not work in input. An enum of plain words does.
+- `i64` and `u64` are text in JSON, because JavaScript rounds large numbers. Use `u32` for a quantity.
+- Use `api::Time` for a time, and `Amount` for money.
+- Unknown fields are refused, and the client gets all wrong fields at once, up to 20.
+
+## An answer that must not be saved
+
+The answer of a command is saved for a day, so that a repeat gets it again. If it has a secret, use this, with a reason:
+
+```rust
+Endpoint::command_without_retry_key::<MakeSecret>(Method::Post, "/secrets", "the answer is a secret"),
+```
+
+If the client sends such a request twice, it is done twice.
+
+## Change an endpoint
+
+Adding a field to the answer, or an `Option` to the input, is safe. Anything else can break clients. Then keep the old
+endpoint and add a new one:
+
+```rust
+Endpoint::command::<RenamePerson>(Method::Patch, "/people/{id}").until(1, "2027-06-01"),
+Endpoint::command::<EditPerson>(Method::Patch, "/people/{id}").since(2),
+```
+
+This works when the platform has version 2 of the API. Until then, the start fails with a message. The old endpoint must
+stay for at least one more major version of the platform.
+
+What clients see is in the [HTTP contract](../../specs/008-http-api-rules/contracts/http.md).

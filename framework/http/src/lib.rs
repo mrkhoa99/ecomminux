@@ -1,0 +1,196 @@
+//! Serves the endpoints of the modules. Every rule that a client sees is here, so all endpoints
+//! follow the same ones: the caller, retry keys, errors, versions and request IDs.
+
+mod caller;
+mod error;
+mod request;
+
+use std::collections::HashSet;
+use std::sync::Arc;
+use std::time::UNIX_EPOCH;
+
+use axum::Router;
+use axum::extract::{DefaultBodyLimit, Request};
+use axum::middleware::from_fn;
+use axum::routing::{MethodFilter, on, post};
+use ecomminux_kernel::Registry;
+use ecomminux_kernel::api::{Endpoint, Method};
+use ecomminux_kernel::command::Database;
+
+use error::Failure;
+use request::Served;
+
+/// The newest version of the API.
+const VERSION: u16 = 1;
+
+/// The largest body of a request, in bytes.
+const LARGEST_BODY: usize = 1024 * 1024;
+
+/// A mistake in the list of endpoints. It is always found before any storage changes.
+#[derive(Debug, PartialEq, Eq, thiserror::Error)]
+pub enum ApiError {
+    #[error(
+        "module \"{module}\", endpoint \"{address}\": the address must have parts such as \
+         \"/products\" or \"/{{id}}\", in lowercase letters, digits, \"-\" and \"_\", and each \
+         field only once"
+    )]
+    InvalidAddress {
+        module: &'static str,
+        address: &'static str,
+    },
+    #[error(
+        "module \"{module}\", endpoint \"{address}\": its first version must be at least 1 and not \
+         after its last one, an old version must be before the newest one, which is {newest}, and the \
+         day of the replacement must look like 2027-06-01"
+    )]
+    InvalidVersion {
+        module: &'static str,
+        address: &'static str,
+        newest: u16,
+    },
+    #[error("two endpoints have the address \"{address}\" for the method {method:?}")]
+    Duplicate { method: Method, address: String },
+}
+
+/// The checked endpoints of a project.
+pub struct Api {
+    served: Vec<Served>,
+    newest: u16,
+}
+
+impl Api {
+    pub fn new(registry: &Registry) -> Result<Self, ApiError> {
+        Self::with_version(registry.endpoints(), VERSION)
+    }
+
+    fn with_version(
+        endpoints: Vec<(&'static str, Endpoint)>,
+        newest: u16,
+    ) -> Result<Self, ApiError> {
+        let mut served = Vec::new();
+        let mut seen = HashSet::new();
+        for (module, endpoint) in endpoints {
+            let address = endpoint.address();
+            let Some(fields) = fields(address) else {
+                return Err(ApiError::InvalidAddress { module, address });
+            };
+            let invalid = ApiError::InvalidVersion {
+                module,
+                address,
+                newest,
+            };
+            let since = endpoint.first_version();
+            let (last, deprecated) = match endpoint.last_version() {
+                None => (newest, None),
+                Some(until) => match seconds(until.replaced) {
+                    Some(seconds) if until.version < newest => (until.version, Some(seconds)),
+                    _ => return Err(invalid),
+                },
+            };
+            if since < 1 || since > last {
+                return Err(invalid);
+            }
+            for version in since..=last {
+                let address = format!("/v{version}/{module}{address}");
+                let route = route(&address);
+                let method = endpoint.method();
+                if !seen.insert((method, route.clone())) {
+                    return Err(ApiError::Duplicate { method, address });
+                }
+                served.push(Served {
+                    endpoint: endpoint.clone(),
+                    address: address.into(),
+                    route,
+                    fields: fields.clone(),
+                    version,
+                    deprecated,
+                    replacement: None,
+                });
+            }
+        }
+        for old in &mut served {
+            if let Some(until) = old.endpoint.last_version() {
+                let version = until.version + 1;
+                let start = format!("/v{}/", old.version);
+                let new = old.route.replacen(&start, &format!("/v{version}/"), 1);
+                if seen.contains(&(old.endpoint.method(), new)) {
+                    old.replacement = Some(version);
+                }
+            }
+        }
+        Ok(Self { served, newest })
+    }
+
+    /// The server, for the public address.
+    pub fn router(self, database: Database) -> Router {
+        let mut router = Router::new();
+        for version in 1..=self.newest {
+            let address = format!("/v{version}/kernel/visitors");
+            router = router.route(&address, post(request::new_visitor));
+        }
+        for served in self.served {
+            let filter = match served.endpoint.method() {
+                Method::Get => MethodFilter::GET,
+                Method::Post => MethodFilter::POST,
+                Method::Put => MethodFilter::PUT,
+                Method::Patch => MethodFilter::PATCH,
+                Method::Delete => MethodFilter::DELETE,
+            };
+            let route = served.route.clone();
+            let served = Arc::new(served);
+            let database = database.clone();
+            let handler = move |request: Request| served.clone().answer(database.clone(), request);
+            router = router.route(&route, on(filter, handler));
+        }
+        router
+            .fallback(async || Failure::UNKNOWN_ADDRESS)
+            .method_not_allowed_fallback(async || Failure::WRONG_METHOD)
+            .layer(DefaultBodyLimit::max(LARGEST_BODY))
+            .layer(from_fn(request::every_request))
+    }
+}
+
+/// The names of the fields in an address, or `None` if the address is not allowed.
+fn fields(address: &str) -> Option<Vec<&str>> {
+    let is_word = |text: &str| {
+        let allowed = |c: char| c.is_ascii_lowercase() || c.is_ascii_digit() || "-_".contains(c);
+        !text.is_empty() && text.chars().all(allowed)
+    };
+    let mut fields = Vec::new();
+    for part in address.strip_prefix('/')?.split('/') {
+        let field = part
+            .strip_prefix('{')
+            .and_then(|part| part.strip_suffix('}'));
+        if !is_word(field.unwrap_or(part)) {
+            return None;
+        }
+        if let Some(field) = field {
+            if fields.contains(&field) {
+                return None;
+            }
+            fields.push(field);
+        }
+    }
+    Some(fields)
+}
+
+/// The address without the names of its fields. For a client, `/a/{id}` and `/a/{name}` are the same.
+fn route(address: &str) -> String {
+    let parts = address.split('/').enumerate().map(|(place, part)| {
+        if part.starts_with('{') {
+            format!("{{f{place}}}")
+        } else {
+            part.to_owned()
+        }
+    });
+    parts.collect::<Vec<_>>().join("/")
+}
+
+/// The start of a day such as `2027-06-01`, in seconds since 1970.
+fn seconds(day: &str) -> Option<u64> {
+    let start = humantime::parse_rfc3339(&format!("{day}T00:00:00Z")).ok()?;
+    Some(start.duration_since(UNIX_EPOCH).ok()?.as_secs())
+}
+
+#[cfg(test)]
+mod tests;

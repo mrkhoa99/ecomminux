@@ -12,6 +12,7 @@ use std::time::Duration;
 
 use axum::Router;
 use clap::Parser;
+use ecomminux_http::Api;
 use ecomminux_kernel::access::{AddOwner, Caller};
 use ecomminux_kernel::command::{CommandError, Database, Problem};
 use ecomminux_kernel::{Module, Registry, SetupError, Status, set_up};
@@ -75,6 +76,10 @@ pub fn run(modules: Vec<Box<dyn Module>>) -> ExitCode {
         (Err(error), _) => return fail(&error, MISTAKE),
         (_, Err(error)) => return fail(&error, MISTAKE),
     };
+    let api = match Api::new(&registry) {
+        Ok(api) => api,
+        Err(error) => return fail(&error, MISTAKE),
+    };
 
     let filter = EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new("info"));
     tracing_subscriber::fmt()
@@ -85,7 +90,7 @@ pub fn run(modules: Vec<Box<dyn Module>>) -> ExitCode {
     let result = tokio::runtime::Runtime::new()
         .map_err(RunError::from)
         .and_then(|runtime| match command {
-            Command::Run(args) => runtime.block_on(start(args, registry, database)),
+            Command::Run(args) => runtime.block_on(start(args, registry, api, database)),
             Command::AddOwner(args) => runtime.block_on(add_owner(args, registry, database)),
             Command::Audit(args) => runtime.block_on(show_audit(args, registry, database)),
         });
@@ -135,6 +140,7 @@ async fn show_audit(
 async fn start(
     args: RunArgs,
     registry: Registry,
+    api: Api,
     database: PgConnectOptions,
 ) -> Result<(), RunError> {
     let stop_signal = stop_signal()?;
@@ -161,9 +167,12 @@ async fn start(
         () = &mut stop_signal => return Ok(()),
     }
 
-    // Spec F9 adds routes here, and spec F8 adds the background work.
+    // Spec F8 adds the background work here.
     if args.role.answers_requests() {
-        serve(&mut servers, "public", args.listen, Router::new(), &stopped).await?;
+        // Nobody waits longer for a read, so PostgreSQL must stop it too. Commands set their own limit.
+        let database = database.options([("statement_timeout", "30s")]);
+        let router = api.router(Database::new(database));
+        serve(&mut servers, "public", args.listen, router, &stopped).await?;
     }
     tracing::info!(role = ?args.role, "ready");
 

@@ -11,6 +11,7 @@ publish = false
 [workspace.dependencies]
 ecomminux-kernel = { path = "framework/kernel" }
 ecomminux-cli = { path = "framework/cli" }
+ecomminux-http = { path = "framework/http" }
 
 axum = { version = "0.8.9", default-features = false, features = ["http1", "json", "tokio"] }
 clap = { version = "4.6", features = ["derive", "env"] }
@@ -22,6 +23,7 @@ sha2 = { version = "0.11", default-features = false }
 sqlx = { version = "0.9.1", default-features = false, features = ["macros", "migrate", "postgres", "runtime-tokio", "tls-rustls"] }
 thiserror = "2"
 tokio = "1.55"
+tower = { version = "0.5.3", default-features = false, features = ["util"] }
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 

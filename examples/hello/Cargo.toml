@@ -12,5 +12,10 @@ ecomminux-kernel.workspace = true
 serde.workspace = true
 sqlx.workspace = true
 
+[dev-dependencies]
+axum.workspace = true
+ecomminux-http.workspace = true
+tower.workspace = true
+
 [lints]
 workspace = true

@@ -6,6 +6,7 @@ use std::process::ExitCode;
 use std::time::Duration;
 
 use ecomminux_kernel::access::{Access, AddStaff, Caller, MANAGE_ACCESS};
+use ecomminux_kernel::api::{Endpoint, Method};
 use ecomminux_kernel::command::{Command, CommandError, Database, RetryKey, Tx};
 use ecomminux_kernel::{Migrator, Module};
 use sqlx::migrate::{Migration, MigrationType};
@@ -16,6 +17,7 @@ struct Sample {
     name: &'static str,
     needs: &'static [&'static str],
     sql: &'static str,
+    endpoints: fn() -> Vec<Endpoint>,
 }
 
 impl Module for Sample {
@@ -24,6 +26,9 @@ impl Module for Sample {
     }
     fn needs(&self) -> &'static [&'static str] {
         self.needs
+    }
+    fn endpoints(&self) -> Vec<Endpoint> {
+        (self.endpoints)()
     }
     fn migrations(&self) -> Option<Migrator> {
         let sql = AssertSqlSafe(self.sql).into_sql_str();
@@ -72,6 +77,30 @@ impl Command for Make {
         if self.fail {
             return Err(CommandError::Conflict("on purpose"));
         }
+        Ok(id)
+    }
+}
+
+/// Saves a text. Nothing stops it from saving the same one twice.
+#[derive(serde::Serialize, serde::Deserialize)]
+struct Note {
+    text: String,
+    wait_ms: u32,
+}
+
+impl Command for Note {
+    const NAME: &'static str = "first.note";
+    const ACCESS: Access = Access::Public;
+    type Output = i64;
+
+    async fn run(&self, tx: &mut Tx) -> Result<i64, CommandError> {
+        let sql = "INSERT INTO first.note (text) VALUES ($1) RETURNING id";
+        let id = sqlx::query_scalar(sql)
+            .bind(&self.text)
+            .fetch_one(tx.db())
+            .await?;
+        tokio::time::sleep(Duration::from_millis(self.wait_ms.into())).await;
+        tx.record("first.note", id, "created");
         Ok(id)
     }
 }
@@ -142,11 +171,13 @@ fn main() -> ExitCode {
         name: "first",
         needs: &[],
         sql,
+        endpoints: Vec::new,
     };
     let second = Sample {
         name: "second",
         needs: &["first"],
         sql: "CREATE TABLE item (id bigint); INSERT INTO item SELECT id FROM first.item;",
+        endpoints: Vec::new,
     };
     let fast = "CREATE TABLE item (id bigint); INSERT INTO item VALUES (1);";
     // Same text and checksum at every start. It is slow only while the table `slow` exists.
@@ -155,6 +186,17 @@ fn main() -> ExitCode {
     let modules = match std::env::var("TEST_PROJECT").as_deref() {
         Ok("missing") => vec![second],
         Ok("failing") => vec![first("CREATE TABLE item (id bigint); SELECT 1 / 0;")],
+        Ok("http") => vec![Sample {
+            endpoints: || vec![Endpoint::command::<Note>(Method::Post, "/notes")],
+            ..first("CREATE TABLE note (id bigint GENERATED ALWAYS AS IDENTITY, text text)")
+        }],
+        Ok("same address") => vec![Sample {
+            endpoints: || {
+                let note = || Endpoint::command::<Note>(Method::Post, "/notes");
+                vec![note(), note()]
+            },
+            ..first(fast)
+        }],
         Ok("slow") => vec![second, first(slow)],
         _ => vec![second, first(fast)],
     };

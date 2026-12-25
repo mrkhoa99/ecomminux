@@ -6,9 +6,9 @@ Folders marked `*` do not exist yet. Each one is created by the first spec that 
 
 ```text
 framework/
-  kernel/       module contract and setup, money, commands, change log, permissions, audit record. Later: hooks
+  kernel/       module contract and setup, money, commands, endpoints, change log, permissions, audit record. Later: hooks
   cli/          starts a project
-  http/ *       API rules, sign-in
+  http/         API rules: callers, errors, retry keys, versions. Later: sign-in
   worker/ *     background and scheduled jobs
   cache/ *      tagged cache
   index/ *      indexing engine
@@ -36,7 +36,7 @@ modules/catalog/
     api.rs          what other modules can use
     commands/       changes, such as "create product"
     queries/        reads
-    routes.rs       HTTP endpoints
+    endpoints.rs    HTTP endpoints
     jobs.rs         background work
   tests/            tests on a real PostgreSQL
 ```
