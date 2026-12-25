@@ -4,7 +4,7 @@ use ecomminux_kernel::access::Access;
 use ecomminux_kernel::command::{Command, CommandError, Tx, Version};
 use serde::{Deserialize, Serialize};
 
-use super::{PRODUCT, SavedProduct, check_required, finish};
+use super::{PRODUCT, SavedProduct, check_required, finish, type_of};
 use crate::api::EDIT;
 use crate::product::{Found, State};
 use crate::store;
@@ -48,7 +48,9 @@ impl Command for SetProductState {
             return Err(CommandError::Conflict(message));
         }
         let mut found = Found::default();
-        check_required(tx, &before, &after, &HashMap::new(), &mut found).await?;
+        let own = type_of(tx, before.product_type).await?;
+        let types = [own.as_ref(), own.as_ref()];
+        check_required(tx, &before, &after, types, &HashMap::new(), &mut found).await?;
         found.into_problems().into_result()?;
         store::update(tx.db(), &before, &after).await?;
         if after.state == State::Active {

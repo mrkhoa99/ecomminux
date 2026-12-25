@@ -24,7 +24,7 @@ pub(crate) async fn load(db: impl PgExecutor<'_>, id: i64) -> Result<Product, Co
     let json: Option<String> = sqlx::query_scalar(
         "SELECT json_build_object(
              'id', p.id, 'version', p.version, 'state', p.state,
-             'name', p.name, 'description', p.description,
+             'type', p.type_id, 'name', p.name, 'description', p.description,
              'attributes', p.attributes
                  - ARRAY(SELECT code FROM catalog.attribute WHERE archived),
              'options', (
@@ -86,13 +86,14 @@ pub(crate) async fn taken(
 /// Saves a product without its options and variants, and gives its ID.
 pub(crate) async fn insert(db: &mut PgConnection, product: &Product) -> Result<i64, CommandError> {
     let id = sqlx::query_scalar(
-        "INSERT INTO catalog.product (name, description, state, attributes)
-         VALUES ($1, $2, $3, $4::text::jsonb) RETURNING id",
+        "INSERT INTO catalog.product (name, description, state, attributes, type_id)
+         VALUES ($1, $2, $3, $4::text::jsonb, $5) RETURNING id",
     )
     .bind(&product.name)
     .bind(&product.description)
     .bind(product.state.as_str())
     .bind(json(&product.attributes)?)
+    .bind(product.product_type)
     .fetch_one(db)
     .await?;
     Ok(id)
@@ -107,7 +108,7 @@ pub(crate) async fn update(
     let (gone, new) = difference(&before.attributes, &product.attributes);
     sqlx::query(
         "UPDATE catalog.product SET name = $2, description = $3, state = $4, version = $5,
-             attributes = (attributes - $6::text[]) || $7::text::jsonb
+             attributes = (attributes - $6::text[]) || $7::text::jsonb, type_id = $8
          WHERE id = $1",
     )
     .bind(product.id)
@@ -117,6 +118,7 @@ pub(crate) async fn update(
     .bind(product.version)
     .bind(gone)
     .bind(json(&new)?)
+    .bind(product.product_type)
     .execute(db)
     .await?;
     Ok(())

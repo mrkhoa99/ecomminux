@@ -2,14 +2,14 @@ use ecomminux_kernel::access::Access;
 use ecomminux_kernel::api::{Endpoint, Method};
 
 use crate::api::{
-    AddAttribute, AddCategory, AddChannel, AddMarket, CreateProduct, DeleteCategory, EditAttribute,
-    EditCategory, EditChannel, EditMarket, EditProduct, MoveCategory, PlaceProducts, SetOffers,
-    SetProductState, VIEW,
+    AddAttribute, AddCategory, AddChannel, AddMarket, AddProductType, CreateProduct,
+    DeleteCategory, EditAttribute, EditCategory, EditChannel, EditMarket, EditProduct,
+    EditProductType, MoveCategory, PlaceProducts, SetOffers, SetProductState, VIEW,
 };
 use crate::queries::{
     categories_of_product, category_tree, list_attributes, list_category_products,
-    list_channel_products, list_channels, list_delivery_kinds, list_markets, list_products,
-    offers_of_product, one_attribute, one_category, one_product,
+    list_channel_products, list_channels, list_delivery_kinds, list_markets, list_product_types,
+    list_products, offers_of_product, one_attribute, one_category, one_product, one_product_type,
 };
 
 pub(crate) fn all() -> Vec<Endpoint> {
@@ -42,6 +42,10 @@ pub(crate) fn all() -> Vec<Endpoint> {
         Endpoint::command::<EditAttribute>(Method::Patch, "/attributes/{id}"),
         Endpoint::read("/attributes/{id}", view, one_attribute),
         Endpoint::list("/attributes", view, list_attributes),
+        Endpoint::command::<AddProductType>(Method::Post, "/product-types"),
+        Endpoint::command::<EditProductType>(Method::Patch, "/product-types/{id}"),
+        Endpoint::read("/product-types/{id}", view, one_product_type),
+        Endpoint::list("/product-types", view, list_product_types),
         Endpoint::list("/delivery-kinds", view, list_delivery_kinds),
     ]
 }

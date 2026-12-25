@@ -9,8 +9,8 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicI64, Ordering};
 
 use catalog::api::{
-    AddCategory, AddMarket, DeleteCategory, EditMarket, EditProduct, MoveCategory, PlaceProducts,
-    SetOffers,
+    AddCategory, AddMarket, AddProductType, DeleteCategory, EditMarket, EditProduct,
+    EditProductType, MoveCategory, PlaceProducts, SetOffers,
 };
 use serde_json::{Value, json};
 use sqlx::postgres::PgPool;
@@ -554,4 +554,135 @@ async fn no_offer_is_lost(db: PgPool) {
     let sql = "SELECT count(*) FROM kernel.change WHERE action = 'offers_changed'";
     let recorded: i64 = sqlx::query_scalar(sql).fetch_one(&db).await.unwrap();
     assert_eq!(recorded, changed);
+}
+
+#[sqlx::test]
+async fn one_of_ten_types_gets_a_name(db: PgPool) {
+    let shop = Arc::new(shop(&db).await);
+    for n in 0..20 {
+        let workers: Vec<_> = (0..10)
+            .map(|_| {
+                let shop = Arc::clone(&shop);
+                let json = json!({"name": format!("Type {n}")});
+                tokio::spawn(async move { shop.run::<AddProductType>(json).await })
+            })
+            .collect();
+        let mut made = 0;
+        for worker in workers {
+            match worker.await.unwrap() {
+                Ok(_) => made += 1,
+                error => assert_eq!(support::problems(error), [support::field("name", "taken")]),
+            }
+        }
+        assert_eq!(made, 1);
+    }
+}
+
+#[sqlx::test]
+async fn no_product_has_a_value_that_its_type_does_not_have(db: PgPool) {
+    let shop = Arc::new(shop(&db).await);
+    for code in ["sole", "material"] {
+        let json = json!({"code": code, "name": code, "owner": "product", "kind": "text"});
+        shop.add_attribute(json).await.unwrap();
+    }
+    let shoes = json!({"name": "Shoes", "attributes": ["material"]});
+    let mut saved = shop.run::<AddProductType>(shoes).await.unwrap();
+    // How often the attribute was added. Each time, one product may use it.
+    let (round, stop) = (
+        Arc::new(AtomicI64::new(0)),
+        Arc::new(AtomicBool::new(false)),
+    );
+    let workers: Vec<_> = (0..10)
+        .map(|worker| {
+            let (shop, round) = (Arc::clone(&shop), Arc::clone(&round));
+            tokio::spawn(async move {
+                let (mut refused, mut n) = (0, 0);
+                while n < 100 {
+                    // If the other caller fails, this one could wait for the sole for ever.
+                    assert!(refused < 10_000);
+                    let mut json = json!({
+                        "name": "P", "type": saved.id.to_string(),
+                        "attributes": {"material": "m"}, "variants": [{"sku": format!("{worker}-{n}")}],
+                    });
+                    if (n + worker) % 25 == 0 {
+                        json["attributes"]["sole"] = json!(round.load(Ordering::Relaxed).to_string());
+                    }
+                    match shop.create(json).await {
+                        Ok(_) => n += 1,
+                        error => {
+                            let wrong = support::problems(error);
+                            assert_eq!(wrong, [support::field("attributes.sole", "unknown")]);
+                            refused += 1;
+                        }
+                    }
+                }
+                refused
+            })
+        })
+        .collect();
+    let changer = {
+        let (shop, round, stop) = (Arc::clone(&shop), Arc::clone(&round), Arc::clone(&stop));
+        let db = db.clone();
+        tokio::spawn(async move {
+            let (mut taken_out, mut in_use, mut leaked) = (0, 0, 0);
+            while !stop.load(Ordering::Relaxed) {
+                for attributes in [json!(["material", "sole"]), json!(["material"])] {
+                    let takes_out = attributes.as_array().unwrap().len() == 1;
+                    let json = json!({
+                        "id": saved.id.to_string(), "version": json!(saved.version).to_string(), "attributes": attributes,
+                    });
+                    match shop.run::<EditProductType>(json).await {
+                        Ok(new) => {
+                            saved = new;
+                            taken_out += i32::from(takes_out);
+                        }
+                        error => {
+                            let wrong = support::problems(error);
+                            assert_eq!(wrong, [support::field("attributes", "in_use")]);
+                            in_use += 1;
+                            // Staff remove the values, so that the next round starts empty.
+                            sqlx::raw_sql(
+                                "UPDATE catalog.product SET attributes = attributes - 'sole'",
+                            )
+                            .execute(&db)
+                            .await
+                            .unwrap();
+                        }
+                    }
+                    round.fetch_add(1, Ordering::Relaxed);
+                    tokio::time::sleep(std::time::Duration::from_millis(5)).await;
+                    if takes_out {
+                        // Now, before the next round hides it. Nobody can have a value until the type has the
+                        // attribute again.
+                        let sql = "SELECT count(*) FROM catalog.product p
+                                   JOIN catalog.product_type t ON t.id = p.type_id
+                                   WHERE p.attributes ? 'sole' AND NOT 'sole' = ANY (t.attributes)";
+                        let count: i64 = sqlx::query_scalar(sql).fetch_one(&db).await.unwrap();
+                        leaked += count;
+                    }
+                }
+            }
+            (taken_out, in_use, leaked)
+        })
+    };
+    let mut refused = 0;
+    for worker in workers {
+        refused += worker.await.unwrap();
+    }
+    stop.store(true, Ordering::Relaxed);
+    let (taken_out, in_use, leaked) = changer.await.unwrap();
+    let broken: (i64, i64) = sqlx::query_as(
+        "SELECT count(*), count(*) FILTER (WHERE EXISTS (
+             SELECT FROM jsonb_object_keys(p.attributes) code WHERE code <> ALL (t.attributes)))
+         FROM catalog.product p JOIN catalog.product_type t ON t.id = p.type_id",
+    )
+    .fetch_one(&db)
+    .await
+    .unwrap();
+    println!(
+        "taken out: {taken_out}, in use: {in_use}, refused saves: {refused}, leaked: {leaked}"
+    );
+    assert_eq!((broken, leaked), ((1000, 0), 0));
+    // Otherwise, the test did not race.
+    assert!(taken_out > 0 && in_use > 0 && refused > 0);
 }

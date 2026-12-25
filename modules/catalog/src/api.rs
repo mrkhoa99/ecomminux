@@ -10,11 +10,11 @@ pub use crate::attribute::{
 };
 pub use crate::category::Position;
 pub use crate::commands::{
-    AddAttribute, AddCategory, AddChannel, AddMarket, ChangedCategory, ChangedOffers,
-    CreateProduct, DeleteCategory, EditAttribute, EditCategory, EditChannel, EditMarket,
-    EditOption, EditProduct, EditValue, EditVariant, MoveCategory, NewOption, NewVariant,
-    OfferSetting, PlaceProducts, SavedAttribute, SavedCategory, SavedPlace, SavedProduct,
-    SetOffers, SetProductState,
+    AddAttribute, AddCategory, AddChannel, AddMarket, AddProductType, ChangedCategory,
+    ChangedOffers, CreateProduct, DeleteCategory, EditAttribute, EditCategory, EditChannel,
+    EditMarket, EditOption, EditProduct, EditProductType, EditValue, EditVariant, MoveCategory,
+    NewOption, NewVariant, OfferSetting, PlaceProducts, SavedAttribute, SavedCategory, SavedPlace,
+    SavedProduct, SavedProductType, SetOffers, SetProductState,
 };
 pub use crate::delivery::{
     DeliveryKind, DeliveryKinds, Shipped, add_delivery_kind, delivery_kinds,
@@ -30,7 +30,7 @@ pub const EDIT: Permission = Permission::new(
 /// Is separate from [`EDIT`], so that an agent that fills in values cannot change the fields.
 pub const MANAGE_ATTRIBUTES: Permission = Permission::new(
     "catalog.manage_attributes",
-    "Add, change and archive attributes",
+    "Add, change and archive attributes and product types",
 );
 
 /// Is separate from [`EDIT`], so that an agent that sorts products cannot move or delete categories.

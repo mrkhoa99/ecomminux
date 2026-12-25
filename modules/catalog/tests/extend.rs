@@ -5,8 +5,8 @@
 mod support;
 
 use catalog::api::{
-    AttributeValue, BEFORE_SAVE_PRODUCT, DeliveryKind, Product, Shipped, State, add_delivery_kind,
-    delivery_kinds, variants,
+    AddProductType, AttributeValue, BEFORE_SAVE_PRODUCT, DeliveryKind, Product, Shipped, State,
+    add_delivery_kind, delivery_kinds, variants,
 };
 use ecomminux_kernel::Module;
 use ecomminux_kernel::command::CommandError;
@@ -214,4 +214,46 @@ async fn a_module_sees_the_values(db: PgPool) {
     assert_eq!(problems(shop.create(product.clone()).await), refused);
     product["attributes"] = json!({"choice": "wool"});
     shop.create(product).await.unwrap();
+}
+
+async fn has_a_type(mut check: Checking<'_, Product>) -> Result<(), CommandError> {
+    if check.input.product_type.is_none() {
+        check.refuse("type", "required", "Choose a type");
+    }
+    Ok(())
+}
+
+struct Typed;
+
+impl Module for Typed {
+    fn name(&self) -> &'static str {
+        "typed"
+    }
+    fn hooks(&self) -> Vec<Hook> {
+        vec![Hook::check(&BEFORE_SAVE_PRODUCT, has_a_type)]
+    }
+}
+
+#[sqlx::test]
+async fn a_module_sees_the_type(db: PgPool) {
+    let with_cards = shop_with(&db, vec![Box::new(Typed), Box::new(GiftCards("cards"))]).await;
+    let cards = json!({"name": "Cards", "delivery": "gift_card"});
+    let cards = with_cards.run::<AddProductType>(cards).await.unwrap().id;
+    let required = [support::field("type", "required")];
+    assert_eq!(problems(with_cards.create(book("A")).await), required);
+    let mut card = book("A");
+    card["type"] = json!(cards.to_string());
+    let id = with_cards.create(card).await.unwrap().id;
+
+    // The module with the delivery kind was removed.
+    let without = shop(&db).await;
+    without.edit(id, json!({"name": "Card"})).await.unwrap();
+    let mut new = book("B");
+    new["type"] = json!(cards.to_string());
+    assert_eq!(
+        problems(without.create(new.clone()).await),
+        [support::field("variants[0].delivery", "unknown")]
+    );
+    new["variants"][0]["delivery"] = json!("shipped");
+    without.create(new).await.unwrap();
 }

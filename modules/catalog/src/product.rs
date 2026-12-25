@@ -6,8 +6,9 @@ use ecomminux_kernel::command::{Problems, Version};
 use serde::{Deserialize, Serialize};
 
 use crate::attribute::{AttributeOwner, AttributeValues, Attributes, NewValues, set_values};
-use crate::commands::{EditOption, EditValue, EditVariant};
+use crate::commands::{EditOption, EditValue, EditVariant, NewOption};
 use crate::delivery::{DEFAULT, DeliveryKinds, is_name};
+use crate::product_type::ProductType;
 
 const MOST_OPTIONS: usize = 5;
 const MOST_VALUES: usize = 200;
@@ -41,6 +42,9 @@ pub struct Product {
     pub id: i64,
     pub version: Version,
     pub state: State,
+    /// The kind of product that staff have defined, if any.
+    #[serde(rename = "type")]
+    pub product_type: Option<i64>,
     pub name: String,
     pub description: String,
     /// The values of the attributes that staff have added, by code.
@@ -87,6 +91,7 @@ pub struct Variant {
 
 /// What to change in a product. It is also used for a new one, which starts empty.
 pub(crate) struct Changes {
+    pub(crate) product_type: Option<i64>,
     pub(crate) name: Option<String>,
     pub(crate) description: Option<String>,
     pub(crate) attributes: NewValues,
@@ -144,6 +149,7 @@ impl Product {
             id: 0,
             version: Version::new(1),
             state: State::Draft,
+            product_type: None,
             name: String::new(),
             description: String::new(),
             attributes: AttributeValues::new(),
@@ -181,6 +187,7 @@ impl Product {
         changes: &Changes,
         kinds: &DeliveryKinds,
         attributes: &Attributes,
+        product_type: Option<&ProductType>,
         found: &mut Found,
     ) -> HashMap<i64, usize> {
         if let Some(name) = &changes.name {
@@ -198,6 +205,7 @@ impl Product {
             &changes.attributes,
             AttributeOwner::Product,
             attributes,
+            product_type,
             "",
             found,
         );
@@ -224,12 +232,22 @@ impl Product {
                 found.add(format!("{field}.id"), "repeated", "Name each variant once");
                 continue;
             }
-            edit_variant(variant, change, &field, kinds, found);
+            // Here and not in a new variant, so that an unknown kind is noticed.
+            let delivery = product_type.filter(|_| change.id.is_none());
+            let delivery = change
+                .delivery
+                .as_ref()
+                .or(delivery.map(|own| &own.delivery));
+            if let Some(delivery) = delivery {
+                set_delivery(variant, delivery, &field, kinds, found);
+            }
+            edit_variant(variant, change, &field, found);
             set_values(
                 &mut variant.attributes,
                 &change.attributes,
                 AttributeOwner::Variant,
                 attributes,
+                product_type,
                 &format!("{field}."),
                 found,
             );
@@ -284,19 +302,27 @@ impl Product {
     /// Finds required attributes without a value, for a product on sale. If it was on sale before, only
     /// what this change breaks counts, because an attribute can become required later.
     ///
+    /// An attribute counts only if the type has it. `types` are those before and after this change.
+    ///
     /// `places` says where in the request a variant is.
     pub(crate) fn check_required(
         &self,
         before: &Self,
         required: &[(AttributeOwner, String)],
+        types: [Option<&ProductType>; 2],
         places: &HashMap<i64, usize>,
         found: &mut Found,
     ) {
-        let was_active = before.state == State::Active;
+        let has = |own: Option<&ProductType>, code: &str| own.is_none_or(|own| own.has(code));
         let message = "A product on sale needs a value for this attribute";
         let lacks = |values: &AttributeValues, code: &str| !values.contains_key(code);
         let old: HashMap<_, _> = before.variants.iter().map(|v| (v.id, v)).collect();
         for (owner, code) in required {
+            if !has(types[1], code) {
+                continue;
+            }
+            // Did the product need this value before?
+            let was_active = before.state == State::Active && has(types[0], code);
             if *owner == AttributeOwner::Product {
                 if lacks(&self.attributes, code) && !(was_active && lacks(&before.attributes, code))
                 {
@@ -394,13 +420,25 @@ impl NewId {
     }
 }
 
-fn edit_variant(
+fn set_delivery(
     variant: &mut Variant,
-    change: &EditVariant,
+    delivery: &String,
     field: &str,
     kinds: &DeliveryKinds,
     found: &mut Found,
 ) {
+    if kinds.find(delivery).is_none() {
+        let message = if is_name(delivery) {
+            format!("No module offers the delivery kind {delivery}")
+        } else {
+            "This is not the name of a delivery kind".to_owned()
+        };
+        found.add(format!("{field}.delivery"), "unknown", &message);
+    }
+    variant.delivery.clone_from(delivery);
+}
+
+fn edit_variant(variant: &mut Variant, change: &EditVariant, field: &str, found: &mut Found) {
     if let Some(sku) = &change.sku {
         variant.sku = found.text(&format!("{field}.sku"), sku, 100);
     }
@@ -408,20 +446,20 @@ fn edit_variant(
         let barcode = found.optional_text(&format!("{field}.barcode"), barcode, 100);
         variant.barcode = Some(barcode).filter(|barcode| !barcode.is_empty());
     }
-    if let Some(delivery) = &change.delivery {
-        if kinds.find(delivery).is_none() {
-            let message = if is_name(delivery) {
-                format!("No module offers the delivery kind {delivery}")
-            } else {
-                "This is not the name of a delivery kind".to_owned()
-            };
-            found.add(format!("{field}.delivery"), "unknown", &message);
-        }
-        variant.delivery.clone_from(delivery);
-    }
     if let Some(archived) = change.archived {
         variant.archived = archived;
     }
+}
+
+/// Checks options that are not those of a product yet, and gives them without spaces around the texts.
+pub(crate) fn check_options(options: &[NewOption], found: &mut Found) -> Vec<NewOption> {
+    let changes: Vec<_> = options.iter().map(EditOption::from).collect();
+    let checked = edit_options(&[], &changes, "", &mut NewId(0), found);
+    let option = |option: ProductOption| NewOption {
+        name: option.name,
+        values: option.values.into_iter().map(|value| value.value).collect(),
+    };
+    checked.into_iter().map(option).collect()
 }
 
 /// Makes the new list of options. What has an ID is kept, and may have a new name.

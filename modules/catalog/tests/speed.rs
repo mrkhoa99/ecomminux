@@ -282,3 +282,73 @@ async fn many_channels_are_fast(db: PgPool) {
         );
     }
 }
+
+/// SC-003 of product types: 100,000 products of one type.
+#[sqlx::test]
+#[ignore = "a measurement"]
+async fn a_type_with_many_products_is_fast(db: PgPool) {
+    use catalog::api::EditProductType;
+    let shop = shop(&db).await;
+    for (code, owner) in [
+        ("sole", "product"),
+        ("width", "variant"),
+        ("rare", "variant"),
+    ] {
+        let json = json!({"code": code, "name": code, "owner": owner, "kind": "text"});
+        shop.add_attribute(json).await.unwrap();
+    }
+    sqlx::raw_sql(
+        "INSERT INTO catalog.product_type (name, attributes, options, delivery)
+         VALUES ('Shoes', '{sole,width,rare}', '[]', 'shipped');
+         INSERT INTO catalog.product (name, description, state, type_id, attributes)
+         SELECT 'Product ' || n, repeat('text ', 50), 'active', 1, '{\"sole\": \"rubber\"}'
+         FROM generate_series(1, 100000) n;
+         INSERT INTO catalog.variant (id, product_id, sku, sku_key, delivery, archived, value_ids, attributes)
+         SELECT p * 3 + v, p, p || '-' || v, p || '-' || v, 'shipped', false, ARRAY[v], '{\"width\": \"wide\"}'
+         FROM generate_series(1, 100000) p, generate_series(1, 3) v;
+         ANALYZE;",
+    )
+    .execute(&db)
+    .await
+    .unwrap();
+    for (attributes, what) in [
+        (json!(["width", "rare"]), "refused, all products have it"),
+        (json!(["sole", "rare"]), "refused, all variants have it"),
+        (json!(["sole", "width"]), "accepted"),
+    ] {
+        let json = json!({"id": "1", "version": "1", "attributes": attributes});
+        let begin = Instant::now();
+        let result = shop.run::<EditProductType>(json).await;
+        println!("{what}: {:?}, {}", begin.elapsed(), result.is_ok());
+    }
+    for filter in ["", "&state=active", "&state=draft"] {
+        let (mut times, mut after) = (Vec::new(), String::new());
+        // A tenth of all pages.
+        while times.len() < 100 {
+            let begin = Instant::now();
+            let page = shop
+                .get(&format!("/products?type=1&limit=100{filter}{after}"))
+                .await;
+            times.push(begin.elapsed());
+            if page["next"].is_null() {
+                break;
+            }
+            after = format!("&after={}", text(&page["next"]));
+        }
+        let first = times[0];
+        times.sort_unstable();
+        let (middle, slowest) = (times[times.len() / 2], times[times.len() - 1]);
+        println!(
+            "{filter:?}: first {first:?}, middle {middle:?}, slowest {slowest:?} of {}",
+            times.len()
+        );
+    }
+    let plan: Vec<String> = sqlx::query_scalar(
+        "EXPLAIN (ANALYZE, BUFFERS) SELECT id, name, state, version FROM catalog.product
+         WHERE type_id = 1 AND id > 0 AND state = 'draft' ORDER BY id LIMIT 101",
+    )
+    .fetch_all(&db)
+    .await
+    .unwrap();
+    println!("{}", plan.join("\n"));
+}

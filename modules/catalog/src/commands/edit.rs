@@ -16,6 +16,9 @@ pub struct EditProduct {
     pub id: i64,
     /// The version that the caller read.
     pub version: Version,
+    /// The new type. It can be changed, but not taken away.
+    #[serde(rename = "type", skip_serializing_if = "Option::is_none")]
+    pub product_type: Option<i64>,
     pub name: Option<String>,
     /// An empty text removes it.
     pub description: Option<String>,
@@ -68,6 +71,7 @@ impl Command for EditProduct {
 
     async fn run(&self, tx: &mut Tx) -> Result<SavedProduct, CommandError> {
         let changes = Changes {
+            product_type: self.product_type,
             name: self.name.clone(),
             description: self.description.clone(),
             attributes: self.attributes.clone(),

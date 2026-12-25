@@ -5,9 +5,10 @@ mod edit;
 mod market;
 mod offer;
 mod placement;
+mod product_type;
 mod state;
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeSet, HashMap, HashSet};
 
 use ecomminux_kernel::command::{CommandError, Tx, Version};
 use serde::{Deserialize, Serialize};
@@ -16,6 +17,7 @@ use crate::api::BEFORE_SAVE_PRODUCT;
 use crate::attribute as attributes;
 use crate::delivery::delivery_kinds;
 use crate::product::{Changes, Found, Product, State, key};
+use crate::product_type::{self as types, ProductType};
 use crate::store;
 
 pub use attribute::{AddAttribute, EditAttribute, SavedAttribute};
@@ -27,6 +29,7 @@ pub use edit::{EditOption, EditProduct, EditValue, EditVariant};
 pub use market::{AddChannel, AddMarket, EditChannel, EditMarket, SavedPlace};
 pub use offer::{ChangedOffers, OfferSetting, SetOffers};
 pub use placement::PlaceProducts;
+pub use product_type::{AddProductType, EditProductType, SavedProductType};
 pub use state::SetProductState;
 
 /// The kind of the entries for products in the change log.
@@ -49,10 +52,10 @@ impl SavedProduct {
     }
 }
 
-/// Must run before the product is loaded, so that no attribute changes until it is saved. A request
-/// without attributes does not need it.
+/// Must run before the product is loaded, so that no attribute and no type changes until it is saved. A
+/// request without attributes and type does not need it.
 async fn keep_attributes(tx: &mut Tx, changes: &Changes) -> Result<(), CommandError> {
-    if codes(changes).next().is_some() {
+    if changes.product_type.is_some() || codes(changes).next().is_some() {
         attributes::store::keep(tx.db()).await?;
     }
     Ok(())
@@ -66,17 +69,47 @@ fn codes(changes: &Changes) -> impl Iterator<Item = &str> {
         .flat_map(|values| values.keys().map(String::as_str))
 }
 
+/// The type with this ID, or `None` if there is no ID or no such type.
+async fn type_of(tx: &mut Tx, id: Option<i64>) -> Result<Option<ProductType>, CommandError> {
+    let Some(id) = id else { return Ok(None) };
+    match types::store::load(tx.db(), id).await {
+        Err(CommandError::NotFound(_)) => Ok(None),
+        product_type => product_type.map(Some),
+    }
+}
+
+/// Notes the values that a product has, but its new type does not.
+async fn check_new_type(
+    tx: &mut Tx,
+    product: &Product,
+    new: &ProductType,
+    found: &mut Found,
+) -> Result<(), CommandError> {
+    let of_variants = product.variants.iter().map(|variant| &variant.attributes);
+    let all = std::iter::once(&product.attributes).chain(of_variants);
+    let mut codes: BTreeSet<_> = all.flat_map(|values| values.keys().cloned()).collect();
+    codes.extend(types::store::hidden_values(tx.db(), product.id).await?);
+    codes.retain(|code| !new.has(code));
+    if !codes.is_empty() {
+        let codes = codes.into_iter().collect::<Vec<_>>().join(", ");
+        let message = format!("The product has values that this type does not have: {codes}");
+        found.add("type", "in_use", &message);
+    }
+    Ok(())
+}
+
 /// Notes the required attributes that a product on sale does not have.
 async fn check_required(
     tx: &mut Tx,
     before: &Product,
     after: &Product,
+    types: [Option<&ProductType>; 2],
     places: &HashMap<i64, usize>,
     found: &mut Found,
 ) -> Result<(), CommandError> {
     if after.state == State::Active {
         let required = attributes::store::required(tx.db()).await?;
-        after.check_required(before, &required, places, found);
+        after.check_required(before, &required, types, places, found);
     }
     Ok(())
 }
@@ -96,8 +129,24 @@ async fn changed(
         let names: Vec<_> = names.into_iter().collect();
         named = attributes::store::named(tx.db(), &names).await?;
     }
-    let places = after.apply(changes, &kinds, &named, &mut found);
-    check_required(tx, before, &after, &places, &mut found).await?;
+    let old_type = type_of(tx, before.product_type).await?;
+    let mut new_type = old_type.clone();
+    let is_new_type = changes.product_type.is_some() && changes.product_type != before.product_type;
+    if is_new_type {
+        new_type = type_of(tx, changes.product_type).await?;
+        new_type = new_type.filter(|new| !new.archived);
+        if new_type.is_none() {
+            let message = "The shop does not have this type, or it is archived";
+            found.add("type", "unknown", message);
+        }
+        after.product_type = changes.product_type;
+    }
+    let places = after.apply(changes, &kinds, &named, new_type.as_ref(), &mut found);
+    if is_new_type && let Some(new) = &new_type {
+        check_new_type(tx, &after, new, &mut found).await?;
+    }
+    let types = [old_type.as_ref(), new_type.as_ref()];
+    check_required(tx, before, &after, types, &places, &mut found).await?;
 
     let old: HashMap<_, _> = before
         .variants
