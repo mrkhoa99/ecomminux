@@ -7,6 +7,7 @@ use tokio::time::{Instant, sleep, timeout, timeout_at};
 
 use super::{Command, CommandError, Problems, Temporary, Tx};
 use crate::access::{Caller, check};
+use crate::audit::save_failure;
 
 pub(super) const ATTEMPTS: u32 = 3;
 
@@ -54,10 +55,33 @@ impl Database {
         caller: &Caller,
         command: &C,
     ) -> Result<C::Output, CommandError> {
-        let mut record = Record::new(C::NAME);
+        let mut record = Record::new(C::NAME, caller);
         let result = self.try_execute(caller, command, &mut record).await;
-        record.finish(result.as_ref().map(|_| "saved"));
+        let ending = result.as_ref().map(|_| "saved");
+        self.finish(record, caller, ending).await;
         result
+    }
+
+    /// Writes the line in the log, and the audit entry of a failure. A success already has its entry.
+    /// `result` has the word for a success, or the error.
+    pub(super) async fn finish(
+        &self,
+        mut record: Record,
+        caller: &Caller,
+        result: Result<&'static str, &CommandError>,
+    ) {
+        record.finish(result);
+        let Err(error) = result else { return };
+        // Anyone can be a visitor, and could fill the storage with failures.
+        if caller.is_visitor() {
+            return;
+        }
+        let lost = match error {
+            CommandError::UnknownResult => record.lost,
+            _ => None,
+        };
+        let pool = self.write.clone();
+        save_failure(pool, record.command, caller.clone(), error.clone(), lost).await;
     }
 
     pub(super) async fn try_execute<C: Command>(
@@ -74,7 +98,7 @@ impl Database {
         let last_attempt = record.attempts + ATTEMPTS;
         loop {
             record.attempts += 1;
-            match self.attempt(caller, command, deadline).await {
+            match self.attempt(caller, command, deadline, record).await {
                 Err(error) if error.can_retry() && record.attempts < last_attempt => {
                     let pause = random_pause(record.attempts);
                     if Instant::now() + pause >= deadline {
@@ -92,6 +116,7 @@ impl Database {
         caller: &Caller,
         command: &C,
         deadline: Instant,
+        record: &mut Record,
     ) -> Result<C::Output, CommandError> {
         let too_late = |_| CommandError::Temporary(Temporary::TimeLimit);
         let transaction = timeout_at(deadline, self.write.begin())
@@ -104,19 +129,23 @@ impl Database {
             let left = deadline.saturating_duration_since(Instant::now());
             check(tx.db(), caller, C::ACCESS, C::NAME, left).await?;
             let output = command.run(&mut tx).await?;
-            tx.check(C::NAME).await?;
-            Ok::<_, CommandError>(output)
+            let audit = tx.check(C::NAME).await?;
+            Ok::<_, CommandError>((output, audit))
         };
         // Leaving here drops the transaction, and nothing is saved.
-        let output = timeout_at(deadline + GRACE, change)
+        let (output, audit) = timeout_at(deadline + GRACE, change)
             .await
             .map_err(too_late)??;
 
-        match timeout(SAVE_WITHIN, tx.commit()).await {
-            Ok(Ok(())) => Ok(output),
-            Ok(Err(error)) => Err(CommandError::while_saving(error)),
-            Err(_) => Err(CommandError::UnknownResult),
+        let error = match timeout(SAVE_WITHIN, tx.commit()).await {
+            Ok(Ok(())) => return Ok(output),
+            Ok(Err(error)) => CommandError::while_saving(error),
+            Err(_) => CommandError::UnknownResult,
+        };
+        if error == CommandError::UnknownResult {
+            record.lost = Some(audit);
         }
+        Err(error)
     }
 }
 
@@ -130,27 +159,32 @@ fn random_pause(attempt: u32) -> Duration {
 /// One line in the log for each command. It never contains the input.
 pub(super) struct Record {
     command: &'static str,
+    caller: String,
     started: Instant,
     attempts: u32,
+    /// The audit entry of the last attempt with an unknown result. It may be saved.
+    lost: Option<i64>,
     finished: bool,
 }
 
 impl Record {
-    pub(super) fn new(command: &'static str) -> Self {
+    pub(super) fn new(command: &'static str, caller: &Caller) -> Self {
         Self {
             command,
+            caller: caller.to_string(),
             started: Instant::now(),
             attempts: 0,
+            lost: None,
             finished: false,
         }
     }
 
-    /// `result` has the word for a success, or the error.
-    pub(super) fn finish(&mut self, result: Result<&'static str, &CommandError>) {
+    fn finish(&mut self, result: Result<&'static str, &CommandError>) {
         self.finished = true;
         match result {
             Err(CommandError::Internal(internal)) => tracing::error!(
                 command = self.command,
+                caller = self.caller,
                 duration_ms = self.duration_ms(),
                 attempts = self.attempts,
                 result = "internal",
@@ -164,6 +198,7 @@ impl Record {
     fn write(&self, result: &'static str) {
         tracing::info!(
             command = self.command,
+            caller = self.caller,
             duration_ms = self.duration_ms(),
             attempts = self.attempts,
             result,

@@ -6,7 +6,7 @@ Folders marked `*` do not exist yet. Each one is created by the first spec that 
 
 ```text
 framework/
-  kernel/       module contract and setup, money, commands, change log, permissions. Later: hooks
+  kernel/       module contract and setup, money, commands, change log, permissions, audit record. Later: hooks
   cli/          starts a project
   http/ *       API rules, sign-in
   worker/ *     background and scheduled jobs

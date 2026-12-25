@@ -335,3 +335,70 @@ async fn an_operator_can_add_the_first_owner(db: PgPool) {
     let message = String::from_utf8(wrong.stderr).unwrap();
     assert!(message.contains("name: Enter 1 to 100"), "{message}");
 }
+
+#[sqlx::test]
+async fn an_operator_can_search_the_audit_record(db: PgPool) {
+    let run = |args: &[&str]| {
+        let output = Command::new(env!("CARGO_BIN_EXE_start-tests"))
+            .args(args)
+            .env("DATABASE_URL", url(&db))
+            .output()
+            .unwrap();
+        let text = |bytes| String::from_utf8(bytes).unwrap();
+        let (out, error) = (text(output.stdout), text(output.stderr));
+        (output.status.code(), out, error)
+    };
+    let (_, id, _) = run(&["add-owner", "--name", "Anna"]);
+    let anna = Caller::staff(id.trim().parse().unwrap());
+    let database = Database::new((*db.connect_options()).clone());
+    let name = |name: &str| name.to_owned();
+    let staff = AddStaff { name: name("Bo") };
+    let bo = database.execute(&anna, &staff).await.unwrap();
+    let refused = database.execute(&Caller::staff(bo), &staff).await;
+    refused.unwrap_err();
+
+    let (code, all, error) = run(&["audit"]);
+    assert_eq!(code, Some(0), "{error}");
+    let lines: Vec<&str> = all.lines().collect();
+    let expected = [
+        format!("staff {bo} (Bo)  kernel.add_staff  not_allowed  needs kernel.manage_access"),
+        format!("staff 1 (Anna)  kernel.add_staff  saved  kernel.caller:{bo} created"),
+        "system add_owner  kernel.add_owner  saved  kernel.caller:1 created".to_owned(),
+    ];
+    assert_eq!(lines.len(), 3, "{all}");
+    for (line, end) in lines.iter().zip(&expected) {
+        assert!(line.contains(&**end), "{line}");
+    }
+
+    // Each option alone, and the numbers of the lines that it shows.
+    let bo = bo.to_string();
+    let record = format!("kernel.caller:{bo}");
+    let first = lines[0].split("  ").next().unwrap();
+    for (option, value, shows) in [
+        ("--caller", "system add_owner", &[2][..]),
+        ("--staff", &bo, &[0]),
+        ("--command", "kernel.add_staff", &[0, 1]),
+        ("--record", &record, &[1]),
+        ("--result", "not_allowed", &[0]),
+        ("--since", "2026-01-01", &[0, 1, 2]),
+        ("--since", "9999-01-01", &[]),
+        ("--until", "2026-01-01T10:00:00Z", &[]),
+        ("--before", first, &[1, 2]),
+        ("--limit", "1", &[0]),
+    ] {
+        let (code, out, error) = run(&["audit", option, value]);
+        assert_eq!(code, Some(0), "{option}: {error}");
+        let shown: Vec<&str> = out.lines().collect();
+        let expected: Vec<&str> = shows.iter().map(|&n| lines[n]).collect();
+        assert_eq!(shown, expected, "{option} {value}");
+    }
+    for (option, value, code, message) in [
+        ("--since", "yesterday", 2, "expected a date"),
+        ("--record", "product", 2, "expected a kind and an ID"),
+        ("--limit", "101", 1, "limit: Enter 1 to 100"),
+    ] {
+        let (found, _, error) = run(&["audit", option, value]);
+        assert_eq!(found, Some(code), "{error}");
+        assert!(error.contains(message), "{error}");
+    }
+}

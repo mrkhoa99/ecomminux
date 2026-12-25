@@ -108,6 +108,8 @@ tx.nothing_to_record();                   // readers do not need to know
 The entry is saved together with the change. Search, cache and other readers then find out about it, see
 [Follow changes](follow-changes.md).
 
+- Shop owners read these words in the [audit record](read-the-audit-record.md), so choose clear ones. The platform
+  adds who ran the command and the result.
 - Record the main record, not its parts: the product, not its price row.
 - If you edit only a part, lock the main record first with `FOR UPDATE`. Without that lock, readers can
   receive two changes in the wrong order.

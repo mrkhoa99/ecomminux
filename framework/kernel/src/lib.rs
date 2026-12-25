@@ -1,6 +1,7 @@
 //! The contract that every ecomminux module follows, and the code that sets modules up.
 
 pub mod access;
+pub mod audit;
 pub mod change;
 pub mod command;
 mod module;

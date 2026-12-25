@@ -1,10 +1,11 @@
 //! Starts an ecomminux project. A project's `main` calls [`run`] with its list of modules.
 
+mod audit;
 mod config;
 mod ops;
 
 use std::future::Future;
-use std::io;
+use std::io::{self, Write};
 use std::net::SocketAddr;
 use std::process::ExitCode;
 use std::time::Duration;
@@ -22,7 +23,7 @@ use tokio::task::JoinSet;
 use tokio::time::{Instant, sleep, timeout, timeout_at};
 use tracing_subscriber::EnvFilter;
 
-use config::{AddOwnerArgs, Cli, Command, RunArgs};
+use config::{AddOwnerArgs, AuditArgs, Cli, Command, RunArgs};
 use ops::Ops;
 
 const RETRY_EVERY: Duration = Duration::from_millis(500);
@@ -67,6 +68,7 @@ pub fn run(modules: Vec<Box<dyn Module>>) -> ExitCode {
     let database = match &command {
         Command::Run(args) => &args.database,
         Command::AddOwner(args) => &args.database,
+        Command::Audit(args) => &args.database,
     };
     let (registry, database) = match (Registry::new(modules), database.options()) {
         (Ok(registry), Ok(database)) => (registry, database),
@@ -85,6 +87,7 @@ pub fn run(modules: Vec<Box<dyn Module>>) -> ExitCode {
         .and_then(|runtime| match command {
             Command::Run(args) => runtime.block_on(start(args, registry, database)),
             Command::AddOwner(args) => runtime.block_on(add_owner(args, registry, database)),
+            Command::Audit(args) => runtime.block_on(show_audit(args, registry, database)),
         });
     match result {
         Ok(()) => ExitCode::SUCCESS,
@@ -108,6 +111,24 @@ async fn add_owner(
     let owner = AddOwner { name: args.name };
     let id = Database::new(database).execute(&caller, &owner).await?;
     println!("{id}");
+    Ok(())
+}
+
+async fn show_audit(
+    args: AuditArgs,
+    registry: Registry,
+    database: PgConnectOptions,
+) -> Result<(), RunError> {
+    wait_for_database(&database, args.database.wait()).await?;
+    set_up(&registry, &database, &Status::new(&registry)).await?;
+    let caller = Caller::system("audit");
+    let entries = Database::new(database)
+        .audit(&caller, &args.search())
+        .await?;
+    let mut out = io::stdout().lock();
+    for entry in &entries {
+        writeln!(out, "{}", audit::line(entry))?;
+    }
     Ok(())
 }
 

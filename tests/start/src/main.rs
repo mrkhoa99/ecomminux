@@ -1,13 +1,15 @@
 //! A project whose modules are chosen by the environment variable `TEST_PROJECT`. With the value
-//! `command` or `command once`, it runs one slow command instead.
+//! `command` or `command once`, it runs one slow command instead, and with `audit` it runs commands until
+//! it is killed.
 
 use std::process::ExitCode;
 use std::time::Duration;
 
-use ecomminux_kernel::access::{Access, Caller};
+use ecomminux_kernel::access::{Access, AddStaff, Caller, MANAGE_ACCESS};
 use ecomminux_kernel::command::{Command, CommandError, Database, RetryKey, Tx};
 use ecomminux_kernel::{Migrator, Module};
 use sqlx::migrate::{Migration, MigrationType};
+use sqlx::postgres::PgConnectOptions;
 use sqlx::{AssertSqlSafe, SqlSafeStr};
 
 struct Sample {
@@ -51,6 +53,67 @@ impl Command for TwoChanges {
     }
 }
 
+/// Adds a row, and then fails if it must.
+#[derive(serde::Serialize)]
+struct Make {
+    fail: bool,
+}
+
+impl Command for Make {
+    const NAME: &'static str = "test.make";
+    const ACCESS: Access = Access::Public;
+    type Output = i64;
+
+    async fn run(&self, tx: &mut Tx) -> Result<i64, CommandError> {
+        let id = sqlx::query_scalar("INSERT INTO made DEFAULT VALUES RETURNING id")
+            .fetch_one(tx.db())
+            .await?;
+        tx.record("test.made", id, "made");
+        if self.fail {
+            return Err(CommandError::Conflict("on purpose"));
+        }
+        Ok(id)
+    }
+}
+
+struct Manage;
+
+impl Command for Manage {
+    const NAME: &'static str = "test.manage";
+    const ACCESS: Access = Access::Needs(&MANAGE_ACCESS);
+    type Output = ();
+
+    async fn run(&self, tx: &mut Tx) -> Result<(), CommandError> {
+        tx.nothing_to_record();
+        Ok(())
+    }
+}
+
+/// Runs commands that are saved, fail, repeat or are refused, until the program is killed.
+fn run_commands() -> ExitCode {
+    let runtime = tokio::runtime::Runtime::new().expect("a runtime");
+    let result: Result<(), CommandError> = runtime.block_on(async {
+        let url = std::env::var("DATABASE_URL").expect("DATABASE_URL");
+        let options: PgConnectOptions = url.parse().expect("a valid DATABASE_URL");
+        let database = Database::new(options.application_name("audit test"));
+        let name = "Anna".to_owned();
+        let staff = AddStaff { name };
+        let id = database.execute(&Caller::system("test"), &staff).await?;
+        let caller = Caller::staff(id);
+        for round in 0.. {
+            let key = RetryKey::new(format!("round {round}"))?;
+            for _ in 0..2 {
+                let good = Make { fail: false };
+                database.execute_once(&caller, &key, &good).await?;
+            }
+            let _ = database.execute(&caller, &Make { fail: true }).await;
+            let _ = database.execute(&caller, &Manage).await;
+        }
+        Ok(())
+    });
+    ExitCode::from(u8::from(result.is_err()))
+}
+
 /// With `once`, the command has a retry key that is always the same.
 fn run_command(once: bool) -> ExitCode {
     let runtime = tokio::runtime::Runtime::new().expect("a runtime");
@@ -72,6 +135,7 @@ fn main() -> ExitCode {
     match std::env::var("TEST_PROJECT").as_deref() {
         Ok("command") => return run_command(false),
         Ok("command once") => return run_command(true),
+        Ok("audit") => return run_commands(),
         _ => {}
     }
     let first = |sql| Sample {

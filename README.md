@@ -26,6 +26,7 @@ cargo test --workspace
 - [Add a module](docs/guides/add-a-module.md)
 - [Write a command](docs/guides/write-a-command.md)
 - [Control access](docs/guides/control-access.md)
+- [Read the audit record](docs/guides/read-the-audit-record.md)
 - [Follow changes](docs/guides/follow-changes.md)
 - [Project structure](docs/guides/project-structure.md)
 - [Design patterns](docs/guides/design-patterns.md): also for Magento and MedusaJS developers

@@ -66,7 +66,7 @@ impl Database {
             fingerprint: fingerprint(command)?,
             knows: AtomicBool::new(false),
         };
-        let mut record = Record::new(C::NAME);
+        let mut record = Record::new(C::NAME, caller);
         let mut result = self.try_execute(caller, &once, &mut record).await;
         for _ in 1..ATTEMPTS {
             if !matches!(result, Err(CommandError::UnknownResult)) {
@@ -81,11 +81,12 @@ impl Database {
                 result = Err(CommandError::UnknownResult);
             }
         }
-        record.finish(match &result {
+        let ending = match &result {
             Ok(answer) if answer.repeated => Ok("repeated"),
             Ok(_) => Ok("saved"),
             Err(error) => Err(error),
-        });
+        };
+        self.finish(record, caller, ending).await;
         result
     }
 
@@ -148,7 +149,7 @@ where
         .await?;
         if first.rows_affected() == 0 {
             let output = self.first_answer(tx).await?;
-            tx.nothing_to_record();
+            tx.repeated();
             return Ok(Answer {
                 output,
                 repeated: true,

@@ -73,14 +73,22 @@ impl Database {
         .bind(fingerprint(key))
         .fetch_optional(self.read())
         .await?;
-        let (id, key, is_agent) = found.ok_or(CommandError::UnknownCaller)?;
+        let Some((id, key, is_agent)) = found else {
+            tracing::warn!("an unknown access key was used");
+            return Err(CommandError::UnknownCaller);
+        };
         let caller = if is_agent {
             Caller::agent(id, key)
         } else {
             Caller::app(id, key)
         };
         // The same rules as for a command, so that they are written only once.
-        check(self.read(), &caller, Access::Public, "a key", CHECK_WITHIN).await?;
-        Ok(caller)
+        let known = check(self.read(), &caller, Access::Public, "a key", CHECK_WITHIN).await;
+        if known == Err(CommandError::UnknownCaller) {
+            // The audit record has only commands, so this is the only trace.
+            let caller = caller.to_string();
+            tracing::warn!(caller, key, "an access key that no longer works was used");
+        }
+        known.map(|()| caller)
     }
 }

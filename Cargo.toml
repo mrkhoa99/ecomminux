@@ -15,6 +15,7 @@ ecomminux-cli = { path = "framework/cli" }
 axum = { version = "0.8.9", default-features = false, features = ["http1", "json", "tokio"] }
 clap = { version = "4.6", features = ["derive", "env"] }
 getrandom = "0.4"
+humantime = "2"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 sha2 = { version = "0.11", default-features = false }
