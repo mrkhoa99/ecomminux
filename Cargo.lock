@@ -363,6 +363,7 @@ version = "0.1.0"
 dependencies = [
  "serde",
  "serde_json",
+ "sha2",
  "sqlx",
  "thiserror",
  "tokio",
@@ -589,6 +590,7 @@ version = "0.1.0"
 dependencies = [
  "ecomminux-cli",
  "ecomminux-kernel",
+ "serde",
  "sqlx",
 ]
 
@@ -1490,6 +1492,7 @@ version = "0.1.0"
 dependencies = [
  "ecomminux-cli",
  "ecomminux-kernel",
+ "serde",
  "serde_json",
  "sqlx",
  "tokio",

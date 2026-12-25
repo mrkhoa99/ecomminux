@@ -7,7 +7,7 @@ use tokio::time::{Instant, sleep, timeout, timeout_at};
 
 use super::{Command, CommandError, Problems, Temporary, Tx};
 
-const ATTEMPTS: u32 = 3;
+pub(super) const ATTEMPTS: u32 = 3;
 
 /// PostgreSQL stops a slow command. This is how much longer we wait for its answer.
 const GRACE: Duration = Duration::from_secs(1);
@@ -50,11 +50,11 @@ impl Database {
     pub async fn execute<C: Command>(&self, command: &C) -> Result<C::Output, CommandError> {
         let mut record = Record::new(C::NAME);
         let result = self.try_execute(command, &mut record).await;
-        record.finish(result.as_ref().err());
+        record.finish(result.as_ref().map(|_| "saved"));
         result
     }
 
-    async fn try_execute<C: Command>(
+    pub(super) async fn try_execute<C: Command>(
         &self,
         command: &C,
         record: &mut Record,
@@ -64,10 +64,11 @@ impl Database {
         problems.into_result()?;
 
         let deadline = Instant::now() + C::LIMIT;
+        let last_attempt = record.attempts + ATTEMPTS;
         loop {
             record.attempts += 1;
             match self.attempt(command, deadline).await {
-                Err(error) if error.can_retry() && record.attempts < ATTEMPTS => {
+                Err(error) if error.can_retry() && record.attempts < last_attempt => {
                     let pause = random_pause(record.attempts);
                     if Instant::now() + pause >= deadline {
                         return Err(error);
@@ -128,7 +129,7 @@ fn random_pause(attempt: u32) -> Duration {
 }
 
 /// One line in the log for each command. It never contains the input.
-struct Record {
+pub(super) struct Record {
     command: &'static str,
     started: Instant,
     attempts: u32,
@@ -136,7 +137,7 @@ struct Record {
 }
 
 impl Record {
-    fn new(command: &'static str) -> Self {
+    pub(super) fn new(command: &'static str) -> Self {
         Self {
             command,
             started: Instant::now(),
@@ -145,10 +146,11 @@ impl Record {
         }
     }
 
-    fn finish(&mut self, error: Option<&CommandError>) {
+    /// `result` has the word for a success, or the error.
+    pub(super) fn finish(&mut self, result: Result<&'static str, &CommandError>) {
         self.finished = true;
-        match error {
-            Some(CommandError::Internal(internal)) => tracing::error!(
+        match result {
+            Err(CommandError::Internal(internal)) => tracing::error!(
                 command = self.command,
                 duration_ms = self.duration_ms(),
                 attempts = self.attempts,
@@ -156,7 +158,7 @@ impl Record {
                 cause = internal.text(),
                 "command"
             ),
-            _ => self.write(error.map_or("saved", CommandError::kind)),
+            _ => self.write(result.unwrap_or_else(CommandError::kind)),
         }
     }
 

@@ -1,5 +1,6 @@
 use ecomminux_kernel::command::{Command, CommandError, Problems, Tx};
 use ecomminux_kernel::{Migrator, Module};
+use serde::Serialize;
 
 pub struct People;
 
@@ -13,6 +14,7 @@ impl Module for People {
 }
 
 /// Adds a person, and returns the ID.
+#[derive(Serialize)]
 pub struct AddPerson {
     pub name: String,
 }
@@ -38,7 +40,7 @@ impl Command for AddPerson {
 
 #[cfg(test)]
 mod tests {
-    use ecomminux_kernel::command::Database;
+    use ecomminux_kernel::command::{Database, RetryKey};
     use ecomminux_kernel::{Registry, Status, set_up};
     use sqlx::postgres::PgPool;
 
@@ -71,6 +73,18 @@ mod tests {
                 .await
                 .unwrap();
         assert_eq!(entry, ("people.person".into(), id, "created".into()));
+    }
+
+    #[sqlx::test]
+    async fn a_request_sent_twice_adds_one_person(db: PgPool) {
+        let database = database(&db).await;
+        let key = RetryKey::new("staff 1", "7f3c-91aa").unwrap();
+        let name = "Anna".to_owned();
+        let add = AddPerson { name };
+        let first = database.execute_once(&key, &add).await.unwrap();
+        let second = database.execute_once(&key, &add).await.unwrap();
+        assert_eq!(first.output, second.output);
+        assert!(second.repeated);
     }
 
     #[sqlx::test]

@@ -5,7 +5,7 @@ use sqlx::postgres::{PgDatabaseError, PgSeverity};
 
 use super::Problems;
 
-/// Why a command did not succeed. Nothing was saved, except perhaps with `UnknownResult`.
+/// Why a command did not succeed. This call saved nothing, except perhaps with `UnknownResult`.
 #[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
 #[non_exhaustive]
 pub enum CommandError {
@@ -18,6 +18,12 @@ pub enum CommandError {
     NotFound(&'static str),
     #[error("{0}")]
     Conflict(&'static str),
+    /// The caller has already used this retry key for another request. Nothing was changed.
+    #[error("this retry key was used for another request")]
+    KeyReused,
+    /// The request was done, but a newer program cannot read the saved answer.
+    #[error("this request was already done, and its answer can no longer be read")]
+    AlreadyDone,
     #[error("{0}, try again later")]
     Temporary(Temporary),
     #[error("the connection was lost while saving, so the change may or may not be saved")]
@@ -65,6 +71,8 @@ impl CommandError {
             Self::NotAllowed => "not_allowed",
             Self::NotFound(_) => "not_found",
             Self::Conflict(_) => "conflict",
+            Self::KeyReused => "key_reused",
+            Self::AlreadyDone => "already_done",
             Self::Temporary(_) => "temporary",
             Self::UnknownResult => "unknown_result",
             Self::Internal(_) => "internal",

@@ -17,6 +17,7 @@ problem that we have.
 | Save several things safely | Transaction in a resource model | Workflow: undoes earlier steps | Command: one database transaction | built, F3 |
 | Add a check or adjust a result | Plugin (Interception) | Workflow hook, API middleware | Named hook | planned, F11 |
 | Replace an implementation | Preference | Another module or provider | Replaceable service | planned, F12 |
+| Avoid doing a request twice | Up to each API or module | Idempotency keys in workflows | Retry key: `execute_once` | built, F5 |
 | React after a change | Event and observer | Event and subscriber | Change log | built, F4 |
 
 ## Patterns in the code
@@ -72,6 +73,17 @@ tx.record("people.person", id, "created");
 ```
 
 Code: `framework/kernel/src/change/`. Guide: [Follow changes](follow-changes.md).
+
+### Idempotency Key
+
+A caller can send the same request twice, and it is done once. The key is saved in the same transaction as the
+change, so PostgreSQL makes a second copy wait for the first one.
+
+```rust
+let answer = database.execute_once(&key, &AddPerson { name }).await?;
+```
+
+Code: `framework/kernel/src/command/once.rs`. Guide: [Write a command](write-a-command.md#safe-to-send-twice).
 
 ### Optimistic locking
 
