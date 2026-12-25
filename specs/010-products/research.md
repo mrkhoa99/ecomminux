@@ -66,3 +66,12 @@ These are times in PostgreSQL or of one step. Section 9 has the finished command
 - **SC-003**: a product with 1,000 variants is created in 0.05 s.
 - **SC-004**: with 100,000 products, the slowest of 1,502 pages took 14 ms, and finding a SKU 1.3 ms. This is without the time on the network, and other work was running on the same computer. To measure again: `cargo test --release -p catalog --test speed -- --ignored --nocapture`.
 - **SC-006**: a module that exists needs about 5 lines: the kind, one line in its list, and the imports. A new module needs 14, and 3 more to add it to the project.
+
+## 10. Two new products with the same SKU (found with C2)
+
+Section 9 missed that such callers could wait for each other: SKUs are checked at the end of a statement, so both had
+already written theirs. PostgreSQL notices this only after a second, and on a busy computer some callers reached their
+time limit. No wrong data was saved.
+
+**Decision**: before the check for taken SKUs, a save takes a lock for each new SKU, always in the same order. The second
+caller waits for the first one, and then learns that the SKU is taken.

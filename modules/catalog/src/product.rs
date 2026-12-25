@@ -5,6 +5,7 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 use ecomminux_kernel::command::{Problems, Version};
 use serde::{Deserialize, Serialize};
 
+use crate::attribute::{AttributeOwner, AttributeValues, Attributes, NewValues, set_values};
 use crate::commands::{EditOption, EditValue, EditVariant};
 use crate::delivery::{DEFAULT, DeliveryKinds, is_name};
 
@@ -42,6 +43,8 @@ pub struct Product {
     pub state: State,
     pub name: String,
     pub description: String,
+    /// The values of the attributes that staff have added, by code.
+    pub attributes: AttributeValues,
     pub options: Vec<ProductOption>,
     /// All of them, also archived ones.
     pub variants: Vec<Variant>,
@@ -73,6 +76,7 @@ pub struct Variant {
     /// The name of a delivery kind. No module may offer it any more.
     pub delivery: String,
     pub archived: bool,
+    pub attributes: AttributeValues,
     /// The value for each option, such as `Size` and `M`.
     #[serde(default)]
     pub values: BTreeMap<String, String>,
@@ -85,6 +89,7 @@ pub struct Variant {
 pub(crate) struct Changes {
     pub(crate) name: Option<String>,
     pub(crate) description: Option<String>,
+    pub(crate) attributes: NewValues,
     pub(crate) options: Option<Vec<EditOption>>,
     pub(crate) variants: Vec<EditVariant>,
     /// The field of a value in the request: empty if the request has only a text for each value.
@@ -107,7 +112,7 @@ impl Found {
     }
 
     /// Checks a text, and gives it without the spaces around it.
-    fn text(&mut self, field: &str, text: &str, most: usize) -> String {
+    pub(crate) fn text(&mut self, field: &str, text: &str, most: usize) -> String {
         let text = text.trim();
         if text.is_empty() {
             self.add(field, "required", "This cannot be empty");
@@ -115,7 +120,7 @@ impl Found {
         self.optional_text(field, text, most)
     }
 
-    fn optional_text(&mut self, field: &str, text: &str, most: usize) -> String {
+    pub(crate) fn optional_text(&mut self, field: &str, text: &str, most: usize) -> String {
         let text = text.trim();
         if text.chars().count() > most {
             let message = format!("Enter at most {most} characters");
@@ -141,6 +146,7 @@ impl Product {
             state: State::Draft,
             name: String::new(),
             description: String::new(),
+            attributes: AttributeValues::new(),
             options: Vec::new(),
             variants: Vec::new(),
         }
@@ -174,6 +180,7 @@ impl Product {
         &mut self,
         changes: &Changes,
         kinds: &DeliveryKinds,
+        attributes: &Attributes,
         found: &mut Found,
     ) -> HashMap<i64, usize> {
         if let Some(name) = &changes.name {
@@ -186,6 +193,14 @@ impl Product {
                 found.add("description", "too_long", message);
             }
         }
+        set_values(
+            &mut self.attributes,
+            &changes.attributes,
+            AttributeOwner::Product,
+            attributes,
+            "",
+            found,
+        );
         let mut new_id = NewId(0);
         let before = self.options.clone();
         if let Some(options) = &changes.options {
@@ -210,6 +225,14 @@ impl Product {
                 continue;
             }
             edit_variant(variant, change, &field, kinds, found);
+            set_values(
+                &mut variant.attributes,
+                &change.attributes,
+                AttributeOwner::Variant,
+                attributes,
+                &format!("{field}."),
+                found,
+            );
             for (name, value) in change.values.iter().flatten() {
                 if let Err((code, message)) = options.choose(variant, name, value.as_deref()) {
                     found.add(format!("{field}.values.{name}"), code, message);
@@ -251,10 +274,49 @@ impl Product {
             barcode: None,
             delivery: DEFAULT.to_owned(),
             archived: false,
+            attributes: AttributeValues::new(),
             values: BTreeMap::new(),
             value_ids: Vec::new(),
         });
         self.variants.last_mut()
+    }
+
+    /// Finds required attributes without a value, for a product on sale. If it was on sale before, only
+    /// what this change breaks counts, because an attribute can become required later.
+    ///
+    /// `places` says where in the request a variant is.
+    pub(crate) fn check_required(
+        &self,
+        before: &Self,
+        required: &[(AttributeOwner, String)],
+        places: &HashMap<i64, usize>,
+        found: &mut Found,
+    ) {
+        let was_active = before.state == State::Active;
+        let message = "A product on sale needs a value for this attribute";
+        let lacks = |values: &AttributeValues, code: &str| !values.contains_key(code);
+        let old: HashMap<_, _> = before.variants.iter().map(|v| (v.id, v)).collect();
+        for (owner, code) in required {
+            if *owner == AttributeOwner::Product {
+                if lacks(&self.attributes, code) && !(was_active && lacks(&before.attributes, code))
+                {
+                    found.add(format!("attributes.{code}"), "required", message);
+                }
+                continue;
+            }
+            for (place, variant) in self.variants.iter().enumerate() {
+                let was_open = |old: &&&Variant| was_active && !old.archived;
+                let old = old.get(&variant.id).filter(was_open);
+                if !variant.archived
+                    && lacks(&variant.attributes, code)
+                    && !old.is_some_and(|old| lacks(&old.attributes, code))
+                {
+                    let place = places.get(&variant.id).unwrap_or(&place);
+                    let field = format!("variants[{place}].attributes.{code}");
+                    found.add(field, "required", message);
+                }
+            }
+        }
     }
 
     /// The rules for the product as a whole.

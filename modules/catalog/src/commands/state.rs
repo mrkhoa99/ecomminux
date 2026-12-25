@@ -1,10 +1,12 @@
+use std::collections::HashMap;
+
 use ecomminux_kernel::access::Access;
 use ecomminux_kernel::command::{Command, CommandError, Tx, Version};
 use serde::{Deserialize, Serialize};
 
-use super::{PRODUCT, SavedProduct, finish};
+use super::{PRODUCT, SavedProduct, check_required, finish};
 use crate::api::EDIT;
-use crate::product::State;
+use crate::product::{Found, State};
 use crate::store;
 
 /// Puts a product on sale, makes it a draft again, or archives it.
@@ -45,7 +47,10 @@ impl Command for SetProductState {
             let message = "an active product needs a variant that is not archived";
             return Err(CommandError::Conflict(message));
         }
-        store::update(tx.db(), &after).await?;
+        let mut found = Found::default();
+        check_required(tx, &before, &after, &HashMap::new(), &mut found).await?;
+        found.into_problems().into_result()?;
+        store::update(tx.db(), &before, &after).await?;
         if after.state == State::Active {
             return finish(tx, &before, after, action).await;
         }

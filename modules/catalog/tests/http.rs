@@ -75,7 +75,7 @@ async fn an_app_works_with_a_product(db: PgPool) {
     let variant = json!({
         "id": product["variants"][0]["id"], "sku": "ts-s-blue", "barcode": null,
         "delivery": "shipped", "archived": false, "for_sale": true,
-        "values": {"Size": "S", "Colour": "Blue"},
+        "values": {"Size": "S", "Colour": "Blue"}, "attributes": {},
     });
     assert_eq!(product["variants"][0], variant);
     let (_, list) = send("", ("GET", "/products?sku=TS-M-RED", None)).await;
@@ -89,6 +89,73 @@ async fn an_app_works_with_a_product(db: PgPool) {
     assert_eq!(refused["problems"][3]["field"], "variants[3].sku");
     let (status, missing) = send("", ("GET", "/products/9", None)).await;
     assert_eq!((status, &missing["code"]), (404, &json!("not_found")));
+}
+
+#[sqlx::test]
+async fn an_app_adds_an_attribute_and_sets_it(db: PgPool) {
+    let shop = shop(&db).await;
+    let id = shop.create(support::book("B")).await.unwrap().id;
+    let permissions = ["catalog.view", "catalog.edit", "catalog.manage_attributes"];
+    let key = app(&shop, &permissions).await;
+    let send = async |retry, request| send(&shop, Some(&key), retry, request).await;
+    let choices = json!([{"code": "wool", "name": "Wool"}]);
+    let add = json!({
+        "code": "material", "name": "Material", "owner": "product", "kind": "choice",
+        "choices": choices,
+    });
+    let answer = send("1", ("POST", "/attributes", Some(&add))).await;
+    assert_eq!(answer, (200, json!({"id": "1", "version": "1"})));
+    let one = format!("/products/{id}");
+    let set = json!({"version": "1", "attributes": {"material": "wool"}});
+    assert_eq!(send("2", ("PATCH", &one, Some(&set))).await.0, 200);
+    let product = send("", ("GET", &one, None)).await.1;
+    assert_eq!(product["attributes"], json!({"material": "wool"}));
+    let attribute = json!({
+        "id": "1", "version": "1", "code": "material", "name": "Material", "owner": "product",
+        "kind": "choice", "unit": null, "max_length": null, "min": null, "max": null,
+        "decimals": null, "choices": choices, "required": false, "public": false,
+        "archived": false,
+    });
+    let answer = send("", ("GET", "/attributes/1", None)).await;
+    assert_eq!(answer, (200, attribute.clone()));
+    let answer = send("", ("GET", "/attributes?owner=product", None)).await;
+    assert_eq!(answer.1, json!({"items": [attribute], "next": null}));
+
+    // Codes from a client can be anything.
+    let set = json!({"version": "2", "attributes": {"\0": "x", "": 1, "a'b{}\",": null}});
+    let (status, refused) = send("3", ("PATCH", &one, Some(&set))).await;
+    assert_eq!(status, 422, "{refused}");
+    let refuse = json!({"version": "1", "choices": [{"code": "silk", "name": "Silk"}]});
+    let (status, refused) = send("4", ("PATCH", "/attributes/1", Some(&refuse))).await;
+    assert_eq!(
+        (status, &refused["problems"][0]["code"]),
+        (422, &json!("in_use"))
+    );
+    assert_eq!(send("", ("GET", "/attributes/9", None)).await.0, 404);
+}
+
+#[sqlx::test]
+async fn attributes_have_their_own_permission(db: PgPool) {
+    let shop = shop(&db).await;
+    let products = app(&shop, &["catalog.view", "catalog.edit"]).await;
+    let attributes = app(&shop, &["catalog.manage_attributes"]).await;
+    let add = json!({"code": "a", "name": "A", "owner": "product", "kind": "text"});
+    let edit = json!({"version": "1", "name": "B"});
+    let book = support::book("B");
+    let requests: [(_, (&str, &str, Option<&Value>)); 5] = [
+        (false, ("POST", "/attributes", Some(&add))),
+        (false, ("PATCH", "/attributes/1", Some(&edit))),
+        (true, ("GET", "/attributes", None)),
+        (true, ("GET", "/attributes/1", None)),
+        (true, ("POST", "/products", Some(&book))),
+    ];
+    for (n, (for_products, request)) in requests.into_iter().enumerate() {
+        for (key, allowed) in [(&products, for_products), (&attributes, !for_products)] {
+            let answer = send(&shop, Some(key), &n.to_string(), request).await;
+            let status = if allowed { 200 } else { 403 };
+            assert_eq!(answer.0, status, "{request:?} {answer:?}");
+        }
+    }
 }
 
 #[sqlx::test]

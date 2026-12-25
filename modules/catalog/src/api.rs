@@ -5,9 +5,12 @@ use ecomminux_kernel::command::CommandError;
 use ecomminux_kernel::hook::CheckPlace;
 use sqlx::postgres::PgExecutor;
 
+pub use crate::attribute::{
+    AttributeKind, AttributeOwner, AttributeValue, AttributeValues, Choice,
+};
 pub use crate::commands::{
-    CreateProduct, EditOption, EditProduct, EditValue, EditVariant, NewOption, NewVariant,
-    SavedProduct, SetProductState,
+    AddAttribute, CreateProduct, EditAttribute, EditOption, EditProduct, EditValue, EditVariant,
+    NewOption, NewVariant, SavedAttribute, SavedProduct, SetProductState,
 };
 pub use crate::delivery::{
     DeliveryKind, DeliveryKinds, Shipped, add_delivery_kind, delivery_kinds,
@@ -18,6 +21,12 @@ pub const VIEW: Permission = Permission::new("catalog.view", "See products, also
 pub const EDIT: Permission = Permission::new(
     "catalog.edit",
     "Create, edit and archive products, and put them on sale",
+);
+
+/// Is separate from [`EDIT`], so that an agent that fills in values cannot change the fields.
+pub const MANAGE_ATTRIBUTES: Permission = Permission::new(
+    "catalog.manage_attributes",
+    "Add, change and archive attributes",
 );
 
 /// Other modules can refuse a product here. They get the product as it would be after the change.

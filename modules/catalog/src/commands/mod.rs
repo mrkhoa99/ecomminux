@@ -1,17 +1,20 @@
+mod attribute;
 mod create;
 mod edit;
 mod state;
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use ecomminux_kernel::command::{CommandError, Tx, Version};
 use serde::{Deserialize, Serialize};
 
 use crate::api::BEFORE_SAVE_PRODUCT;
+use crate::attribute as attributes;
 use crate::delivery::delivery_kinds;
-use crate::product::{Changes, Found, Product, key};
+use crate::product::{Changes, Found, Product, State, key};
 use crate::store;
 
+pub use attribute::{AddAttribute, EditAttribute, SavedAttribute};
 pub use create::{CreateProduct, NewOption, NewVariant};
 pub use edit::{EditOption, EditProduct, EditValue, EditVariant};
 pub use state::SetProductState;
@@ -36,6 +39,38 @@ impl SavedProduct {
     }
 }
 
+/// Must run before the product is loaded, so that no attribute changes until it is saved. A request
+/// without attributes does not need it.
+async fn keep_attributes(tx: &mut Tx, changes: &Changes) -> Result<(), CommandError> {
+    if codes(changes).next().is_some() {
+        attributes::store::keep(tx.db()).await?;
+    }
+    Ok(())
+}
+
+/// The codes of all attributes that the request names.
+fn codes(changes: &Changes) -> impl Iterator<Item = &str> {
+    let of_variants = changes.variants.iter().map(|variant| &variant.attributes);
+    let all = std::iter::once(&changes.attributes).chain(of_variants);
+    all.flatten()
+        .flat_map(|values| values.keys().map(String::as_str))
+}
+
+/// Notes the required attributes that a product on sale does not have.
+async fn check_required(
+    tx: &mut Tx,
+    before: &Product,
+    after: &Product,
+    places: &HashMap<i64, usize>,
+    found: &mut Found,
+) -> Result<(), CommandError> {
+    if after.state == State::Active {
+        let required = attributes::store::required(tx.db()).await?;
+        after.check_required(before, &required, places, found);
+    }
+    Ok(())
+}
+
 /// The product after the changes, if nothing is wrong. Nothing is saved yet.
 async fn changed(
     tx: &mut Tx,
@@ -45,7 +80,14 @@ async fn changed(
     let kinds = delivery_kinds(tx.hooks())?;
     let mut after = before.clone();
     let mut found = Found::default();
-    let places = after.apply(changes, &kinds, &mut found);
+    let names: HashSet<_> = codes(changes).collect();
+    let mut named = HashMap::new();
+    if !names.is_empty() {
+        let names: Vec<_> = names.into_iter().collect();
+        named = attributes::store::named(tx.db(), &names).await?;
+    }
+    let places = after.apply(changes, &kinds, &named, &mut found);
+    check_required(tx, before, &after, &places, &mut found).await?;
 
     let old: HashMap<_, _> = before
         .variants
@@ -62,6 +104,7 @@ async fn changed(
         }
     }
     let list: Vec<_> = keys.keys().cloned().collect();
+    store::keep_skus(tx.db(), &list).await?;
     let mut taken = store::taken(tx.db(), before.id, &list).await?;
     taken.sort_by_key(|key| keys[key]);
     for key in taken {

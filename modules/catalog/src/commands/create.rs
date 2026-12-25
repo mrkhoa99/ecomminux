@@ -3,8 +3,9 @@ use std::collections::BTreeMap;
 use ecomminux_kernel::access::Access;
 use ecomminux_kernel::command::{Command, CommandError, Tx};
 use serde::{Deserialize, Serialize};
+use serde_json::Value;
 
-use super::{EditOption, EditValue, EditVariant, SavedProduct, changed, finish};
+use super::{EditOption, EditValue, EditVariant, SavedProduct, changed, finish, keep_attributes};
 use crate::api::EDIT;
 use crate::product::{Changes, Product};
 use crate::store;
@@ -14,6 +15,9 @@ use crate::store;
 pub struct CreateProduct {
     pub name: String,
     pub description: Option<String>,
+    /// Values by the code of their attribute. `None` removes one.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub attributes: Option<BTreeMap<String, Option<Value>>>,
     pub options: Option<Vec<NewOption>>,
     /// At least one, also for a product without options.
     pub variants: Vec<NewVariant>,
@@ -33,6 +37,9 @@ pub struct NewVariant {
     pub delivery: Option<String>,
     /// A value for each option, such as `Size` and `M`.
     pub values: Option<BTreeMap<String, String>>,
+    /// Values by the code of their attribute. `None` removes one.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub attributes: Option<BTreeMap<String, Option<Value>>>,
 }
 
 impl CreateProduct {
@@ -52,6 +59,7 @@ impl CreateProduct {
             barcode: variant.barcode.clone(),
             delivery: variant.delivery.clone(),
             archived: None,
+            attributes: variant.attributes.clone(),
             values: variant.values.clone().map(|values| {
                 let some = |(name, value)| (name, Some(value));
                 values.into_iter().map(some).collect()
@@ -60,6 +68,7 @@ impl CreateProduct {
         Changes {
             name: Some(self.name.clone()),
             description: self.description.clone(),
+            attributes: self.attributes.clone(),
             options: Some(self.options.iter().flatten().map(option).collect()),
             variants: self.variants.iter().map(variant).collect(),
             value_field: "",
@@ -76,7 +85,9 @@ impl Command for CreateProduct {
     // all other problems.
     async fn run(&self, tx: &mut Tx) -> Result<SavedProduct, CommandError> {
         let before = Product::empty();
-        let mut product = changed(tx, &before, &self.changes()).await?;
+        let changes = self.changes();
+        keep_attributes(tx, &changes).await?;
+        let mut product = changed(tx, &before, &changes).await?;
         product.id = store::insert(tx.db(), &product).await?;
         finish(tx, &before, product, "created").await
     }

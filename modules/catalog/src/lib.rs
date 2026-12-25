@@ -1,6 +1,7 @@
 //! The catalog: what a shop sells. Other modules use only [`api`].
 
 pub mod api;
+mod attribute;
 mod commands;
 mod delivery;
 mod endpoints;
@@ -21,7 +22,7 @@ impl Module for Catalog {
         "catalog"
     }
     fn permissions(&self) -> &'static [Permission] {
-        &[api::VIEW, api::EDIT]
+        &[api::VIEW, api::EDIT, api::MANAGE_ATTRIBUTES]
     }
     fn endpoints(&self) -> Vec<Endpoint> {
         endpoints::all()

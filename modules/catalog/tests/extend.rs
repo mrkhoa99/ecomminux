@@ -5,8 +5,8 @@
 mod support;
 
 use catalog::api::{
-    BEFORE_SAVE_PRODUCT, DeliveryKind, Product, Shipped, State, add_delivery_kind, delivery_kinds,
-    variants,
+    AttributeValue, BEFORE_SAVE_PRODUCT, DeliveryKind, Product, Shipped, State, add_delivery_kind,
+    delivery_kinds, variants,
 };
 use ecomminux_kernel::Module;
 use ecomminux_kernel::command::CommandError;
@@ -181,4 +181,37 @@ async fn other_modules_can_ask_about_variants(db: PgPool) {
     let without = support::shop(&db).await;
     let found = ask(without.database.hooks()).await;
     assert_eq!((found[1].for_sale, found[1].delivery), (false, None));
+}
+
+struct WoolOnly;
+
+impl Module for WoolOnly {
+    fn name(&self) -> &'static str {
+        "wool_only"
+    }
+    fn hooks(&self) -> Vec<Hook> {
+        vec![Hook::check(&BEFORE_SAVE_PRODUCT, is_wool)]
+    }
+}
+
+async fn is_wool(mut check: Checking<'_, Product>) -> Result<(), CommandError> {
+    let wool = AttributeValue::Text("wool".to_owned());
+    if check.input.attributes.get("choice") != Some(&wool) {
+        check.refuse("attributes.choice", "invalid", "Only wool is allowed");
+    }
+    Ok(())
+}
+
+#[sqlx::test]
+async fn a_module_sees_the_values(db: PgPool) {
+    let shop = shop_with(&db, vec![Box::new(WoolOnly)]).await;
+    for attribute in support::each_kind() {
+        shop.add_attribute(attribute).await.unwrap();
+    }
+    let mut product = book("B");
+    product["attributes"] = json!({"choice": "cotton"});
+    let refused = vec![("attributes.choice".to_owned(), "invalid")];
+    assert_eq!(problems(shop.create(product.clone()).await), refused);
+    product["attributes"] = json!({"choice": "wool"});
+    shop.create(product).await.unwrap();
 }

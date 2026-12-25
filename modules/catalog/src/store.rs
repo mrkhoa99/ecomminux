@@ -5,6 +5,7 @@ use std::collections::HashMap;
 use ecomminux_kernel::command::{CommandError, Temporary};
 use sqlx::postgres::{PgConnection, PgExecutor};
 
+use crate::attribute::{AttributeValues, difference};
 use crate::product::{Product, Variant, key};
 
 /// Waits until nobody else changes the product. Load it only after this. One statement that locks and
@@ -17,12 +18,15 @@ pub(crate) async fn lock(db: &mut PgConnection, id: i64) -> Result<(), CommandEr
     found.map(|_| ()).ok_or(CommandError::NotFound("product"))
 }
 
-/// One statement, so that everything belongs to the same version, also without a lock.
+/// One statement, so that everything belongs to the same version, also without a lock. The values of
+/// archived attributes are left out.
 pub(crate) async fn load(db: impl PgExecutor<'_>, id: i64) -> Result<Product, CommandError> {
     let json: Option<String> = sqlx::query_scalar(
         "SELECT json_build_object(
              'id', p.id, 'version', p.version, 'state', p.state,
              'name', p.name, 'description', p.description,
+             'attributes', p.attributes
+                 - ARRAY(SELECT code FROM catalog.attribute WHERE archived),
              'options', (
                  SELECT coalesce(json_agg(json_build_object('id', o.id, 'name', o.name, 'values', (
                      SELECT coalesce(json_agg(json_build_object('id', v.id, 'value', v.value)
@@ -33,7 +37,8 @@ pub(crate) async fn load(db: impl PgExecutor<'_>, id: i64) -> Result<Product, Co
              'variants', (
                  SELECT coalesce(json_agg(json_build_object(
                      'id', v.id, 'sku', v.sku, 'barcode', v.barcode, 'delivery', v.delivery,
-                     'archived', v.archived, 'value_ids', v.value_ids) ORDER BY v.id), '[]')
+                     'archived', v.archived, 'value_ids', v.value_ids, 'attributes', v.attributes
+                         - ARRAY(SELECT code FROM catalog.attribute WHERE archived)) ORDER BY v.id), '[]')
                  FROM catalog.variant v WHERE v.product_id = p.id)
          )::text FROM catalog.product p WHERE p.id = $1",
     )
@@ -45,6 +50,26 @@ pub(crate) async fn load(db: impl PgExecutor<'_>, id: i64) -> Result<Product, Co
         serde_json::from_str(&json).map_err(|_| CommandError::internal("cannot read a product"))?;
     product.name_values();
     Ok(product)
+}
+
+/// Waits until nobody else saves one of these new SKUs, and keeps them until the transaction ends.
+///
+/// The database checks SKUs only at the end of a statement. Without this, two callers with the same SKU
+/// could wait for each other, and PostgreSQL needs a second to notice that. All callers take the locks
+/// in the same order. SKUs share 128 locks, because PostgreSQL has room for only a few thousand.
+pub(crate) async fn keep_skus(db: &mut PgConnection, keys: &[String]) -> Result<(), CommandError> {
+    if keys.is_empty() {
+        return Ok(());
+    }
+    sqlx::query(
+        "SELECT pg_advisory_xact_lock(hashtext('catalog.sku'), part) FROM (
+             SELECT DISTINCT hashtext(key) & 127 AS part FROM unnest($1::text[]) key ORDER BY part
+         ) AS parts",
+    )
+    .bind(keys)
+    .execute(db)
+    .await?;
+    Ok(())
 }
 
 /// Which of these SKUs belong to other products. They must be in lower case.
@@ -61,20 +86,28 @@ pub(crate) async fn taken(
 /// Saves a product without its options and variants, and gives its ID.
 pub(crate) async fn insert(db: &mut PgConnection, product: &Product) -> Result<i64, CommandError> {
     let id = sqlx::query_scalar(
-        "INSERT INTO catalog.product (name, description, state) VALUES ($1, $2, $3) RETURNING id",
+        "INSERT INTO catalog.product (name, description, state, attributes)
+         VALUES ($1, $2, $3, $4::text::jsonb) RETURNING id",
     )
     .bind(&product.name)
     .bind(&product.description)
     .bind(product.state.as_str())
+    .bind(json(&product.attributes)?)
     .fetch_one(db)
     .await?;
     Ok(id)
 }
 
 /// Saves the product's own row.
-pub(crate) async fn update(db: &mut PgConnection, product: &Product) -> Result<(), CommandError> {
+pub(crate) async fn update(
+    db: &mut PgConnection,
+    before: &Product,
+    product: &Product,
+) -> Result<(), CommandError> {
+    let (gone, new) = difference(&before.attributes, &product.attributes);
     sqlx::query(
-        "UPDATE catalog.product SET name = $2, description = $3, state = $4, version = $5
+        "UPDATE catalog.product SET name = $2, description = $3, state = $4, version = $5,
+             attributes = (attributes - $6::text[]) || $7::text::jsonb
          WHERE id = $1",
     )
     .bind(product.id)
@@ -82,9 +115,16 @@ pub(crate) async fn update(db: &mut PgConnection, product: &Product) -> Result<(
     .bind(&product.description)
     .bind(product.state.as_str())
     .bind(product.version)
+    .bind(gone)
+    .bind(json(&new)?)
     .execute(db)
     .await?;
     Ok(())
+}
+
+fn json(values: &AttributeValues) -> Result<String, CommandError> {
+    serde_json::to_string(values)
+        .map_err(|_| CommandError::internal("cannot turn the attributes into JSON"))
 }
 
 /// Saves what is different in the options and variants, and gives new ones their real IDs.
@@ -105,12 +145,15 @@ pub(crate) async fn save_parts(
     save_variants(
         db,
         after.id,
+        &old,
         changed,
         "UPDATE catalog.variant v
          SET sku = n.sku, sku_key = n.sku_key, barcode = n.barcode, delivery = n.delivery,
-             archived = n.archived, value_ids = n.value_ids::bigint[]
-         FROM unnest($2::bigint[], $3::text[], $4::text[], $5::text[], $6::text[], $7::bool[], $8::text[])
-             AS n (id, sku, sku_key, barcode, delivery, archived, value_ids)
+             archived = n.archived, value_ids = n.value_ids::bigint[],
+             attributes = (v.attributes - n.gone::text[]) || n.new::jsonb
+         FROM unnest($2::bigint[], $3::text[], $4::text[], $5::text[], $6::text[], $7::bool[], $8::text[],
+                 $9::text[], $10::text[])
+             AS n (id, sku, sku_key, barcode, delivery, archived, value_ids, gone, new)
          WHERE v.id = n.id AND v.product_id = $1",
     )
     .await?;
@@ -119,12 +162,14 @@ pub(crate) async fn save_parts(
     save_variants(
         db,
         after.id,
+        &old,
         new,
         "INSERT INTO catalog.variant
-             (product_id, id, sku, sku_key, barcode, delivery, archived, value_ids)
-         SELECT $1, id, sku, sku_key, barcode, delivery, archived, value_ids::bigint[]
-         FROM unnest($2::bigint[], $3::text[], $4::text[], $5::text[], $6::text[], $7::bool[], $8::text[])
-             AS n (id, sku, sku_key, barcode, delivery, archived, value_ids)
+             (product_id, id, sku, sku_key, barcode, delivery, archived, value_ids, attributes)
+         SELECT $1, id, sku, sku_key, barcode, delivery, archived, value_ids::bigint[], new::jsonb
+         FROM unnest($2::bigint[], $3::text[], $4::text[], $5::text[], $6::text[], $7::bool[], $8::text[],
+                 $9::text[], $10::text[])
+             AS n (id, sku, sku_key, barcode, delivery, archived, value_ids, gone, new)
          ORDER BY sku_key COLLATE \"C\"",
     )
     .await
@@ -214,6 +259,7 @@ async fn save_options(db: &mut PgConnection, product: &Product) -> Result<(), Co
 async fn save_variants(
     db: &mut PgConnection,
     product: i64,
+    old: &HashMap<i64, &Variant>,
     variants: impl Iterator<Item = &Variant>,
     sql: &'static str,
 ) -> Result<(), CommandError> {
@@ -233,6 +279,15 @@ async fn save_variants(
         format!("{{{}}}", ids.join(","))
     };
     let values: Vec<_> = variants.iter().map(|v| list(&v.value_ids)).collect();
+    let none = AttributeValues::new();
+    let (mut gone, mut new) = (Vec::new(), Vec::new());
+    for variant in &variants {
+        let before = old.get(&variant.id).map_or(&none, |old| &old.attributes);
+        let (codes, values) = difference(before, &variant.attributes);
+        // Codes have only letters, digits and underscores.
+        gone.push(format!("{{{}}}", codes.join(",")));
+        new.push(json(&values)?);
+    }
     sqlx::query(sql)
         .bind(product)
         .bind(ids)
@@ -242,6 +297,8 @@ async fn save_variants(
         .bind(deliveries)
         .bind(archived)
         .bind(values)
+        .bind(gone)
+        .bind(new)
         .execute(db)
         .await
         .map_err(|error| match &error {
