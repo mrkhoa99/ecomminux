@@ -2,7 +2,7 @@ use sqlx::migrate::{MigrateError, Migrator};
 use sqlx::postgres::{PgConnectOptions, PgPool, PgPoolOptions};
 use sqlx::{AssertSqlSafe, Executor};
 
-use crate::{Module, ModuleState, Registry, Status};
+use crate::{ModuleState, Registry, Status};
 
 /// A problem while setting up storage. Changes applied before it stay applied.
 #[derive(Debug, thiserror::Error)]
@@ -32,8 +32,11 @@ pub enum SetupError {
     },
 }
 
-/// Creates each module's schema and applies its storage changes, in order. Several copies of the
-/// program can do this at the same time.
+/// The schema of the kernel's own tables. `Registry` refuses a module with this name.
+const KERNEL: &str = "kernel";
+
+/// Creates each module's schema and applies its storage changes, in order. The kernel's own storage
+/// comes first. Several copies of the program can do this at the same time.
 pub async fn set_up(
     registry: &Registry,
     database: &PgConnectOptions,
@@ -55,11 +58,17 @@ pub async fn set_up(
 }
 
 async fn set_up_all(registry: &Registry, pool: &PgPool, status: &Status) -> Result<(), SetupError> {
+    set_up_schema(KERNEL, sqlx::migrate!("migrations/kernel"), pool)
+        .await
+        .map_err(|error| explain(KERNEL, error))?;
+    notice_another_server(pool)
+        .await
+        .map_err(|error| explain(KERNEL, error.into()))?;
     for module in registry.modules() {
         status.set(module.name(), ModuleState::SettingUp);
         if let Some(migrator) = module.migrations() {
             tracing::info!(module = module.name(), "setting up storage");
-            set_up_module(module, migrator, pool)
+            set_up_schema(module.name(), migrator, pool)
                 .await
                 .map_err(|error| explain(module.name(), error))?;
         }
@@ -69,13 +78,37 @@ async fn set_up_all(registry: &Registry, pool: &PgPool, status: &Status) -> Resu
     Ok(())
 }
 
-async fn set_up_module(
-    module: &dyn Module,
+/// After a backup is restored on another server, the transaction IDs in the change log mean nothing.
+/// Readers would see no changes at all, so the log is emptied and every reader must rebuild.
+async fn notice_another_server(pool: &PgPool) -> Result<(), sqlx::Error> {
+    let mut transaction = pool.begin().await?;
+    // The row lock makes other copies wait, and they then find the new identity.
+    let moved = sqlx::query(
+        "UPDATE kernel.server SET identity = now.system_identifier
+         FROM pg_control_system() now WHERE identity <> now.system_identifier",
+    )
+    .execute(&mut *transaction)
+    .await?;
+    if moved.rows_affected() > 0 {
+        tracing::warn!("the database is on another server, so every reader must rebuild");
+        sqlx::raw_sql(
+            "TRUNCATE kernel.change;
+             UPDATE kernel.reader SET state = 'must_rebuild', done = pg_current_snapshot(),
+                 until = NULL, last_id = 0, moves = moves + 1;",
+        )
+        .execute(&mut *transaction)
+        .await?;
+    }
+    transaction.commit().await
+}
+
+async fn set_up_schema(
+    name: &'static str,
     mut migrator: Migrator,
     pool: &PgPool,
 ) -> Result<(), MigrateError> {
     // `Registry` has checked the name, so it is safe inside quotes.
-    let schema = format!("\"{}\"", module.name());
+    let schema = format!("\"{name}\"");
     pool.execute(AssertSqlSafe(format!("SET search_path TO {schema}")))
         .await?;
     migrator.dangerous_set_table_name(format!("{schema}._migrations"));

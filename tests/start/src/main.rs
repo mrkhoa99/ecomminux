@@ -43,6 +43,7 @@ impl Command for TwoChanges {
                 .await?;
             tokio::time::sleep(Duration::from_secs(wait)).await;
         }
+        tx.nothing_to_record();
         Ok(())
     }
 }

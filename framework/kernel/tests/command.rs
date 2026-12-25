@@ -9,6 +9,7 @@ use std::time::{Duration, Instant};
 use ecomminux_kernel::command::{
     Command, CommandError, Database, Problems, Temporary, Tx, Version,
 };
+use ecomminux_kernel::{Registry, Status, set_up};
 use sqlx::postgres::{PgConnectOptions, PgPool};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::{TcpListener, TcpStream};
@@ -17,6 +18,11 @@ use tokio::task::JoinSet;
 
 /// Two modules, `stock` and `orders`, with one table each.
 async fn prepare(db: &PgPool) -> Database {
+    let registry = Registry::new(vec![]).unwrap();
+    let status = Status::new(&registry);
+    set_up(&registry, &db.connect_options(), &status)
+        .await
+        .unwrap();
     sqlx::raw_sql(
         "CREATE SCHEMA stock; CREATE TABLE stock.taken (run bigint);
          CREATE SCHEMA orders; CREATE TABLE orders.line (run bigint);
@@ -81,6 +87,7 @@ impl Command for TakeStock {
             .bind(self.run)
             .execute(tx.db())
             .await?;
+        tx.record("stock.item", self.run, "taken");
         cause(self.trouble, tx).await
     }
 }
@@ -135,6 +142,7 @@ impl Command for PlaceOrder {
                 .await?;
             cause(trouble(step), tx).await?;
         }
+        tx.record("orders.order", self.run, "placed");
         cause(trouble(5), tx).await?;
         Ok(self.run)
     }
@@ -347,9 +355,10 @@ async fn a_thousand_failures_at_random_points_save_nothing_by_half(db: PgPool) {
 
     let mut counts = std::collections::BTreeMap::<_, u32>::new();
     for (run, result) in results {
-        let rows: (i64, i64) = sqlx::query_as(
+        let rows: (i64, i64, i64) = sqlx::query_as(
             "SELECT (SELECT count(*) FROM stock.taken WHERE run = $1),
-                    (SELECT count(*) FROM orders.line WHERE run = $1)",
+                    (SELECT count(*) FROM orders.line WHERE run = $1),
+                    (SELECT count(*) FROM kernel.change WHERE record_id = $1)",
         )
         .bind(run)
         .fetch_one(&db)
@@ -358,9 +367,11 @@ async fn a_thousand_failures_at_random_points_save_nothing_by_half(db: PgPool) {
         let kind = result.as_ref().map_or_else(CommandError::kind, |_| "saved");
         *counts.entry(kind).or_default() += 1;
         match kind {
-            "saved" => assert_eq!(rows, (2, 2), "run {run}"),
-            "unknown_result" => assert!(rows == (0, 0) || rows == (2, 2), "run {run} {rows:?}"),
-            _ => assert_eq!(rows, (0, 0), "run {run} {result:?}"),
+            "saved" => assert_eq!(rows, (2, 2, 3), "run {run}"),
+            "unknown_result" => {
+                assert!(rows == (0, 0, 0) || rows == (2, 2, 3), "run {run} {rows:?}");
+            }
+            _ => assert_eq!(rows, (0, 0, 0), "run {run} {result:?}"),
         }
     }
     // Every kind of ending really happened.
@@ -403,6 +414,7 @@ impl Command for EditNote {
         .bind(self.id)
         .execute(tx.db())
         .await?;
+        tx.record("orders.note", self.id, "edited");
         Ok(next)
     }
 }
@@ -463,6 +475,7 @@ async fn a_deadlock_is_tried_again_from_fresh_data(db: PgPool) {
                     .bind(id)
                     .execute(tx.db())
                     .await?;
+                tx.record("orders.note", id, "edited");
                 if first && id == self.ids[0] {
                     self.meet.wait().await;
                 }
@@ -488,6 +501,8 @@ async fn a_deadlock_is_tried_again_from_fresh_data(db: PgPool) {
     assert_eq!(attempts, 3, "one of them must run twice");
     let sum = "SELECT sum(edits)::bigint FROM orders.note";
     assert_eq!(number(&db, sum).await, 4);
+    // The entries of the stopped attempt are not in the log.
+    assert_eq!(number(&db, "SELECT count(*) FROM kernel.change").await, 4);
 }
 
 /// Changes note 1, and then takes much longer than its limit.
@@ -504,6 +519,7 @@ impl Command for Slow {
         sqlx::raw_sql("UPDATE orders.note SET edits = 100 WHERE id = 1")
             .execute(tx.db())
             .await?;
+        tx.record("orders.note", 1, "edited");
         if self.in_database {
             sqlx::raw_sql("SELECT pg_sleep(8)").execute(tx.db()).await?;
         } else {

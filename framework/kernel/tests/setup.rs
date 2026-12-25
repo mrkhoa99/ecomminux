@@ -74,7 +74,9 @@ async fn first_start_sets_up_each_module_in_its_own_schema(db: PgPool) {
     assert!(status.all_ready());
     assert_eq!(number(&db, "SELECT id FROM catalog.item").await, 1);
     assert_eq!(number(&db, "SELECT id FROM \"order\".item").await, 101);
-    let in_public = "SELECT count(*) FROM pg_tables WHERE schemaname = 'public'";
+    // `sqlx::test` makes `_sqlx_migrations` itself, because this package has a `migrations` folder.
+    let in_public = "SELECT count(*) FROM pg_tables
+        WHERE schemaname = 'public' AND tablename <> '_sqlx_migrations'";
     assert_eq!(number(&db, in_public).await, 0);
 }
 

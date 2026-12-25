@@ -17,7 +17,7 @@ problem that we have.
 | Save several things safely | Transaction in a resource model | Workflow: undoes earlier steps | Command: one database transaction | built, F3 |
 | Add a check or adjust a result | Plugin (Interception) | Workflow hook, API middleware | Named hook | planned, F11 |
 | Replace an implementation | Preference | Another module or provider | Replaceable service | planned, F12 |
-| React after a change | Event and observer | Event and subscriber | Change log | planned, F4 |
+| React after a change | Event and observer | Event and subscriber | Change log | built, F4 |
 
 ## Patterns in the code
 
@@ -60,6 +60,18 @@ async fn run(&self, tx: &mut Tx) -> Result<(), CommandError> {
 ```
 
 Code: `framework/kernel/src/command/tx.rs`.
+
+### Transactional Outbox
+
+A command saves the list of what it changed together with the change. Readers follow that list, so they never
+miss a change, even after a crash. Magento's changelog tables have the same purpose, but database triggers
+fill them.
+
+```rust
+tx.record("people.person", id, "created");
+```
+
+Code: `framework/kernel/src/change/`. Guide: [Follow changes](follow-changes.md).
 
 ### Optimistic locking
 

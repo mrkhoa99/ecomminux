@@ -20,6 +20,7 @@ impl Command for Greet {
             .bind(self.0.clone()?)
             .execute(tx.db())
             .await?;
+        tx.nothing_to_record();
         Ok(())
     }
 }
@@ -56,6 +57,7 @@ async fn the_record_has_the_result_and_no_personal_data(db: PgPool) {
                 .bind("anna@example.com")
                 .execute(tx.db())
                 .await?;
+            tx.nothing_to_record();
             Ok(())
         }
     }

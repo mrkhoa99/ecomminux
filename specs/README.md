@@ -26,7 +26,7 @@ The folders are described in [Project structure](../docs/guides/project-structur
 | F1 | [Module setup](001-module-setup/spec.md) | A new module starts with the platform and sets up its own storage | - | building |
 | F2 | [Money](002-money/spec.md) | Amounts add, split and round exactly in every supported currency | F1 | done |
 | F3 | [Commands](003-commands/spec.md) | A change across two modules is saved fully or not at all | F1 | building |
-| F4 | Change log | Concurrent writers and a killed reader lose no changes | F3 | planned |
+| F4 | [Change log](004-change-log/spec.md) | Concurrent writers and a killed reader lose no changes | F3 | done |
 | F5 | Safe retries | The same request sent twice has one effect | F3 | planned |
 | F6 | Identity and permissions | A person, app or agent can do only what its scopes allow | F3 | planned |
 | F7 | Audit record | Every command shows who ran it, for whom, and the result | F6 | planned |

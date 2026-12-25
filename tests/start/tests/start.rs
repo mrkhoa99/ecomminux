@@ -135,6 +135,7 @@ async fn each_role_reports_itself_and_does_only_its_work(db: PgPool) {
                 { "name": "first", "state": "ready" },
                 { "name": "second", "state": "ready" },
             ],
+            "readers": [],
         });
         assert_eq!(status, expected);
         assert_eq!(copy.log().contains("public address open"), public, "{role}");

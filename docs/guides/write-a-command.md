@@ -47,6 +47,7 @@ impl Command for RenamePerson {
             .bind(self.id)
             .execute(tx.db())
             .await?;
+        tx.record("people.person", self.id, "edited");
         Ok(next)
     }
 }
@@ -87,6 +88,23 @@ cargo test -p hello
 ```
 
 Each test gets its own empty database, so your data is safe. HTTP endpoints for commands come with spec F9.
+
+## Say what changed
+
+Every command must call one of these, or it fails:
+
+```rust
+tx.record("people.person", id, "edited"); // kind, record ID, action
+tx.nothing_to_record();                   // readers do not need to know
+```
+
+The entry is saved together with the change. Search, cache and other readers then find out about it, see
+[Follow changes](follow-changes.md).
+
+- Record the main record, not its parts: the product, not its price row.
+- If you edit only a part, lock the main record first with `FOR UPDATE`. Without that lock, readers can
+  receive two changes in the wrong order.
+- The platform notices a forgotten call. It cannot notice that you recorded the wrong record.
 
 ## Use another command
 
