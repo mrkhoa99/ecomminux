@@ -33,3 +33,10 @@ cargo test --workspace
 - [Design patterns](docs/guides/design-patterns.md): also for Magento and MedusaJS developers
 - [Spec map](specs/README.md): what is planned, and what is done
 - [Project rules](.specify/memory/constitution.md)
+
+## Licence
+
+[Apache-2.0](LICENSE). You can use, change and sell it, also in closed products.
+
+The [Spec Kit](https://github.com/github/spec-kit) files in `.specify` and `.claude/skills` come from GitHub, under
+the [MIT licence](.specify/LICENSE).

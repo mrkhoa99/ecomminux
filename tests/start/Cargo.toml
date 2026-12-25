@@ -4,6 +4,7 @@ description = "A project for tests, and tests that start it as a real program"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
+license.workspace = true
 publish.workspace = true
 
 [dependencies]
