@@ -1,0 +1,3 @@
+//! Modules of the sample project that other code, such as tests, can use.
+
+pub mod people;

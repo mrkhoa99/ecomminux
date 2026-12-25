@@ -1,0 +1,98 @@
+# Design patterns
+
+This guide shows the patterns that ecomminux uses, and where to find them. It is written for developers
+who know Magento or MedusaJS.
+
+We prefer plain Rust code that you can read from top to bottom. We add a pattern only when it solves a
+problem that we have.
+
+## Coming from Magento or MedusaJS
+
+**Planned** parts have a row in the [spec map](../../specs/README.md), but no code yet.
+
+| You want to | Magento | MedusaJS | ecomminux | Status |
+|---|---|---|---|---|
+| Create and connect objects | Object Manager, `di.xml` | Container (Awilix) | Normal Rust code in `main` | built |
+| Use another module | Service contracts (PHP interfaces) | Module services, module links | The other module's `api.rs` | rule set, first used in C1 |
+| Save several things safely | Transaction in a resource model | Workflow: undoes earlier steps | Command: one database transaction | built, F3 |
+| Add a check or adjust a result | Plugin (Interception) | Workflow hook, API middleware | Named hook | planned, F11 |
+| Replace an implementation | Preference | Another module or provider | Replaceable service | planned, F12 |
+| React after a change | Event and observer | Event and subscriber | Change log | planned, F4 |
+
+## Patterns in the code
+
+### Registry
+
+The project lists its modules in `main`. The registry checks the list and sets modules up in the right order.
+A missing module, a repeated name or a circle of needs stops the start with a clear message.
+
+```rust
+fn main() -> ExitCode {
+    ecomminux_cli::run(vec![Box::new(Greeting), Box::new(People)])
+}
+```
+
+Code: `framework/kernel/src/registry.rs`. Guide: [Add a module](add-a-module.md).
+
+### Command
+
+Each change to shop data is one type. Its fields are the input. It has a name, checks and a time limit.
+
+```rust
+let name = "Anna".to_owned();
+let id = database.execute(&AddPerson { name }).await?;
+```
+
+Code: `framework/kernel/src/command/mod.rs`. Guide: [Write a command](write-a-command.md).
+
+### Unit of Work
+
+`Tx` is the open transaction of a command. Commands that run inside it are saved together or not at all.
+Only `Database::execute` can open a `Tx` and save it.
+
+```rust
+async fn run(&self, tx: &mut Tx) -> Result<(), CommandError> {
+    for name in &self.names {
+        tx.run(&AddPerson { name: name.clone() }).await?;
+    }
+    Ok(())
+}
+```
+
+Code: `framework/kernel/src/command/tx.rs`.
+
+### Optimistic locking
+
+The caller sends the version that they read. If someone else saved first, the versions differ and the edit is
+refused, so nobody's work is overwritten without notice.
+
+```rust
+let next = self.version.check(current)?;
+```
+
+Read `current` with `FOR UPDATE`, in the same command. Code: `framework/kernel/src/command/version.rs`.
+
+### Value Object
+
+Money is not a plain number. An `Amount` always has a currency, so adding dollars to euros is an error, not a
+wrong total.
+
+```rust
+let usd: Currency = "USD".parse()?;
+let price = Amount::parse("12.50", usd)?;
+let total = price.multiply(3)?; // 37.50 USD
+```
+
+Code: `framework/kernel/src/money/`.
+
+## Patterns we do not use
+
+- **Object Manager.** Magento chooses classes from configuration while it runs. Here, `main` creates the
+  objects, so the compiler finds most mistakes before the program starts.
+- **Proxy.** Magento connects many objects for each request, and a Proxy delays the expensive ones. Our
+  program creates its services once, at the start, and requests share them.
+- **Plugins around any method.** Several plugins on one Magento method can conflict, and it is hard to see
+  what really runs. Our hooks will exist only at named places, in a clear order.
+
+This has a cost: you cannot change every method from outside. If the place you need has no hook, the module
+must add one.

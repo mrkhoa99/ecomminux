@@ -1,7 +1,10 @@
-//! A project whose modules are chosen by the environment variable `TEST_PROJECT`.
+//! A project whose modules are chosen by the environment variable `TEST_PROJECT`. With the value
+//! `command`, it runs one slow command instead.
 
 use std::process::ExitCode;
+use std::time::Duration;
 
+use ecomminux_kernel::command::{Command, CommandError, Database, Tx};
 use ecomminux_kernel::{Migrator, Module};
 use sqlx::migrate::{Migration, MigrationType};
 use sqlx::{AssertSqlSafe, SqlSafeStr};
@@ -26,7 +29,38 @@ impl Module for Sample {
     }
 }
 
+/// Makes one change, waits, and makes another.
+struct TwoChanges;
+
+impl Command for TwoChanges {
+    const NAME: &'static str = "test.two_changes";
+    type Output = ();
+
+    async fn run(&self, tx: &mut Tx) -> Result<(), CommandError> {
+        for wait in [2, 0] {
+            sqlx::raw_sql("INSERT INTO change DEFAULT VALUES")
+                .execute(tx.db())
+                .await?;
+            tokio::time::sleep(Duration::from_secs(wait)).await;
+        }
+        Ok(())
+    }
+}
+
+fn run_command() -> ExitCode {
+    let runtime = tokio::runtime::Runtime::new().expect("a runtime");
+    let result = runtime.block_on(async {
+        let url = std::env::var("DATABASE_URL").expect("DATABASE_URL");
+        let database = Database::new(url.parse().expect("a valid DATABASE_URL"));
+        database.execute(&TwoChanges).await
+    });
+    ExitCode::from(u8::from(result.is_err()))
+}
+
 fn main() -> ExitCode {
+    if std::env::var("TEST_PROJECT").as_deref() == Ok("command") {
+        return run_command();
+    }
     let first = |sql| Sample {
         name: "first",
         needs: &[],
