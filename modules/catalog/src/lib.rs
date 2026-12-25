@@ -2,6 +2,7 @@
 
 pub mod api;
 mod attribute;
+mod category;
 mod commands;
 mod delivery;
 mod endpoints;
@@ -22,7 +23,12 @@ impl Module for Catalog {
         "catalog"
     }
     fn permissions(&self) -> &'static [Permission] {
-        &[api::VIEW, api::EDIT, api::MANAGE_ATTRIBUTES]
+        &[
+            api::VIEW,
+            api::EDIT,
+            api::MANAGE_ATTRIBUTES,
+            api::MANAGE_CATEGORIES,
+        ]
     }
     fn endpoints(&self) -> Vec<Endpoint> {
         endpoints::all()

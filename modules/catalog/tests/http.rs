@@ -28,11 +28,14 @@ async fn app(shop: &Shop, permissions: &[&str]) -> String {
     key.reveal().to_owned()
 }
 
+/// The method, address and body.
+type Call<'a> = (&'a str, &'a str, Option<&'a Value>);
+
 async fn send(
     shop: &Shop,
     key: Option<&str>,
     retry: &str,
-    (method, address, body): (&str, &str, Option<&Value>),
+    (method, address, body): Call<'_>,
 ) -> (u16, Value) {
     let mut request = Request::builder()
         .method(method)
@@ -41,9 +44,10 @@ async fn send(
         request = request.header("Authorization", format!("Bearer {key}"));
     }
     if method != "GET" {
-        request = request
-            .header("Idempotency-Key", retry)
-            .header("Content-Type", "application/json");
+        request = request.header("Idempotency-Key", retry);
+    }
+    if body.is_some() {
+        request = request.header("Content-Type", "application/json");
     }
     let body = body.map_or(Body::empty(), |body| Body::from(body.to_string()));
     let answer = shop.router.clone();
@@ -132,6 +136,79 @@ async fn an_app_adds_an_attribute_and_sets_it(db: PgPool) {
         (422, &json!("in_use"))
     );
     assert_eq!(send("", ("GET", "/attributes/9", None)).await.0, 404);
+}
+
+#[sqlx::test]
+async fn an_app_builds_a_tree(db: PgPool) {
+    let shop = shop(&db).await;
+    shop.create(support::book("B")).await.unwrap();
+    let all = app(
+        &shop,
+        &["catalog.view", "catalog.edit", "catalog.manage_categories"],
+    )
+    .await;
+    let sorter = app(&shop, &["catalog.edit"]).await;
+    let viewer = app(&shop, &["catalog.view"]).await;
+    let men = json!({"name": "Men", "visible": true});
+    let edit = json!({"version": "1", "description": "x"});
+    let top = json!({"position": "first"});
+    let put = json!({"put": ["1"]});
+    let saved = |version: &str| json!({"id": "1", "version": version});
+    let id = json!({"id": "1"});
+    let requests: [(_, Call<'_>, Option<Value>); 9] = [
+        (
+            "tree",
+            ("POST", "/categories", Some(&men)),
+            Some(saved("1")),
+        ),
+        (
+            "tree",
+            ("PATCH", "/categories/1", Some(&edit)),
+            Some(saved("2")),
+        ),
+        (
+            "tree",
+            ("PUT", "/categories/1/place", Some(&top)),
+            Some(saved("2")),
+        ),
+        (
+            "sort",
+            ("PATCH", "/categories/1/products", Some(&put)),
+            Some(id.clone()),
+        ),
+        ("view", ("GET", "/categories", None), None),
+        ("view", ("GET", "/categories/1", None), None),
+        (
+            "view",
+            ("GET", "/categories/1/products?inside=true", None),
+            None,
+        ),
+        ("view", ("GET", "/products/1/categories", None), None),
+        ("tree", ("DELETE", "/categories/1", None), Some(id)),
+    ];
+    for (n, (needs, request, expected)) in requests.into_iter().enumerate() {
+        for (key, name) in [(&sorter, "sort"), (&viewer, "view")] {
+            let answer = send(&shop, Some(key), &n.to_string(), request).await;
+            let status = if name == needs { 200 } else { 403 };
+            assert_eq!(answer.0, status, "{name} {request:?}");
+        }
+        // A repeat gets the same answer, also after a delete.
+        for _ in 0..2 {
+            let (status, answer) = send(&shop, Some(&all), &n.to_string(), request).await;
+            assert_eq!(status, 200, "{request:?} {answer}");
+            assert!(expected.as_ref().is_none_or(|e| *e == answer), "{answer}");
+        }
+    }
+    for address in [
+        "/categories/1",
+        "/categories/1/products",
+        "/products/9/categories",
+    ] {
+        assert_eq!(
+            send(&shop, Some(&all), "", ("GET", address, None)).await.0,
+            404
+        );
+    }
 }
 
 #[sqlx::test]

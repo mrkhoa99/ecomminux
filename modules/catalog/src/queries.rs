@@ -1,9 +1,12 @@
+use std::collections::HashSet;
+
 use ecomminux_kernel::api::{Page, PageRequest, Read};
 use ecomminux_kernel::command::{CommandError, Version};
 use serde::{Deserialize, Serialize};
 
 use crate::api::{AttributeOwner, AttributeValues, ProductOption, State, Variant};
 use crate::attribute::{self, Attribute};
+use crate::category::{self, Shown};
 use crate::delivery::delivery_kinds;
 use crate::product::key;
 use crate::store;
@@ -98,6 +101,10 @@ pub(crate) struct ListedProduct {
     name: String,
     state: String,
     version: i64,
+    /// Only for the products of one category.
+    #[serde(skip)]
+    #[sqlx(default)]
+    place: i64,
 }
 
 /// In the order in which they were added.
@@ -137,9 +144,136 @@ pub(crate) async fn list_products(
     Ok(Page::new(products, &page, |product| product.id))
 }
 
-/// It has no filters.
+#[derive(Serialize)]
+pub(crate) struct ListedCategory {
+    id: i64,
+    version: Version,
+    parent: Option<i64>,
+    level: u32,
+    name: String,
+    visible: bool,
+    /// Can shoppers see it? All categories above it must be visible too.
+    shown: bool,
+}
+
+impl ListedCategory {
+    fn of(category: &Shown<'_>) -> Self {
+        let node = category.node;
+        Self {
+            id: node.id,
+            version: node.version,
+            parent: node.parent,
+            level: category.level,
+            name: node.name.clone(),
+            visible: node.visible,
+            shown: category.shown,
+        }
+    }
+}
+
+/// Not in pages, because a client needs all of it to show a tree.
+#[derive(Serialize)]
+pub(crate) struct ListedCategories {
+    items: Vec<ListedCategory>,
+}
+
+pub(crate) async fn category_tree(read: Read<NoFilters>) -> Result<ListedCategories, CommandError> {
+    let tree = category::store::load(read.database.read()).await?;
+    let items = tree.in_order().iter().map(ListedCategory::of).collect();
+    Ok(ListedCategories { items })
+}
+
+#[derive(Serialize)]
+pub(crate) struct ShownCategory {
+    #[serde(flatten)]
+    category: ListedCategory,
+    description: String,
+}
+
+pub(crate) async fn one_category(read: Read<OneRecord>) -> Result<ShownCategory, CommandError> {
+    let id = read.input.id;
+    let (tree, description) = category::store::load_with(read.database.read(), id).await?;
+    let list = tree.only(&HashSet::from([id]));
+    match (list.first(), description) {
+        (Some(category), Some(description)) => Ok(ShownCategory {
+            category: ListedCategory::of(category),
+            description,
+        }),
+        _ => Err(CommandError::NotFound("category")),
+    }
+}
+
+/// In the order of the tree.
+pub(crate) async fn categories_of_product(
+    read: Read<OneRecord>,
+) -> Result<ListedCategories, CommandError> {
+    let ids: Option<Vec<i64>> = sqlx::query_scalar(
+        "SELECT ARRAY(SELECT category_id FROM catalog.category_product WHERE product_id = p.id)
+         FROM catalog.product p WHERE p.id = $1",
+    )
+    .bind(read.input.id)
+    .fetch_optional(read.database.read())
+    .await?;
+    let ids = ids.ok_or(CommandError::NotFound("product"))?;
+    let tree = category::store::load(read.database.read()).await?;
+    let ids = ids.into_iter().collect();
+    let items = tree.only(&ids).iter().map(ListedCategory::of).collect();
+    Ok(ListedCategories { items })
+}
+
 #[derive(Deserialize)]
-pub(crate) struct ListDeliveryKinds {}
+pub(crate) struct ListCategoryProducts {
+    id: i64,
+    /// Also the products of all categories inside it.
+    inside: Option<bool>,
+    /// Also archived products.
+    archived: Option<bool>,
+}
+
+/// In the order that staff chose. With `inside`, in the order of the IDs, because a product can have
+/// another place in each category.
+pub(crate) async fn list_category_products(
+    read: Read<ListCategoryProducts>,
+    page: PageRequest,
+) -> Result<Page<ListedProduct>, CommandError> {
+    let input = read.input;
+    let inside = input.inside.unwrap_or(false);
+    let sql = if inside {
+        "WITH RECURSIVE branch AS (
+             SELECT id FROM catalog.category WHERE id = $3
+             UNION SELECT c.id FROM catalog.category c JOIN branch b ON c.parent_id = b.id)
+         SELECT id, name, state, version FROM catalog.product
+         WHERE ($4 OR state <> 'archived') AND id > coalesce($1::bigint, 0) AND id IN (
+             SELECT product_id FROM catalog.category_product
+             WHERE category_id = ANY(ARRAY(SELECT id FROM branch)))
+         ORDER BY id LIMIT $2"
+    } else {
+        "SELECT p.id, p.name, p.state, p.version, c.place
+         FROM catalog.category_product c JOIN catalog.product p ON p.id = c.product_id
+         WHERE c.category_id = $3 AND ($4 OR p.state <> 'archived')
+             AND ($1::bigint IS NULL OR c.place > $1)
+         ORDER BY c.place LIMIT $2"
+    };
+    let products: Vec<ListedProduct> = sqlx::query_as(sql)
+        .bind(page.after::<i64>()?)
+        .bind(page.one_more())
+        .bind(input.id)
+        .bind(input.archived.unwrap_or(false))
+        .fetch_all(read.database.read())
+        .await?;
+    if products.is_empty() {
+        let sql = "SELECT EXISTS (SELECT FROM catalog.category WHERE id = $1)";
+        let exists = sqlx::query_scalar(sql).bind(input.id);
+        if !exists.fetch_one(read.database.read()).await? {
+            return Err(CommandError::NotFound("category"));
+        }
+    }
+    let place = |product: &ListedProduct| if inside { product.id } else { product.place };
+    Ok(Page::new(products, &page, place))
+}
+
+#[derive(Deserialize)]
+pub(crate) struct NoFilters {}
 
 #[derive(Serialize)]
 pub(crate) struct ListedKind {
@@ -149,7 +283,7 @@ pub(crate) struct ListedKind {
 }
 
 pub(crate) async fn list_delivery_kinds(
-    read: Read<ListDeliveryKinds>,
+    read: Read<NoFilters>,
     page: PageRequest,
 ) -> Result<Page<ListedKind>, CommandError> {
     let kinds = delivery_kinds(read.database.hooks())?;

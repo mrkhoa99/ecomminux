@@ -1,6 +1,8 @@
 mod attribute;
+mod category;
 mod create;
 mod edit;
+mod placement;
 mod state;
 
 use std::collections::{HashMap, HashSet};
@@ -15,11 +17,15 @@ use crate::product::{Changes, Found, Product, State, key};
 use crate::store;
 
 pub use attribute::{AddAttribute, EditAttribute, SavedAttribute};
+pub use category::{
+    AddCategory, ChangedCategory, DeleteCategory, EditCategory, MoveCategory, SavedCategory,
+};
 pub use create::{CreateProduct, NewOption, NewVariant};
 pub use edit::{EditOption, EditProduct, EditValue, EditVariant};
+pub use placement::PlaceProducts;
 pub use state::SetProductState;
 
-/// The kind of all entries of this module in the change log.
+/// The kind of the entries for products in the change log.
 const PRODUCT: &str = "catalog.product";
 
 /// The answer of every change.
