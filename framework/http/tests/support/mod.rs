@@ -281,7 +281,7 @@ pub(crate) async fn start(db: &PgPool) -> Server {
     let port = serve(options.clone()).await;
     Server {
         port,
-        database: Database::new(options.clone()),
+        database: Database::new(options.clone(), &registry),
         options,
     }
 }
@@ -289,7 +289,7 @@ pub(crate) async fn start(db: &PgPool) -> Server {
 /// Serves the modules with another way to the database.
 pub(crate) async fn serve(options: PgConnectOptions) -> u16 {
     let api = Api::new(&registry()).unwrap();
-    let router = api.router(Database::new(options));
+    let router = api.router(Database::new(options, &registry()));
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let port = listener.local_addr().unwrap().port();
     tokio::spawn(async move { axum::serve(listener, router).await });

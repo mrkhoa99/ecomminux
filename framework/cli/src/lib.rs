@@ -2,6 +2,7 @@
 
 mod audit;
 mod config;
+mod hooks;
 mod ops;
 
 use std::future::Future;
@@ -66,15 +67,24 @@ fn explain(error: &CommandError) -> String {
 /// Reads the settings, sets up the modules and runs until the process is told to stop.
 pub fn run(modules: Vec<Box<dyn Module>>) -> ExitCode {
     let command = Cli::parse().command;
+    let registry = match Registry::new(modules) {
+        Ok(registry) => registry,
+        Err(error) => return fail(&error, MISTAKE),
+    };
     let database = match &command {
         Command::Run(args) => &args.database,
         Command::AddOwner(args) => &args.database,
         Command::Audit(args) => &args.database,
+        Command::Hooks => {
+            return match hooks::print(registry.hooks(), &mut io::stdout().lock()) {
+                Ok(()) => ExitCode::SUCCESS,
+                Err(error) => fail(&error, 1),
+            };
+        }
     };
-    let (registry, database) = match (Registry::new(modules), database.options()) {
-        (Ok(registry), Ok(database)) => (registry, database),
-        (Err(error), _) => return fail(&error, MISTAKE),
-        (_, Err(error)) => return fail(&error, MISTAKE),
+    let database = match database.options() {
+        Ok(database) => database,
+        Err(error) => return fail(&error, MISTAKE),
     };
     let api = match Api::new(&registry) {
         Ok(api) => api,
@@ -93,6 +103,7 @@ pub fn run(modules: Vec<Box<dyn Module>>) -> ExitCode {
             Command::Run(args) => runtime.block_on(start(args, registry, api, database)),
             Command::AddOwner(args) => runtime.block_on(add_owner(args, registry, database)),
             Command::Audit(args) => runtime.block_on(show_audit(args, registry, database)),
+            Command::Hooks => Ok(()), // Done above, without a database.
         });
     match result {
         Ok(()) => ExitCode::SUCCESS,
@@ -114,7 +125,9 @@ async fn add_owner(
     set_up(&registry, &database, &Status::new(&registry)).await?;
     let caller = Caller::system("add_owner");
     let owner = AddOwner { name: args.name };
-    let id = Database::new(database).execute(&caller, &owner).await?;
+    let id = Database::new(database, &registry)
+        .execute(&caller, &owner)
+        .await?;
     println!("{id}");
     Ok(())
 }
@@ -127,7 +140,7 @@ async fn show_audit(
     wait_for_database(&database, args.database.wait()).await?;
     set_up(&registry, &database, &Status::new(&registry)).await?;
     let caller = Caller::system("audit");
-    let entries = Database::new(database)
+    let entries = Database::new(database, &registry)
         .audit(&caller, &args.search())
         .await?;
     let mut out = io::stdout().lock();
@@ -146,6 +159,7 @@ async fn start(
     let stop_signal = stop_signal()?;
     tokio::pin!(stop_signal);
     let (stop, stopped) = watch::channel(false);
+    hooks::warn(registry.hooks());
     let mut servers = JoinSet::new();
 
     // Opened first, so an operator can see a start that is slow or waiting.
@@ -153,7 +167,7 @@ async fn start(
     let ops = ops::router(Ops {
         role: args.role,
         status: status.clone(),
-        database: Database::new(database.clone()),
+        database: Database::new(database.clone(), &registry),
     });
     serve(&mut servers, "operator", args.ops_listen, ops, &stopped).await?;
 
@@ -171,7 +185,7 @@ async fn start(
     if args.role.answers_requests() {
         // Nobody waits longer for a read, so PostgreSQL must stop it too. Commands set their own limit.
         let database = database.options([("statement_timeout", "30s")]);
-        let router = api.router(Database::new(database));
+        let router = api.router(Database::new(database, &registry));
         serve(&mut servers, "public", args.listen, router, &stopped).await?;
     }
     tracing::info!(role = ?args.role, "ready");

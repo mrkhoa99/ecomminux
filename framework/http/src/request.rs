@@ -1,9 +1,6 @@
 use std::collections::BTreeMap;
 use std::collections::btree_map::Entry;
-use std::panic::{AssertUnwindSafe, catch_unwind};
-use std::pin::pin;
 use std::sync::Arc;
-use std::task::Poll;
 use std::time::{Duration, Instant};
 
 use axum::body::Bytes;
@@ -15,6 +12,7 @@ use axum::response::{IntoResponse, Response};
 use ecomminux_kernel::access::Access;
 use ecomminux_kernel::api::{self, Endpoint, Input, Kind};
 use ecomminux_kernel::command::{CommandError, Database, Problems, RetryKey, Temporary};
+use ecomminux_kernel::without_panic;
 use serde_json::{Map, Value};
 use tokio::time::timeout;
 use tracing::Instrument;
@@ -66,7 +64,10 @@ pub(crate) async fn every_request(request: Request, next: Next) -> Response {
         let begin = Instant::now();
         let method = request.method().clone();
         let answer = without_panic(next.run(request)).await;
-        let mut response = answer.unwrap_or_else(|| Failure::INTERNAL.into_response());
+        let mut response = answer.unwrap_or_else(|| {
+            tracing::error!("a panic ended the request");
+            Failure::INTERNAL.into_response()
+        });
         let failure = response.extensions_mut().remove::<Failure>();
         if let Some(failure) = failure {
             let headers = std::mem::take(response.headers_mut());
@@ -95,22 +96,6 @@ pub(crate) async fn every_request(request: Request, next: Next) -> Response {
         response
     }
     .instrument(span)
-    .await
-}
-
-/// A panic is a mistake in our code. The client gets a normal error, and other requests continue.
-async fn without_panic<T>(work: impl Future<Output = T>) -> Option<T> {
-    let mut work = pin!(work);
-    std::future::poll_fn(|context| {
-        match catch_unwind(AssertUnwindSafe(|| work.as_mut().poll(context))) {
-            Ok(Poll::Pending) => Poll::Pending,
-            Ok(Poll::Ready(output)) => Poll::Ready(Some(output)),
-            Err(_) => {
-                tracing::error!("a panic ended the request");
-                Poll::Ready(None)
-            }
-        }
-    })
     .await
 }
 

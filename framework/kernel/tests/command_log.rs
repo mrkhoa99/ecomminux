@@ -71,7 +71,7 @@ async fn the_record_has_the_result_and_no_personal_data(db: PgPool) {
     set_up(&registry, &db.connect_options(), &Status::new(&registry))
         .await
         .unwrap();
-    let database = Database::new((*db.connect_options()).clone());
+    let database = Database::new((*db.connect_options()).clone(), &registry);
     sqlx::raw_sql("CREATE TABLE email (email text CONSTRAINT email_once UNIQUE); INSERT INTO email VALUES ('anna@example.com')")
         .execute(&db)
         .await

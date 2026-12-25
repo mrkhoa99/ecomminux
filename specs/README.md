@@ -34,7 +34,7 @@ The folders are described in [Project structure](../docs/guides/project-structur
 | F8 | Background worker | A job interrupted by a crash is finished by another worker | F4 | planned |
 | F9 | [HTTP API rules](008-http-api-rules/spec.md) | Errors, paging and versions look the same on every endpoint | F5, F6, F7 | done |
 | F10 | Dry run | A command reports its exact changes without saving them | F4 | planned |
-| F11 | Hooks | A module adds a check or adjustment at a named place, in a clear order | F3 | planned |
+| F11 | [Hooks](009-hooks/spec.md) | A module adds a check or adjustment at a named place, in a clear order | F3 | done |
 | F12 | Replaceable services | A module replaces a named service, and two replacements stop the start | F1 | planned |
 | F13 | Settings | A module declares a setting with a type and default, and staff can change it | F3, F6 | planned |
 | F14 | Scheduled jobs | A job runs on time, once, however many workers there are | F8 | planned |

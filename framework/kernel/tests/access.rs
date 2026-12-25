@@ -45,7 +45,7 @@ async fn prepare(db: &PgPool) -> Database {
         .execute(db)
         .await
         .unwrap();
-    Database::new((*db.connect_options()).clone())
+    Database::new((*db.connect_options()).clone(), &registry)
 }
 
 async fn number(db: &PgPool, sql: &'static str) -> i64 {
@@ -402,8 +402,14 @@ async fn no_request_that_starts_after_a_removal_is_allowed(db: PgPool) {
     let viewer = role(&database, "Viewer", &["shop.view"]).await;
     // As in two running copies of the program.
     let copies = [
-        Database::new((*db.connect_options()).clone()),
-        Database::new((*db.connect_options()).clone()),
+        Database::new(
+            (*db.connect_options()).clone(),
+            &Registry::new(vec![]).unwrap(),
+        ),
+        Database::new(
+            (*db.connect_options()).clone(),
+            &Registry::new(vec![]).unwrap(),
+        ),
     ];
     for removal in [
         Removal::KeyCancelled,

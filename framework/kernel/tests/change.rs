@@ -42,7 +42,10 @@ async fn prepare(db: &PgPool) -> Database {
     .execute(db)
     .await
     .unwrap();
-    Database::new((*db.connect_options()).clone())
+    Database::new(
+        (*db.connect_options()).clone(),
+        &Registry::new(vec![]).unwrap(),
+    )
 }
 
 async fn number(db: &PgPool, sql: &'static str) -> i64 {
@@ -265,7 +268,10 @@ async fn an_open_log_entry_does_not_block_other_commands(db: PgPool) {
         .execute(&mut *open)
         .await
         .unwrap();
-    let database = Database::new((*db.connect_options()).clone());
+    let database = Database::new(
+        (*db.connect_options()).clone(),
+        &Registry::new(vec![]).unwrap(),
+    );
     let mut reader = follow(&database, "search").await;
     tokio::time::timeout(Duration::from_secs(5), database.execute(&TEST, &edit(&[2])))
         .await

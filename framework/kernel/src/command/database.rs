@@ -6,8 +6,10 @@ use sqlx::postgres::{PgConnectOptions, PgPool, PgPoolOptions};
 use tokio::time::{Instant, sleep, timeout, timeout_at};
 
 use super::{Command, CommandError, Problems, Temporary, Tx};
+use crate::Registry;
 use crate::access::{Caller, check};
 use crate::audit::save_failure;
+use crate::hook::Hooks;
 
 pub(super) const ATTEMPTS: u32 = 3;
 
@@ -28,11 +30,13 @@ const READ_CONNECTION_WITHIN: Duration = Duration::from_secs(5);
 pub struct Database {
     write: PgPool,
     read: PgPool,
+    hooks: Arc<Hooks>,
 }
 
 impl Database {
-    /// Connects when the first connection is needed. Must be called inside a Tokio runtime.
-    pub fn new(options: PgConnectOptions) -> Self {
+    /// Connects when the first connection is needed. Must be called inside a Tokio runtime. The registry
+    /// has the hooks that commands must run.
+    pub fn new(options: PgConnectOptions, registry: &Registry) -> Self {
         let read_only = options
             .clone()
             .options([("default_transaction_read_only", "on")]);
@@ -41,12 +45,18 @@ impl Database {
             read: PgPoolOptions::new()
                 .acquire_timeout(READ_CONNECTION_WITHIN)
                 .connect_lazy_with(read_only),
+            hooks: registry.shared_hooks(),
         }
     }
 
     /// Connections for reading. PostgreSQL refuses a change through them.
     pub fn read(&self) -> &PgPool {
         &self.read
+    }
+
+    /// The hooks of the project, for [`AdjustPlace::run`](crate::hook::AdjustPlace::run).
+    pub fn hooks(&self) -> &Hooks {
+        &self.hooks
     }
 
     /// For a connection of its own, outside the pools.
@@ -128,7 +138,7 @@ impl Database {
         let transaction = timeout_at(deadline, self.write.begin())
             .await
             .map_err(too_late)??;
-        let mut tx = Tx::new(caller.clone(), transaction);
+        let mut tx = Tx::new(caller.clone(), transaction, Arc::clone(&self.hooks));
         let change = async {
             // This also limits the time in PostgreSQL. Without that, it would continue a query after we
             // stop waiting, and keep its locks.
