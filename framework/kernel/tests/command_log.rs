@@ -9,6 +9,7 @@ use std::time::Duration;
 
 use ecomminux_kernel::access::{Access, Caller};
 use ecomminux_kernel::command::{Command, CommandError, Database, Tx};
+use ecomminux_kernel::{Registry, Status, set_up};
 use sqlx::postgres::PgPool;
 
 static TEST: Caller = Caller::system("test");
@@ -66,6 +67,10 @@ async fn the_record_has_the_result_and_no_personal_data(db: PgPool) {
             Ok(())
         }
     }
+    let registry = Registry::new(vec![]).unwrap();
+    set_up(&registry, &db.connect_options(), &Status::new(&registry))
+        .await
+        .unwrap();
     let database = Database::new((*db.connect_options()).clone());
     sqlx::raw_sql("CREATE TABLE email (email text CONSTRAINT email_once UNIQUE); INSERT INTO email VALUES ('anna@example.com')")
         .execute(&db)
@@ -88,6 +93,7 @@ async fn the_record_has_the_result_and_no_personal_data(db: PgPool) {
     let line = log.take();
     for part in [
         "command=\"customer.greet\"",
+        "caller=\"system test\"",
         "duration_ms=",
         "attempts=1",
         "result=\"saved\"",

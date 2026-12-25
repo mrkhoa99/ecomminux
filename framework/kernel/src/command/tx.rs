@@ -11,6 +11,8 @@ pub struct Tx {
     transaction: Transaction<'static, Postgres>,
     failed: bool,
     entries: Vec<Entry>,
+    /// The result for the audit record.
+    result: &'static str,
     /// The command that runs now has said what it changed.
     stated: bool,
 }
@@ -28,6 +30,7 @@ impl Tx {
             transaction,
             failed: false,
             entries: Vec::new(),
+            result: "saved",
             stated: false,
         }
     }
@@ -63,6 +66,12 @@ impl Tx {
         self.stated = true;
     }
 
+    /// The command gave a saved answer again, and changed nothing.
+    pub(super) fn repeated(&mut self) {
+        self.stated = true;
+        self.result = "repeated";
+    }
+
     /// Runs another command as part of this change. If it fails, nothing of the whole change can be
     /// saved, even if the error is ignored, because it may have stopped halfway.
     pub async fn run<C: Command>(&mut self, command: &C) -> Result<C::Output, CommandError> {
@@ -89,45 +98,62 @@ impl Tx {
         )))
     }
 
-    /// Finds errors that the command ignored, and writes the change log. The log comes last, when the
-    /// command holds all of its locks, so entry IDs follow the order of the changes to a record.
-    pub(super) async fn check(&mut self, command: &str) -> Result<(), CommandError> {
+    /// Finds errors that the command ignored, and writes the change log and the audit entry. The log
+    /// comes last, when the command holds all of its locks, so its IDs follow the order of the changes
+    /// to a record. Returns the ID of the audit entry.
+    pub(super) async fn check(&mut self, command: &str) -> Result<i64, CommandError> {
         if self.failed {
             return Err(CommandError::internal(
                 "the command ignored a failed nested command",
             ));
         }
         self.check_stated(command)?;
-        self.write_entries().await?;
+        let audit = self.write_entries(command).await?;
         // After an ignored database error, `COMMIT` saves nothing and still reports success. This
         // statement fails then. It also runs delayed constraint checks while errors are still clear.
         sqlx::raw_sql("SET CONSTRAINTS ALL IMMEDIATE")
             .execute(self.db())
             .await?;
-        Ok(())
+        Ok(audit)
     }
 
-    async fn write_entries(&mut self) -> Result<(), CommandError> {
-        if self.entries.is_empty() {
-            return Ok(());
-        }
+    /// One statement for both, so that the audit record costs no extra trip to the database.
+    async fn write_entries(&mut self, command: &str) -> Result<i64, sqlx::Error> {
         let entries = std::mem::take(&mut self.entries);
         let kinds: Vec<_> = entries.iter().map(|entry| entry.kind).collect();
         let records: Vec<_> = entries.iter().map(|entry| entry.record_id).collect();
         let actions: Vec<_> = entries.iter().map(|entry| entry.action).collect();
-        sqlx::query(
-            "INSERT INTO kernel.change (kind, record_id, action)
-             SELECT kind, record_id, action
-             FROM unnest($1::text[], $2::bigint[], $3::text[])
-                 WITH ORDINALITY AS entry (kind, record_id, action, position)
-             ORDER BY position",
+        let caller = self.caller.to_string();
+        let caller_id = self.caller.id();
+        let result = self.result;
+        sqlx::query_scalar(
+            "WITH entry AS (
+                 SELECT * FROM unnest($1::text[], $2::bigint[], $3::text[])
+                     WITH ORDINALITY AS entry (kind, record_id, action, position)
+             ), change AS (
+                 INSERT INTO kernel.change (kind, record_id, action)
+                 SELECT kind, record_id, action FROM entry ORDER BY position
+             ), audit AS (
+                 INSERT INTO kernel.audit (command, caller, staff_id, result, changes)
+                 VALUES ($4, $5,
+                     (SELECT CASE kind WHEN 'staff' THEN id ELSE works_for END
+                      FROM kernel.caller WHERE id = $6), $7, (SELECT count(*) FROM entry))
+                 RETURNING id
+             ), audit_change AS (
+                 INSERT INTO kernel.audit_change (audit_id, position, kind, record_id, action)
+                 SELECT audit.id, position, kind, record_id, action FROM audit, entry
+             )
+             SELECT id FROM audit",
         )
         .bind(kinds)
         .bind(records)
         .bind(actions)
-        .execute(self.db())
-        .await?;
-        Ok(())
+        .bind(command)
+        .bind(caller)
+        .bind(caller_id)
+        .bind(result)
+        .fetch_one(self.db())
+        .await
     }
 
     pub(super) async fn commit(self) -> Result<(), sqlx::Error> {

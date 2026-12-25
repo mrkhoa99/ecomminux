@@ -43,7 +43,7 @@ impl Problems {
         self.0.iter()
     }
 
-    pub(super) fn into_result(self) -> Result<(), CommandError> {
+    pub(crate) fn into_result(self) -> Result<(), CommandError> {
         if self.0.is_empty() {
             Ok(())
         } else {

@@ -19,8 +19,8 @@ impl Command for RenameProduct {
 }
 ```
 
-A permission's name starts with the name of its module. The kernel has two: `kernel.manage_access`, and `kernel.maintain`
-for the platform's own cleaning commands.
+A permission's name starts with the name of its module. The kernel has three: `kernel.manage_access`,
+`kernel.read_audit` (added by F7), and `kernel.maintain` for the platform's own cleaning commands.
 
 ## Running a command
 

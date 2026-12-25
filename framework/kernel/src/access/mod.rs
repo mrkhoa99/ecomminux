@@ -6,6 +6,8 @@ mod check;
 mod key;
 mod manage;
 
+use crate::audit::READ_AUDIT;
+
 pub use caller::Caller;
 pub(crate) use check::check;
 pub use key::AccessKey;
@@ -24,7 +26,7 @@ pub const MANAGE_ACCESS: Permission = Permission::new(
 pub(crate) const MAINTAIN: Permission =
     Permission::new("kernel.maintain", "Remove old records of the platform");
 
-pub(crate) const KERNEL_PERMISSIONS: &[Permission] = &[MANAGE_ACCESS, MAINTAIN];
+pub(crate) const KERNEL_PERMISSIONS: &[Permission] = &[MANAGE_ACCESS, READ_AUDIT, MAINTAIN];
 
 /// A named right, such as `catalog.edit`. A module lists its permissions in
 /// [`Module::permissions`](crate::Module::permissions).

@@ -51,6 +51,10 @@ impl Caller {
         }
     }
 
+    pub(crate) const fn is_visitor(&self) -> bool {
+        matches!(self.0, Who::Visitor(_))
+    }
+
     pub(super) const fn who(&self) -> &Who {
         &self.0
     }

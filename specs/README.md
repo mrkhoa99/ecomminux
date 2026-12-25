@@ -29,7 +29,7 @@ The folders are described in [Project structure](../docs/guides/project-structur
 | F4 | [Change log](004-change-log/spec.md) | Concurrent writers and a killed reader lose no changes | F3 | done |
 | F5 | [Safe retries](005-safe-retries/spec.md) | The same request sent twice has one effect | F3 | done |
 | F6 | [Identity and permissions](006-identity-permissions/spec.md) | A person, app or agent can do only what its scopes allow | F3, F4, F5 | done |
-| F7 | Audit record | Every command shows who ran it, for whom, and the result | F6 | planned |
+| F7 | [Audit record](007-audit-record/spec.md) | Every command shows who ran it, for whom, and the result | F6 | done |
 | F8 | Background worker | A job interrupted by a crash is finished by another worker | F4 | planned |
 | F9 | HTTP API rules | Errors, paging and versions look the same on every endpoint | F5, F6 | planned |
 | F10 | Dry run | A command reports its exact changes without saving them | F4 | planned |
