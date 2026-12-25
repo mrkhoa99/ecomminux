@@ -1,4 +1,4 @@
-//! Measures SC-003 and SC-004 with 100,000 products. Run it with
+//! Measures the time goals of the specs with 100,000 products. Run it with
 //! `cargo test --release -p catalog --test speed -- --ignored --nocapture`.
 
 #![allow(clippy::unwrap_used, reason = "a failed unwrap is a failed test")]
@@ -71,5 +71,90 @@ async fn a_large_catalog_is_fast(db: PgPool) {
             after = format!("&after={}", text(&page["next"]));
         }
         println!("{pages} pages of {start:?}, the slowest: {slowest:?}");
+    }
+}
+
+/// SC-003 and SC-004 of custom attributes: 50 values for each product and each variant.
+#[sqlx::test]
+#[ignore = "a measurement"]
+async fn many_attributes_are_fast(db: PgPool) {
+    let shop = shop(&db).await;
+    sqlx::raw_sql(
+        r#"INSERT INTO catalog.attribute
+             (code, name, owner, kind, max_length, decimals, choices, required, public)
+         SELECT left(owner, 1) || n, 'A', owner, (ARRAY['number', 'choice', 'choices', 'text'])[n % 4 + 1],
+             CASE n % 4 WHEN 3 THEN 10000 END, CASE n % 4 WHEN 0 THEN 10 END,
+             '[{"code": "cotton", "name": "C"}, {"code": "wool", "name": "W"}, {"code": "silk", "name": "S"}]',
+             n % 5 = 0, false
+         FROM unnest(ARRAY['product', 'variant']) owner, generate_series(0, 49) n;
+         CREATE FUNCTION pg_temp.v(owner text, id bigint) RETURNS jsonb LANGUAGE sql AS $$
+             SELECT jsonb_object_agg(owner || n, CASE n % 4
+                 WHEN 0 THEN to_jsonb((id * (n + 1) % 1000 / 10)::text) WHEN 1 THEN '"cotton"'
+                 WHEN 2 THEN '["cotton", "wool"]' ELSE to_jsonb('Some text about ' || id) END)
+             FROM generate_series(0, 49) n $$;
+         INSERT INTO catalog.product (name, description, state, attributes)
+         SELECT 'Product ' || n, 'Text', 'active', pg_temp.v('p', n) FROM generate_series(1, 100000) n;
+         INSERT INTO catalog.product_option (id, product_id, name, place)
+         SELECT p * 10, p, 'Size', 0 FROM generate_series(1, 100000) p;
+         INSERT INTO catalog.option_value (id, option_id, value, place)
+         SELECT p * 10 + v, p * 10, v, v FROM generate_series(1, 100000) p, generate_series(1, 3) v;
+         INSERT INTO catalog.variant
+             (id, product_id, sku, sku_key, delivery, archived, value_ids, attributes)
+         SELECT p * 10 + 3 + v, p, p || '-' || v, p || '-' || v, 'shipped', false,
+             ARRAY[p * 10 + v], pg_temp.v('v', p)
+         FROM generate_series(1, 100000) p, generate_series(1, 3) v;
+         ANALYZE;"#,
+    )
+    .execute(&db)
+    .await
+    .unwrap();
+    let mut slowest = [std::time::Duration::ZERO; 2];
+    for id in (1..=100_000).step_by(997) {
+        let begin = Instant::now();
+        let product = shop.read(id).await;
+        slowest[0] = slowest[0].max(begin.elapsed());
+        let mut values = product["attributes"].clone();
+        values["p0"] = json!("7.5");
+        let variants: Vec<_> = product["variants"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|variant| {
+                let mut values = variant["attributes"].clone();
+                values["v4"] = json!("8.5");
+                json!({"id": variant["id"], "attributes": values})
+            })
+            .collect();
+        let begin = Instant::now();
+        shop.edit(id, json!({"attributes": values, "variants": variants}))
+            .await
+            .unwrap();
+        slowest[1] = slowest[1].max(begin.elapsed());
+    }
+    println!(
+        "the slowest of 101 reads: {:?}, and edits of all 200 values: {:?}",
+        slowest[0], slowest[1]
+    );
+    let less = json!([{"code": "cotton", "name": "C"}, {"code": "wool", "name": "W"}]);
+    for (code, rule) in [
+        ("p4", json!({"max": "1000"})),
+        ("p4", json!({"max": "50"})),
+        ("p1", json!({"choices": less})),
+        ("p3", json!({"max_length": 100})),
+        ("v4", json!({"max": "1000"})),
+        ("v4", json!({"max": "50"})),
+        ("v8", json!({"min": "0", "max": "1000", "decimals": 1})),
+        ("v2", json!({"choices": less})),
+        ("v3", json!({"max_length": 100})),
+    ] {
+        let id = shop.get(&format!("/attributes?code={code}")).await["items"][0]["id"].clone();
+        let id = support::number(&id);
+        let begin = Instant::now();
+        let saved = shop.edit_attribute(id, rule.clone()).await;
+        println!(
+            "{code} {rule}: {:?}, accepted: {}",
+            begin.elapsed(),
+            saved.is_ok()
+        );
     }
 }

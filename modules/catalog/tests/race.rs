@@ -6,7 +6,7 @@ mod support;
 
 use std::collections::HashSet;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicI64, Ordering};
 
 use catalog::api::EditProduct;
 use serde_json::{Value, json};
@@ -60,6 +60,18 @@ async fn one_of_ten_products_gets_a_sku(db: PgPool) {
     .await
     .unwrap();
     assert_eq!(parts, (100, 200, 100, 200));
+    // Callers wait in turn, and never for each other.
+    sqlx::raw_sql("SELECT pg_stat_force_next_flush()")
+        .execute(&db)
+        .await
+        .unwrap();
+    let deadlocks: i64 = sqlx::query_scalar(
+        "SELECT deadlocks FROM pg_stat_database WHERE datname = current_database()",
+    )
+    .fetch_one(&db)
+    .await
+    .unwrap();
+    assert_eq!(deadlocks, 0);
 }
 
 /// Each edit adds a word to the description, and makes the barcode the new version.
@@ -149,4 +161,105 @@ async fn no_accepted_edit_is_lost(db: PgPool) {
     assert_eq!(saved, accepted);
     // Otherwise, the test did not race.
     assert!((50..1000).contains(&saved.len()), "{}", saved.len());
+}
+
+/// Each round adds a choice and raises the limit, and then tries to take both back.
+async fn change_rules(shop: &Shop, [material, weight]: [i64; 2], round: &AtomicI64) -> [usize; 2] {
+    let name = |n: i64| json!({"code": format!("c{n}"), "name": format!("C{n}")});
+    let (mut choices, mut max) = (vec![name(0)], 0);
+    let mut taken_back = [0, 0];
+    for n in 1..=60 {
+        let mut more = choices.clone();
+        more.push(name(n));
+        let add = json!({"choices": more});
+        shop.edit_attribute(material, add).await.unwrap();
+        let raise = json!({"max": n.to_string()});
+        shop.edit_attribute(weight, raise).await.unwrap();
+        round.store(n, Ordering::Relaxed);
+        tokio::time::sleep(std::time::Duration::from_millis(3)).await;
+        match shop
+            .edit_attribute(material, json!({"choices": choices}))
+            .await
+        {
+            Ok(_) => taken_back[0] += 1,
+            refused => {
+                assert_eq!(support::problems(refused)[0].1, "in_use");
+                choices = more;
+            }
+        }
+        match shop
+            .edit_attribute(weight, json!({"max": max.to_string()}))
+            .await
+        {
+            Ok(_) => taken_back[1] += 1,
+            refused => {
+                assert_eq!(support::problems(refused)[0].1, "in_use");
+                max = n;
+            }
+        }
+    }
+    taken_back
+}
+
+#[sqlx::test]
+async fn no_value_breaks_a_rule_that_changes(db: PgPool) {
+    let shop = Arc::new(shop(&db).await);
+    let choices = json!([{"code": "c0", "name": "C0"}]);
+    let material = json!({"code": "material", "name": "M", "owner": "product", "kind": "choice", "choices": choices});
+    let weight =
+        json!({"code": "weight", "name": "W", "owner": "variant", "kind": "number", "max": "0"});
+    let ids = [
+        shop.add_attribute(material).await.unwrap().id,
+        shop.add_attribute(weight).await.unwrap().id,
+    ];
+    let round = Arc::new(AtomicI64::new(0));
+    let workers: Vec<_> = (0..10)
+        .map(|worker| {
+            let (shop, round) = (Arc::clone(&shop), Arc::clone(&round));
+            tokio::spawn(async move {
+                let (mut refused, mut n) = (0, 0);
+                while n < 100 {
+                    // A few use what is new. Otherwise, nothing could be taken back.
+                    let new = round.load(Ordering::Relaxed);
+                    let choice = if (n + worker) % 25 == 0 { new } else { 0 };
+                    let weight = if (n + worker) % 25 == 12 { new } else { 0 };
+                    let product = json!({
+                        "name": "P", "attributes": {"material": format!("c{choice}")},
+                        "variants": [{
+                            "sku": format!("{worker}-{n}"),
+                            "attributes": {"weight": weight.to_string()},
+                        }],
+                    });
+                    match shop.create(product).await {
+                        Ok(_) => n += 1,
+                        error => {
+                            support::problems(error);
+                            refused += 1;
+                        }
+                    }
+                }
+                refused
+            })
+        })
+        .collect();
+    let taken_back = change_rules(&shop, ids, &round).await;
+    let mut refused = 0;
+    for worker in workers {
+        refused += worker.await.unwrap();
+    }
+    let broken: (i64, i64) = sqlx::query_as(
+        "SELECT count(*), count(*) FILTER (WHERE
+             NOT EXISTS (SELECT FROM catalog.attribute a, jsonb_array_elements(a.choices) c
+                 WHERE a.code = 'material' AND c->>'code' = p.attributes->>'material')
+             OR (v.attributes->>'weight')::numeric
+                 > (SELECT max FROM catalog.attribute WHERE code = 'weight'))
+         FROM catalog.product p JOIN catalog.variant v ON v.product_id = p.id",
+    )
+    .fetch_one(&db)
+    .await
+    .unwrap();
+    assert_eq!(broken, (1000, 0));
+    println!("taken back: {taken_back:?} of 60, refused saves: {refused}");
+    // Otherwise, the test did not race.
+    assert!(taken_back.iter().all(|count| (1..60).contains(count)));
 }

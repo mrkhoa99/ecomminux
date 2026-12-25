@@ -1,21 +1,28 @@
 use ecomminux_kernel::api::{Page, PageRequest, Read};
-use ecomminux_kernel::command::CommandError;
+use ecomminux_kernel::command::{CommandError, Version};
 use serde::{Deserialize, Serialize};
 
-use crate::api::{Product, State, Variant};
+use crate::api::{AttributeOwner, AttributeValues, ProductOption, State, Variant};
+use crate::attribute::{self, Attribute};
 use crate::delivery::delivery_kinds;
 use crate::product::key;
 use crate::store;
 
 #[derive(Deserialize)]
-pub(crate) struct OneProduct {
+pub(crate) struct OneRecord {
     id: i64,
 }
 
+/// The same fields as in [`Product`](crate::api::Product), but each variant says whether it is for sale.
 #[derive(Serialize)]
 pub(crate) struct ShownProduct {
-    #[serde(flatten)]
-    product: Product,
+    id: i64,
+    version: Version,
+    state: State,
+    name: String,
+    description: String,
+    attributes: AttributeValues,
+    options: Vec<ProductOption>,
     variants: Vec<ShownVariant>,
 }
 
@@ -26,19 +33,55 @@ struct ShownVariant {
     for_sale: bool,
 }
 
-pub(crate) async fn one_product(read: Read<OneProduct>) -> Result<ShownProduct, CommandError> {
+pub(crate) async fn one_product(read: Read<OneRecord>) -> Result<ShownProduct, CommandError> {
     let kinds = delivery_kinds(read.database.hooks())?;
-    let mut product = store::load(read.database.read(), read.input.id).await?;
+    let product = store::load(read.database.read(), read.input.id).await?;
     let is_active = product.state == State::Active;
-    let variants = std::mem::take(&mut product.variants).into_iter();
+    let variants = product.variants.into_iter();
     let variants = variants.map(|variant| ShownVariant {
         for_sale: is_active && !variant.archived && kinds.find(&variant.delivery).is_some(),
         variant,
     });
     Ok(ShownProduct {
-        product,
+        id: product.id,
+        version: product.version,
+        state: product.state,
+        name: product.name,
+        description: product.description,
+        attributes: product.attributes,
+        options: product.options,
         variants: variants.collect(),
     })
+}
+
+pub(crate) async fn one_attribute(read: Read<OneRecord>) -> Result<Attribute, CommandError> {
+    attribute::store::load(read.database.read(), read.input.id).await
+}
+
+#[derive(Deserialize)]
+pub(crate) struct ListAttributes {
+    owner: Option<AttributeOwner>,
+    /// Finds one attribute, also an archived one.
+    code: Option<String>,
+    /// Without it, archived attributes are left out.
+    archived: Option<bool>,
+}
+
+pub(crate) async fn list_attributes(
+    read: Read<ListAttributes>,
+    page: PageRequest,
+) -> Result<Page<Attribute>, CommandError> {
+    let input = read.input;
+    let everything = input.code.is_some();
+    let list = attribute::store::list(
+        read.database.read(),
+        input.owner,
+        input.code.as_deref(),
+        input.archived.or((!everything).then_some(false)),
+        page.after()?,
+        page.one_more(),
+    );
+    Ok(Page::new(list.await?, &page, |attribute| attribute.id))
 }
 
 #[derive(Deserialize)]

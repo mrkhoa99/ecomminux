@@ -4,7 +4,10 @@
 #![allow(clippy::unwrap_used, reason = "a failed unwrap is a failed test")]
 
 use catalog::Catalog;
-use catalog::api::{CreateProduct, EditProduct, SavedProduct, SetProductState};
+use catalog::api::{
+    AddAttribute, CreateProduct, EditAttribute, EditProduct, SavedAttribute, SavedProduct,
+    SetProductState,
+};
 use ecomminux_http::Api;
 use ecomminux_kernel::access::Caller;
 use ecomminux_kernel::api::Input;
@@ -73,6 +76,21 @@ impl Shop {
         self.run::<SetProductState>(json).await
     }
 
+    pub(crate) async fn add_attribute(&self, json: Value) -> Result<SavedAttribute, CommandError> {
+        self.run::<AddAttribute>(json).await
+    }
+
+    /// Edits the newest version.
+    pub(crate) async fn edit_attribute(
+        &self,
+        id: i64,
+        mut json: Value,
+    ) -> Result<SavedAttribute, CommandError> {
+        json["id"] = json!(id.to_string());
+        json["version"] = self.get(&format!("/attributes/{id}")).await["version"].clone();
+        self.run::<EditAttribute>(json).await
+    }
+
     pub(crate) async fn version(&self, id: i64) -> i64 {
         sqlx::query_scalar("SELECT version FROM catalog.product WHERE id = $1")
             .bind(id)
@@ -114,7 +132,10 @@ impl Shop {
             retry_key: None,
         };
         let reply = endpoint.answer(request).await.unwrap();
-        serde_json::from_slice(&reply.body).unwrap()
+        let value: Value = serde_json::from_slice(&reply.body).unwrap();
+        // A field that is there twice would be lost in `value`.
+        assert_eq!(value.to_string().len(), reply.body.len());
+        value
     }
 
     /// The names of the listed products.
@@ -146,7 +167,9 @@ pub(crate) fn number(value: &Value) -> i64 {
 }
 
 /// The wrong fields with their codes, in the order in which they were found.
-pub(crate) fn problems(saved: Saved) -> Vec<(String, &'static str)> {
+pub(crate) fn problems<T: std::fmt::Debug>(
+    saved: Result<T, CommandError>,
+) -> Vec<(String, &'static str)> {
     match saved {
         Err(CommandError::Invalid(problems)) => {
             problems.iter().map(|p| (p.field.clone(), p.code)).collect()
@@ -174,6 +197,28 @@ pub(crate) fn t_shirt(sku: &str) -> Value {
             variant("S", "Blue"), variant("S", "Red"), variant("M", "Blue"), variant("M", "Red"),
         ],
     })
+}
+
+/// One attribute of each kind for products. The code is the kind.
+pub(crate) fn each_kind() -> Vec<Value> {
+    let choices = json!([
+        {"code": "cotton", "name": "Cotton"}, {"code": "wool", "name": "Wool"},
+        {"code": "linen", "name": "Linen"},
+    ]);
+    let mut list = vec![
+        json!({"kind": "text", "max_length": 5}),
+        json!({"kind": "number", "unit": "kg", "min": "-1.5", "max": "20", "decimals": 2}),
+        json!({"kind": "yes_no"}),
+        json!({"kind": "date"}),
+        json!({"kind": "choice", "choices": choices}),
+        json!({"kind": "choices", "choices": choices}),
+    ];
+    for attribute in &mut list {
+        attribute["code"] = attribute["kind"].clone();
+        attribute["name"] = attribute["kind"].clone();
+        attribute["owner"] = json!("product");
+    }
+    list
 }
 
 pub(crate) fn book(sku: &str) -> Value {
