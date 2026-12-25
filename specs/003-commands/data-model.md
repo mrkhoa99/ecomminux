@@ -26,6 +26,8 @@ A table whose records are edited by people or agents has the column `version big
 | `NotAllowed` | The caller has no permission (used by spec F6) | Ask for access |
 | `NotFound` | The record does not exist | Stop |
 | `Conflict` | The record has changed, or the change is not possible now | Read again, then decide |
+| `KeyReused` | The retry key belongs to another request (spec F5) | Use a new key for each action |
+| `AlreadyDone` | The request was done, but its answer can no longer be read (spec F5) | Look at the data |
 | `Temporary` | A time limit, a lost connection, or a conflict after 3 attempts. Nothing was saved | Try again later |
 | `UnknownResult` | The connection was lost while saving | Check, or send again when spec F5 exists |
 | `Internal` | A mistake in our code. The caller sees no details | Report it |

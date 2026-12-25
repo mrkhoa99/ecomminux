@@ -81,7 +81,7 @@ Two people edit the same record. The platform never silently loses one person's 
 - **FR-006**: An edit MUST be refused if the record has changed since the caller read it.
 - **FR-007**: The platform MUST retry temporary conflicts, up to a set limit, and MUST retry the whole outer command.
 - **FR-008**: Every command MUST have a time limit.
-- **FR-009**: Errors MUST be one of these kinds: invalid input, not allowed, not found, conflict, temporary, unknown result, internal.
+- **FR-009**: Errors MUST be one of these kinds: invalid input, not allowed, not found, conflict, temporary, unknown result, internal. Spec F5 adds two: key reused, already done.
 - **FR-010**: The platform MUST record each command's name, duration and result, without personal data.
 
 ### Key Entities
