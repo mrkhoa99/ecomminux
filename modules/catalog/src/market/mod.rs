@@ -11,6 +11,8 @@ use serde::Serialize;
 
 use crate::product::Found;
 
+pub(crate) use country::is_country;
+
 /// A group of countries with one currency.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, sqlx::FromRow)]
 pub(crate) struct Market {
@@ -46,7 +48,7 @@ pub(crate) fn check_countries(
     let mut named = HashSet::new();
     for (place, code) in countries.iter().enumerate() {
         let field = format!("countries[{place}]");
-        if !country::is_country(code) {
+        if !is_country(code) {
             let message = "Enter a country code with two letters, such as FR or GB";
             found.add(field, "invalid", message);
         } else if !named.insert(code) {

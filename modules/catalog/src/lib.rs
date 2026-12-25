@@ -6,10 +6,12 @@ mod category;
 mod commands;
 mod delivery;
 mod endpoints;
+mod language;
 mod market;
 mod product;
 mod product_type;
 mod queries;
+mod special;
 mod store;
 
 use ecomminux_kernel::access::Permission;
@@ -39,6 +41,7 @@ impl Module for Catalog {
     fn places(&self) -> Vec<Place> {
         vec![
             api::BEFORE_SAVE_PRODUCT.into(),
+            api::BEFORE_SAVE_SPECIAL_VALUES.into(),
             delivery::DELIVERY_KINDS.into(),
         ]
     }

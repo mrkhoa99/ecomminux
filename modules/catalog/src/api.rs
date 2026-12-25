@@ -10,16 +10,18 @@ pub use crate::attribute::{
 };
 pub use crate::category::Position;
 pub use crate::commands::{
-    AddAttribute, AddCategory, AddChannel, AddMarket, AddProductType, ChangedCategory,
+    AddAttribute, AddCategory, AddChannel, AddLanguage, AddMarket, AddProductType, ChangedCategory,
     ChangedOffers, CreateProduct, DeleteCategory, EditAttribute, EditCategory, EditChannel,
-    EditMarket, EditOption, EditProduct, EditProductType, EditValue, EditVariant, MoveCategory,
-    NewOption, NewVariant, OfferSetting, PlaceProducts, SavedAttribute, SavedCategory, SavedPlace,
-    SavedProduct, SavedProductType, SetOffers, SetProductState,
+    EditLanguage, EditMarket, EditOption, EditProduct, EditProductType, EditValue, EditVariant,
+    MoveCategory, NewOption, NewVariant, OfferSetting, PlaceProducts, RemoveLanguage,
+    RemovedLanguage, SavedAttribute, SavedCategory, SavedLanguage, SavedPlace, SavedProduct,
+    SavedProductType, SavedSpecialValues, SetOffers, SetProductState, SetSpecialValues,
 };
 pub use crate::delivery::{
     DeliveryKind, DeliveryKinds, Shipped, add_delivery_kind, delivery_kinds,
 };
 pub use crate::product::{OptionValue, Product, ProductOption, State, Variant};
+pub use crate::special::SpecialValues;
 
 pub const VIEW: Permission = Permission::new("catalog.view", "See products, also drafts");
 pub const EDIT: Permission = Permission::new(
@@ -41,7 +43,7 @@ pub const MANAGE_CATEGORIES: Permission = Permission::new(
 
 pub const MANAGE_MARKETS: Permission = Permission::new(
     "catalog.manage_markets",
-    "Add, change, open and close markets and channels",
+    "Add, change, open and close markets and channels, and manage languages",
 );
 
 /// Other modules can refuse a product here. They get the product as it would be after the change.
@@ -51,6 +53,15 @@ pub const MANAGE_MARKETS: Permission = Permission::new(
 pub const BEFORE_SAVE_PRODUCT: CheckPlace<Product> = CheckPlace::new(
     "catalog.before_save_product",
     "Before a product is created, edited or made active",
+);
+
+/// Other modules can refuse special values here: those for one market, channel or language. They get
+/// all of them for this place and language, as they would be after the change.
+///
+/// [`BEFORE_SAVE_PRODUCT`] does not see them, so a module that checks names needs both.
+pub const BEFORE_SAVE_SPECIAL_VALUES: CheckPlace<SpecialValues> = CheckPlace::new(
+    "catalog.before_save_special_values",
+    "Before the values of a product for a market, channel or language are changed",
 );
 
 /// What another module needs to know about a variant.

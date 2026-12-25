@@ -2,10 +2,12 @@ mod attribute;
 mod category;
 mod create;
 mod edit;
+mod language;
 mod market;
 mod offer;
 mod placement;
 mod product_type;
+mod special;
 mod state;
 
 use std::collections::{BTreeSet, HashMap, HashSet};
@@ -26,10 +28,12 @@ pub use category::{
 };
 pub use create::{CreateProduct, NewOption, NewVariant};
 pub use edit::{EditOption, EditProduct, EditValue, EditVariant};
+pub use language::{AddLanguage, EditLanguage, RemoveLanguage, RemovedLanguage, SavedLanguage};
 pub use market::{AddChannel, AddMarket, EditChannel, EditMarket, SavedPlace};
 pub use offer::{ChangedOffers, OfferSetting, SetOffers};
 pub use placement::PlaceProducts;
 pub use product_type::{AddProductType, EditProductType, SavedProductType};
+pub use special::{SavedSpecialValues, SetSpecialValues};
 pub use state::SetProductState;
 
 /// The kind of the entries for products in the change log.
@@ -88,7 +92,7 @@ async fn check_new_type(
     let of_variants = product.variants.iter().map(|variant| &variant.attributes);
     let all = std::iter::once(&product.attributes).chain(of_variants);
     let mut codes: BTreeSet<_> = all.flat_map(|values| values.keys().cloned()).collect();
-    codes.extend(types::store::hidden_values(tx.db(), product.id).await?);
+    codes.extend(types::store::other_values(tx.db(), product.id).await?);
     codes.retain(|code| !new.has(code));
     if !codes.is_empty() {
         let codes = codes.into_iter().collect::<Vec<_>>().join(", ");

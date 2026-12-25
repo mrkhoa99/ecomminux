@@ -98,7 +98,7 @@ pub(crate) async fn update(
     Ok(())
 }
 
-/// How many products of the type have a value for one of these attributes, also a hidden one.
+/// How many products of the type have a value for one of these attributes, also a hidden or special one.
 pub(crate) async fn count_with(
     db: &mut PgConnection,
     id: i64,
@@ -106,22 +106,26 @@ pub(crate) async fn count_with(
 ) -> Result<i64, CommandError> {
     let count = sqlx::query_scalar(
         "SELECT count(*) FROM catalog.product p WHERE p.type_id = $1 AND (p.attributes ?| $2
-             OR EXISTS (SELECT FROM catalog.variant v WHERE v.product_id = p.id AND v.attributes ?| $2))",
+             OR EXISTS (SELECT FROM catalog.variant v WHERE v.product_id = p.id AND v.attributes ?| $2)
+             OR EXISTS (SELECT FROM catalog.special_value s
+                        WHERE s.product_id = p.id AND s.attributes ?| $2))",
     )
     .bind(id)
     .bind(codes);
     Ok(count.fetch_one(db).await?)
 }
 
-/// The archived attributes for which this product or its variants still have a value.
-pub(crate) async fn hidden_values(
+/// The attributes for which this product has a value that is not in [`Product`](crate::product::Product):
+/// all special ones, and those of archived attributes.
+pub(crate) async fn other_values(
     db: &mut PgConnection,
     product: i64,
 ) -> Result<Vec<String>, CommandError> {
     let codes = sqlx::query_scalar(
         "SELECT code FROM catalog.attribute a WHERE archived AND (
              EXISTS (SELECT FROM catalog.product WHERE id = $1 AND attributes ? a.code)
-             OR EXISTS (SELECT FROM catalog.variant WHERE product_id = $1 AND attributes ? a.code))",
+             OR EXISTS (SELECT FROM catalog.variant WHERE product_id = $1 AND attributes ? a.code))
+         UNION SELECT jsonb_object_keys(attributes) FROM catalog.special_value WHERE product_id = $1",
     )
     .bind(product);
     Ok(codes.fetch_all(db).await?)

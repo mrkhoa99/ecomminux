@@ -352,3 +352,105 @@ async fn a_type_with_many_products_is_fast(db: PgPool) {
     .unwrap();
     println!("{}", plan.join("\n"));
 }
+
+/// SC-004 of special values: 100,000 products, 50 channels, 5 languages and 1,000,000 rows.
+#[sqlx::test]
+#[ignore = "a measurement"]
+async fn many_special_values_are_fast(db: PgPool) {
+    use catalog::api::SetSpecialValues;
+    let shop = shop(&db).await;
+    // All products have a name in the languages 2 to 4. Almost none is missing in 2, and all are in 5.
+    sqlx::raw_sql(
+        "INSERT INTO catalog.market (code, name, currency, countries, offers_all, open)
+         SELECT 'm' || n, 'M', 'EUR', '{}', true, true FROM generate_series(1, 10) n;
+         INSERT INTO catalog.channel (market_id, code, name, open)
+         SELECT (n - 1) % 10 + 1, 'c' || n, 'C', true FROM generate_series(1, 50) n;
+         INSERT INTO catalog.language (code, name, main)
+         SELECT code, code, code = 'en' FROM unnest(ARRAY['en', 'fr', 'de', 'it', 'es']) code;
+         INSERT INTO catalog.attribute (code, name, owner, kind, max_length, choices, required, public)
+         SELECT 'a' || n, 'A', 'product', 'text', 10000, '[]', false, false FROM generate_series(1, 50) n;
+         INSERT INTO catalog.product (name, description, state, attributes)
+         SELECT 'Product ' || n, repeat('text ', 50), 'active',
+             (SELECT jsonb_object_agg('a' || a, 'Some text about ' || n) FROM generate_series(1, 50) a)
+         FROM generate_series(1, 100000) n;
+         INSERT INTO catalog.special_value (product_id, language_id, name, description, attributes)
+         SELECT p, l, 'Name ' || p, repeat('mot ', 50), '{\"a1\": \"Lin\", \"a2\": \"Laver\"}'
+         FROM generate_series(1, 100000) p, generate_series(2, 4) l WHERE l > 2 OR p % 50000 <> 0;
+         INSERT INTO catalog.special_value (product_id, market_id, language_id, name)
+         SELECT p, m, CASE WHEN p % 2 = 0 THEN 2 END, 'Market ' || p
+         FROM generate_series(1, 100000) p, generate_series(1, 4) m;
+         INSERT INTO catalog.special_value (product_id, channel_id, name)
+         SELECT p, c, 'Channel ' || p FROM generate_series(1, 100000) p, generate_series(1, 3) c;
+         ANALYZE;",
+    )
+    .execute(&db)
+    .await
+    .unwrap();
+    let mut times = Vec::new();
+    for id in (1..=100_000).step_by(499) {
+        let begin = Instant::now();
+        shop.get(&format!("/products/{id}/values?channel=1&language=fr"))
+            .await;
+        times.push(begin.elapsed());
+    }
+    let first = times[0];
+    times.sort_unstable();
+    println!(
+        "one product for a reader: first {first:?}, middle {:?}, slowest {:?}",
+        times[times.len() / 2],
+        times[times.len() - 1]
+    );
+    for address in [
+        "/channels/1/products?language=fr&limit=100",
+        "/channels/50/products?language=es&limit=100",
+        "/products?without_name_in=fr&limit=100",
+        "/products?without_name_in=es&limit=100",
+    ] {
+        let (mut times, mut after) = (Vec::new(), String::new());
+        while times.len() < 1000 {
+            let begin = Instant::now();
+            let page = shop.get(&format!("{address}{after}")).await;
+            times.push(begin.elapsed());
+            if page["next"].is_null() {
+                break;
+            }
+            after = format!("&after={}", text(&page["next"]));
+        }
+        times.sort_unstable();
+        println!(
+            "{address}: middle {:?}, slowest {:?} of {}",
+            times[times.len() / 2],
+            times[times.len() - 1],
+            times.len()
+        );
+    }
+    let mut times = Vec::new();
+    for id in (1..=100_000).step_by(997) {
+        let json = json!({"id": id.to_string(), "channel": "9", "language": "de", "name": "N", "attributes": {"a3": "x"}});
+        let begin = Instant::now();
+        shop.run::<SetSpecialValues>(json).await.unwrap();
+        times.push(begin.elapsed());
+    }
+    println!(
+        "save special values: slowest {:?}",
+        times.iter().max().unwrap()
+    );
+    for (what, rule) in [
+        ("accepted", json!({"max_length": 5000})),
+        ("refused", json!({"max_length": 3})),
+    ] {
+        let begin = Instant::now();
+        let result = shop.edit_attribute(1, rule).await;
+        println!(
+            "a stricter rule, {what}: {:?}, {}",
+            begin.elapsed(),
+            result.is_ok()
+        );
+    }
+    let json = json!({"id": "5"});
+    let begin = Instant::now();
+    shop.run::<catalog::api::RemoveLanguage>(json)
+        .await
+        .unwrap();
+    println!("remove a language: {:?}", begin.elapsed());
+}
