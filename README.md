@@ -1,8 +1,8 @@
 # ecomminux
 An open-source commerce platform, built in Rust, for building, customizing, and running your business with AI agents.
 
-**Status:** early development. The catalog has products, variants and custom attributes, over an HTTP API. There is
-no price, stock or checkout yet.
+**Status:** early development. The catalog has products, variants, custom attributes and categories, over an
+HTTP API. There is no price, stock or checkout yet.
 
 ## Try it with Docker
 
@@ -30,6 +30,7 @@ cargo test --workspace
 - [Add a hook](docs/guides/add-a-hook.md)
 - [Add a delivery kind](docs/guides/add-a-delivery-kind.md): sell something that is not shipped
 - [Use attributes](docs/guides/use-attributes.md): fields that staff add, such as "material"
+- [Use categories](docs/guides/use-categories.md): build a tree and sort the products in it
 - [Control access](docs/guides/control-access.md)
 - [Read the audit record](docs/guides/read-the-audit-record.md)
 - [Follow changes](docs/guides/follow-changes.md)

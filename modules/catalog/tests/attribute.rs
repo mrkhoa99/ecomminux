@@ -8,11 +8,7 @@ use catalog::api::EditAttribute;
 use ecomminux_kernel::command::Version;
 use serde_json::{Value, json};
 use sqlx::postgres::PgPool;
-use support::{Shop, book, each_kind, problems, shop};
-
-fn field(name: &str, code: &'static str) -> (String, &'static str) {
-    (name.to_owned(), code)
-}
+use support::{Shop, book, each_kind, field, problems, shop};
 
 async fn attribute(shop: &Shop, id: i64) -> Value {
     shop.get(&format!("/attributes/{id}")).await
@@ -42,14 +38,7 @@ async fn product(shop: &Shop, sku: &str, values: Value) -> i64 {
 }
 
 async fn attribute_changes(shop: &Shop, id: i64) -> Vec<String> {
-    sqlx::query_scalar(
-        "SELECT action FROM kernel.change WHERE kind = 'catalog.attribute' AND record_id = $1
-         ORDER BY id",
-    )
-    .bind(id)
-    .fetch_all(shop.database.read())
-    .await
-    .unwrap()
+    shop.changes_of("catalog.attribute", id).await
 }
 
 #[sqlx::test]

@@ -112,8 +112,12 @@ impl Shop {
         let (endpoint, id) = endpoints
             .iter()
             .filter(|e| e.method() == ecomminux_kernel::api::Method::Get)
-            .find_map(|e| match e.address().strip_suffix("{id}") {
-                Some(start) => Some((e, Some(path.strip_prefix(start)?))),
+            .find_map(|e| match e.address().split_once("{id}") {
+                Some((start, end)) => {
+                    let id = path.strip_prefix(start)?.strip_suffix(end)?;
+                    id.parse::<i64>().ok()?;
+                    Some((e, Some(id)))
+                }
                 None => (e.address() == path).then_some((e, None)),
             })
             .unwrap();
@@ -147,15 +151,24 @@ impl Shop {
 
     /// The actions in the change log.
     pub(crate) async fn changes(&self, id: i64) -> Vec<String> {
+        self.changes_of("catalog.product", id).await
+    }
+
+    pub(crate) async fn changes_of(&self, kind: &str, id: i64) -> Vec<String> {
         sqlx::query_scalar(
-            "SELECT action FROM kernel.change WHERE kind = 'catalog.product' AND record_id = $1
-             ORDER BY id",
+            "SELECT action FROM kernel.change WHERE kind = $1 AND record_id = $2 ORDER BY id",
         )
+        .bind(kind)
         .bind(id)
         .fetch_all(self.database.read())
         .await
         .unwrap()
     }
+}
+
+/// A wrong field with its code, to compare with [`problems`].
+pub(crate) fn field(name: &str, code: &'static str) -> (String, &'static str) {
+    (name.to_owned(), code)
 }
 
 pub(crate) fn text(value: &Value) -> String {

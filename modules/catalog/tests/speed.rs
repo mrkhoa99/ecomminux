@@ -158,3 +158,69 @@ async fn many_attributes_are_fast(db: PgPool) {
         );
     }
 }
+
+/// SC-003 to SC-005 of categories: 5,000 of them, and one has 100,000 products.
+#[sqlx::test]
+#[ignore = "a measurement"]
+async fn a_large_tree_is_fast(db: PgPool) {
+    let shop = shop(&db).await;
+    sqlx::raw_sql(
+        "INSERT INTO catalog.category (parent_id, place, name, description, visible)
+         SELECT CASE WHEN n > 10 THEN n / 10 END, n, 'Category ' || n, repeat('text ', 50), true
+         FROM generate_series(1, 5000) n;
+         INSERT INTO catalog.product (name, description, state)
+         SELECT 'Product ' || n, repeat('text ', 50),
+             CASE WHEN n <= 50000 THEN 'archived' ELSE 'active' END FROM generate_series(1, 100000) n;
+         INSERT INTO catalog.category_product SELECT 1, n, n * (1::bigint << 40)
+             FROM generate_series(1, 100000) n;
+         INSERT INTO catalog.category_product
+             SELECT DISTINCT 2 + (p::bigint * k * 7919) % 4998, p, p * (1::bigint << 40)
+             FROM generate_series(1, 100000) p, generate_series(1, 2) k;
+         ANALYZE;",
+    )
+    .execute(&db)
+    .await
+    .unwrap();
+    let begin = Instant::now();
+    let tree = shop.get("/categories").await;
+    let count = tree["items"].as_array().unwrap().len();
+    println!("the tree of {count}: {:?}", begin.elapsed());
+    for query in [
+        "",
+        "archived=true",
+        "inside=true",
+        "inside=true&archived=true",
+    ] {
+        let mut slowest = std::time::Duration::ZERO;
+        let (mut pages, mut after) = (0, String::new());
+        loop {
+            let begin = Instant::now();
+            let address = format!("/categories/1/products?limit=100&{query}{after}");
+            let page = shop.get(&address).await;
+            slowest = slowest.max(begin.elapsed());
+            pages += 1;
+            if page["next"].is_null() {
+                break;
+            }
+            after = format!("&after={}", text(&page["next"]));
+        }
+        println!("{pages} pages of {query:?}, the slowest: {slowest:?}");
+    }
+    // Always the same spot, so its space is used up more than once.
+    let mut times = Vec::new();
+    for product in 60_000..60_100 {
+        let to = json!({"id": "1", "put": [product.to_string()], "after": "70000"});
+        let begin = Instant::now();
+        shop.run::<catalog::api::PlaceProducts>(to).await.unwrap();
+        times.push(begin.elapsed());
+    }
+    times.sort_unstable();
+    println!(
+        "move one product: normally {:?}, at most {:?}",
+        times[50], times[99]
+    );
+    let begin = Instant::now();
+    let to = json!({"id": "2", "parent": "3", "position": "first"});
+    shop.run::<catalog::api::MoveCategory>(to).await.unwrap();
+    println!("move a branch: {:?}", begin.elapsed());
+}

@@ -6,11 +6,7 @@ mod support;
 
 use serde_json::{Value, json};
 use sqlx::postgres::PgPool;
-use support::{Shop, book, each_kind, problems, shop, t_shirt};
-
-fn field(name: &str, code: &'static str) -> (String, &'static str) {
-    (name.to_owned(), code)
-}
+use support::{Shop, book, each_kind, field, problems, shop, t_shirt};
 
 async fn with_each_kind(db: &PgPool) -> Shop {
     let shop = shop(db).await;

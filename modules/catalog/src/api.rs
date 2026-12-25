@@ -8,9 +8,11 @@ use sqlx::postgres::PgExecutor;
 pub use crate::attribute::{
     AttributeKind, AttributeOwner, AttributeValue, AttributeValues, Choice,
 };
+pub use crate::category::Position;
 pub use crate::commands::{
-    AddAttribute, CreateProduct, EditAttribute, EditOption, EditProduct, EditValue, EditVariant,
-    NewOption, NewVariant, SavedAttribute, SavedProduct, SetProductState,
+    AddAttribute, AddCategory, ChangedCategory, CreateProduct, DeleteCategory, EditAttribute,
+    EditCategory, EditOption, EditProduct, EditValue, EditVariant, MoveCategory, NewOption,
+    NewVariant, PlaceProducts, SavedAttribute, SavedCategory, SavedProduct, SetProductState,
 };
 pub use crate::delivery::{
     DeliveryKind, DeliveryKinds, Shipped, add_delivery_kind, delivery_kinds,
@@ -27,6 +29,12 @@ pub const EDIT: Permission = Permission::new(
 pub const MANAGE_ATTRIBUTES: Permission = Permission::new(
     "catalog.manage_attributes",
     "Add, change and archive attributes",
+);
+
+/// Is separate from [`EDIT`], so that an agent that sorts products cannot move or delete categories.
+pub const MANAGE_CATEGORIES: Permission = Permission::new(
+    "catalog.manage_categories",
+    "Add, change, move and delete categories",
 );
 
 /// Other modules can refuse a product here. They get the product as it would be after the change.

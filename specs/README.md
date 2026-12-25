@@ -53,7 +53,7 @@ The folders are described in [Project structure](../docs/guides/project-structur
 | C1 | [Products and variants](010-products/spec.md) | Staff can create, edit and archive a product with variants | F4, F6, F9, F11 | done |
 | C2 | [Custom attributes](011-custom-attributes/spec.md) | Staff can add a validated attribute without a developer | C1 | done |
 | C10 | Product types | Staff can make a type, such as "Shoes", that gives its options and attributes to new products | C2 | planned |
-| C3 | Categories | A product appears in a category tree, in a chosen order | C1 | planned |
+| C3 | [Categories](012-categories/spec.md) | A product appears in a category tree, in a chosen order | C1 | done |
 | C4 | Markets and channels | A product can be sold in one market and hidden in another | C1 | planned |
 | C5 | Market-specific values | A name can differ by market or channel, with a clear fallback | C2, C4 | planned |
 | C6 | Product media | Images can be added, ordered and linked to variants | C1, F17 | planned |

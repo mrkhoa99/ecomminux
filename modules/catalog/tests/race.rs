@@ -8,7 +8,7 @@ use std::collections::HashSet;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicI64, Ordering};
 
-use catalog::api::EditProduct;
+use catalog::api::{AddCategory, DeleteCategory, EditProduct, MoveCategory, PlaceProducts};
 use serde_json::{Value, json};
 use sqlx::postgres::PgPool;
 use support::{Shop, shop};
@@ -262,4 +262,154 @@ async fn no_value_breaks_a_rule_that_changes(db: PgPool) {
     println!("taken back: {taken_back:?} of 60, refused saves: {refused}");
     // Otherwise, the test did not race.
     assert!(taken_back.iter().all(|count| (1..60).contains(count)));
+}
+
+/// A few numbers that are different in each run of a caller, but the same in each run of the test.
+fn random(state: &mut u64, below: usize) -> usize {
+    *state = state
+        .wrapping_mul(6_364_136_223_846_793_005)
+        .wrapping_add(1_442_695_040_888_963_407);
+    usize::try_from(*state >> 33).unwrap() % below
+}
+
+#[sqlx::test]
+async fn random_moves_keep_a_tree(db: PgPool) {
+    let shop = Arc::new(shop(&db).await);
+    let mut ids = Vec::new();
+    for n in 0..12 {
+        let add = json!({"name": format!("C{n}")});
+        ids.push(shop.run::<AddCategory>(add).await.unwrap().id);
+    }
+    let workers: Vec<_> = (0..10)
+        .map(|worker| {
+            let (shop, ids) = (Arc::clone(&shop), ids.clone());
+            tokio::spawn(async move {
+                let (mut state, mut moved) = (worker + 1, 0);
+                for n in 0..100 {
+                    let id = ids[random(&mut state, 12)];
+                    let parent = ids.get(random(&mut state, 13)).map(ToString::to_string);
+                    let to = json!({"id": id.to_string(), "parent": parent, "position": "first"});
+                    match shop.run::<MoveCategory>(to).await {
+                        Ok(_) => moved += 1,
+                        error => {
+                            let problems = support::problems(error);
+                            assert!(["invalid", "too_deep"].contains(&problems[0].1));
+                        }
+                    }
+                    if n % 10 == 0 {
+                        // A new one inside, which somebody deletes, perhaps while another adds to it.
+                        let name = format!("T{worker}-{n}");
+                        let add = json!({"name": name, "parent": id.to_string()});
+                        if let Ok(new) = shop.run::<AddCategory>(add).await {
+                            let new = json!({"id": new.id.to_string()});
+                            shop.run::<DeleteCategory>(new).await.unwrap();
+                        }
+                    }
+                }
+                moved
+            })
+        })
+        .collect();
+    let mut moved = 0;
+    for worker in workers {
+        moved += worker.await.unwrap();
+    }
+    assert!((100..1000).contains(&moved), "{moved}");
+    // The tree is read from the top, so a loop would be missing in it.
+    let tree = shop.get("/categories").await;
+    let mut left: Vec<_> = tree["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|c| support::number(&c["id"]))
+        .collect();
+    left.sort_unstable();
+    assert_eq!(left, ids);
+}
+
+async fn put(shop: &Shop, category: i64, mut json: Value) {
+    json["id"] = json!(category.to_string());
+    shop.run::<PlaceProducts>(json).await.unwrap();
+}
+
+#[sqlx::test]
+async fn no_placed_product_is_lost(db: PgPool) {
+    let shop = Arc::new(shop(&db).await);
+    sqlx::raw_sql(
+        "INSERT INTO catalog.product (name, description, state)
+         SELECT 'P', '', 'active' FROM generate_series(1, 500)",
+    )
+    .execute(&db)
+    .await
+    .unwrap();
+    let id = shop
+        .run::<AddCategory>(json!({"name": "C"}))
+        .await
+        .unwrap()
+        .id;
+    put(&shop, id, json!({"put": ["500"]})).await;
+    let workers: Vec<_> = (0..10_i64)
+        .map(|worker| {
+            let shop = Arc::clone(&shop);
+            tokio::spawn(async move {
+                // Each caller has its own 40 products, and all want the same spot.
+                let own: Vec<_> = (1..=40).map(|n| (worker * 40 + n).to_string()).collect();
+                for pair in own.chunks(2) {
+                    put(&shop, id, json!({"put": pair, "after": "500"})).await;
+                    put(&shop, id, json!({"put": [pair[0]], "position": "first"})).await;
+                    put(&shop, id, json!({"remove": [pair[1]]})).await;
+                }
+            })
+        })
+        .collect();
+    for worker in workers {
+        worker.await.unwrap();
+    }
+    let mut saved: Vec<i64> =
+        sqlx::query_scalar("SELECT product_id FROM catalog.category_product ORDER BY place")
+            .fetch_all(&db)
+            .await
+            .unwrap();
+    assert_eq!(saved.pop(), Some(500));
+    // The products of one caller were each put first, so they are in the opposite order.
+    for worker in 0..10 {
+        let own = saved.iter().copied().filter(|p| (p - 1) / 40 == worker);
+        let expected = (0..20).rev().map(|n| worker * 40 + n * 2 + 1);
+        assert!(own.eq(expected), "{worker}: {saved:?}");
+    }
+    assert_eq!(saved.len(), 200);
+}
+
+#[sqlx::test]
+async fn nothing_points_to_a_deleted_category(db: PgPool) {
+    let shop = Arc::new(shop(&db).await);
+    shop.create(support::book("B")).await.unwrap();
+    let (mut kept, mut gone) = (0, 0);
+    for n in 0..60 {
+        let id = shop
+            .run::<AddCategory>(json!({"name": n.to_string()}))
+            .await
+            .unwrap()
+            .id;
+        let id = json!(id.to_string());
+        let (delete, add, put) = tokio::join!(
+            shop.run::<DeleteCategory>(json!({"id": id})),
+            shop.run::<AddCategory>(json!({"name": "Inside", "parent": id})),
+            shop.run::<PlaceProducts>(json!({"id": id, "put": ["1"]})),
+        );
+        if let Err(error) = &delete {
+            assert_eq!(error.kind(), "invalid_input");
+        }
+        if delete.is_ok() {
+            assert_eq!(support::problems(add), [("parent".to_owned(), "unknown")]);
+            gone += 1;
+        } else {
+            add.unwrap();
+            kept += 1;
+        }
+        assert!(put.is_ok() || put.unwrap_err().kind() == "not_found");
+    }
+    println!("kept {kept}, deleted {gone}");
+    let tree = shop.get("/categories").await;
+    assert_eq!(tree["items"].as_array().unwrap().len(), kept * 2);
 }
