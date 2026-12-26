@@ -129,6 +129,9 @@ impl Command for EditCategory {
         after.version = next;
         store::update(tx.db(), &after, description).await?;
         tx.record(CATEGORY, id, "edited");
+        if after.visible != before.visible {
+            tx.record(CATEGORY, id, "visibility_changed");
+        }
         Ok(SavedCategory { id, version: next })
     }
 }
@@ -173,6 +176,9 @@ impl Command for MoveCategory {
         store::set_places(tx.db(), &spot.others).await?;
         store::set_parent(tx.db(), id, self.parent).await?;
         tx.record(CATEGORY, id, "moved");
+        if self.parent != node.parent {
+            tx.record(CATEGORY, id, "parent_changed");
+        }
         Ok(SavedCategory { id, version })
     }
 }

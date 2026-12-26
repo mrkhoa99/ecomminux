@@ -138,6 +138,8 @@ async fn a_line_brings_everything(db: PgPool) {
         let changes = shop.changes(id).await;
         let expected = [
             "created",
+            "categories_changed",
+            "categories_changed",
             "offers_changed",
             "offers_changed",
             "offers_changed",

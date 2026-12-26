@@ -3,7 +3,8 @@
 use std::process::ExitCode;
 
 use catalog::Catalog;
+use search::Search;
 
 fn main() -> ExitCode {
-    ecomminux_cli::run(vec![Box::new(Catalog)])
+    ecomminux_cli::run(vec![Box::new(Catalog), Box::new(Search)])
 }

@@ -82,6 +82,13 @@ pub(crate) struct ValuesForReader {
 }
 
 impl ValuesForReader {
+    /// The name and the attributes, without where they come from.
+    pub(crate) fn into_values(self) -> (String, AttributeValues) {
+        let attributes = self.attributes.into_iter();
+        let attributes = attributes.map(|(code, sourced)| (code, sourced.value));
+        (self.name.value, attributes.collect())
+    }
+
     pub(crate) fn attributes(&self) -> impl Iterator<Item = (&String, &AttributeValue)> {
         self.attributes
             .iter()

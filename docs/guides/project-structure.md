@@ -13,7 +13,7 @@ framework/
   http/         API rules: callers, errors, retry keys, versions. Later: sign-in
   worker/       runs jobs, followers and indexes in the background. Later: scheduled jobs
   cache/ *      tagged cache
-modules/        catalog. Later: pricing, inventory, cart, order, payment, customer, promotion, shipping, tax
+modules/        catalog, search. Later: pricing, inventory, cart, order, payment, customer, promotion, shipping, tax
 shop/           the default project: the program `ecomminux` with all core modules
 examples/       sample projects
 tests/          tests that start a whole project

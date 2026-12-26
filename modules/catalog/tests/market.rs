@@ -62,9 +62,10 @@ async fn a_market_and_a_channel_are_added_and_opened(db: PgPool) {
         (&channel["name"], &channel["open"]),
         (&json!("Shop"), &json!(true))
     );
-    for kind in ["catalog.market", "catalog.channel"] {
-        assert_eq!(shop.changes_of(kind, 1).await, ["created", "edited"]);
-    }
+    let market = ["created", "edited", "offers_all_changed"];
+    assert_eq!(shop.changes_of("catalog.market", 1).await, market);
+    let channel = ["created", "edited"];
+    assert_eq!(shop.changes_of("catalog.channel", 1).await, channel);
     let old = json!({"id": "1", "version": "1", "name": "Old"});
     let error = shop.run::<EditMarket>(old.clone()).await.unwrap_err();
     assert_eq!(error.kind(), "conflict");

@@ -75,7 +75,8 @@ async fn a_tree_is_built_and_sorted(db: PgPool) {
         place(&shop, men, same).await.unwrap();
     }
     assert_eq!(changes(&shop, men).await, ["created"]);
-    assert_eq!(changes(&shop, boots).await, ["created", "moved"]);
+    let expected = ["created", "moved", "parent_changed"];
+    assert_eq!(changes(&shop, boots).await, expected);
 }
 
 /// The names of those directly inside, in their order.
@@ -116,7 +117,8 @@ async fn a_category_is_edited(db: PgPool) {
         edit("2", json!({"name": "Old"})).await.unwrap_err().kind(),
         "conflict"
     );
-    assert_eq!(changes(&shop, men).await, ["created", "edited", "edited"]);
+    let expected = ["created", "edited", "visibility_changed", "edited"];
+    assert_eq!(changes(&shop, men).await, expected);
 }
 
 #[sqlx::test]

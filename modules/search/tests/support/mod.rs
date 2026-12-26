@@ -1,0 +1,154 @@
+//! A shop with the catalog and the product index.
+
+#![allow(dead_code, reason = "not every test file needs everything")]
+#![allow(clippy::unwrap_used, reason = "a failed unwrap is a failed test")]
+
+use std::time::{Duration, Instant};
+
+use axum::body::Body;
+use axum::http::Request;
+use catalog::Catalog;
+use ecomminux_http::Api;
+use ecomminux_kernel::access::{AddApp, AddRole, Caller, CreateKey, GiveRole};
+use ecomminux_kernel::api::Input;
+use ecomminux_kernel::command::{Command, CommandError, Database};
+use ecomminux_kernel::index::{Indexer, Taken};
+use ecomminux_kernel::{Registry, Status, set_up};
+use search::Search;
+use serde::de::DeserializeOwned;
+use serde_json::{Value, json};
+use sqlx::AssertSqlSafe;
+use sqlx::postgres::PgPool;
+use tower::ServiceExt;
+
+pub(crate) static TEST: Caller = Caller::system("test");
+
+pub(crate) struct Shop {
+    pub(crate) db: PgPool,
+    pub(crate) database: Database,
+    pub(crate) registry: Registry,
+    pub(crate) router: axum::Router,
+}
+
+pub(crate) async fn shop(db: &PgPool) -> Shop {
+    let registry = Registry::new(vec![Box::new(Search), Box::new(Catalog)]).unwrap();
+    let options = db.connect_options();
+    set_up(&registry, &options, &Status::new(&registry))
+        .await
+        .unwrap();
+    let database = Database::new((*options).clone(), &registry);
+    let router = Api::new(&registry).unwrap().router(database.clone());
+    Shop {
+        db: db.clone(),
+        database,
+        registry,
+        router,
+    }
+}
+
+impl Shop {
+    /// Runs a command with the same JSON as over HTTP.
+    pub(crate) async fn run<C: Command + DeserializeOwned>(
+        &self,
+        json: Value,
+    ) -> Result<C::Output, CommandError> {
+        let Value::Object(body) = json else {
+            panic!("{json}")
+        };
+        let input = Input {
+            body,
+            ..Input::default()
+        };
+        let command: C = input.read().map_err(CommandError::Invalid)?;
+        self.database.execute(&TEST, &command).await
+    }
+
+    /// Takes the index without a worker.
+    pub(crate) async fn indexer(&self) -> Box<Indexer> {
+        match self.registry.indexes()[0].take(&self.database).await {
+            Ok(Taken::Yes(indexer)) => indexer,
+            other => panic!("{other:?}"),
+        }
+    }
+
+    pub(crate) async fn sql(&self, sql: &str) {
+        sqlx::raw_sql(AssertSqlSafe(sql.to_owned()))
+            .execute(&self.db)
+            .await
+            .unwrap();
+    }
+
+    pub(crate) async fn number(&self, sql: &str) -> i64 {
+        sqlx::query_scalar(AssertSqlSafe(sql.to_owned()))
+            .fetch_one(&self.db)
+            .await
+            .unwrap()
+    }
+
+    /// The first texts of all rows.
+    pub(crate) async fn texts(&self, sql: &str) -> Vec<String> {
+        sqlx::query_scalar(AssertSqlSafe(sql.to_owned()))
+            .fetch_all(&self.db)
+            .await
+            .unwrap()
+    }
+
+    /// Everything in one place of the index, or in the one that is read.
+    pub(crate) async fn content(&self, slot: Option<i64>) -> Vec<String> {
+        let slot = match slot {
+            Some(slot) => slot,
+            None => self.slot().await,
+        };
+        let mut all = Vec::new();
+        for table in ["product", "variant", "product_category"] {
+            let sql = format!(
+                "SELECT '{table} ' || (to_jsonb(t) - 'slot')::text FROM search.{table} t
+                 WHERE slot = {slot} ORDER BY 1"
+            );
+            all.extend(self.texts(&sql).await);
+        }
+        all
+    }
+
+    pub(crate) async fn slot(&self) -> i64 {
+        self.number("SELECT slot::bigint FROM kernel.index_state")
+            .await
+    }
+
+    /// The key of a new app with this permission.
+    pub(crate) async fn app(&self, permission: &str) -> String {
+        let name = format!("App {permission}");
+        let add = AddApp { name: name.clone() };
+        let caller = self.database.execute(&TEST, &add).await.unwrap();
+        let permissions = vec![permission.to_owned()];
+        let role = AddRole { name, permissions };
+        let role = self.database.execute(&TEST, &role).await.unwrap();
+        let give = GiveRole { caller, role };
+        self.database.execute(&TEST, &give).await.unwrap();
+        let create = CreateKey { caller, days: None };
+        let key = self.database.execute(&TEST, &create).await.unwrap();
+        key.reveal().to_owned()
+    }
+
+    /// Asks over HTTP.
+    pub(crate) async fn get(&self, key: Option<&str>, address: &str) -> (u16, Value) {
+        let mut request = Request::get(format!("/v1{address}"));
+        if let Some(key) = key {
+            request = request.header("Authorization", format!("Bearer {key}"));
+        }
+        let request = request.body(Body::empty()).unwrap();
+        let answer = self.router.clone().oneshot(request).await.unwrap();
+        let status = answer.status().as_u16();
+        let body = axum::body::to_bytes(answer.into_body(), 1 << 20)
+            .await
+            .unwrap();
+        (status, serde_json::from_slice(&body).unwrap_or(json!(null)))
+    }
+}
+
+/// Does everything that is to do now.
+pub(crate) async fn work(indexer: &mut Indexer) -> Duration {
+    let begin = Instant::now();
+    while indexer.step().await.unwrap() {}
+    begin.elapsed()
+}
