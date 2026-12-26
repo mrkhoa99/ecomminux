@@ -1,6 +1,7 @@
 //! How products look to shoppers, in all channels and languages at once. For copies that are fast to
 //! read. The database is only in `store` and `changes`.
 
+mod ask;
 mod changes;
 mod store;
 
@@ -15,6 +16,10 @@ use crate::language::Languages;
 use crate::product::{Product, ProductOption, Variant};
 use crate::special::{ForReader, SpecialValues};
 
+pub(crate) use ask::find_main_images;
+pub use ask::{
+    MainImage, OpenChannel, PublicAttribute, main_images, open_channel, public_attributes,
+};
 pub use changes::{ShopChanges, shop_changes};
 pub use store::{next_active_products, shop_products};
 

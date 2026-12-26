@@ -75,6 +75,21 @@ impl Number {
     }
 }
 
+impl AttributeKind {
+    /// A value of this kind in the form in which it is saved, or `None` if it is wrong. It does not look at
+    /// the other rules of the attribute, so a choice may not exist.
+    pub fn usual_value(self, text: &str) -> Option<String> {
+        match self {
+            Self::Number => Some(text.parse::<Number>().ok()?.to_string()),
+            Self::Date => is_date(text).then(|| text.to_owned()),
+            Self::YesNo => matches!(text, "true" | "false").then(|| text.to_owned()),
+            Self::Text | Self::Choice | Self::Choices => {
+                (!text.is_empty()).then(|| text.to_owned())
+            }
+        }
+    }
+}
+
 type Wrong = (&'static str, String);
 
 /// The value as it is saved, or `None` if it is empty. An error has a code and a message.

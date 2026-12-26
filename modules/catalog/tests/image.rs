@@ -60,6 +60,20 @@ fn of_variant(product: &Value, sku: &str) -> Vec<i64> {
 // Story 1
 
 #[sqlx::test]
+async fn products_with_the_same_file_both_show_it(db: PgPool) {
+    let shop = shop(&db).await;
+    let file = shop.photo().await;
+    for name in ["a", "b"] {
+        let id = shop.create(book(name)).await.unwrap().id;
+        shop.set_images(id, json!([new(file)])).await.unwrap();
+    }
+    let list = shop.get("/products").await;
+    let [first, second] = [0, 1].map(|place| &list["items"][place]["image"]["address"]);
+    assert!(first.is_string());
+    assert_eq!(first, second);
+}
+
+#[sqlx::test]
 async fn staff_choose_the_images_and_their_order(db: PgPool) {
     let shop = shop(&db).await;
     let id = shop.create(book("a")).await.unwrap().id;

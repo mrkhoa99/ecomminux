@@ -472,8 +472,15 @@ async fn a_new_version_builds_and_an_old_one_does_not(db: PgPool) {
     let new_worker = new.start();
     sleep(Duration::from_millis(500)).await;
     assert_eq!(old.number(VERSION).await, 1);
+    // What only the new version has cannot be read yet.
+    let database = &new.database;
+    assert!(database.index_slot::<Search<2, 200>>().await.is_ok());
+    let since = database.index_slot_since::<Search<2, 200>>(2).await;
+    let again = CommandError::Temporary(Temporary::Unavailable);
+    assert_eq!(since.unwrap_err(), again);
     drop(old_worker);
     old.wait_for(VERSION, 2).await;
+    assert!(database.index_slot_since::<Search<2, 200>>(2).await.is_ok());
     let entries = "SELECT count(*) FROM town.entry WHERE version = 2
         AND slot = (SELECT slot FROM kernel.index_state)";
     assert_eq!(old.number(entries).await, 1000);

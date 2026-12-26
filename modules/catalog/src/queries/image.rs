@@ -9,6 +9,7 @@ use super::{ListedProduct, OneRecord};
 use crate::image::store::{self, by_id};
 use crate::image::{Image, Images};
 use crate::load::image_store::{self as loaded, MissingImage};
+use crate::shop::find_main_images;
 
 #[derive(Serialize)]
 pub(crate) struct ShownImages {
@@ -118,17 +119,6 @@ pub(crate) async fn list_missing_images(
     Ok(Page::new(list, &page, |image| image.id))
 }
 
-/// How a list shows a product.
-#[derive(Serialize)]
-pub(crate) struct MainImage {
-    address: String,
-    width: Option<i32>,
-    height: Option<i32>,
-    /// From small to large. Empty until they are ready.
-    copies: Vec<FileCopy>,
-    text: Option<String>,
-}
-
 /// Gives each product its main image, with the text in this language or otherwise in the main one.
 pub(super) async fn add_main_images(
     db: &Database,
@@ -136,27 +126,7 @@ pub(super) async fn add_main_images(
     language: Option<i64>,
 ) -> Result<(), CommandError> {
     let ids: Vec<_> = products.iter().map(|product| product.id).collect();
-    if ids.is_empty() {
-        return Ok(());
-    }
-    let images = store::main_images(db.read(), &ids, language).await?;
-    if images.is_empty() {
-        return Ok(());
-    }
-    let ids: Vec<_> = images.iter().map(|image| image.file_id).collect();
-    let mut files = by_id(db.files(&ids).await?);
-    let main = images.into_iter().filter_map(|image| {
-        let file = files.remove(&image.file_id)?;
-        let shown = MainImage {
-            address: file.address,
-            width: file.width,
-            height: file.height,
-            copies: file.copies,
-            text: image.text,
-        };
-        Some((image.product_id, shown))
-    });
-    let mut main: HashMap<_, _> = main.collect();
+    let mut main = find_main_images(db, &ids, language).await?;
     for product in products {
         product.image = main.remove(&product.id);
     }

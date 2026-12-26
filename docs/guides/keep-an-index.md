@@ -158,6 +158,8 @@ before each part, so an edit does not wait for a large city.
 
 - **Count `VERSION` up when the content must change.** The next start of the program builds everything again.
 - During an update, programs with the old version still read the index. So add columns first, and remove them in a later release.
+- The new program also reads the old content until the rebuild is complete. If a request needs something that came with version 2,
+  ask with `database.index_slot_since::<Search>(2)`. Until then, the client hears that it should try again.
 - `write` loads the data itself. A record may have changed again, or be gone.
 - `records` returns `limit` IDs if there are as many. Fewer mean the end, so never filter them afterwards.
 - A read must be over after 50 seconds. The old slot is emptied one minute after a rebuild at the earliest. If you need longer,
