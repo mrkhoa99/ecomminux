@@ -14,6 +14,7 @@ mod market;
 mod product;
 mod product_type;
 mod queries;
+mod shop;
 mod special;
 mod store;
 

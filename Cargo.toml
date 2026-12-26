@@ -17,6 +17,7 @@ ecomminux-http = { path = "framework/http" }
 ecomminux-worker = { path = "framework/worker" }
 
 catalog = { path = "modules/catalog" }
+search = { path = "modules/search" }
 
 axum = { version = "0.8.9", default-features = false, features = ["http1", "json", "tokio"] }
 bytes = "1"

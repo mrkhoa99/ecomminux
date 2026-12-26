@@ -126,6 +126,9 @@ impl Command for EditMarket {
         after.version = next;
         store::update_market(tx.db(), &after).await?;
         tx.record(MARKET, id, "edited");
+        if after.offers_all != before.offers_all {
+            tx.record(MARKET, id, "offers_all_changed");
+        }
         Ok(SavedPlace { id, version: next })
     }
 }

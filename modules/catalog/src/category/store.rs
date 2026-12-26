@@ -174,17 +174,17 @@ pub(crate) async fn remove_products(
     Ok(())
 }
 
-/// Adds products that are not in the category, in this order.
+/// Adds products that are not in the category, in this order. Did others get a new place?
 pub(crate) async fn add_products(
     db: &mut PgConnection,
     category: i64,
     products: &[i64],
     target: Target,
-) -> Result<(), CommandError> {
+) -> Result<bool, CommandError> {
     let (before, after) = neighbours(db, category, target).await?;
-    let places = match between(before, after, products.len(), 1) {
-        Some(places) => places,
-        None => make_room(db, category, before, products.len()).await?,
+    let (places, have_others_moved) = match between(before, after, products.len(), 1) {
+        Some(places) => (places, false),
+        None => (make_room(db, category, before, products.len()).await?, true),
     };
     sqlx::query(
         "INSERT INTO catalog.category_product (category_id, product_id, place)
@@ -195,7 +195,7 @@ pub(crate) async fn add_products(
     .bind(places)
     .execute(db)
     .await?;
-    Ok(())
+    Ok(have_others_moved)
 }
 
 /// The places before and after the target.

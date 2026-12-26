@@ -41,6 +41,7 @@ The tests also need an S3 server, see [Test with S3](docs/guides/store-files.md#
 - [Translate labels](docs/guides/translate-labels.md): options, attributes and categories in other languages
 - [Load products from a file](docs/guides/load-products.md): from another program, again and again without duplicates
 - [Show product images](docs/guides/product-images.md): photos for each variant, with texts in other languages
+- [Find products](docs/guides/find-products.md): see what a shop has about a product, and why one is missing
 - [Control access](docs/guides/control-access.md)
 - [Read the audit record](docs/guides/read-the-audit-record.md)
 - [Work in the background](docs/guides/work-in-the-background.md): jobs that may be slow or fail

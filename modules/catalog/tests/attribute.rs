@@ -212,7 +212,7 @@ async fn a_renamed_choice_keeps_its_products(db: PgPool) {
     assert_eq!(same.version, Version::new(2));
     assert_eq!(
         attribute_changes(&shop, ids[4]).await,
-        ["created", "edited"]
+        ["created", "edited", "visibility_changed"]
     );
     let old = json!({"id": ids[4].to_string(), "version": "1", "name": "Old"});
     let refused = shop.run::<EditAttribute>(old).await.unwrap_err();

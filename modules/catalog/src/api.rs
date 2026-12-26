@@ -27,6 +27,10 @@ pub use crate::load::images::LoadImage;
 pub use crate::load::places::LoadSpecial;
 pub use crate::load::{LoadState, LoadVariant};
 pub use crate::product::{OptionValue, Product, ProductOption, State, Variant};
+pub use crate::shop::{
+    Look, ShopCategory, ShopChanges, ShopProduct, ShopVariant, next_active_products, shop_changes,
+    shop_products,
+};
 pub use crate::special::SpecialValues;
 
 pub const VIEW: Permission = Permission::new("catalog.view", "See products, also drafts");

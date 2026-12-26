@@ -1,9 +1,10 @@
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeSet, HashMap, HashSet};
 
 use ecomminux_kernel::access::Access;
 use ecomminux_kernel::command::{Command, CommandError, Problems, Tx};
 use serde::{Deserialize, Serialize};
 
+use super::PRODUCT;
 use super::category::{CATEGORY, ChangedCategory};
 use crate::api::EDIT;
 use crate::category::{Position, Target, store};
@@ -90,11 +91,18 @@ impl Command for PlaceProducts {
         // A product that moves is taken out first, so that its old place is free.
         remove.extend(put.iter().copied().filter(is_inside));
         store::remove_products(tx.db(), id, remove).await?;
+        let mut have_others_moved = false;
         if !put.is_empty() {
             let target = target.unwrap_or(Target::Last);
-            store::add_products(tx.db(), id, put, target).await?;
+            have_others_moved = store::add_products(tx.db(), id, put, target).await?;
+        }
+        for product in put.iter().chain(remove.iter()).collect::<BTreeSet<_>>() {
+            tx.record(PRODUCT, *product, "categories_changed");
         }
         tx.record(CATEGORY, id, "products_changed");
+        if have_others_moved {
+            tx.record(CATEGORY, id, "places_changed");
+        }
         Ok(ChangedCategory { id })
     }
 }

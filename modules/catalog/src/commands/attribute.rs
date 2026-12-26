@@ -185,6 +185,9 @@ impl Command for EditAttribute {
             label::store::forget_choices(tx.db(), id, &removed).await?;
         }
         tx.record(ATTRIBUTE, id, action);
+        if after.public != before.public {
+            tx.record(ATTRIBUTE, id, "visibility_changed");
+        }
         Ok(SavedAttribute { id, version: next })
     }
 }
