@@ -10,17 +10,21 @@ publish.workspace = true
 [dependencies]
 bytes.workspace = true
 ecomminux-kernel.workspace = true
+fast_image_resize.workspace = true
 futures-util.workspace = true
 getrandom.workspace = true
+image.workspace = true
 imagesize.workspace = true
 kamadak-exif.workspace = true
+moxcms.workspace = true
 object_store.workspace = true
 reqwest.workspace = true
 rustls.workspace = true
 sha2.workspace = true
 thiserror.workspace = true
-tokio = { workspace = true, features = ["fs", "io-util", "sync", "time"] }
+tokio = { workspace = true, features = ["fs", "io-util", "rt", "sync", "time"] }
 tracing.workspace = true
+webp.workspace = true
 
 [dev-dependencies]
 ecomminux-http.workspace = true

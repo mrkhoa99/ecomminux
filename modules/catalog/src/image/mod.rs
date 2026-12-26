@@ -1,5 +1,6 @@
 //! The images of a product, and which of them a variant gets. The database is only in `store`.
 
+pub(crate) mod copies;
 pub(crate) mod store;
 
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};

@@ -2,13 +2,16 @@
 //!
 //! A file is sent first, and a command then uses it. What nothing uses for a day is removed.
 
+mod copies;
 mod kind;
 mod steps;
 
 use serde::Serialize;
+use sqlx::types::Json;
 
 use crate::command::{CommandError, Database, Problems, Tx};
 
+pub use copies::{FileCopy, MakeCopies, Making};
 pub use kind::{Accept, FileKind, FileType, LARGEST_FILE, MB};
 pub use steps::{KEEP_UNUSED, StoredFile, Unfinished, Unused};
 
@@ -29,6 +32,9 @@ pub struct File {
     pub width: Option<i32>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub height: Option<i32>,
+    /// Of an image, from small to large. Empty until they are ready.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub copies: Vec<FileCopy>,
 }
 
 #[derive(sqlx::FromRow)]
@@ -41,6 +47,8 @@ struct Row {
     size: i64,
     width: Option<i32>,
     height: Option<i32>,
+    #[sqlx(default)]
+    copies: Option<Json<Vec<FileCopy>>>,
 }
 
 impl From<Row> for File {
@@ -53,6 +61,7 @@ impl From<Row> for File {
             size: row.size,
             width: row.width,
             height: row.height,
+            copies: row.copies.map(|copies| copies.0).unwrap_or_default(),
         }
     }
 }
@@ -115,7 +124,11 @@ impl Database {
     /// asks, so ask only for files of records that the caller may see.
     pub async fn files(&self, ids: &[i64]) -> Result<Vec<File>, CommandError> {
         let rows: Vec<Row> = sqlx::query_as(
-            "SELECT id, key, name, type, size, width, height
+            "SELECT id, key, name, type, size, width, height, (
+                 SELECT json_agg(json_build_object(
+                     'address', '/files/' || c.key, 'width', c.width, 'height', c.height
+                 ) ORDER BY c.width)
+                 FROM kernel.file c WHERE c.copy_of = file.id) AS copies
              FROM unnest($1::bigint[]) WITH ORDINALITY AS wanted (id, place)
              JOIN kernel.file USING (id) WHERE state = 'sent' ORDER BY place",
         )

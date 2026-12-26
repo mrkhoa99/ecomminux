@@ -4,11 +4,13 @@
 mod followers;
 mod jobs;
 
+use std::sync::Arc;
 use std::time::Duration;
 
 use ecomminux_kernel::Registry;
 use ecomminux_kernel::change::Follower;
 use ecomminux_kernel::command::Database;
+use ecomminux_kernel::file::MakeCopies;
 use ecomminux_kernel::job::JobKind;
 use tokio::sync::watch;
 use tokio::task::JoinSet;
@@ -25,6 +27,7 @@ pub struct Worker {
     database: Database,
     jobs: Vec<JobKind>,
     followers: Vec<Follower>,
+    images: Option<Arc<dyn MakeCopies>>,
     keep: Duration,
 }
 
@@ -36,8 +39,16 @@ impl Worker {
             database,
             jobs: registry.jobs().to_vec(),
             followers: registry.followers().to_vec(),
+            images: None,
             keep: KEEP,
         }
+    }
+
+    /// For jobs that make smaller copies of images.
+    #[must_use]
+    pub fn with_images(self, images: Arc<dyn MakeCopies>) -> Self {
+        let images = Some(images);
+        Self { images, ..self }
     }
 
     /// For tests: a crash is noticed after this time, and not after a minute.

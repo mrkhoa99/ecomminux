@@ -83,7 +83,7 @@ async fn staff_choose_the_images_and_their_order(db: PgPool) {
     assert_eq!(first["height"], 600);
     assert_eq!(first["type"], "image/jpeg");
     assert_eq!(first["text"], Value::Null);
-    let main = json!({"address": first["address"], "width": 800, "height": 600, "text": null});
+    let main = json!({"address": first["address"], "width": 800, "height": 600, "copies": [], "text": null});
     let list = shop.get("/products").await;
     assert_eq!(list["items"][0]["image"], main);
 

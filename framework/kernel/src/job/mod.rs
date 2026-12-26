@@ -16,6 +16,7 @@ use serde_json::Value;
 
 use crate::access::{Access, Caller};
 use crate::command::{Command, CommandError, Database, Problems, Tx};
+use crate::file::{FileKind, MakeCopies};
 
 pub use look::{GivenUpJob, JobStatus};
 pub use steps::{Failure, TakenJob};
@@ -51,6 +52,7 @@ pub trait Job: Serialize + DeserializeOwned + Send + Sync + 'static {
 #[derive(Debug)]
 pub struct Work {
     database: Database,
+    images: Option<Arc<dyn MakeCopies>>,
     kind: &'static str,
     id: i64,
     attempts: i32,
@@ -72,6 +74,20 @@ impl Work {
     /// The platform, with the name of the job.
     pub fn caller(&self) -> Caller {
         Caller::system(self.kind)
+    }
+
+    /// Makes smaller copies of an image with these widths, for
+    /// [`Tx::connect_copies`](crate::command::Tx::connect_copies). Returns their IDs, or nothing if the
+    /// image is gone, moves, is damaged or has a type without copies. `kind` must accept WebP.
+    pub async fn make_copies(
+        &self,
+        kind: &FileKind,
+        file: i64,
+        widths: &[u32],
+    ) -> Result<Vec<i64>, CommandError> {
+        let images = self.images.as_deref();
+        let images = images.ok_or_else(|| CommandError::internal("the worker has no files"))?;
+        images.make(self, kind, file, widths).await
     }
 
     /// Runs a command and ends the job, both or nothing. So the command counts exactly once, also if a

@@ -57,7 +57,7 @@ impl FileKind {
 
     /// The type of a file that starts with these bytes, or `None` if this kind does not accept it.
     pub fn accepts(&self, start: &[u8]) -> Option<FileType> {
-        let found = FileType::find(start);
+        let found = FileType::of(start);
         let accepted = self.types.contains(&found) || self.types.contains(&FileType::Any);
         accepted.then_some(found)
     }
@@ -86,7 +86,8 @@ impl FileType {
     /// How many bytes [`FileKind::accepts`] looks at.
     pub const START: usize = 32;
 
-    fn find(start: &[u8]) -> Self {
+    /// The type of a file that starts with these bytes.
+    pub fn of(start: &[u8]) -> Self {
         match start {
             [0xFF, 0xD8, 0xFF, ..] => Self::Jpeg,
             [0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A, ..] => Self::Png,
@@ -176,6 +177,12 @@ pub struct Accept {
     may_read: Option<MayRead>,
 }
 
+impl fmt::Debug for Accept {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "Accept({})", self.kind.name)
+    }
+}
+
 impl Accept {
     /// Anybody can read the files, and browsers can keep them.
     pub fn public(kind: FileKind) -> Self {
@@ -254,7 +261,7 @@ mod tests {
             (b" \x89PNG\r\n\x1a\n", FileType::Any),
         ];
         for (start, expected) in cases {
-            assert_eq!(FileType::find(start), expected, "{start:?}");
+            assert_eq!(FileType::of(start), expected, "{start:?}");
         }
     }
 

@@ -17,6 +17,8 @@ sqlx.workspace = true
 axum.workspace = true
 ecomminux-files.workspace = true
 ecomminux-http.workspace = true
+ecomminux-worker.workspace = true
+futures-util.workspace = true
 tokio = { workspace = true, features = ["macros", "rt-multi-thread", "sync", "time"] }
 tower.workspace = true
 

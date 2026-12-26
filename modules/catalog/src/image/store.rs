@@ -221,3 +221,48 @@ pub(crate) async fn main_images(
 pub(crate) fn by_id(files: Vec<File>) -> HashMap<i64, File> {
     files.into_iter().map(|file| (file.id, file)).collect()
 }
+
+/// Some products with images, after this one.
+pub(crate) async fn with_images(
+    db: impl PgExecutor<'_>,
+    after: i64,
+    limit: i64,
+) -> Result<Vec<i64>, CommandError> {
+    let sql = "SELECT DISTINCT product_id FROM catalog.product_image WHERE product_id > $1
+               ORDER BY product_id LIMIT $2";
+    let products = sqlx::query_scalar(sql).bind(after).bind(limit);
+    Ok(products.fetch_all(db).await?)
+}
+
+/// The files of the images for which nobody has asked for these copies yet. Marks them, so the next one
+/// who asks does not get them again.
+pub(crate) async fn without_copies(
+    db: &mut PgConnection,
+    products: &[i64],
+    recipe: i32,
+) -> Result<Vec<i64>, CommandError> {
+    // Whoever changes images locks the product first.
+    sqlx::query("SELECT FROM catalog.product WHERE id = ANY ($1) ORDER BY id FOR UPDATE")
+        .bind(products)
+        .execute(&mut *db)
+        .await?;
+    let mut files: Vec<i64> = sqlx::query_scalar(
+        "UPDATE catalog.product_image SET copies_asked = $2
+         WHERE product_id = ANY ($1) AND copies_asked <> $2 RETURNING file_id",
+    )
+    .bind(products)
+    .bind(recipe)
+    .fetch_all(db)
+    .await?;
+    files.sort_unstable();
+    files.dedup();
+    Ok(files)
+}
+
+pub(crate) async fn products_with(
+    db: &mut PgConnection,
+    file: i64,
+) -> Result<Vec<i64>, CommandError> {
+    let sql = "SELECT product_id FROM catalog.product_image WHERE file_id = $1 ORDER BY product_id";
+    Ok(sqlx::query_scalar(sql).bind(file).fetch_all(db).await?)
+}
