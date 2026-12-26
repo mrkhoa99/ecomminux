@@ -11,7 +11,7 @@ use std::sync::atomic::{AtomicBool, AtomicI64, Ordering};
 use catalog::api::{
     AddCategory, AddLanguage, AddMarket, AddProductType, DeleteCategory, EditCategory,
     EditLanguage, EditMarket, EditProduct, EditProductType, MoveCategory, PlaceProducts,
-    RemoveLanguage, SetOffers, SetSpecialValues, TranslateAttribute, TranslateCategory,
+    RemoveLanguage, SetImages, SetOffers, SetSpecialValues, TranslateAttribute, TranslateCategory,
     TranslateWords,
 };
 use ecomminux_kernel::command::CommandError;
@@ -1203,4 +1203,198 @@ async fn no_translation_is_lost(db: PgPool) {
     // Every number comes equally often, because no change was built on an old one.
     assert_eq!(counts, [[25; 8]; 3]);
     assert!(edits > 10, "{edits}");
+}
+
+/// 10 callers count together in the text of an image and move it. Others edit the product, and must
+/// never be refused.
+#[sqlx::test]
+async fn no_change_of_images_is_lost(db: PgPool) {
+    let shop = Arc::new(shop(&db).await);
+    let id = shop.create(support::book("a")).await.unwrap().id;
+    let files = [shop.photo().await, shop.photo().await].map(|file| file.to_string());
+    let images = json!([{"file": files[0], "text": "0"}, {"file": files[1], "text": "0"}]);
+    shop.set_images(id, images).await.unwrap();
+    let stop = Arc::new(AtomicBool::new(false));
+    let editor = {
+        let (shop, stop) = (Arc::clone(&shop), Arc::clone(&stop));
+        tokio::spawn(async move {
+            let mut n = 0;
+            while !stop.load(Ordering::Relaxed) {
+                n += 1;
+                let name = json!({"name": format!("Name {n}")});
+                shop.edit(id, name).await.unwrap();
+            }
+            n
+        })
+    };
+    let workers: Vec<_> = (0..10)
+        .map(|_| {
+            let shop = Arc::clone(&shop);
+            tokio::spawn(async move {
+                let (mut saved, mut refused) = (0, 0);
+                while saved < 30 {
+                    let read = shop.get(&format!("/products/{id}/images")).await;
+                    let mut items = read["items"].as_array().unwrap().clone();
+                    items.reverse();
+                    let images = items.iter().map(|image| {
+                        let count: i64 = image["text"].as_str().unwrap().parse().unwrap();
+                        json!({"id": image["id"], "text": (count + 1).to_string()})
+                    });
+                    let images: Vec<_> = images.collect();
+                    let json =
+                        json!({"id": id.to_string(), "version": read["version"], "images": images});
+                    match shop.run::<SetImages>(json).await {
+                        Ok(_) => saved += 1,
+                        Err(error) => {
+                            assert_eq!(error.kind(), "conflict");
+                            refused += 1;
+                        }
+                    }
+                }
+                refused
+            })
+        })
+        .collect();
+    let mut refused = 0;
+    for worker in workers {
+        refused += worker.await.unwrap();
+    }
+    stop.store(true, Ordering::Relaxed);
+    let edits = editor.await.unwrap();
+    println!("refused: {refused}, edits: {edits}");
+    let read = shop.get(&format!("/products/{id}/images")).await;
+    assert_eq!(read["version"], "302");
+    for image in read["items"].as_array().unwrap() {
+        assert_eq!(image["text"], "300");
+    }
+    assert!(refused > 0 && edits > 10, "{refused} {edits}");
+}
+
+/// SC-003: callers change images, while option values and languages go away and files are cleaned.
+#[sqlx::test]
+async fn no_image_points_to_something_that_is_gone(db: PgPool) {
+    let shop = Arc::new(shop(&db).await);
+    add_languages(&shop, &["en", "de"]).await;
+    let mut products = Vec::new();
+    for n in 0..3 {
+        let product = json!({
+            "name": "Shirt", "options": [{"name": "Colour", "values": ["Red", "Blue"]}],
+            "variants": [{"sku": format!("{n}"), "values": {"Colour": "Red"}}],
+        });
+        products.push(shop.create(product).await.unwrap().id);
+    }
+    let stop = Arc::new(AtomicBool::new(false));
+    let workers: Vec<_> = (0..10_u64)
+        .map(|worker| {
+            let (shop, stop) = (Arc::clone(&shop), Arc::clone(&stop));
+            let products = products.clone();
+            tokio::spawn(async move {
+                let mut state = worker + 1;
+                // Saved, refused because of another change, and refused because something is gone.
+                let mut counts = [0; 3];
+                while !stop.load(Ordering::Relaxed) {
+                    let id = products[random(&mut state, 3)];
+                    let product = shop.read(id).await;
+                    let values = product["options"][0]["values"].as_array().unwrap();
+                    let value = &values[random(&mut state, values.len())]["id"];
+                    let mut images: Vec<_> = product["images"]["items"]
+                        .as_array()
+                        .unwrap()
+                        .iter()
+                        .map(|image| json!({"id": image["id"]}))
+                        .collect();
+                    let place = random(&mut state, images.len() + 1);
+                    images.rotate_left(place);
+                    images.truncate(random(&mut state, 5));
+                    let text = json!({"de": if random(&mut state, 3) == 0 { "Text" } else { "" }});
+                    let mut new =
+                        json!({"file": shop.photo().await.to_string(), "linked_to": [value]});
+                    if random(&mut state, 2) == 0 {
+                        new["translations"] = text;
+                    }
+                    images.push(new);
+                    let version = &product["images"]["version"];
+                    let json = json!({"id": id.to_string(), "version": version, "images": images});
+                    match shop.run::<SetImages>(json).await {
+                        Ok(_) => counts[0] += 1,
+                        Err(CommandError::Conflict(_)) => counts[1] += 1,
+                        error => {
+                            for (_, code) in support::problems(error) {
+                                // The clean-up below takes files that are only a moment old.
+                                assert!(
+                                    ["unknown", "invalid", "not_found"].contains(&code),
+                                    "{code}"
+                                );
+                            }
+                            counts[2] += 1;
+                        }
+                    }
+                }
+                counts
+            })
+        })
+        .collect();
+    let (mut removed, mut in_use, mut languages, mut cleaned) = (0, 0, 0, 0);
+    for n in 0..150 {
+        // The last colour goes away, and a new one comes.
+        let id = products[n % 3];
+        let mut options = shop.read(id).await["options"].clone();
+        let values = options[0]["values"].as_array_mut().unwrap();
+        values.pop();
+        values.push(json!({"value": format!("Colour {n}")}));
+        match shop.edit(id, json!({"options": options})).await {
+            Ok(_) => removed += 1,
+            error => {
+                assert_eq!(support::problems(error), [("options".to_owned(), "in_use")]);
+                in_use += 1;
+                shop.set_images(id, json!([])).await.ok();
+            }
+        }
+        if n % 5 == 0 {
+            let list = shop.get("/languages").await;
+            let german = &list["items"][1]["id"];
+            match shop.run::<RemoveLanguage>(json!({"id": german})).await {
+                Ok(_) => {
+                    languages += 1;
+                    add_languages(&shop, &["de"]).await;
+                }
+                error => assert_eq!(support::problems(error)[0].1, "in_use"),
+            }
+        }
+        let old = "UPDATE kernel.file SET unused_since = 'epoch' WHERE unused_since IS NOT NULL
+                   AND state = 'sent' AND id % 3 = 0";
+        sqlx::query(old).execute(&db).await.unwrap();
+        let files = shop.database.take_unused_files().await.unwrap();
+        cleaned += files.len();
+        let files: Vec<_> = files.iter().map(|file| file.id).collect();
+        shop.database.forget_files(&files).await.unwrap();
+        let wrong: i64 = sqlx::query_scalar(
+            "SELECT (SELECT count(*) FROM catalog.product_image i
+                     LEFT JOIN kernel.file f ON f.id = i.file_id AND f.state = 'sent' AND f.uses = 1
+                     WHERE f.id IS NULL)
+                 + (SELECT count(*) FROM kernel.file f WHERE uses > 0
+                     AND NOT EXISTS (SELECT FROM catalog.product_image WHERE file_id = f.id))
+                 + (SELECT count(*) FROM catalog.image_link l
+                     JOIN catalog.product_image i ON i.id = l.image_id
+                     JOIN catalog.option_value v ON v.id = l.value_id
+                     JOIN catalog.product_option o ON o.id = v.option_id
+                     WHERE o.product_id <> i.product_id)",
+        )
+        .fetch_one(&db)
+        .await
+        .unwrap();
+        assert_eq!(wrong, 0);
+    }
+    stop.store(true, Ordering::Relaxed);
+    let mut counts = [0; 3];
+    for worker in workers {
+        for (all, own) in counts.iter_mut().zip(worker.await.unwrap()) {
+            *all += own;
+        }
+    }
+    println!(
+        "{counts:?}, values: {removed} removed, {in_use} in use, languages: {languages}, files: {cleaned}"
+    );
+    assert!(counts.iter().all(|n| *n > 0), "{counts:?}");
+    assert!([removed, in_use, languages, cleaned].iter().all(|n| *n > 0));
 }

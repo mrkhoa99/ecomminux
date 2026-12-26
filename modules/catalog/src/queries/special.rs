@@ -5,6 +5,7 @@ use ecomminux_kernel::command::{CommandError, Version};
 use serde::{Deserialize, Serialize};
 
 use super::NoFilters;
+use super::image::{ShownImages, Texts, images_of};
 use crate::attribute::{self, AttributeKind, AttributeValues};
 use crate::label::{self, ShownLabel};
 use crate::language::{self, Language};
@@ -41,6 +42,7 @@ pub(crate) struct ProductForReader {
     options: Vec<ProductOption>,
     /// The names of the attributes that have a value.
     labels: BTreeMap<String, ShownLabel>,
+    images: ShownImages,
 }
 
 /// What a reader gets, and where each value comes from.
@@ -61,6 +63,8 @@ pub(crate) async fn values_of_product(
         }
     }
     found.into_problems().into_result()?;
+    let texts = Texts::For(language.map(|language| language.code.as_str()));
+    let images = images_of(&db, input.id, texts).await?;
     let language = language.map(|language| language.id);
     let mut values = store::for_reader(db.read(), input.id, input.channel, language).await?;
     let special = values.special.iter().map(|special| &special.attributes);
@@ -83,6 +87,7 @@ pub(crate) async fn values_of_product(
         values,
         options,
         labels,
+        images,
     })
 }
 

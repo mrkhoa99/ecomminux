@@ -4,15 +4,17 @@ use ecomminux_kernel::api::{Endpoint, Method};
 use crate::api::{
     AddAttribute, AddCategory, AddChannel, AddLanguage, AddMarket, AddProductType, CreateProduct,
     DeleteCategory, EditAttribute, EditCategory, EditChannel, EditLanguage, EditMarket,
-    EditProduct, EditProductType, MoveCategory, PlaceProducts, RemoveLanguage, SetOffers,
-    SetProductState, SetSpecialValues, TranslateAttribute, TranslateCategory, TranslateWords, VIEW,
+    EditProduct, EditProductType, MoveCategory, PlaceProducts, RemoveLanguage, SetImages,
+    SetOffers, SetProductState, SetSpecialValues, TranslateAttribute, TranslateCategory,
+    TranslateWords, VIEW,
 };
 use crate::queries::{
-    categories_of_product, category_tree, list_attributes, list_category_products,
-    list_channel_products, list_channels, list_delivery_kinds, list_languages, list_markets,
-    list_product_types, list_products, list_special_values, list_untranslated_labels, list_words,
-    offers_of_product, one_attribute, one_category, one_product, one_product_type, one_word,
-    translations_of_attribute, translations_of_category, values_of_product,
+    categories_of_product, category_tree, images_of_product, list_attributes,
+    list_category_products, list_channel_products, list_channels, list_delivery_kinds,
+    list_languages, list_markets, list_product_types, list_products, list_special_values,
+    list_untranslated_labels, list_words, offers_of_product, one_attribute, one_category,
+    one_product, one_product_type, one_word, translations_of_attribute, translations_of_category,
+    values_of_product,
 };
 
 pub(crate) fn all() -> Vec<Endpoint> {
@@ -23,6 +25,8 @@ pub(crate) fn all() -> Vec<Endpoint> {
         Endpoint::command::<SetProductState>(Method::Put, "/products/{id}/state"),
         Endpoint::read("/products/{id}", view, one_product),
         Endpoint::list("/products", view, list_products),
+        Endpoint::command::<SetImages>(Method::Put, "/products/{id}/images"),
+        Endpoint::read("/products/{id}/images", view, images_of_product),
         Endpoint::read("/products/{id}/categories", view, categories_of_product),
         Endpoint::command::<AddCategory>(Method::Post, "/categories"),
         Endpoint::command::<EditCategory>(Method::Patch, "/categories/{id}"),

@@ -299,7 +299,7 @@ mod tests {
     async fn file(database: &Database, kind: &FileKind) -> i64 {
         let file = database.begin_file(&TEST, kind, "a").await.unwrap();
         database
-            .finish_file(&TEST, file.id, "image/png", 9, &[7; 32])
+            .finish_file(&TEST, file.id, "image/png", 9, &[7; 32], None)
             .await
             .unwrap()
             .id

@@ -2,6 +2,7 @@ use ecomminux_kernel::api::{Page, PageRequest, Read};
 use ecomminux_kernel::command::CommandError;
 use serde::{Deserialize, Serialize};
 
+use super::image::add_main_images;
 use super::{ListedProduct, NoFilters, OneRecord, language_of_reader};
 use crate::api::OfferSetting;
 use crate::market::{Channel, Market, store};
@@ -45,7 +46,7 @@ pub(crate) async fn list_channel_products(
     let language = language_of_reader(&read.database, input.language.as_deref()).await?;
     // The names are looked up only for this page. The order is the same as in
     // `special::ForReader::choose`.
-    let products: Vec<ListedProduct> = sqlx::query_as(
+    let mut products: Vec<ListedProduct> = sqlx::query_as(
         "SELECT page.id, coalesce((
              SELECT s.name FROM catalog.special_value s
              WHERE s.product_id = page.id AND s.name IS NOT NULL
@@ -74,6 +75,7 @@ pub(crate) async fn list_channel_products(
     if products.is_empty() {
         store::channel(read.database.read(), input.id).await?;
     }
+    add_main_images(&read.database, &mut products, language).await?;
     Ok(Page::new(products, &page, |product| product.id))
 }
 

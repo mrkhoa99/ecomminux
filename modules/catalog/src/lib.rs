@@ -6,6 +6,7 @@ mod category;
 mod commands;
 mod delivery;
 mod endpoints;
+mod image;
 mod label;
 mod language;
 mod market;
@@ -17,6 +18,7 @@ mod store;
 
 use ecomminux_kernel::access::Permission;
 use ecomminux_kernel::api::Endpoint;
+use ecomminux_kernel::file::Accept;
 use ecomminux_kernel::hook::Place;
 use ecomminux_kernel::{Migrator, Module};
 
@@ -38,6 +40,9 @@ impl Module for Catalog {
     }
     fn endpoints(&self) -> Vec<Endpoint> {
         endpoints::all()
+    }
+    fn file_kinds(&self) -> Vec<Accept> {
+        vec![Accept::public(api::PRODUCT_IMAGE)]
     }
     fn places(&self) -> Vec<Place> {
         vec![

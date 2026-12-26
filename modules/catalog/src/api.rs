@@ -2,6 +2,7 @@
 
 use ecomminux_kernel::access::Permission;
 use ecomminux_kernel::command::CommandError;
+use ecomminux_kernel::file::{FileKind, FileType, MB};
 use ecomminux_kernel::hook::CheckPlace;
 use sqlx::postgres::PgExecutor;
 
@@ -13,10 +14,11 @@ pub use crate::commands::{
     AddAttribute, AddCategory, AddChannel, AddLanguage, AddMarket, AddProductType, ChangedCategory,
     ChangedOffers, CreateProduct, DeleteCategory, EditAttribute, EditCategory, EditChannel,
     EditLanguage, EditMarket, EditOption, EditProduct, EditProductType, EditValue, EditVariant,
-    MoveCategory, NewOption, NewVariant, NewWord, OfferSetting, PlaceProducts, RemoveLanguage,
-    RemovedLanguage, SavedAttribute, SavedCategory, SavedLanguage, SavedPlace, SavedProduct,
-    SavedProductType, SavedSpecialValues, SavedTranslation, SavedWord, SavedWords, SetOffers,
-    SetProductState, SetSpecialValues, TranslateAttribute, TranslateCategory, TranslateWords,
+    ImageChange, MoveCategory, NewOption, NewVariant, NewWord, OfferSetting, PlaceProducts,
+    RemoveLanguage, RemovedLanguage, SavedAttribute, SavedCategory, SavedImages, SavedLanguage,
+    SavedPlace, SavedProduct, SavedProductType, SavedSpecialValues, SavedTranslation, SavedWord,
+    SavedWords, SetImages, SetOffers, SetProductState, SetSpecialValues, TranslateAttribute,
+    TranslateCategory, TranslateWords,
 };
 pub use crate::delivery::{
     DeliveryKind, DeliveryKinds, Shipped, add_delivery_kind, delivery_kinds,
@@ -45,6 +47,20 @@ pub const MANAGE_CATEGORIES: Permission = Permission::new(
 pub const MANAGE_MARKETS: Permission = Permission::new(
     "catalog.manage_markets",
     "Add, change, open and close markets and channels, and manage languages",
+);
+
+/// An image of a product. Everybody can see it. The largest photos of cameras fit too.
+pub const PRODUCT_IMAGE: FileKind = FileKind::new(
+    "catalog.product_image",
+    &EDIT,
+    &[
+        FileType::Jpeg,
+        FileType::Png,
+        FileType::WebP,
+        FileType::Avif,
+        FileType::Gif,
+    ],
+    20 * MB,
 );
 
 /// Other modules can refuse a product here. They get the product as it would be after the change.
