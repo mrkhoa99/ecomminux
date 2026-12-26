@@ -229,10 +229,9 @@ const FOR_SHOPPERS: &str = "
     INSERT INTO catalog.category_product SELECT 500, n, n FROM generate_series(1, COUNT) n;
     ANALYZE;";
 
-#[sqlx::test]
-#[ignore = "a measurement"]
-async fn lists_are_fast(db: PgPool) {
-    let shop = shop(&db).await;
+/// An open shop with its index, and how many products it has.
+async fn for_shoppers(db: &PgPool) -> (Shop, String) {
+    let shop = shop(db).await;
     let count = std::env::var("ECOMMINUX_TEST_PRODUCTS").unwrap_or("200000".to_owned());
     shop.sql(&(PRODUCTS.to_owned() + FOR_SHOPPERS).replace("COUNT", &count))
         .await;
@@ -241,7 +240,13 @@ async fn lists_are_fast(db: PgPool) {
     let size = "SELECT sum(pg_total_relation_size(c.oid))::bigint / 1000000 FROM pg_class c
         WHERE relnamespace = 'search'::regnamespace AND relkind = 'r'";
     println!("size: {} MB", shop.number(size).await);
+    (shop, count)
+}
 
+#[sqlx::test]
+#[ignore = "a measurement"]
+async fn lists_are_fast(db: PgPool) {
+    let (shop, count) = for_shoppers(&db).await;
     let mut slowest = Duration::ZERO;
     let mut usual = Vec::new();
     // Those that are not usual only count for SC-002.
@@ -344,5 +349,85 @@ async fn lists_are_fast(db: PgPool) {
     if count == "200000" {
         assert!(most < Duration::from_millis(50), "SC-001");
         assert!(slowest < Duration::from_secs(2), "SC-002");
+    }
+}
+
+#[sqlx::test]
+#[ignore = "a measurement"]
+async fn counts_are_fast(db: PgPool) {
+    let (shop, count) = for_shoppers(&db).await;
+    // One product of 40.
+    let sql = "INSERT INTO search.product_category
+        SELECT slot, product_id, 600, product_id FROM search.product_category
+        WHERE category_id = 500 AND product_id % 40 = 0;
+        ANALYZE search.product_category";
+    shop.sql(sql).await;
+    let mut slowest = Duration::ZERO;
+    let mut usual = Vec::new();
+    let ranges: Vec<_> = (1..50).map(|n| format!("{n}000..{n}000.5")).collect();
+    let dates: Vec<_> = (30..79)
+        .map(|n| format!("20{n}-01-01..20{n}-02-01"))
+        .collect();
+    let many = format!(
+        "&category=500&words=w&attributes=a2:0..,{};a3:2000-01-01..,{};a4:true,false&options=Size:S,M,L",
+        ranges.join(","),
+        dates.join(",")
+    );
+    for (is_usual, what, more) in [
+        (
+            false,
+            "everything in 100 ranges, and all else",
+            many.as_str(),
+        ),
+        (true, "a category with 1 of 40", "&category=600"),
+        (true, "and a size", "&category=600&options=Size:M"),
+        (true, "and a choice", "&category=600&attributes=a1:c40,c80"),
+        (true, "and a number", "&category=600&attributes=a2:10..500"),
+        (
+            true,
+            "and four filters",
+            "&category=600&attributes=a1:c40,c80;a2:10..900;a4:true&options=Size:M",
+        ),
+        (true, "a rare word", "&words=word77"),
+        (true, "nothing", "&words=nothing"),
+        (false, "a common word", "&words=red"),
+        (false, "a category with half", "&category=1"),
+        (
+            false,
+            "and four filters",
+            "&category=1&attributes=a1:c5,c6;a2:10..900;a4:true&options=Size:M",
+        ),
+        (false, "everything", ""),
+        (false, "everything in a size", "&options=Size:M"),
+        (
+            false,
+            "everything in all sizes, and all else",
+            "&category=500&words=w&attributes=a2:0..;a3:2000-01-01..;a4:true,false&options=Size:S,M,L",
+        ),
+    ] {
+        let mut times = Vec::new();
+        let mut products = 0;
+        for _ in 0..if is_usual { 20 } else { 5 } {
+            let address = format!("/search/filters?channel=1{more}");
+            let begin = Instant::now();
+            let (status, answer) = shop.get(None, &address).await;
+            times.push(begin.elapsed());
+            assert_eq!(status, 200, "{answer}");
+            products = answer["products"].as_i64().unwrap();
+        }
+        times.sort();
+        let (middle, last) = (times[times.len() / 2], times[times.len() - 1]);
+        println!("{middle:>9.1?} {last:>9.1?}  {products:>6}  {what}");
+        slowest = slowest.max(last);
+        if is_usual {
+            usual.extend(times);
+        }
+    }
+    usual.sort();
+    let most = usual[usual.len() * 95 / 100];
+    println!("95 of 100 usual requests: {most:?}, slowest of all: {slowest:?}");
+    if count == "200000" {
+        assert!(most < Duration::from_millis(300), "SC-001");
+        assert!(slowest < Duration::from_secs(3), "SC-002");
     }
 }

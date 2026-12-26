@@ -65,7 +65,7 @@ The folders are described in [Project structure](../docs/guides/project-structur
 | X1 | [Product index](025-product-index/spec.md) | An edited product is updated in the index without a rebuild | C2, C3, C4, C5, F16 | done |
 | X2 | [Full product rebuild](026-full-product-rebuild/spec.md) | A rebuild of a large catalog finishes while shoppers read and staff edit | X1 | done |
 | X3 | [Search and filters](027-search-filters/spec.md) | A shopper can search, filter, sort and page | X1, F9 | done |
-| X5 | Filter counts | A shopper sees which values can be chosen, and how many products each one has | X3 | planned |
+| X5 | [Filter counts](028-filter-counts/spec.md) | A shopper sees which values can be chosen, and how many products each one has | X3 | done |
 | X4 | Response cache | An edit clears only the pages that show that product | X1, F9, F15 | planned |
 
 ## Stage 3: price, stock and customers

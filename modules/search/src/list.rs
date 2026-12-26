@@ -3,18 +3,13 @@
 use std::fmt;
 use std::str::FromStr;
 
-use catalog::api::{MainImage, main_images, open_channel, public_attributes};
+use catalog::api::{MainImage, main_images};
 use ecomminux_kernel::api::{Page, PageRequest, Read};
 use ecomminux_kernel::command::{CommandError, Problems};
 use serde::{Deserialize, Serialize};
 use sqlx::{Postgres, QueryBuilder};
 
-use crate::filter::{Filter, Filters, Range};
-use crate::index::Products;
-
-const LONGEST_SEARCH: usize = 100;
-/// Since this version, the index has words and filters.
-const VERSION: i32 = 2;
+use crate::wanted::{Fields, Wanted, add_filter, read_alone};
 
 #[derive(Deserialize)]
 pub(crate) struct ListProducts {
@@ -88,13 +83,7 @@ pub(crate) async fn list_products(
     page: PageRequest,
 ) -> Result<Page<ListedProduct>, CommandError> {
     let (database, input) = (&read.database, read.input);
-    let channel = open_channel(database, input.channel, input.language.as_deref()).await?;
     let mut problems = Problems::default();
-    let words = input.words.as_deref().map(str::trim);
-    let words = words.filter(|words| !words.is_empty());
-    let length = words.map_or(0, |words| words.chars().count());
-    let message = "Enter at most 100 characters";
-    problems.check(length <= LONGEST_SEARCH, "words", "too_long", message);
     let sort = match (input.sort, input.category) {
         (None, Some(_)) => Sort::Place,
         (None, None) => Sort::Newest,
@@ -111,49 +100,21 @@ pub(crate) async fn list_products(
         Sort::Name => page.after()?.map(Start::Name),
         Sort::Newest => page.after()?.map(Start::Newest),
     };
-    let mut filters = Filters::default();
-    if let Some(text) = &input.attributes {
-        // Asked every time, because a private one must not be a filter from the moment of the change.
-        let known = public_attributes(database.read()).await?;
-        filters.add_attributes(text, &known, &mut problems);
-    }
-    if let Some(text) = &input.options {
-        filters.add_options(text, &mut problems);
-    }
-    problems.into_result()?;
-
-    let slot = database.index_slot_since::<Products>(VERSION).await?;
-    let mut words_in_index = None;
-    if let Some(words) = words {
-        // As a value of its own, so that PostgreSQL sees how rare the words are.
-        let sql = "SELECT string_agg(quote_literal(word) || ':*', ' & ')
-                   FROM unnest((search.words_of($1))[1:10]) AS word";
-        words_in_index = sqlx::query_scalar(sql)
-            .bind(words)
-            .fetch_one(database.read())
-            .await?;
-        if words_in_index.is_none() {
-            return Ok(Page::new(Vec::new(), &page, |_| 0));
-        }
-    }
-    let list = List {
-        slot: slot.number(),
-        channel: channel.id,
-        language: channel.language.clone().unwrap_or_default(),
+    let fields = Fields {
+        channel: input.channel,
+        language: input.language,
         category: input.category,
-        words: words_in_index,
-        filters,
-        sort,
-        after,
-        limit: page.one_more(),
+        words: input.words,
+        attributes: input.attributes,
+        options: input.options,
     };
-    let mut query = list.query();
+    let (wanted, _) = Wanted::read(database, fields, problems).await?;
+    if wanted.finds_nothing() {
+        return Ok(Page::new(Vec::new(), &page, |_| 0));
+    }
+    let mut query = query(&wanted, sort, after, page.one_more());
     let mut db = database.read().begin().await?;
-    // PostgreSQL would often start more processes for a few products, or compile the query. That takes
-    // longer than reading them, and one visitor could keep several processors busy.
-    let alone = "SELECT set_config('max_parallel_workers_per_gather', '0', true),
-        set_config('jit', 'off', true)";
-    sqlx::query(alone).execute(&mut *db).await?;
+    read_alone(&mut db).await?;
     let rows: Vec<Row> = query
         .build_query_as()
         // PostgreSQL plans each request for its own values. A shared plan would be slow for most.
@@ -166,7 +127,7 @@ pub(crate) async fn list_products(
         value: row.sorted_by.clone(),
     });
     let ids: Vec<_> = rows.items.iter().map(|row| row.product_id).collect();
-    let mut images = main_images(database, &ids, &channel).await?;
+    let mut images = main_images(database, &ids, &wanted.channel).await?;
     let product = |row: Row| ListedProduct {
         id: row.product_id,
         name: row.name,
@@ -185,76 +146,31 @@ enum Start {
     Newest(After<String>),
 }
 
-/// A request without mistakes.
-struct List {
-    slot: i16,
-    channel: i64,
-    language: String,
-    category: Option<i64>,
-    /// As a query for PostgreSQL.
-    words: Option<String>,
-    filters: Filters,
-    sort: Sort,
-    after: Option<Start>,
-    limit: i64,
-}
-
-impl List {
-    fn query(self) -> QueryBuilder<Postgres> {
-        let mut sql = QueryBuilder::new("SELECT p.product_id, p.name, ");
-        sql.push(match self.sort {
-            Sort::Place => "c.place::text",
-            Sort::Name => "p.sort_name",
-            Sort::Newest => "NULL",
-        });
-        sql.push(" AS sorted_by FROM search.product p");
-        if let Some(category) = self.category {
-            sql.push(
-                " JOIN search.product_category c ON c.product_id = p.product_id AND c.slot = ",
-            )
-            .push_bind(self.slot)
-            .push(" AND c.category_id = ")
-            .push_bind(category);
-        }
-        sql.push(" WHERE p.slot = ")
-            .push_bind(self.slot)
-            .push(" AND p.channel_id = ")
-            .push_bind(self.channel)
-            .push(" AND p.language = ")
-            .push_bind(self.language);
-        if let Some(words) = self.words {
-            sql.push(" AND p.words @@ ")
-                .push_bind(words)
-                .push("::text::tsquery");
-        }
-        for filter in self.filters.for_product {
-            sql.push(" AND ");
-            add_filter(&mut sql, "p", filter);
-        }
-        if !self.filters.for_variant.is_empty() {
-            sql.push(
-                " AND EXISTS (SELECT FROM search.variant v
-                     WHERE v.product_id = p.product_id AND v.slot = ",
-            )
-            .push_bind(self.slot);
-            for filter in self.filters.for_variant {
-                sql.push(" AND ");
-                add_filter(&mut sql, "v", filter);
-            }
-            sql.push(")");
-        }
-        if let Some(after) = self.after {
-            add_after(&mut sql, after);
-        }
-        sql.push(match self.sort {
-            // Products without a place come last.
-            Sort::Place => " ORDER BY c.place, p.product_id",
-            Sort::Name => " ORDER BY p.sort_name, p.product_id",
-            Sort::Newest => " ORDER BY p.product_id DESC",
-        });
-        sql.push(" LIMIT ").push_bind(self.limit);
-        sql
+fn query(wanted: &Wanted, sort: Sort, after: Option<Start>, limit: i64) -> QueryBuilder<Postgres> {
+    let mut sql = QueryBuilder::new("SELECT p.product_id, p.name, ");
+    sql.push(match sort {
+        Sort::Place => "c.place::text",
+        Sort::Name => "p.sort_name",
+        Sort::Newest => "NULL",
+    });
+    sql.push(" AS sorted_by");
+    wanted.add_products(&mut sql);
+    for filter in &wanted.filters.for_product {
+        sql.push(" AND ");
+        add_filter(&mut sql, "p", filter);
     }
+    wanted.add_variant_filters(&mut sql);
+    if let Some(after) = after {
+        add_after(&mut sql, after);
+    }
+    sql.push(match sort {
+        // Products without a place come last.
+        Sort::Place => " ORDER BY c.place, p.product_id",
+        Sort::Name => " ORDER BY p.sort_name, p.product_id",
+        Sort::Newest => " ORDER BY p.product_id DESC",
+    });
+    sql.push(" LIMIT ").push_bind(limit);
+    sql
 }
 
 /// Only what comes after this product in the list.
@@ -283,38 +199,5 @@ fn add_after(sql: &mut QueryBuilder<Postgres>, after: Start) {
                     .push_bind(id);
             }
         },
-    }
-}
-
-fn add_filter(sql: &mut QueryBuilder<Postgres>, table: &'static str, filter: Filter) {
-    match filter {
-        Filter::OneOf(texts) => {
-            sql.push(table).push(".filters && ").push_bind(texts);
-        }
-        Filter::Within {
-            code,
-            is_date,
-            ranges,
-        } => {
-            // A date is text in the form 2026-12-25, so its order is that of the text.
-            let kind = if is_date {
-                "::text COLLATE \"C\""
-            } else {
-                "::numeric"
-            };
-            sql.push("(false");
-            for Range { from, to } in ranges {
-                sql.push(" OR (").push(table).push(".attributes ? ");
-                sql.push_bind(code.clone());
-                for (end, compare) in [(from, " >= "), (to, " <= ")] {
-                    let Some(end) = end else { continue };
-                    sql.push(" AND (").push(table).push(".attributes ->> ");
-                    sql.push_bind(code.clone()).push(")").push(kind);
-                    sql.push(compare).push_bind(end).push(kind);
-                }
-                sql.push(")");
-            }
-            sql.push(")");
-        }
     }
 }
