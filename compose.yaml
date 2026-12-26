@@ -30,12 +30,26 @@ services:
       DATABASE_URL: postgres://postgres:postgres@postgres:5432/postgres
       # Open inside the container, but published only to this computer.
       ECOMMINUX_OPS_LISTEN: 0.0.0.0:4001
+      ECOMMINUX_FILES: /files
     ports:
       - "127.0.0.1:4000:4000"
       - "127.0.0.1:4001:4001"
+    volumes:
+      - files:/files
     depends_on:
       postgres:
         condition: service_healthy
 
+  # Only to test the file storage with S3. See docs/guides/store-files.md.
+  s3:
+    image: rustfs/rustfs:1.1.0
+    profiles: [s3]
+    environment:
+      RUSTFS_ACCESS_KEY: ecomminux
+      RUSTFS_SECRET_KEY: ecomminux-test
+    ports:
+      - "127.0.0.1:59000:9000"
+
 volumes:
+  files:
   postgres:

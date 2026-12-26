@@ -3,6 +3,7 @@ use std::str::FromStr;
 use std::time::{Duration, SystemTime};
 
 use clap::{Args, Parser, Subcommand, ValueEnum};
+use ecomminux_files::{InvalidStorage, Storage};
 use ecomminux_kernel::audit::AuditSearch;
 use serde::Serialize;
 use sqlx::postgres::PgConnectOptions;
@@ -22,6 +23,9 @@ pub(crate) enum Command {
     AddOwner(AddOwnerArgs),
     /// Set up storage, then show who did what, newest first
     Audit(AuditArgs),
+    /// Look after the files of the modules, such as images
+    #[command(subcommand)]
+    Files(FilesCommand),
     /// Show every place where a module can join in, and what runs there. Needs no database
     Hooks,
 }
@@ -35,6 +39,9 @@ pub(crate) struct RunArgs {
     #[command(flatten)]
     pub(crate) database: DatabaseArgs,
 
+    #[command(flatten)]
+    pub(crate) files: FilesArgs,
+
     /// Public address, for the roles "server" and "all"
     #[arg(long, env = "ECOMMINUX_LISTEN", default_value = "127.0.0.1:4000")]
     pub(crate) listen: SocketAddr,
@@ -42,6 +49,82 @@ pub(crate) struct RunArgs {
     /// Operator address, for health and status. Do not make it public
     #[arg(long, env = "ECOMMINUX_OPS_LISTEN", default_value = "127.0.0.1:4001")]
     pub(crate) ops_listen: SocketAddr,
+}
+
+#[derive(Subcommand)]
+pub(crate) enum FilesCommand {
+    /// Remove the files that nothing has used for a day. Run it once a day
+    Clean(FilesOnly),
+    /// Read every file, and show the missing and damaged ones
+    Check(FilesOnly),
+    /// Copy the files that another storage does not have yet. The shop can run meanwhile
+    Copy(CopyArgs),
+}
+
+impl FilesCommand {
+    /// What all of them need.
+    pub(crate) fn common(&self) -> &FilesOnly {
+        match self {
+            Self::Clean(args) | Self::Check(args) => args,
+            Self::Copy(args) => &args.common,
+        }
+    }
+}
+
+#[derive(Args)]
+pub(crate) struct FilesOnly {
+    #[command(flatten)]
+    pub(crate) database: DatabaseArgs,
+
+    #[command(flatten)]
+    pub(crate) files: FilesArgs,
+}
+
+#[derive(Args)]
+pub(crate) struct CopyArgs {
+    #[command(flatten)]
+    pub(crate) common: FilesOnly,
+
+    /// A folder, or s3://bucket/folder
+    #[arg(long)]
+    pub(crate) to: String,
+
+    /// Only for S3 that is not Amazon's
+    #[arg(long)]
+    pub(crate) to_endpoint: Option<String>,
+}
+
+#[derive(Args)]
+pub(crate) struct FilesArgs {
+    /// Where the files are: a folder, or s3://bucket/folder. Needed if a module accepts files
+    #[arg(long = "files", env = "ECOMMINUX_FILES")]
+    pub(crate) address: Option<String>,
+
+    /// Only for S3 that is not Amazon's, such as https://<account>.r2.cloudflarestorage.com
+    #[arg(long = "files-endpoint", env = "ECOMMINUX_FILES_ENDPOINT")]
+    pub(crate) endpoint: Option<String>,
+}
+
+impl FilesArgs {
+    pub(crate) fn storage(&self) -> Result<Storage, FilesMistake> {
+        // An empty variable is the same as none.
+        let set = |text: &Option<String>| text.clone().filter(|text| !text.trim().is_empty());
+        let address = set(&self.address).ok_or(FilesMistake::NotSet)?;
+        Ok(Storage::new(&address, set(&self.endpoint).as_deref())?)
+    }
+}
+
+#[derive(Debug, thiserror::Error)]
+pub(crate) enum FilesMistake {
+    /// There is no default on purpose. In a container, a default folder would be lost with the next
+    /// version, and all images with it.
+    #[error(
+        "a module of this project accepts files, so ECOMMINUX_FILES must be set to a folder that is kept, \
+         such as /var/lib/ecomminux/files, or to s3://bucket/folder"
+    )]
+    NotSet,
+    #[error(transparent)]
+    Invalid(#[from] InvalidStorage),
 }
 
 #[derive(Args)]

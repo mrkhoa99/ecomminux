@@ -2,7 +2,9 @@ use std::collections::HashSet;
 use std::sync::Arc;
 
 use crate::Module;
+use crate::access::KERNEL_PERMISSIONS;
 use crate::api::{Endpoint, kernel_endpoints};
+use crate::file::{Accept, LARGEST_FILE};
 use crate::hook::{Hooks, Place};
 
 const MAX_NAME_LENGTH: usize = 40;
@@ -89,12 +91,19 @@ pub enum RegistryError {
         module: &'static str,
         place: &'static str,
     },
+    #[error("module \"{module}\", kind of file {kind:?}: {problem}")]
+    WrongFileKind {
+        module: &'static str,
+        kind: &'static str,
+        problem: &'static str,
+    },
 }
 
 /// The checked module list. Each module comes after the modules it needs.
 pub struct Registry {
     modules: Vec<Box<dyn Module>>,
     hooks: Arc<Hooks>,
+    file_kinds: Vec<Accept>,
 }
 
 impl Registry {
@@ -105,7 +114,12 @@ impl Registry {
         check_permissions(&modules)?;
         let modules = sort(modules)?;
         let hooks = Arc::new(collect_hooks(&modules)?);
-        Ok(Self { modules, hooks })
+        let file_kinds = collect_file_kinds(&modules)?;
+        Ok(Self {
+            modules,
+            hooks,
+            file_kinds,
+        })
     }
 
     /// The endpoints of every module, each with the name of the module. The kernel has some too.
@@ -125,6 +139,11 @@ impl Registry {
     /// Every place in the project, with its hooks.
     pub fn hooks(&self) -> &Hooks {
         &self.hooks
+    }
+
+    /// The kinds of files of every module.
+    pub fn file_kinds(&self) -> &[Accept] {
+        &self.file_kinds
     }
 
     pub(crate) fn shared_hooks(&self) -> Arc<Hooks> {
@@ -277,6 +296,42 @@ fn check_places(module: &'static str, places: &[Place]) -> Result<(), RegistryEr
         }
     }
     Ok(())
+}
+
+fn collect_file_kinds(modules: &[Box<dyn Module>]) -> Result<Vec<Accept>, RegistryError> {
+    let permissions = modules.iter().flat_map(|module| module.permissions());
+    let permissions: HashSet<_> = permissions
+        .chain(KERNEL_PERMISSIONS)
+        .map(|permission| permission.name())
+        .collect();
+    let mut seen = HashSet::new();
+    let mut all = Vec::new();
+    for module in modules {
+        for accept in module.file_kinds() {
+            let kind = accept.kind();
+            let problem = if !is_name_of(module.name(), kind.name()) {
+                "the name must be the name of the module, a dot, and 1 to 40 lowercase letters, digits \
+                 or underscores, starting with a letter"
+            } else if !seen.insert(kind.name()) {
+                "it is listed twice"
+            } else if kind.types().is_empty() {
+                "it accepts no type"
+            } else if !(1..=LARGEST_FILE).contains(&kind.largest()) {
+                "the largest size must be 1 byte to 1 GB"
+            } else if !permissions.contains(kind.permission().name()) {
+                "no module declares its permission"
+            } else {
+                all.push(accept);
+                continue;
+            };
+            return Err(RegistryError::WrongFileKind {
+                module: module.name(),
+                kind: kind.name(),
+                problem,
+            });
+        }
+    }
+    Ok(all)
 }
 
 /// Takes the first module in the list whose needs are done, again and again. The order is therefore
@@ -480,6 +535,50 @@ mod tests {
         );
         let empty = check(&[EMPTY]).unwrap_err().to_string();
         assert!(empty.contains("\"shop.view\""), "{empty}");
+    }
+
+    #[test]
+    fn a_wrong_kind_of_file_is_named() {
+        use crate::file::{FileKind, FileType, MB};
+
+        const EDIT: Permission = Permission::new("shop.edit", "Edit");
+        const OTHER: Permission = Permission::new("other.edit", "Edit");
+        const PNG: &[FileType] = &[FileType::Png];
+        const GOOD: FileKind = FileKind::new("shop.photo", &EDIT, PNG, 1024 * MB);
+        struct Shop(Vec<FileKind>);
+        impl Module for Shop {
+            fn name(&self) -> &'static str {
+                "shop"
+            }
+            fn permissions(&self) -> &'static [Permission] {
+                &[EDIT]
+            }
+            fn file_kinds(&self) -> Vec<Accept> {
+                self.0.iter().copied().map(Accept::public).collect()
+            }
+        }
+        let check = |kinds| match Registry::new(vec![Box::new(Shop(kinds))]) {
+            Ok(registry) => registry.file_kinds().len().to_string(),
+            Err(error) => error.to_string(),
+        };
+        assert_eq!(check(vec![GOOD]), "1");
+        let new = |name, permission, types, largest| {
+            vec![FileKind::new(name, permission, types, largest)]
+        };
+        let cases = [
+            (new("photo", &EDIT, PNG, MB), "the name must be"),
+            (new("other.photo", &EDIT, PNG, MB), "the name must be"),
+            (new("shop.my/photo", &EDIT, PNG, MB), "the name must be"),
+            (vec![GOOD, GOOD], "\"shop.photo\": it is listed twice"),
+            (new("shop.photo", &EDIT, &[], MB), "accepts no type"),
+            (new("shop.photo", &EDIT, PNG, 0), "largest size"),
+            (new("shop.photo", &EDIT, PNG, 1024 * MB + 1), "largest size"),
+            (new("shop.photo", &OTHER, PNG, MB), "no module declares"),
+        ];
+        for (kinds, expected) in cases {
+            let message = check(kinds);
+            assert!(message.contains(expected), "{message}");
+        }
     }
 
     #[test]

@@ -21,13 +21,16 @@ You need Rust 1.94 or newer, and Docker for PostgreSQL.
 docker compose up --wait postgres
 export DATABASE_URL=postgres://postgres:postgres@127.0.0.1:54320/postgres
 cargo run --bin ecomminux -- run
-cargo test --workspace
 ```
+
+The tests also need an S3 server, see [Test with S3](docs/guides/store-files.md#test-with-s3). Then run
+`cargo test --workspace`.
 
 - [Add a module](docs/guides/add-a-module.md)
 - [Write a command](docs/guides/write-a-command.md)
 - [Add an endpoint](docs/guides/add-an-endpoint.md)
 - [Add a hook](docs/guides/add-a-hook.md)
+- [Store files](docs/guides/store-files.md): accept images and documents, in a folder or in S3
 - [Add a delivery kind](docs/guides/add-a-delivery-kind.md): sell something that is not shipped
 - [Use attributes](docs/guides/use-attributes.md): fields that staff add, such as "material"
 - [Use product types](docs/guides/use-product-types.md): kinds of products with their own fields, such as "Shoes"

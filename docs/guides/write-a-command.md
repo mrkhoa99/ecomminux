@@ -6,7 +6,7 @@ A command is one named change to shop data. It is saved fully or not at all. Thi
 Look at `AddPerson` in `examples/hello/src/people.rs` first. It is the smallest useful command.
 
 **1. Give each person a version**, so that two people cannot overwrite each other's edits. Create
-`examples/hello/migrations/people/0002_person_version.sql`:
+`examples/hello/migrations/people/0003_person_version.sql`:
 
 ```sql
 ALTER TABLE person ADD COLUMN version bigint NOT NULL DEFAULT 1;

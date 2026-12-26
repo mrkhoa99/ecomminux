@@ -3,6 +3,7 @@
 
 mod caller;
 mod error;
+mod file;
 mod request;
 
 use std::collections::HashSet;
@@ -13,9 +14,11 @@ use axum::Router;
 use axum::extract::{DefaultBodyLimit, Request};
 use axum::middleware::from_fn;
 use axum::routing::{MethodFilter, on, post};
+use ecomminux_files::Files;
 use ecomminux_kernel::Registry;
 use ecomminux_kernel::api::{Endpoint, Method};
 use ecomminux_kernel::command::Database;
+use ecomminux_kernel::file::FileKind;
 
 use error::Failure;
 use request::Served;
@@ -55,20 +58,41 @@ pub enum ApiError {
 /// The checked endpoints of a project.
 pub struct Api {
     served: Vec<Served>,
+    /// Each with the address to send it to, in every version.
+    kinds: Vec<(FileKind, String)>,
+    files: Option<Files>,
     newest: u16,
 }
 
 impl Api {
     pub fn new(registry: &Registry) -> Result<Self, ApiError> {
-        Self::with_version(registry.endpoints(), VERSION)
+        let kinds = registry.file_kinds().iter().map(|accept| *accept.kind());
+        Self::with_version(registry.endpoints(), kinds.collect(), VERSION)
+    }
+
+    /// Where the files are. Without it, nobody can send or read files.
+    #[must_use]
+    pub fn with_files(mut self, files: Files) -> Self {
+        self.files = Some(files);
+        self
     }
 
     fn with_version(
         endpoints: Vec<(&'static str, Endpoint)>,
+        file_kinds: Vec<FileKind>,
         newest: u16,
     ) -> Result<Self, ApiError> {
         let mut served = Vec::new();
         let mut seen = HashSet::new();
+        let mut kinds = Vec::new();
+        for kind in file_kinds {
+            for version in 1..=newest {
+                let (module, name) = kind.name().split_once('.').unwrap_or_default();
+                let address = format!("/v{version}/{module}/files/{name}");
+                seen.insert((Method::Post, address.clone()));
+                kinds.push((kind, address));
+            }
+        }
         for (module, endpoint) in endpoints {
             let address = endpoint.address();
             let Some(fields) = fields(address) else {
@@ -118,7 +142,12 @@ impl Api {
                 }
             }
         }
-        Ok(Self { served, newest })
+        Ok(Self {
+            served,
+            kinds,
+            files: None,
+            newest,
+        })
     }
 
     /// The server, for the public address.
@@ -141,6 +170,9 @@ impl Api {
             let database = database.clone();
             let handler = move |request: Request| served.clone().answer(database.clone(), request);
             router = router.route(&route, on(filter, handler));
+        }
+        if let Some(files) = self.files {
+            router = router.merge(file::router(files, self.kinds, database));
         }
         router
             .fallback(async || Failure::UNKNOWN_ADDRESS)

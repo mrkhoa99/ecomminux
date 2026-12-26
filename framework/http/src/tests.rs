@@ -18,7 +18,7 @@ fn endpoint(address: &'static str, answer: &'static str) -> Endpoint {
 }
 
 fn check(endpoints: Vec<(&'static str, Endpoint)>, newest: u16) -> Result<(), ApiError> {
-    Api::with_version(endpoints, newest).map(drop)
+    Api::with_version(endpoints, vec![], newest).map(drop)
 }
 
 #[test]
@@ -92,7 +92,7 @@ async fn an_old_version_keeps_working_and_says_so() {
     ];
     // The field of the address is unknown to `Nothing`, so these two answer with an error. The
     // headers must be there too.
-    let api = Api::with_version(endpoints, 2).unwrap();
+    let api = Api::with_version(endpoints, vec![], 2).unwrap();
     // Never used, because these reads need no database.
     let options = "postgres://127.0.0.1:1/none".parse().unwrap();
     let router = api.router(Database::new(options, &Registry::new(vec![]).unwrap()));

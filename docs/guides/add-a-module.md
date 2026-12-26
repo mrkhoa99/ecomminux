@@ -38,6 +38,7 @@ ecomminux_cli::run(vec![Box::new(Greeting), Box::new(People), Box::new(ShortName
 ```bash
 docker compose up --wait postgres
 export DATABASE_URL=postgres://postgres:postgres@127.0.0.1:54320/postgres
+mkdir -p /tmp/hello-files && export ECOMMINUX_FILES=/tmp/hello-files
 cargo run -p hello -- run
 ```
 

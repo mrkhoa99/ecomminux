@@ -40,7 +40,7 @@ The folders are described in [Project structure](../docs/guides/project-structur
 | F14 | Scheduled jobs | A job runs on time, once, however many workers there are | F8 | planned |
 | F15 | Tagged cache | Clearing a tag removes every answer that used it, on every copy | F8 | planned |
 | F16 | Indexing engine | An index follows the change log, and can be rebuilt while it is read | F8 | planned |
-| F17 | File storage | A module saves and serves files, on disk or in cloud storage | F3 | planned |
+| F17 | [File storage](017-file-storage/spec.md) | A module saves and serves files, on disk or in cloud storage | F3 | done |
 | F18 | Create a module | One command creates a new module that starts and passes its tests | F9, F11 | planned |
 | F19 | Staff sign-in | A staff member can sign in, sign out and reset a password | F6, F9 | planned |
 | F20 | Request limits | One caller that sends too much does not slow down the others | F9 | planned |

@@ -9,8 +9,10 @@ publish.workspace = true
 
 [dependencies]
 axum = { workspace = true, features = ["query"] }
+ecomminux-files.workspace = true
 ecomminux-kernel.workspace = true
 getrandom.workspace = true
+percent-encoding.workspace = true
 humantime.workspace = true
 serde.workspace = true
 serde_json.workspace = true

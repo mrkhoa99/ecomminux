@@ -24,10 +24,10 @@ use crate::error::Failure;
 const BODY_WITHIN: Duration = Duration::from_secs(10);
 
 /// Commands have their own limit. This one is for reads.
-const READ_WITHIN: Duration = Duration::from_secs(30);
+pub(crate) const READ_WITHIN: Duration = Duration::from_secs(30);
 
 const REQUEST_ID: HeaderName = HeaderName::from_static("request-id");
-const RETRY_KEY: HeaderName = HeaderName::from_static("idempotency-key");
+pub(crate) const RETRY_KEY: HeaderName = HeaderName::from_static("idempotency-key");
 const REPEATED: HeaderName = HeaderName::from_static("idempotency-replayed");
 const DEPRECATION: HeaderName = HeaderName::from_static("deprecation");
 
@@ -48,7 +48,7 @@ pub(crate) struct Served {
 
 /// The address for the log. The real one can contain personal data.
 #[derive(Clone)]
-struct Address(Arc<str>);
+pub(crate) struct Address(pub(crate) Arc<str>);
 
 /// Gives each request an ID, and each answer the same form.
 pub(crate) async fn every_request(request: Request, next: Next) -> Response {
@@ -92,7 +92,9 @@ pub(crate) async fn every_request(request: Request, next: Next) -> Response {
             headers.insert(REQUEST_ID, id);
         }
         // An answer can depend on the caller, so nobody on the way may keep it.
-        headers.insert(CACHE_CONTROL, HeaderValue::from_static("no-store"));
+        // Only a public file says something else.
+        let no_store = HeaderValue::from_static("no-store");
+        headers.entry(CACHE_CONTROL).or_insert(no_store);
         response
     }
     .instrument(span)
@@ -201,14 +203,14 @@ impl Served {
     }
 }
 
-fn failed(error: &CommandError, is_visitor: bool) -> Failure {
+pub(crate) fn failed(error: &CommandError, is_visitor: bool) -> Failure {
     if let CommandError::Internal(cause) = error {
         tracing::error!(?cause, "internal error");
     }
     Failure::from_command(error, is_visitor)
 }
 
-fn json(body: Bytes) -> Response {
+pub(crate) fn json(body: Bytes) -> Response {
     let mut response = body.into_response();
     let json = HeaderValue::from_static("application/json");
     response.headers_mut().insert(CONTENT_TYPE, json);

@@ -1,12 +1,24 @@
 use ecomminux_kernel::access::{Access, Permission};
 use ecomminux_kernel::api::{Endpoint, Method, Page, PageRequest, Read};
 use ecomminux_kernel::command::{Command, CommandError, Problems, Tx};
+use ecomminux_kernel::file::{Accept, File, FileKind, FileType, MB};
 use ecomminux_kernel::hook::{CheckPlace, Place};
 use ecomminux_kernel::{Migrator, Module};
 use serde::{Deserialize, Serialize};
 
 pub const VIEW: Permission = Permission::new("people.view", "See the list of people");
 pub const EDIT: Permission = Permission::new("people.edit", "Add and edit people");
+
+/// Anybody can see a photo.
+pub const PHOTO: FileKind = FileKind::new(
+    "people.photo",
+    &EDIT,
+    &[FileType::Jpeg, FileType::Png, FileType::WebP],
+    10 * MB,
+);
+
+/// Only staff who may see the list can read a contract.
+pub const CONTRACT: FileKind = FileKind::new("people.contract", &EDIT, &[FileType::Pdf], 20 * MB);
 
 /// Other modules can refuse a new person here.
 pub const BEFORE_ADD: CheckPlace<AddPerson> =
@@ -24,11 +36,19 @@ impl Module for People {
     fn endpoints(&self) -> Vec<Endpoint> {
         vec![
             Endpoint::command::<AddPerson>(Method::Post, "/people"),
+            Endpoint::command::<SetPhoto>(Method::Put, "/people/{id}/photo"),
+            Endpoint::command::<SetContract>(Method::Put, "/people/{id}/contract"),
             Endpoint::list("/people", Access::Needs(&VIEW), list_people),
         ]
     }
     fn places(&self) -> Vec<Place> {
         vec![BEFORE_ADD.into()]
+    }
+    fn file_kinds(&self) -> Vec<Accept> {
+        vec![
+            Accept::public(PHOTO),
+            Accept::private(CONTRACT, may_read_contract),
+        ]
     }
     fn migrations(&self) -> Option<Migrator> {
         Some(sqlx::migrate!("migrations/people"))
@@ -62,16 +82,93 @@ impl Command for AddPerson {
     }
 }
 
+/// Gives a person a photo, or takes it away.
+#[derive(Serialize, Deserialize)]
+pub struct SetPhoto {
+    pub id: i64,
+    /// The ID of a file of the kind `people.photo`.
+    pub photo: Option<i64>,
+}
+
+impl Command for SetPhoto {
+    const NAME: &'static str = "people.set_photo";
+    const ACCESS: Access = Access::Needs(&EDIT);
+    type Output = ();
+
+    async fn run(&self, tx: &mut Tx) -> Result<(), CommandError> {
+        // The lock is needed because two callers could release the same photo.
+        let old: Option<i64> =
+            sqlx::query_scalar("SELECT photo FROM people.person WHERE id = $1 FOR UPDATE")
+                .bind(self.id)
+                .fetch_optional(tx.db())
+                .await?
+                .ok_or(CommandError::NotFound("person"))?;
+        if let Some(photo) = self.photo {
+            tx.use_file(&PHOTO, "photo", photo).await?;
+        }
+        if let Some(old) = old {
+            tx.release_file(&PHOTO, old).await?;
+        }
+        sqlx::query("UPDATE people.person SET photo = $2 WHERE id = $1")
+            .bind(self.id)
+            .bind(self.photo)
+            .execute(tx.db())
+            .await?;
+        tx.record("people.person", self.id, "photo_changed");
+        Ok(())
+    }
+}
+
+/// Adds the contract of a person, and returns its address. It is only added once.
+#[derive(Serialize, Deserialize)]
+pub struct SetContract {
+    pub id: i64,
+    /// The ID of a file of the kind `people.contract`.
+    pub contract: i64,
+}
+
+impl Command for SetContract {
+    const NAME: &'static str = "people.set_contract";
+    const ACCESS: Access = Access::Needs(&EDIT);
+    type Output = String;
+
+    async fn run(&self, tx: &mut Tx) -> Result<String, CommandError> {
+        let file = tx.use_file(&CONTRACT, "contract", self.contract).await?;
+        let done = sqlx::query(
+            "UPDATE people.person SET contract = $2 WHERE id = $1 AND contract IS NULL",
+        )
+        .bind(self.id)
+        .bind(self.contract)
+        .execute(tx.db())
+        .await?;
+        if done.rows_affected() == 0 {
+            return Err(CommandError::Conflict(
+                "there is no such person, or they already have a contract",
+            ));
+        }
+        tx.record("people.person", self.id, "contract_added");
+        Ok(file.address)
+    }
+}
+
+/// Asked each time before a contract is given out.
+async fn may_read_contract(read: Read<i64>) -> Result<bool, CommandError> {
+    read.database.check(&read.caller, &VIEW).await?;
+    Ok(true)
+}
+
 #[derive(Deserialize)]
 struct ListPeople {
     /// Only people with exactly this name.
     name: Option<String>,
 }
 
-#[derive(Serialize, sqlx::FromRow)]
+#[derive(Serialize)]
 struct Person {
     id: i64,
     name: String,
+    /// The address, type and size.
+    photo: Option<File>,
 }
 
 /// The people, in the order in which they were added.
@@ -79,8 +176,8 @@ async fn list_people(
     read: Read<ListPeople>,
     page: PageRequest,
 ) -> Result<Page<Person>, CommandError> {
-    let people: Vec<Person> = sqlx::query_as(
-        "SELECT id, name FROM people.person
+    let people: Vec<(i64, String, Option<i64>)> = sqlx::query_as(
+        "SELECT id, name, photo FROM people.person
          WHERE id > coalesce($1::bigint, 0) AND ($2::text IS NULL OR name = $2)
          ORDER BY id LIMIT $3",
     )
@@ -89,7 +186,14 @@ async fn list_people(
     .bind(page.one_more())
     .fetch_all(read.database.read())
     .await?;
-    Ok(Page::new(people, &page, |person| person.id))
+    let photos: Vec<_> = people.iter().filter_map(|person| person.2).collect();
+    let photos = read.database.files(&photos).await?;
+    let people = people.into_iter().map(|(id, name, photo)| Person {
+        id,
+        name,
+        photo: photos.iter().find(|file| Some(file.id) == photo).cloned(),
+    });
+    Ok(Page::new(people.collect(), &page, |person| person.id))
 }
 
 #[cfg(test)]
@@ -191,6 +295,45 @@ mod tests {
         (status, String::from_utf8(body.to_vec()).unwrap())
     }
 
+    /// Sends a file. The bytes are not important here, so no storage is needed.
+    async fn file(database: &Database, kind: &FileKind) -> i64 {
+        let file = database.begin_file(&TEST, kind, "a").await.unwrap();
+        database
+            .finish_file(&TEST, file.id, "image/png", 9, &[7; 32])
+            .await
+            .unwrap()
+            .id
+    }
+
+    #[sqlx::test]
+    async fn a_new_photo_replaces_the_old_one(db: PgPool) {
+        let database = database(&db).await;
+        let name = "Anna".to_owned();
+        let id = database.execute(&TEST, &AddPerson { name }).await.unwrap();
+        let (first, second) = (file(&database, &PHOTO).await, file(&database, &PHOTO).await);
+        for photo in [Some(first), Some(second), Some(second)] {
+            let set = SetPhoto { id, photo };
+            database.execute(&TEST, &set).await.unwrap();
+        }
+        let uses = "SELECT array_agg(uses ORDER BY id) FROM kernel.file";
+        let count: Vec<i32> = sqlx::query_scalar(uses).fetch_one(&db).await.unwrap();
+        assert_eq!(count, [0, 1]);
+        let set = SetPhoto { id, photo: None };
+        database.execute(&TEST, &set).await.unwrap();
+        let count: Vec<i32> = sqlx::query_scalar(uses).fetch_one(&db).await.unwrap();
+        assert_eq!(count, [0, 0]);
+        let contract = file(&database, &CONTRACT).await;
+        let set = SetContract { id, contract };
+        let address = database.execute(&TEST, &set).await.unwrap();
+        assert!(address.starts_with("/files/"));
+        let wrong = SetPhoto {
+            id,
+            photo: Some(contract),
+        };
+        let refused = database.execute(&TEST, &wrong).await;
+        assert_eq!(refused.unwrap_err().kind(), "invalid_input");
+    }
+
     #[sqlx::test]
     async fn a_person_is_added_and_listed_over_http(db: PgPool) {
         let database = database(&db).await;
@@ -225,7 +368,7 @@ mod tests {
             .header("Authorization", &bearer)
             .body(Body::empty())
             .unwrap();
-        let expected = r#"{"items":[{"id":"1","name":"Anna"}],"next":null}"#;
+        let expected = r#"{"items":[{"id":"1","name":"Anna","photo":null}],"next":null}"#;
         let answer = send(&database, list).await;
         assert_eq!(answer, (StatusCode::OK, expected.to_owned()));
     }

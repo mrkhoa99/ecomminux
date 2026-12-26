@@ -12,7 +12,8 @@ RUN --mount=type=cache,target=/usr/local/cargo/registry \
     cargo build --release --locked --bin "$BIN" && cp "target/release/$BIN" /app
 
 FROM debian:trixie-slim
-RUN useradd --system --no-create-home ecomminux
+# Mount a volume at /files, or the files of the shop are lost with the container.
+RUN useradd --system --no-create-home ecomminux && install -d -o ecomminux /files
 COPY --from=build /app /usr/local/bin/app
 USER ecomminux
 # The operator address keeps its default, so it can be reached only from inside the container.
