@@ -1,5 +1,6 @@
 use std::ops::Range;
 use std::path::PathBuf;
+use std::time::SystemTime;
 
 use bytes::Bytes;
 use ecomminux_kernel::command::{CommandError, Database, Temporary};
@@ -10,6 +11,10 @@ use crate::folder::{Folder, FolderWriter};
 use crate::s3::{S3, S3Writer};
 
 pub(crate) type ByteStream = BoxStream<'static, Result<Bytes, StorageError>>;
+
+/// The start of the names that [`Storage::test`] uses. No other file has it, because their names only have
+/// the digits 0 to 9 and a to f.
+pub(crate) const TEST: &str = "test-";
 
 /// Where the bytes are. Modules never see it.
 #[derive(Clone, Debug)]
@@ -112,7 +117,7 @@ impl Storage {
         }
         let mut random = [0; 8];
         getrandom::fill(&mut random).map_err(|error| StorageError::Failed(error.to_string()))?;
-        let key = format!("test-{:016x}", u64::from_le_bytes(random));
+        let key = format!("{TEST}{:016x}", u64::from_le_bytes(random));
         let text = Bytes::from(key.clone());
         let written = async {
             let mut writer = self.write(&key).await?;
@@ -129,6 +134,15 @@ impl Storage {
         .await;
         let removed = self.remove(&key, None).await;
         written.and(removed)
+    }
+
+    /// Removes what [`test`](Self::test) has left when the program was killed. The database does not know
+    /// these files. Later ones than `before` may still be in use.
+    pub(crate) async fn remove_tests(&self, before: SystemTime) -> Result<(), StorageError> {
+        match &self.0 {
+            Place::Folder(folder) => folder.remove_tests(before).await,
+            Place::S3(s3) => s3.remove_tests(before).await,
+        }
     }
 
     pub(crate) async fn write(&self, key: &str) -> Result<Writer, StorageError> {

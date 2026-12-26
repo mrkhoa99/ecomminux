@@ -63,6 +63,18 @@ impl Drop for Folder {
     }
 }
 
+fn make_tests_old(storage: &Path) {
+    let Ok(entries) = std::fs::read_dir(storage.join("te")) else {
+        return;
+    };
+    for entry in entries {
+        let file = std::fs::File::options()
+            .write(true)
+            .open(entry.unwrap().path());
+        file.unwrap().set_modified(std::time::UNIX_EPOCH).unwrap();
+    }
+}
+
 fn files_in(folder: &Path) -> usize {
     let entries = std::fs::read_dir(folder).unwrap();
     let paths = entries.map(|entry| entry.unwrap().path());
@@ -298,6 +310,10 @@ async fn nothing_is_lost_or_left(db: PgPool, storage: &str, endpoint: Option<&st
         .execute(&db)
         .await
         .unwrap();
+    // Also the small files of a program that was killed while it tested the folder.
+    if endpoint.is_none() {
+        make_tests_old(Path::new(storage));
+    }
     let done = run(&db, "files", &clean);
     assert!(
         done.status.success(),

@@ -1,6 +1,7 @@
 use std::io::{self, ErrorKind, SeekFrom};
 use std::ops::Range;
 use std::path::{Path, PathBuf};
+use std::time::SystemTime;
 
 use bytes::{Bytes, BytesMut};
 use futures_util::StreamExt;
@@ -8,7 +9,7 @@ use futures_util::stream::try_unfold;
 use tokio::fs::{self, File};
 use tokio::io::{AsyncReadExt, AsyncSeekExt, AsyncWriteExt};
 
-use crate::storage::{ByteStream, StorageError};
+use crate::storage::{ByteStream, StorageError, TEST};
 
 /// How much is read at once.
 const PIECE: usize = 64 * 1024;
@@ -80,6 +81,25 @@ impl Folder {
             match fs::remove_file(path).await {
                 Err(error) if error.kind() != ErrorKind::NotFound => return Err(error.into()),
                 _ => {}
+            }
+        }
+        Ok(())
+    }
+
+    pub(crate) async fn remove_tests(&self, before: SystemTime) -> Result<(), StorageError> {
+        let path = self.path(TEST);
+        let Some(folder) = path.parent() else {
+            return Ok(());
+        };
+        let mut entries = match fs::read_dir(folder).await {
+            Err(error) if error.kind() == ErrorKind::NotFound => return Ok(()),
+            entries => entries?,
+        };
+        while let Some(entry) = entries.next_entry().await? {
+            if entry.file_name().to_string_lossy().starts_with(TEST)
+                && entry.metadata().await?.modified()? < before
+            {
+                fs::remove_file(entry.path()).await?;
             }
         }
         Ok(())

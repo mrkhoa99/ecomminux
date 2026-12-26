@@ -509,6 +509,19 @@ async fn a_storage_that_fails_does_not_stop_the_rest(db: PgPool) {
     assert_eq!(server.get(&address).await.body, PNG);
 }
 
+/// Before it starts, the program writes a small file, and the database does not know it.
+#[sqlx::test]
+async fn a_stopped_test_of_the_storage_is_removed(db: PgPool) {
+    let server = start(&db, Where::Folder).await;
+    let old = ["test-0123456789abcdef", "test-0123456789abcdee.part"];
+    let old = old.map(|name| server.leave_test(name, 25));
+    // Another program may be using it now.
+    let new = server.leave_test("test-1123456789abcdef", 23);
+    server.clean().await;
+    assert_eq!(old.map(|path| path.exists()), [false, false]);
+    assert!(new.exists());
+}
+
 #[sqlx::test]
 async fn a_client_that_stops_sending_is_given_up(db: PgPool) {
     let server = start(&db, Where::Folder).await;

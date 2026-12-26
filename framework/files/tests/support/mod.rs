@@ -597,6 +597,19 @@ impl Server {
         )
     }
 
+    /// As if a program had been killed while it tested the folder, this many hours ago.
+    pub(crate) fn leave_test(&self, name: &str, hours: u64) -> PathBuf {
+        let Place::Folder(folder) = &self.place else {
+            panic!("only for a folder");
+        };
+        let path = folder.join("te").join(name);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        let time = std::time::SystemTime::now() - Duration::from_secs(hours * 3600);
+        let file = std::fs::File::create(&path).unwrap();
+        file.set_modified(time).unwrap();
+        path
+    }
+
     /// Removes a file that nothing uses, without waiting for a day.
     pub(crate) async fn remove_now(&self, id: i64) {
         sqlx::query("UPDATE kernel.file SET unused_since = 'epoch' WHERE id = $1")
