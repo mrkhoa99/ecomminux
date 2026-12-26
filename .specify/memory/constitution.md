@@ -49,8 +49,12 @@ Rationale: a second path would be a second place for rules to be wrong.
 - Every acceptance scenario MUST have an automated test before its spec is marked done.
 - Data tests MUST run on a real PostgreSQL database, not a mock.
 - Stock, payment, change log and idempotency specs MUST include concurrency and crash tests.
+- A bug fix MUST start with a test that fails because of the bug. The fix comes after it.
+- Where an acceptance scenario states a clear rule, such as for prices, stock or permissions, its test
+  MUST be written from the spec before the code, and MUST fail first.
 
-Rationale: these failures do not appear in a test that runs one request at a time.
+Rationale: these failures do not appear in a test that runs one request at a time. A test that is
+written after the code can repeat its mistakes.
 
 ### VII. Named Extension Points
 
@@ -99,4 +103,4 @@ An amendment needs a pull request that explains the reason and lists the affecte
 maintainer's approval. Versions follow semantic versioning: MAJOR for removing or redefining a
 principle, MINOR for adding one, PATCH for wording.
 
-**Version**: 1.1.0 | **Ratified**: 2026-12-24 | **Last Amended**: 2026-12-24
+**Version**: 1.2.0 | **Ratified**: 2026-12-24 | **Last Amended**: 2026-12-26
