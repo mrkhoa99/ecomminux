@@ -6,8 +6,8 @@ use std::process::Command;
 use std::time::Duration;
 
 use ecomminux_kernel::Registry;
-use ecomminux_kernel::access::{AddStaff, Caller, GiveRole};
-use ecomminux_kernel::command::Database;
+use ecomminux_kernel::access::{Access, AddStaff, Caller, GiveRole};
+use ecomminux_kernel::command::{self, CommandError, Database, Tx};
 use serde_json::{Value, json};
 use sqlx::postgres::PgPool;
 use sqlx::{AssertSqlSafe, Connection, PgConnection};
@@ -26,7 +26,12 @@ async fn each_role_reports_itself_and_does_only_its_work(db: PgPool) {
         copy.wait_until_ready();
         let ops = copy.port("operator");
         assert_eq!(get(ops, "/live").0, 200);
-        let status: Value = serde_json::from_str(&get(ops, "/status").1).unwrap();
+        let cache = public
+            .then(|| json!({ "works": true, "answers": 0, "megabytes": 0, "found": 0, "made": 0 }));
+        let status = wait_for("the cache", || {
+            let status: Value = serde_json::from_str(&get(ops, "/status").1).unwrap();
+            (status["cache"]["works"] != json!(false)).then_some(status)
+        });
         let expected = json!({
             "role": role,
             "ready": true,
@@ -38,6 +43,7 @@ async fn each_role_reports_itself_and_does_only_its_work(db: PgPool) {
             "readers": [],
             "jobs": [],
             "indexes": [],
+            "cache": cache,
         });
         assert_eq!(status, expected);
         assert_eq!(copy.log().contains("public address open"), public, "{role}");
@@ -45,6 +51,61 @@ async fn each_role_reports_itself_and_does_only_its_work(db: PgPool) {
             assert_eq!(get(copy.port("public"), "/status").0, 404);
         }
     }
+}
+
+struct Write;
+
+impl command::Command for Write {
+    const NAME: &'static str = "board.write";
+    const ACCESS: Access = Access::Public;
+    type Output = ();
+
+    async fn run(&self, tx: &mut Tx) -> Result<(), CommandError> {
+        sqlx::query("UPDATE board.board SET text = 'new'")
+            .execute(tx.db())
+            .await?;
+        tx.clear("board.board:1");
+        tx.nothing_to_record();
+        Ok(())
+    }
+}
+
+#[sqlx::test]
+async fn an_answer_is_kept_until_another_program_clears_it(db: PgPool) {
+    let start = |flags| Copy::start(&url(&db), "board", flags);
+    let copies = [start(&[]), start(&[]), start(&["--cache-mb", "0"])];
+    let cache = |copy: &Copy| {
+        let status = get(copy.port("operator"), "/status").1;
+        serde_json::from_str::<Value>(&status).unwrap()["cache"].clone()
+    };
+    for copy in &copies {
+        copy.wait_until_ready();
+        wait_for("the cache", || {
+            (cache(copy)["works"] != json!(false)).then_some(())
+        });
+    }
+    let texts = || {
+        copies
+            .each_ref()
+            .map(|copy| get(copy.port("public"), "/v1/board/text"))
+    };
+    let all = |text: &str| [(); 3].map(|()| (200, format!("\"{text}\"")));
+    for _ in 0..3 {
+        assert_eq!(texts(), all("old"));
+    }
+    for copy in &copies[..2] {
+        let cache = cache(copy);
+        assert_eq!([&cache["found"], &cache["made"]], [2, 1]);
+    }
+    assert_eq!(cache(&copies[2]), Value::Null);
+    let database = Database::new(
+        (*db.connect_options()).clone(),
+        &Registry::new(Vec::new()).unwrap(),
+    );
+    let caller = Caller::system("test");
+    database.execute(&caller, &Write).await.unwrap();
+    std::thread::sleep(Duration::from_secs(1));
+    assert_eq!(texts(), all("new"));
 }
 
 #[cfg(unix)]

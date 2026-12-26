@@ -6,7 +6,8 @@ use std::process::ExitCode;
 use std::time::Duration;
 
 use ecomminux_kernel::access::{Access, AddStaff, Caller, MANAGE_ACCESS, Permission};
-use ecomminux_kernel::api::{Endpoint, Method};
+use ecomminux_kernel::api::{Endpoint, Method, Read};
+use ecomminux_kernel::cache::Answer;
 use ecomminux_kernel::change::{Change, Follow, Follower};
 use ecomminux_kernel::command::{Command, CommandError, Database, RetryKey, Tx};
 use ecomminux_kernel::file::{Accept, FileKind, FileType, MB};
@@ -259,6 +260,40 @@ impl Command for CopyItems {
     }
 }
 
+/// Shows a text, and keeps the answer.
+struct Board;
+
+impl Module for Board {
+    fn name(&self) -> &'static str {
+        "board"
+    }
+    fn endpoints(&self) -> Vec<Endpoint> {
+        vec![Endpoint::read("/text", Access::Public, board_text)]
+    }
+    fn migrations(&self) -> Option<Migrator> {
+        let sql = "CREATE TABLE board (text text); INSERT INTO board VALUES ('old')";
+        let sql = AssertSqlSafe(sql).into_sql_str();
+        let change = Migration::new(1, "test".into(), MigrationType::Simple, sql, false);
+        Some(Migrator::with_migrations(vec![change]))
+    }
+}
+
+#[derive(serde::Deserialize)]
+struct NoInput {}
+
+async fn board_text(read: Read<NoInput>) -> Result<String, CommandError> {
+    let body = read.database.cached("board", || async {
+        let text: String = sqlx::query_scalar("SELECT text FROM board.board")
+            .fetch_one(read.database.read())
+            .await?;
+        Ok(Answer {
+            body: text.into_bytes(),
+            tags: vec!["board.board:1".to_owned()],
+        })
+    });
+    Ok(String::from_utf8_lossy(&body.await?).into_owned())
+}
+
 /// Makes one change, waits, and makes another.
 #[derive(serde::Serialize)]
 struct TwoChanges;
@@ -450,6 +485,7 @@ fn main() -> ExitCode {
             ];
         }
         Ok("files") => modules = vec![Box::new(Pictures)],
+        Ok("board") => modules = vec![Box::new(Board)],
         Ok("background") => modules = vec![Box::new(Background)],
         Ok("catalog") => modules = vec![Box::new(catalog::Catalog)],
         Ok("unknown place") => modules.push(Box::new(Joins {

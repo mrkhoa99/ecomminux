@@ -19,6 +19,7 @@ use clap::Parser;
 use ecomminux_files::{Files, Storage, StorageError};
 use ecomminux_http::Api;
 use ecomminux_kernel::access::{AddOwner, Caller};
+use ecomminux_kernel::cache::Cache;
 use ecomminux_kernel::command::{CommandError, Database, Problem};
 use ecomminux_kernel::{Module, Registry, SetupError, Status, set_up};
 use ecomminux_worker::Worker;
@@ -296,10 +297,13 @@ async fn start(
 
     // Opened first, so an operator can see a start that is slow or waiting.
     let status = Status::new(&registry);
+    let cache = (args.role.answers_requests() && args.cache_mb > 0)
+        .then(|| Cache::new(usize::try_from(args.cache_mb).unwrap_or(usize::MAX) * 1_000_000));
     let ops = ops::router(Ops {
         role: args.role,
         status: status.clone(),
         database: Database::new(database.clone(), &registry),
+        cache: cache.clone(),
     });
     serve(&mut servers, "operator", args.ops_listen, ops, &stopped).await?;
 
@@ -335,7 +339,14 @@ async fn start(
         if let Some(files) = files {
             api = api.with_files(files);
         }
-        let router = api.router(Database::new(database, &registry));
+        let mut database = Database::new(database, &registry);
+        if let Some(cache) = cache {
+            database = database.with_cache(cache.clone());
+            let database = database.clone();
+            // It ends with the program.
+            tokio::spawn(async move { cache.follow(&database).await });
+        }
+        let router = api.router(database);
         serve(&mut servers, "public", args.listen, router, &stopped).await?;
     }
     tracing::info!(role = ?args.role, "ready");

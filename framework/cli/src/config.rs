@@ -48,6 +48,11 @@ pub(crate) struct RunArgs {
     #[command(flatten)]
     pub(crate) files: FilesArgs,
 
+    /// How many megabytes of answers this copy may keep in memory, for the roles "server" and "all". With 0,
+    /// it keeps none
+    #[arg(long, env = "ECOMMINUX_CACHE_MB", default_value_t = 64)]
+    pub(crate) cache_mb: u32,
+
     /// Machines that are not public, but from which jobs may fetch files: names or IP addresses, separated
     /// by commas. Everybody who may load products can then fetch from them
     #[arg(long, env = "ECOMMINUX_FETCH_FROM", value_delimiter = ',')]

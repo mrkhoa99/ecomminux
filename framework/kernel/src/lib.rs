@@ -3,6 +3,7 @@
 pub mod access;
 pub mod api;
 pub mod audit;
+pub mod cache;
 pub mod change;
 pub mod command;
 pub mod file;
