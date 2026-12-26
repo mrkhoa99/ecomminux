@@ -695,3 +695,56 @@ async fn loading_products_is_fast(db: PgPool) {
         assert_eq!(totals, expected);
     }
 }
+
+/// SC-001 of loading places, with fewer products.
+#[sqlx::test]
+#[ignore = "a measurement"]
+async fn loading_places_is_fast(db: PgPool) {
+    let shop = shop(&db).await;
+    sqlx::raw_sql(
+        "INSERT INTO catalog.market (code, name, currency, countries, offers_all, open)
+         VALUES ('eu', 'EU', 'EUR', '{}', false, true);
+         INSERT INTO catalog.language (code, name, main)
+         SELECT code, code, code = 'en' FROM unnest(ARRAY['en', 'fr', 'de']) code;
+         INSERT INTO catalog.category (parent_id, place, name, description, visible)
+         SELECT NULL, n, 'Top ' || n, '', true FROM generate_series(1, 50) n;
+         INSERT INTO catalog.category (parent_id, place, name, description, visible)
+         SELECT (n - 1) % 50 + 1, n, 'Inside ' || n, '', true FROM generate_series(1, 4950) n",
+    )
+    .execute(&db)
+    .await
+    .unwrap();
+    let product = |n: usize| {
+        let inside = n % 4950;
+        json!({
+            "key": format!("A-{n}"), "name": format!("Product {n}"), "variants": [{"sku": n.to_string()}],
+            "categories": [[format!("Top {}", inside % 50 + 1), format!("Inside {}", inside + 1)], ["Top 1"]],
+            "markets": {"eu": "yes"},
+            "special": [
+                {"language": "fr", "name": format!("Produit {n}"), "description": "Un texte"},
+                {"language": "de", "name": format!("Produkt {n}"), "description": "Ein Text"},
+            ],
+        })
+    };
+    let file: Vec<_> = (0..5_000).map(product).collect();
+    for expected in [[5_000, 0, 0, 0], [0, 0, 5_000, 0]] {
+        let begin = Instant::now();
+        let (results, totals) = shop.load("erp", &file).await;
+        println!(
+            "5,000 products with places, {totals:?}: {:?}",
+            begin.elapsed()
+        );
+        assert_eq!(totals, expected, "{:?}", results[0]);
+    }
+    // Everything is compared again after a change of the tree.
+    sqlx::raw_sql("UPDATE catalog.category SET version = 2 WHERE id = 50")
+        .execute(&db)
+        .await
+        .unwrap();
+    let begin = Instant::now();
+    assert_eq!(shop.load("erp", &file).await.1, [0, 0, 5_000, 0]);
+    println!(
+        "5,000 products after a change of a category: {:?}",
+        begin.elapsed()
+    );
+}

@@ -305,17 +305,27 @@ async fn images_from_before_get_copies(db: PgPool) {
         old.push(id.id);
         studio.save(id.id, &[studio.photo("plain.png").await]).await;
     }
+    // The first step of the first run waits for this product.
+    let mut other = db.begin().await.unwrap();
+    sqlx::query("SELECT FROM catalog.product WHERE id = $1 FOR UPDATE")
+        .bind(old[0])
+        .execute(&mut *other)
+        .await
+        .unwrap();
     let working = studio.start();
-    let started = "SELECT count(*) FROM kernel.job WHERE kind = 'catalog.make_old_copies'";
+    let waits = "SELECT count(*) FROM pg_stat_activity
+        WHERE datname = current_database() AND wait_event_type = 'Lock'";
     for _ in 0..1000 {
-        if studio.count(started).await > 0 {
+        if studio.count(waits).await > 0 {
             break;
         }
         sleep(Duration::from_millis(10)).await;
     }
-    // A new one does not wait for them.
+    assert!(studio.count(waits).await > 0);
+    // A new one does not wait for them, although the first run has not come to its end.
     let new = studio.shop.create(book("new")).await.unwrap().id;
     studio.save(new, &[studio.photo("wide.jpg").await]).await;
+    other.commit().await.unwrap();
     studio.wait().await;
     assert_eq!(studio.copies(new).await, [WIDE]);
     for id in old {

@@ -32,12 +32,14 @@ impl Follow for FollowImages {
     fn update(changes: &[Change]) -> AskForCopies {
         AskForCopies {
             products: changes.iter().map(|change| change.record_id).collect(),
-            are_old: false,
+            old_until: None,
         }
     }
 
     /// For the images that the shop already has.
     async fn build(database: &Database) -> Result<(), CommandError> {
+        // Later ones are new, and come with their change.
+        let newest = store::newest_image(database.read()).await?;
         let mut after = 0;
         loop {
             let products = store::with_images(database.read(), after, AT_ONCE).await?;
@@ -47,7 +49,7 @@ impl Follow for FollowImages {
             after = *last;
             let ask = AskForCopies {
                 products: products.into_iter().collect(),
-                are_old: true,
+                old_until: Some(newest),
             };
             let caller = Caller::system("catalog.image_copies");
             database.execute(&caller, &ask).await?;
@@ -58,7 +60,8 @@ impl Follow for FollowImages {
 /// Adds a job for each image of these products that has none yet.
 pub(crate) struct AskForCopies {
     products: BTreeSet<i64>,
-    are_old: bool,
+    /// Only for the images up to this one, as work that can wait.
+    old_until: Option<i64>,
 }
 
 impl Command for AskForCopies {
@@ -69,9 +72,9 @@ impl Command for AskForCopies {
     async fn run(&self, tx: &mut Tx) -> Result<(), CommandError> {
         tx.nothing_to_record();
         let products: Vec<_> = self.products.iter().copied().collect();
-        for file in store::without_copies(tx.db(), &products, RECIPE).await? {
+        for file in store::without_copies(tx.db(), &products, self.old_until, RECIPE).await? {
             // Old images have their own places on a worker, so a new one never waits for them.
-            match self.are_old {
+            match self.old_until.is_some() {
                 true => tx.add_job(&MakeOldCopies { file }).await?,
                 false => tx.add_job(&MakeCopies { file }).await?,
             };

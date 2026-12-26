@@ -23,6 +23,7 @@ pub use crate::commands::{
 pub use crate::delivery::{
     DeliveryKind, DeliveryKinds, Shipped, add_delivery_kind, delivery_kinds,
 };
+pub use crate::load::places::LoadSpecial;
 pub use crate::load::{LoadState, LoadVariant};
 pub use crate::product::{OptionValue, Product, ProductOption, State, Variant};
 pub use crate::special::SpecialValues;

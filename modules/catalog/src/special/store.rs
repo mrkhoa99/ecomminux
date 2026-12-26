@@ -53,6 +53,28 @@ pub(crate) async fn load(
     json.map(read).transpose()
 }
 
+/// The version for a place and the code of a language. `None` if there are no values. An unknown language
+/// counts as the main one, and the command that saves the values refuses it.
+pub(crate) async fn version(
+    db: impl PgExecutor<'_>,
+    product: i64,
+    market: Option<i64>,
+    channel: Option<i64>,
+    language: Option<&str>,
+) -> Result<Option<Version>, CommandError> {
+    let version = sqlx::query_scalar(
+        "SELECT version FROM catalog.special_value
+         WHERE product_id = $1 AND market_id IS NOT DISTINCT FROM $2
+             AND channel_id IS NOT DISTINCT FROM $3 AND language_id IS NOT DISTINCT FROM (
+                 SELECT id FROM catalog.language WHERE code = $4 AND NOT main)",
+    )
+    .bind(product)
+    .bind(market)
+    .bind(channel)
+    .bind(language);
+    Ok(version.fetch_optional(db).await?)
+}
+
 /// Which of the special values of a product to list. A language of `Some(None)` is the main one.
 pub(crate) struct Filter {
     pub(crate) market: Option<i64>,
