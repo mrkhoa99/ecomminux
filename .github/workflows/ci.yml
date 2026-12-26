@@ -23,6 +23,7 @@ jobs:
       - run: cargo +1.94 check --workspace --all-targets --locked
   test:
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     services:
       postgres:
         image: postgres:18-alpine

@@ -269,9 +269,10 @@ async fn nothing_is_lost_or_left(db: PgPool, storage: &str, endpoint: Option<&st
             .stdout(Stdio::null())
             .spawn()
             .unwrap();
-        // Different at every round, so that kills hit every step.
-        thread::sleep(Duration::from_millis(60 + round * 37 % 200));
-        if round.is_multiple_of(2) {
+        // Different at every round, so that kills hit every step. The time grows, and the kills end,
+        // or a slow computer would never receive a large file, and the test would never end.
+        thread::sleep(Duration::from_millis(60 + round * 37 % (200 + round * 10)));
+        if round.is_multiple_of(2) && kills < 30 {
             copy = {
                 copy.process.kill().unwrap();
                 kills += 1;
