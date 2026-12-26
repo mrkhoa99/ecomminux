@@ -11,6 +11,7 @@ use crate::access::{Caller, check};
 use crate::api::LoadLimits;
 use crate::audit::save_failure;
 use crate::hook::Hooks;
+use crate::job::JobKind;
 
 pub(super) const ATTEMPTS: u32 = 3;
 
@@ -32,6 +33,7 @@ pub struct Database {
     write: PgPool,
     read: PgPool,
     hooks: Arc<Hooks>,
+    job_kinds: Arc<[&'static str]>,
     load_limits: LoadLimits,
 }
 
@@ -48,6 +50,7 @@ impl Database {
                 .acquire_timeout(READ_CONNECTION_WITHIN)
                 .connect_lazy_with(read_only),
             hooks: registry.shared_hooks(),
+            job_kinds: registry.jobs().iter().map(JobKind::name).collect(),
             load_limits: LoadLimits::new(),
         }
     }
@@ -60,6 +63,16 @@ impl Database {
     /// The hooks of the project, for [`AdjustPlace::run`](crate::hook::AdjustPlace::run).
     pub fn hooks(&self) -> &Hooks {
         &self.hooks
+    }
+
+    /// The names of all kinds of jobs in the project.
+    pub(crate) fn job_kinds(&self) -> &[&'static str] {
+        &self.job_kinds
+    }
+
+    /// For the platform's own notes, such as who has a job. Shop data is only changed by commands.
+    pub(crate) fn write(&self) -> &PgPool {
+        &self.write
     }
 
     pub(crate) fn load_limits(&self) -> &LoadLimits {
@@ -145,7 +158,13 @@ impl Database {
         let transaction = timeout_at(deadline, self.write.begin())
             .await
             .map_err(too_late)??;
-        let mut tx = Tx::new(caller.clone(), transaction, Arc::clone(&self.hooks));
+        let hooks = Arc::clone(&self.hooks);
+        let mut tx = Tx::new(
+            caller.clone(),
+            transaction,
+            hooks,
+            Arc::clone(&self.job_kinds),
+        );
         let change = async {
             // This also limits the time in PostgreSQL. Without that, it would continue a query after we
             // stop waiting, and keep its locks.

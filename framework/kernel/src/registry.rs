@@ -4,8 +4,10 @@ use std::sync::Arc;
 use crate::Module;
 use crate::access::KERNEL_PERMISSIONS;
 use crate::api::{Endpoint, kernel_endpoints};
+use crate::change::Follower;
 use crate::file::{Accept, LARGEST_FILE};
 use crate::hook::{Hooks, Place};
+use crate::job::JobKind;
 
 const MAX_NAME_LENGTH: usize = 40;
 
@@ -97,13 +99,31 @@ pub enum RegistryError {
         kind: &'static str,
         problem: &'static str,
     },
+    #[error("module \"{module}\", job {job:?}: {problem}")]
+    WrongJob {
+        module: &'static str,
+        job: &'static str,
+        problem: &'static str,
+    },
+    #[error("module \"{module}\", follower {follower:?}: {problem}")]
+    WrongFollower {
+        module: &'static str,
+        follower: &'static str,
+        problem: &'static str,
+    },
 }
+
+const WRONG_NAME: &str = "the name must be the name of the module, a dot, and 1 to 40 lowercase letters, \
+     digits or underscores, starting with a letter";
+const TWICE: &str = "it is listed twice";
 
 /// The checked module list. Each module comes after the modules it needs.
 pub struct Registry {
     modules: Vec<Box<dyn Module>>,
     hooks: Arc<Hooks>,
     file_kinds: Vec<Accept>,
+    jobs: Vec<JobKind>,
+    followers: Vec<Follower>,
 }
 
 impl Registry {
@@ -115,10 +135,14 @@ impl Registry {
         let modules = sort(modules)?;
         let hooks = Arc::new(collect_hooks(&modules)?);
         let file_kinds = collect_file_kinds(&modules)?;
+        let jobs = collect_jobs(&modules)?;
+        let followers = collect_followers(&modules)?;
         Ok(Self {
             modules,
             hooks,
             file_kinds,
+            jobs,
+            followers,
         })
     }
 
@@ -144,6 +168,16 @@ impl Registry {
     /// The kinds of files of every module.
     pub fn file_kinds(&self) -> &[Accept] {
         &self.file_kinds
+    }
+
+    /// The jobs of every module.
+    pub fn jobs(&self) -> &[JobKind] {
+        &self.jobs
+    }
+
+    /// The followers of every module.
+    pub fn followers(&self) -> &[Follower] {
+        &self.followers
     }
 
     pub(crate) fn shared_hooks(&self) -> Arc<Hooks> {
@@ -310,10 +344,9 @@ fn collect_file_kinds(modules: &[Box<dyn Module>]) -> Result<Vec<Accept>, Regist
         for accept in module.file_kinds() {
             let kind = accept.kind();
             let problem = if !is_name_of(module.name(), kind.name()) {
-                "the name must be the name of the module, a dot, and 1 to 40 lowercase letters, digits \
-                 or underscores, starting with a letter"
+                WRONG_NAME
             } else if !seen.insert(kind.name()) {
-                "it is listed twice"
+                TWICE
             } else if kind.types().is_empty() {
                 "it accepts no type"
             } else if !(1..=LARGEST_FILE).contains(&kind.largest()) {
@@ -327,6 +360,52 @@ fn collect_file_kinds(modules: &[Box<dyn Module>]) -> Result<Vec<Accept>, Regist
             return Err(RegistryError::WrongFileKind {
                 module: module.name(),
                 kind: kind.name(),
+                problem,
+            });
+        }
+    }
+    Ok(all)
+}
+
+fn collect_jobs(modules: &[Box<dyn Module>]) -> Result<Vec<JobKind>, RegistryError> {
+    let mut all: Vec<JobKind> = Vec::new();
+    for module in modules {
+        for job in module.jobs() {
+            let problem = if !is_name_of(module.name(), job.name()) {
+                Some(WRONG_NAME)
+            } else if all.iter().any(|other| other.name() == job.name()) {
+                Some(TWICE)
+            } else {
+                job.problem()
+            };
+            if let Some(problem) = problem {
+                return Err(RegistryError::WrongJob {
+                    module: module.name(),
+                    job: job.name(),
+                    problem,
+                });
+            }
+            all.push(job);
+        }
+    }
+    Ok(all)
+}
+
+fn collect_followers(modules: &[Box<dyn Module>]) -> Result<Vec<Follower>, RegistryError> {
+    let mut all: Vec<Follower> = Vec::new();
+    for module in modules {
+        for follower in module.followers() {
+            let problem = if !is_name_of(module.name(), follower.name()) {
+                WRONG_NAME
+            } else if all.iter().any(|other| other.name() == follower.name()) {
+                TWICE
+            } else {
+                all.push(follower);
+                continue;
+            };
+            return Err(RegistryError::WrongFollower {
+                module: module.name(),
+                follower: follower.name(),
                 problem,
             });
         }
@@ -577,6 +656,113 @@ mod tests {
         ];
         for (kinds, expected) in cases {
             let message = check(kinds);
+            assert!(message.contains(expected), "{message}");
+        }
+    }
+
+    #[test]
+    fn a_wrong_job_or_follower_is_named() {
+        use std::time::Duration;
+
+        use serde::{Deserialize, Serialize};
+
+        use crate::access::Access;
+        use crate::change::{Change, Follow};
+        use crate::command::{Command, Database, Tx};
+        use crate::job::{Job, Work};
+
+        macro_rules! job {
+            ($type:ident, $name:literal, $($rest:tt)*) => {
+                #[derive(Serialize, Deserialize)]
+                struct $type;
+                impl Job for $type {
+                    const NAME: &'static str = $name;
+                    $($rest)*
+                    async fn run(&self, _: &Work) -> Result<(), CommandError> {
+                        Ok(())
+                    }
+                }
+            };
+        }
+        job!(Good, "shop.good",);
+        job!(Foreign, "other.good",);
+        job!(
+            NoTime,
+            "shop.no_time",
+            const LIMIT: Duration = Duration::ZERO;
+        );
+        job!(Never, "shop.never", const ATTEMPTS: u32 = 0;);
+        job!(Nowhere, "shop.nowhere", const AT_ONCE: u32 = 0;);
+
+        struct Nothing;
+        impl Command for Nothing {
+            const NAME: &'static str = "shop.nothing";
+            const ACCESS: Access = Access::Public;
+            type Output = ();
+            async fn run(&self, _: &mut Tx) -> Result<(), CommandError> {
+                Ok(())
+            }
+        }
+        macro_rules! follower {
+            ($type:ident, $name:literal) => {
+                struct $type;
+                impl Follow for $type {
+                    const NAME: &'static str = $name;
+                    const KINDS: &'static [&'static str] = &[];
+                    type Update = Nothing;
+                    fn update(_: &[Change]) -> Nothing {
+                        Nothing
+                    }
+                    async fn build(_: &Database) -> Result<(), CommandError> {
+                        Ok(())
+                    }
+                }
+            };
+        }
+        follower!(Search, "shop.search");
+        follower!(Lost, "search");
+
+        struct Shop(Vec<JobKind>, Vec<Follower>);
+        impl Module for Shop {
+            fn name(&self) -> &'static str {
+                "shop"
+            }
+            fn jobs(&self) -> Vec<JobKind> {
+                self.0.clone()
+            }
+            fn followers(&self) -> Vec<Follower> {
+                self.1.clone()
+            }
+        }
+        let check = |jobs, followers| match Registry::new(vec![Box::new(Shop(jobs, followers))]) {
+            Ok(registry) => format!("{:?} {:?}", registry.jobs(), registry.followers()),
+            Err(error) => error.to_string(),
+        };
+        let good = || JobKind::of::<Good>();
+        let search = || Follower::of::<Search>();
+        assert_eq!(
+            check(vec![good()], vec![search()]),
+            "[JobKind(shop.good)] [Follower(shop.search)]"
+        );
+        let cases = [
+            (
+                vec![good(), good()],
+                vec![],
+                "\"shop.good\": it is listed twice",
+            ),
+            (vec![JobKind::of::<Foreign>()], vec![], "the name must be"),
+            (vec![JobKind::of::<NoTime>()], vec![], "LIMIT"),
+            (vec![JobKind::of::<Never>()], vec![], "ATTEMPTS"),
+            (vec![JobKind::of::<Nowhere>()], vec![], "AT_ONCE"),
+            (
+                vec![],
+                vec![search(), search()],
+                "\"shop.search\": it is listed twice",
+            ),
+            (vec![], vec![Follower::of::<Lost>()], "the name must be"),
+        ];
+        for (jobs, followers, expected) in cases {
+            let message = check(jobs, followers);
             assert!(message.contains(expected), "{message}");
         }
     }

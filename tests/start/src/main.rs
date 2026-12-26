@@ -7,9 +7,11 @@ use std::time::Duration;
 
 use ecomminux_kernel::access::{Access, AddStaff, Caller, MANAGE_ACCESS, Permission};
 use ecomminux_kernel::api::{Endpoint, Method};
+use ecomminux_kernel::change::{Change, Follow, Follower};
 use ecomminux_kernel::command::{Command, CommandError, Database, RetryKey, Tx};
 use ecomminux_kernel::file::{Accept, FileKind, FileType, MB};
 use ecomminux_kernel::hook::{CheckPlace, Checking, Hook, Place};
+use ecomminux_kernel::job::{Job, JobKind, Work};
 use ecomminux_kernel::{Migrator, Module, Registry};
 use sqlx::migrate::{Migration, MigrationType};
 use sqlx::postgres::PgConnectOptions;
@@ -120,6 +122,139 @@ impl Command for TakeDown {
     async fn run(&self, tx: &mut Tx) -> Result<(), CommandError> {
         tx.release_file(&PICTURE, self.picture).await?;
         tx.record("pictures.picture", self.picture, "taken_down");
+        Ok(())
+    }
+}
+
+/// Each new item gets a result from a job, and a copy from a follower.
+struct Background;
+
+impl Module for Background {
+    fn name(&self) -> &'static str {
+        "background"
+    }
+    fn endpoints(&self) -> Vec<Endpoint> {
+        vec![Endpoint::command::<AddItem>(Method::Post, "/items")]
+    }
+    fn jobs(&self) -> Vec<JobKind> {
+        vec![JobKind::of::<MakeResult>()]
+    }
+    fn followers(&self) -> Vec<Follower> {
+        vec![Follower::of::<Copies>()]
+    }
+    fn migrations(&self) -> Option<Migrator> {
+        // Nothing stops a job from saving the same result twice.
+        let sql =
+            "CREATE TABLE item (id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY, name text);
+            CREATE TABLE result (item bigint);
+            CREATE TABLE copy (id bigint PRIMARY KEY, name text)";
+        let sql = AssertSqlSafe(sql).into_sql_str();
+        let change = Migration::new(1, "test".into(), MigrationType::Simple, sql, false);
+        Some(Migrator::with_migrations(vec![change]))
+    }
+}
+
+#[derive(serde::Serialize, serde::Deserialize)]
+struct AddItem {
+    name: String,
+}
+
+impl Command for AddItem {
+    const NAME: &'static str = "background.add_item";
+    const ACCESS: Access = Access::Public;
+    type Output = i64;
+
+    async fn run(&self, tx: &mut Tx) -> Result<i64, CommandError> {
+        let sql = "INSERT INTO background.item (name) VALUES ($1) RETURNING id";
+        let item = sqlx::query_scalar(sql)
+            .bind(&self.name)
+            .fetch_one(tx.db())
+            .await?;
+        tx.add_job(&MakeResult { item }).await?;
+        tx.record("background.item", item, "added");
+        if self.name == "refused" {
+            return Err(CommandError::Conflict("on purpose"));
+        }
+        Ok(item)
+    }
+}
+
+#[derive(serde::Serialize, serde::Deserialize)]
+struct MakeResult {
+    item: i64,
+}
+
+impl Job for MakeResult {
+    const NAME: &'static str = "background.make_result";
+
+    async fn run(&self, work: &Work) -> Result<(), CommandError> {
+        tokio::time::sleep(Duration::from_millis(20)).await;
+        let sql = "SELECT name FROM background.item WHERE id = $1";
+        let name: String = sqlx::query_scalar(sql)
+            .bind(self.item)
+            .fetch_one(work.database().read())
+            .await?;
+        if name == "wrong" {
+            return Err(CommandError::NotFound("photo"));
+        }
+        work.finish_with(&SaveResult { item: self.item }).await
+    }
+}
+
+struct SaveResult {
+    item: i64,
+}
+
+impl Command for SaveResult {
+    const NAME: &'static str = "background.save_result";
+    const ACCESS: Access = Access::Public;
+    type Output = ();
+
+    async fn run(&self, tx: &mut Tx) -> Result<(), CommandError> {
+        sqlx::query("INSERT INTO background.result VALUES ($1)")
+            .bind(self.item)
+            .execute(tx.db())
+            .await?;
+        tx.nothing_to_record();
+        Ok(())
+    }
+}
+
+struct Copies;
+
+impl Follow for Copies {
+    const NAME: &'static str = "background.copies";
+    const KINDS: &'static [&'static str] = &["background.item"];
+    type Update = CopyItems;
+
+    fn update(changes: &[Change]) -> CopyItems {
+        CopyItems(changes.iter().map(|change| change.record_id).collect())
+    }
+    async fn build(database: &Database) -> Result<(), CommandError> {
+        let ids = sqlx::query_scalar("SELECT id FROM background.item")
+            .fetch_all(database.read())
+            .await?;
+        let caller = Caller::system("background.copies");
+        database.execute(&caller, &CopyItems(ids)).await
+    }
+}
+
+struct CopyItems(Vec<i64>);
+
+impl Command for CopyItems {
+    const NAME: &'static str = "background.copy_items";
+    const ACCESS: Access = Access::Public;
+    type Output = ();
+
+    async fn run(&self, tx: &mut Tx) -> Result<(), CommandError> {
+        sqlx::query(
+            "INSERT INTO background.copy SELECT id, name FROM background.item WHERE id = ANY ($1)
+             ON CONFLICT (id) DO UPDATE SET name = excluded.name",
+        )
+        .bind(&self.0)
+        .execute(tx.db())
+        .await?;
+        tx.nothing_to_record();
         Ok(())
     }
 }
@@ -315,6 +450,7 @@ fn main() -> ExitCode {
             ];
         }
         Ok("files") => modules = vec![Box::new(Pictures)],
+        Ok("background") => modules = vec![Box::new(Background)],
         Ok("catalog") => modules = vec![Box::new(catalog::Catalog)],
         Ok("unknown place") => modules.push(Box::new(Joins {
             name: "lost",

@@ -3,6 +3,7 @@
 mod audit;
 mod config;
 mod hooks;
+mod jobs;
 mod ops;
 
 use std::future::Future;
@@ -18,6 +19,7 @@ use ecomminux_http::Api;
 use ecomminux_kernel::access::{AddOwner, Caller};
 use ecomminux_kernel::command::{CommandError, Database, Problem};
 use ecomminux_kernel::{Module, Registry, SetupError, Status, set_up};
+use ecomminux_worker::Worker;
 use sqlx::postgres::{PgConnectOptions, PgConnection};
 use sqlx::{ConnectOptions, Connection};
 use tokio::net::TcpListener;
@@ -27,7 +29,8 @@ use tokio::time::{Instant, sleep, timeout, timeout_at};
 use tracing_subscriber::EnvFilter;
 
 use config::{
-    AddOwnerArgs, AuditArgs, Cli, Command, FilesArgs, FilesCommand, FilesMistake, RunArgs,
+    AddOwnerArgs, AuditArgs, Cli, Command, FilesArgs, FilesCommand, FilesMistake, JobsCommand,
+    RunArgs,
 };
 use ops::Ops;
 
@@ -85,6 +88,7 @@ pub fn run(modules: Vec<Box<dyn Module>>) -> ExitCode {
         Command::AddOwner(args) => &args.database,
         Command::Audit(args) => &args.database,
         Command::Files(command) => &command.common().database,
+        Command::Jobs(command) => command.database(),
         Command::Hooks => {
             return match hooks::print(registry.hooks(), &mut io::stdout().lock()) {
                 Ok(()) => ExitCode::SUCCESS,
@@ -123,6 +127,9 @@ pub fn run(modules: Vec<Box<dyn Module>>) -> ExitCode {
             Command::Audit(args) => runtime.block_on(show_audit(args, registry, database)),
             Command::Files(command) => {
                 runtime.block_on(look_after_files(command, registry, storages, database))
+            }
+            Command::Jobs(command) => {
+                runtime.block_on(look_after_jobs(command, registry, database))
             }
             Command::Hooks => Ok(()), // Done above, without a database.
         });
@@ -169,6 +176,16 @@ async fn show_audit(
         writeln!(out, "{}", audit::line(entry))?;
     }
     Ok(())
+}
+
+async fn look_after_jobs(
+    command: JobsCommand,
+    registry: Registry,
+    database: PgConnectOptions,
+) -> Result<(), RunError> {
+    wait_for_database(&database, command.database().wait()).await?;
+    set_up(&registry, &database, &Status::new(&registry)).await?;
+    jobs::run(&command, &Database::new(database, &registry)).await
 }
 
 /// The storage of the project, and the one to copy to.
@@ -283,7 +300,15 @@ async fn start(
         () = &mut stop_signal => return Ok(()),
     }
 
-    // Spec F8 adds the background work here.
+    if args.role.does_background_work() {
+        // With its own connections, so that it never takes those of the requests.
+        let worker = Worker::new(Database::new(database.clone(), &registry), &registry);
+        let stopped = stopped.clone();
+        servers.spawn(async move {
+            worker.run(stopped).await;
+            Ok(())
+        });
+    }
     if args.role.answers_requests() {
         // Nobody waits longer for a read, so PostgreSQL must stop it too. Commands set their own limit.
         let database = database.options([("statement_timeout", "30s")]);
@@ -300,7 +325,7 @@ async fn start(
     stop.send_replace(true);
     let all_stopped = async { while servers.join_next().await.is_some() {} };
     if timeout(STOP_WITHIN, all_stopped).await.is_err() {
-        tracing::warn!("some requests did not finish in time");
+        tracing::warn!("some requests or background work did not finish in time");
     }
     Ok(())
 }

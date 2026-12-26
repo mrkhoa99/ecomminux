@@ -26,6 +26,9 @@ pub(crate) enum Command {
     /// Look after the files of the modules, such as images
     #[command(subcommand)]
     Files(FilesCommand),
+    /// Look after the background jobs that were given up
+    #[command(subcommand)]
+    Jobs(JobsCommand),
     /// Show every place where a module can join in, and what runs there. Needs no database
     Hooks,
 }
@@ -49,6 +52,55 @@ pub(crate) struct RunArgs {
     /// Operator address, for health and status. Do not make it public
     #[arg(long, env = "ECOMMINUX_OPS_LISTEN", default_value = "127.0.0.1:4001")]
     pub(crate) ops_listen: SocketAddr,
+}
+
+#[derive(Subcommand)]
+pub(crate) enum JobsCommand {
+    /// Show the jobs that were given up, and why. At most 1,000
+    List(JobsOnly),
+    /// Let one job or all of a kind run again, for example after a repair
+    Retry(RetryArgs),
+    /// Remove a job that is no longer needed
+    Remove(RemoveArgs),
+}
+
+impl JobsCommand {
+    pub(crate) fn database(&self) -> &DatabaseArgs {
+        match self {
+            Self::List(args) => &args.database,
+            Self::Retry(args) => &args.database,
+            Self::Remove(args) => &args.database,
+        }
+    }
+}
+
+#[derive(Args)]
+pub(crate) struct JobsOnly {
+    #[command(flatten)]
+    database: DatabaseArgs,
+}
+
+#[derive(Args)]
+pub(crate) struct RetryArgs {
+    #[command(flatten)]
+    database: DatabaseArgs,
+
+    /// The first number in `jobs list`
+    #[arg(required_unless_present = "kind")]
+    pub(crate) id: Option<i64>,
+
+    /// Such as catalog.make_sizes
+    #[arg(long, conflicts_with = "id")]
+    pub(crate) kind: Option<String>,
+}
+
+#[derive(Args)]
+pub(crate) struct RemoveArgs {
+    #[command(flatten)]
+    database: DatabaseArgs,
+
+    /// The first number in `jobs list`
+    pub(crate) id: i64,
 }
 
 #[derive(Subcommand)]
@@ -256,5 +308,9 @@ pub(crate) enum Role {
 impl Role {
     pub(crate) fn answers_requests(self) -> bool {
         self != Self::Worker
+    }
+
+    pub(crate) fn does_background_work(self) -> bool {
+        self != Self::Server
     }
 }

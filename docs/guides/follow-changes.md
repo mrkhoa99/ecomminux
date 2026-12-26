@@ -1,6 +1,6 @@
 # Follow changes
 
-A reader follows the change log and does its own work, such as updating search or clearing a cache. It never
+A follower gets every change and does its own work, such as updating search or clearing a cache. It never
 misses a saved change. This guide shows one that keeps a list of people's names in lowercase, for searching.
 
 ## The work
@@ -34,50 +34,55 @@ impl Command for UpdateNames {
 The example reads `people.person` directly to stay short. A real module asks the `people` module through its
 `api.rs`.
 
-## The reader
+## The follower
+
+It says which changes it needs, which command it runs for them, and how to build everything from the existing data:
 
 ```rust
-async fn follow_people(database: &Database) -> Result<(), ReaderError> {
-    let Some(mut reader) = database.reader("search", &["people.person"]).await? else {
-        return Ok(()); // another copy is already doing this
-    };
-    loop {
-        match reader.next(500).await {
-            Ok(batch) if batch.is_empty() => return Ok(()), // call again after a short pause
-            Ok(batch) => {
-                let ids = batch.changes().iter().map(|change| change.record_id).collect();
-                reader.finish_with(&batch, &UpdateNames { ids }).await?;
-            }
-            Err(ReaderError::MustRebuild) => {
-                reader.begin_rebuild().await?;
-                let ids = sqlx::query_scalar("SELECT id FROM people.person")
-                    .fetch_all(database.read())
-                    .await?;
-                database.execute(&Caller::system("search"), &UpdateNames { ids }).await?;
-                reader.finish_rebuild().await?;
-            }
-            Err(error) => return Err(error),
-        }
+struct FollowPeople;
+
+impl Follow for FollowPeople {
+    const NAME: &'static str = "search.people";
+    const KINDS: &'static [&'static str] = &["people.person"];
+    type Update = UpdateNames;
+
+    fn update(changes: &[Change]) -> UpdateNames {
+        UpdateNames { ids: changes.iter().map(|change| change.record_id).collect() }
+    }
+
+    async fn build(database: &Database) -> Result<(), CommandError> {
+        let ids = sqlx::query_scalar("SELECT id FROM people.person")
+            .fetch_all(database.read())
+            .await?;
+        database.execute(&Caller::system("search"), &UpdateNames { ids }).await
     }
 }
 ```
 
-A new reader starts with `MustRebuild`, because the shop may already have data. A large shop loads the data in
-smaller parts. Running readers in the background comes with spec F8.
+List it in the module:
+
+```rust
+fn followers(&self) -> Vec<Follower> {
+    vec![Follower::of::<FollowPeople>()]
+}
+```
+
+Every copy of the program with the role `worker` or `all` can run it, but only one does at a time. If that one stops,
+another one goes on. `build` runs at the first start, because the shop may already have data. A large shop builds in smaller
+parts. If `update` fails, it is tried again until it succeeds, because passing over a change would make the result wrong.
 
 ## Work outside the database
 
-`finish_with` saves the work and the reader's place together, so the work counts exactly once. A web request
-cannot join a transaction. Send it first, then call `reader.finish(&batch)`. After a crash the same changes can
-come again, so send `change.id` too, and let the receiver ignore an ID that it has seen.
+The update is saved together with the place in the change log, so it counts exactly once. A web request cannot be part of
+that. Let the update add a [job](work-in-the-background.md) for it.
 
 ## Rules
 
 - Load the current data. The record may have changed again, or be gone.
-- Never do network work inside the command that you give to `finish_with`.
-- When you no longer use a reader, call `database.remove_reader(name)`.
-- Entries are kept for 7 days, when `remove_old_changes` runs. A reader that stopped for longer must rebuild.
-- Readers need a direct connection to PostgreSQL, not PgBouncer in transaction mode.
-- A major upgrade of PostgreSQL gives the server a new identity, so all readers rebuild after it.
+- Never do network work inside the update.
+- When you no longer use a follower, call `database.remove_reader(name)`.
+- Entries are kept for 7 days, when `remove_old_changes` runs. A follower that stopped for longer builds everything again.
+- Followers need a direct connection to PostgreSQL, not PgBouncer in transaction mode.
+- A major upgrade of PostgreSQL gives the server a new identity, so all followers build again after it.
 
-To see how far behind each reader is, look at `readers` in `/status` on the operator address.
+To see how far behind each follower is, look at `readers` in `/status` on the operator address.

@@ -1,11 +1,13 @@
 //! The change log. Commands write it with [`Tx::record`](crate::command::Tx::record), and a
 //! [`Reader`] follows it without missing a change.
 
+mod follow;
 mod keep;
 mod reader;
 
 use std::time::SystemTime;
 
+pub use follow::{Follow, Follower};
 pub use keep::{KEEP_CHANGES, ReaderStatus};
 pub use reader::{Batch, Reader, ReaderError};
 

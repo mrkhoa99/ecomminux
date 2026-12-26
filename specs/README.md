@@ -31,7 +31,7 @@ The folders are described in [Project structure](../docs/guides/project-structur
 | F5 | [Safe retries](005-safe-retries/spec.md) | The same request sent twice has one effect | F3 | done |
 | F6 | [Identity and permissions](006-identity-permissions/spec.md) | A person, app or agent can do only what its scopes allow | F3, F4, F5 | done |
 | F7 | [Audit record](007-audit-record/spec.md) | Every command shows who ran it, for whom, and the result | F6 | done |
-| F8 | Background worker | A job interrupted by a crash is finished by another worker | F4 | planned |
+| F8 | [Background worker](020-background-worker/spec.md) | A job interrupted by a crash is finished by another worker | F4 | done |
 | F9 | [HTTP API rules](008-http-api-rules/spec.md) | Errors, paging and versions look the same on every endpoint | F5, F6, F7 | done |
 | F10 | Dry run | A command reports its exact changes without saving them | F4 | planned |
 | F11 | [Hooks](009-hooks/spec.md) | A module adds a check or adjustment at a named place, in a clear order | F3 | done |

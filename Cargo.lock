@@ -459,6 +459,7 @@ dependencies = [
  "ecomminux-files",
  "ecomminux-http",
  "ecomminux-kernel",
+ "ecomminux-worker",
  "humantime",
  "serde",
  "sqlx",
@@ -528,6 +529,18 @@ dependencies = [
  "tokio",
  "tracing",
  "tracing-subscriber",
+]
+
+[[package]]
+name = "ecomminux-worker"
+version = "0.1.0"
+dependencies = [
+ "ecomminux-kernel",
+ "serde",
+ "serde_json",
+ "sqlx",
+ "tokio",
+ "tracing",
 ]
 
 [[package]]
