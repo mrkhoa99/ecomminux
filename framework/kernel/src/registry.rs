@@ -7,6 +7,7 @@ use crate::api::{Endpoint, kernel_endpoints};
 use crate::change::Follower;
 use crate::file::{Accept, LARGEST_FILE};
 use crate::hook::{Hooks, Place};
+use crate::index::IndexKind;
 use crate::job::JobKind;
 
 const MAX_NAME_LENGTH: usize = 40;
@@ -111,6 +112,12 @@ pub enum RegistryError {
         follower: &'static str,
         problem: &'static str,
     },
+    #[error("module \"{module}\", index {index:?}: {problem}")]
+    WrongIndex {
+        module: &'static str,
+        index: &'static str,
+        problem: &'static str,
+    },
 }
 
 const WRONG_NAME: &str = "the name must be the name of the module, a dot, and 1 to 40 lowercase letters, \
@@ -124,6 +131,7 @@ pub struct Registry {
     file_kinds: Vec<Accept>,
     jobs: Vec<JobKind>,
     followers: Vec<Follower>,
+    indexes: Vec<IndexKind>,
 }
 
 impl Registry {
@@ -137,12 +145,14 @@ impl Registry {
         let file_kinds = collect_file_kinds(&modules)?;
         let jobs = collect_jobs(&modules)?;
         let followers = collect_followers(&modules)?;
+        let indexes = collect_indexes(&modules, &followers)?;
         Ok(Self {
             modules,
             hooks,
             file_kinds,
             jobs,
             followers,
+            indexes,
         })
     }
 
@@ -178,6 +188,11 @@ impl Registry {
     /// The followers of every module.
     pub fn followers(&self) -> &[Follower] {
         &self.followers
+    }
+
+    /// The indexes of every module.
+    pub fn indexes(&self) -> &[IndexKind] {
+        &self.indexes
     }
 
     pub(crate) fn shared_hooks(&self) -> Arc<Hooks> {
@@ -406,6 +421,37 @@ fn collect_followers(modules: &[Box<dyn Module>]) -> Result<Vec<Follower>, Regis
             return Err(RegistryError::WrongFollower {
                 module: module.name(),
                 follower: follower.name(),
+                problem,
+            });
+        }
+    }
+    Ok(all)
+}
+
+fn collect_indexes(
+    modules: &[Box<dyn Module>],
+    followers: &[Follower],
+) -> Result<Vec<IndexKind>, RegistryError> {
+    let mut all: Vec<IndexKind> = Vec::new();
+    for module in modules {
+        for index in module.indexes() {
+            let name = index.name();
+            let problem = if !is_name_of(module.name(), name) {
+                WRONG_NAME
+            } else if all.iter().any(|other| other.name() == name) {
+                TWICE
+            } else if followers.iter().any(|follower| follower.name() == name) {
+                // Both would use the same place in the change log.
+                "a follower has the same name"
+            } else if !index.has_version() {
+                "VERSION must be 1 or more"
+            } else {
+                all.push(index);
+                continue;
+            };
+            return Err(RegistryError::WrongIndex {
+                module: module.name(),
+                index: name,
                 problem,
             });
         }
@@ -763,6 +809,101 @@ mod tests {
         ];
         for (jobs, followers, expected) in cases {
             let message = check(jobs, followers);
+            assert!(message.contains(expected), "{message}");
+        }
+    }
+
+    #[test]
+    fn a_wrong_index_is_named() {
+        use crate::access::Access;
+        use crate::change::{Change, Follow};
+        use crate::command::{Command, Database, Tx};
+        use crate::index::{Index, Slot};
+
+        struct Nothing;
+        impl Command for Nothing {
+            const NAME: &'static str = "shop.nothing";
+            const ACCESS: Access = Access::Public;
+            type Output = ();
+            async fn run(&self, _: &mut Tx) -> Result<(), CommandError> {
+                Ok(())
+            }
+        }
+        macro_rules! index {
+            ($type:ident, $name:literal, $version:literal) => {
+                struct $type;
+                impl Index for $type {
+                    const NAME: &'static str = $name;
+                    const VERSION: i32 = $version;
+                    const KINDS: &'static [&'static str] = &[];
+                    type Write = Nothing;
+                    type Empty = Nothing;
+                    async fn records(
+                        _: &Database,
+                        _: i64,
+                        _: i64,
+                    ) -> Result<Vec<i64>, CommandError> {
+                        Ok(vec![])
+                    }
+                    fn write(_: Slot, _: &[i64]) -> Nothing {
+                        Nothing
+                    }
+                    fn empty(_: Slot) -> Nothing {
+                        Nothing
+                    }
+                }
+            };
+        }
+        index!(Search, "shop.search", 1);
+        index!(Foreign, "other.search", 1);
+        index!(NoVersion, "shop.none", 0);
+        index!(Same, "shop.follower", 1);
+
+        struct Follows;
+        impl Follow for Follows {
+            const NAME: &'static str = "shop.follower";
+            const KINDS: &'static [&'static str] = &[];
+            type Update = Nothing;
+            fn update(_: &[Change]) -> Nothing {
+                Nothing
+            }
+            async fn build(_: &Database) -> Result<(), CommandError> {
+                Ok(())
+            }
+        }
+
+        struct Shop(Vec<IndexKind>);
+        impl Module for Shop {
+            fn name(&self) -> &'static str {
+                "shop"
+            }
+            fn followers(&self) -> Vec<Follower> {
+                vec![Follower::of::<Follows>()]
+            }
+            fn indexes(&self) -> Vec<IndexKind> {
+                self.0.clone()
+            }
+        }
+        let check = |indexes| match Registry::new(vec![Box::new(Shop(indexes))]) {
+            Ok(registry) => format!("{:?}", registry.indexes()),
+            Err(error) => error.to_string(),
+        };
+        let search = IndexKind::of::<Search>;
+        assert_eq!(check(vec![search()]), "[IndexKind(shop.search)]");
+        let cases = [
+            (
+                vec![search(), search()],
+                "\"shop.search\": it is listed twice",
+            ),
+            (vec![IndexKind::of::<Foreign>()], "the name must be"),
+            (vec![IndexKind::of::<NoVersion>()], "VERSION"),
+            (
+                vec![IndexKind::of::<Same>()],
+                "a follower has the same name",
+            ),
+        ];
+        for (indexes, expected) in cases {
+            let message = check(indexes);
             assert!(message.contains(expected), "{message}");
         }
     }

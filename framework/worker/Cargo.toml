@@ -1,6 +1,6 @@
 [package]
 name = "ecomminux-worker"
-description = "Runs the background work of the modules: jobs and followers"
+description = "Runs the background work of the modules: jobs, followers and indexes"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

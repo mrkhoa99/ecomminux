@@ -29,6 +29,9 @@ pub(crate) enum Command {
     /// Look after the background jobs that were given up
     #[command(subcommand)]
     Jobs(JobsCommand),
+    /// Look after the indexes of the modules
+    #[command(subcommand)]
+    Indexes(IndexesCommand),
     /// Show every place where a module can join in, and what runs there. Needs no database
     Hooks,
 }
@@ -60,9 +63,35 @@ pub(crate) struct RunArgs {
 }
 
 #[derive(Subcommand)]
+pub(crate) enum IndexesCommand {
+    /// Show every index, and how far it is
+    List(DatabaseOnly),
+    /// Build an index again. It can be read meanwhile
+    Rebuild(RebuildArgs),
+}
+
+impl IndexesCommand {
+    pub(crate) fn database(&self) -> &DatabaseArgs {
+        match self {
+            Self::List(args) => &args.database,
+            Self::Rebuild(args) => &args.database,
+        }
+    }
+}
+
+#[derive(Args)]
+pub(crate) struct RebuildArgs {
+    #[command(flatten)]
+    database: DatabaseArgs,
+
+    /// Such as search.products
+    pub(crate) name: String,
+}
+
+#[derive(Subcommand)]
 pub(crate) enum JobsCommand {
     /// Show the jobs that were given up, and why. At most 1,000
-    List(JobsOnly),
+    List(DatabaseOnly),
     /// Let one job or all of a kind run again, for example after a repair
     Retry(RetryArgs),
     /// Remove a job that is no longer needed
@@ -80,7 +109,7 @@ impl JobsCommand {
 }
 
 #[derive(Args)]
-pub(crate) struct JobsOnly {
+pub(crate) struct DatabaseOnly {
     #[command(flatten)]
     database: DatabaseArgs,
 }

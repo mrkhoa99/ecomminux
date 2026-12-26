@@ -6,13 +6,13 @@ Folders marked `*` do not exist yet. Each one is created by the first spec that 
 
 ```text
 framework/
-  kernel/       module contract and setup, money, commands, endpoints, hooks, files, change log, permissions, audit record
+  kernel/       module contract and setup, money, commands, endpoints, hooks, files, change log, indexes, permissions,
+                audit record
   cli/          starts a project, and has the commands for operators
   files/        keeps files in a folder or in S3, and fetches them from the web
   http/         API rules: callers, errors, retry keys, versions. Later: sign-in
-  worker/       runs jobs and followers in the background. Later: scheduled jobs
+  worker/       runs jobs, followers and indexes in the background. Later: scheduled jobs
   cache/ *      tagged cache
-  index/ *      indexing engine
 modules/        catalog. Later: pricing, inventory, cart, order, payment, customer, promotion, shipping, tax
 shop/           the default project: the program `ecomminux` with all core modules
 examples/       sample projects

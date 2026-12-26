@@ -428,9 +428,11 @@ async fn no_request_that_starts_after_a_removal_is_allowed(db: PgPool) {
             let (database, caller) = (copies[sender % 2].clone(), caller.clone());
             let (count, removed) = (Arc::clone(&count), Arc::clone(&removed));
             senders.spawn(async move {
-                let mut results = Vec::new();
-                while count.fetch_add(1, Ordering::SeqCst) < 1000 {
+                let (mut results, mut count_after) = (Vec::new(), 0);
+                // On a busy computer, the removal can come after the first 1,000.
+                while count.fetch_add(1, Ordering::SeqCst) < 1000 || count_after < 20 {
                     let after = removed.load(Ordering::SeqCst);
+                    count_after += u32::from(after);
                     results.push((after, database.execute(&caller, &Work::<0>).await));
                 }
                 results
@@ -465,7 +467,7 @@ async fn no_request_that_starts_after_a_removal_is_allowed(db: PgPool) {
             _ => Err(CommandError::UnknownCaller),
         };
         let results: Vec<_> = senders.join_all().await.into_iter().flatten().collect();
-        assert_eq!(results.len(), 1000);
+        assert!(results.len() >= 1000);
         let (after, before): (Vec<_>, Vec<_>) = results.into_iter().partition(|(after, _)| *after);
         // Both sides of the moment were really tested.
         assert!(after.len() >= 100, "{removal:?} {}", after.len());

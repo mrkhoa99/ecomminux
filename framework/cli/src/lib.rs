@@ -3,6 +3,7 @@
 mod audit;
 mod config;
 mod hooks;
+mod indexes;
 mod jobs;
 mod ops;
 
@@ -30,8 +31,8 @@ use tokio::time::{Instant, sleep, timeout, timeout_at};
 use tracing_subscriber::EnvFilter;
 
 use config::{
-    AddOwnerArgs, AuditArgs, Cli, Command, FilesArgs, FilesCommand, FilesMistake, JobsCommand,
-    RunArgs,
+    AddOwnerArgs, AuditArgs, Cli, Command, FilesArgs, FilesCommand, FilesMistake, IndexesCommand,
+    JobsCommand, RunArgs,
 };
 use ops::Ops;
 
@@ -90,6 +91,7 @@ pub fn run(modules: Vec<Box<dyn Module>>) -> ExitCode {
         Command::Audit(args) => &args.database,
         Command::Files(command) => &command.common().database,
         Command::Jobs(command) => command.database(),
+        Command::Indexes(command) => command.database(),
         Command::Hooks => {
             return match hooks::print(registry.hooks(), &mut io::stdout().lock()) {
                 Ok(()) => ExitCode::SUCCESS,
@@ -131,6 +133,9 @@ pub fn run(modules: Vec<Box<dyn Module>>) -> ExitCode {
             }
             Command::Jobs(command) => {
                 runtime.block_on(look_after_jobs(command, registry, database))
+            }
+            Command::Indexes(command) => {
+                runtime.block_on(look_after_indexes(command, registry, database))
             }
             Command::Hooks => Ok(()), // Done above, without a database.
         });
@@ -187,6 +192,16 @@ async fn look_after_jobs(
     wait_for_database(&database, command.database().wait()).await?;
     set_up(&registry, &database, &Status::new(&registry)).await?;
     jobs::run(&command, &Database::new(database, &registry)).await
+}
+
+async fn look_after_indexes(
+    command: IndexesCommand,
+    registry: Registry,
+    database: PgConnectOptions,
+) -> Result<(), RunError> {
+    wait_for_database(&database, command.database().wait()).await?;
+    set_up(&registry, &database, &Status::new(&registry)).await?;
+    indexes::run(&command, &Database::new(database, &registry)).await
 }
 
 /// The storage of the project, and the one to copy to.
