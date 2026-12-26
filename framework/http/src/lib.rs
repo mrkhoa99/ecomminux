@@ -4,6 +4,7 @@
 mod caller;
 mod error;
 mod file;
+mod load;
 mod request;
 
 use std::collections::HashSet;

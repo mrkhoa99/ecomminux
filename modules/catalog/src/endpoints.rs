@@ -4,8 +4,8 @@ use ecomminux_kernel::api::{Endpoint, Method};
 use crate::api::{
     AddAttribute, AddCategory, AddChannel, AddLanguage, AddMarket, AddProductType, CreateProduct,
     DeleteCategory, EditAttribute, EditCategory, EditChannel, EditLanguage, EditMarket,
-    EditProduct, EditProductType, MoveCategory, PlaceProducts, RemoveLanguage, SetImages,
-    SetOffers, SetProductState, SetSpecialValues, TranslateAttribute, TranslateCategory,
+    EditProduct, EditProductType, LoadProduct, MoveCategory, PlaceProducts, RemoveLanguage,
+    SetImages, SetOffers, SetProductState, SetSpecialValues, TranslateAttribute, TranslateCategory,
     TranslateWords, VIEW,
 };
 use crate::queries::{
@@ -25,6 +25,7 @@ pub(crate) fn all() -> Vec<Endpoint> {
         Endpoint::command::<SetProductState>(Method::Put, "/products/{id}/state"),
         Endpoint::read("/products/{id}", view, one_product),
         Endpoint::list("/products", view, list_products),
+        Endpoint::file::<LoadProduct>(Method::Post, "/sources/{source}/products"),
         Endpoint::command::<SetImages>(Method::Put, "/products/{id}/images"),
         Endpoint::read("/products/{id}/images", view, images_of_product),
         Endpoint::read("/products/{id}/categories", view, categories_of_product),

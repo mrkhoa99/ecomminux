@@ -463,8 +463,11 @@ impl Server {
     }
 
     async fn wait_for(&self, which: &'static str, hours: i32) {
+        // In the order of the IDs, because several callers do it at once.
         let sql = format!(
-            "UPDATE kernel.file SET unused_since = unused_since - make_interval(hours => {hours}) WHERE {which}"
+            "WITH old AS (SELECT id FROM kernel.file WHERE {which} ORDER BY id FOR UPDATE)
+             UPDATE kernel.file SET unused_since = unused_since - make_interval(hours => {hours})
+             WHERE id IN (SELECT id FROM old)"
         );
         sqlx::raw_sql(sqlx::AssertSqlSafe(sql))
             .execute(&self.db)

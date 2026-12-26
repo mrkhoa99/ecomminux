@@ -90,8 +90,11 @@ pub struct Variant {
 }
 
 /// What to change in a product. It is also used for a new one, which starts empty.
+#[derive(Default)]
 pub(crate) struct Changes {
     pub(crate) product_type: Option<i64>,
+    /// Never archived.
+    pub(crate) state: Option<State>,
     pub(crate) name: Option<String>,
     pub(crate) description: Option<String>,
     pub(crate) attributes: NewValues,

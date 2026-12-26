@@ -83,6 +83,11 @@ impl Failure {
         "wrong_content_type",
         "the header \"Content-Type\" must be \"application/json\"",
     );
+    pub(crate) const WRONG_LINES_TYPE: Fixed = Fixed(
+        StatusCode::UNSUPPORTED_MEDIA_TYPE,
+        "wrong_content_type",
+        "the header \"Content-Type\" must be \"application/jsonl\"",
+    );
     pub(crate) const UNKNOWN_FILE: Fixed =
         Fixed(StatusCode::NOT_FOUND, "not_found", "file not found");
     pub(crate) const WRONG_RANGE: Fixed = Fixed(

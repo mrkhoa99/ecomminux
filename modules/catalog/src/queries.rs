@@ -3,7 +3,7 @@ mod label;
 mod market;
 mod special;
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 
 use ecomminux_kernel::api::{Page, PageRequest, Read};
 use ecomminux_kernel::command::{CommandError, Database, Problems, Version};
@@ -17,6 +17,7 @@ use crate::image::ImagesByValue;
 use crate::label::CategoryLabel;
 use crate::label::store as labels;
 use crate::language;
+use crate::load::store as keys;
 use crate::product::{Found, key};
 use crate::product_type::{self, ProductType};
 use crate::store;
@@ -73,6 +74,8 @@ pub(crate) struct ShownProduct {
     options: Vec<ProductOption>,
     variants: Vec<ShownVariant>,
     images: ShownImages,
+    /// Its name in other programs, by source.
+    keys: BTreeMap<String, String>,
 }
 
 #[derive(Serialize)]
@@ -109,6 +112,7 @@ pub(crate) async fn one_product(read: Read<OneRecord>) -> Result<ShownProduct, C
         options: product.options,
         variants: variants.collect(),
         images,
+        keys: keys::keys(read.database.read(), product.id).await?,
     })
 }
 
@@ -185,6 +189,9 @@ pub(crate) struct ListProducts {
     without_name_in: Option<String>,
     /// Only those with an image that has no text in this language.
     without_image_text_in: Option<String>,
+    /// Finds one product by its key in this source, also an archived one.
+    source: Option<String>,
+    key: Option<String>,
 }
 
 #[derive(Serialize, sqlx::FromRow)]
@@ -224,18 +231,27 @@ pub(crate) async fn list_products(
         input.product_type.is_some(),
         input.without_name_in.is_some(),
         input.without_image_text_in.is_some(),
+        input.source.is_some() || input.key.is_some(),
     ];
     if filters.iter().filter(|is_used| **is_used).count() > 1 {
         let field = if filters[2] {
             "without_name_in"
         } else if filters[3] {
             "without_image_text_in"
+        } else if filters[4] {
+            "source"
         } else {
             "type"
         };
         let mut problems = Problems::default();
-        let message = "Send only one of sku, type, without_name_in and without_image_text_in";
+        let message = "Send only one of sku, type, source with key, without_name_in and without_image_text_in";
         problems.add(field, "invalid", message);
+        return Err(CommandError::Invalid(problems));
+    }
+    if input.source.is_some() != input.key.is_some() {
+        let mut problems = Problems::default();
+        let missing = if input.key.is_some() { "source" } else { "key" };
+        problems.add(missing, "required", "Send source and key together");
         return Err(CommandError::Invalid(problems));
     }
     // One text for each case, so that PostgreSQL can use the best index.
@@ -250,6 +266,18 @@ pub(crate) async fn list_products(
             .bind(page.one_more())
             .bind(key(sku))
             .bind(state)
+    } else if let (Some(source), Some(own)) = (&read.input.source, &read.input.key) {
+        let sql = "SELECT p.id, p.name, p.state, p.version
+                   FROM catalog.product_key k JOIN catalog.product p ON p.id = k.product_id
+                   WHERE k.source = $3 AND k.key = $5 AND ($4::text IS NULL OR p.state = $4)
+                       AND p.id > coalesce($1::bigint, 0)
+                   LIMIT $2";
+        sqlx::query_as(sql)
+            .bind(page.after::<i64>()?)
+            .bind(page.one_more())
+            .bind(source)
+            .bind(state)
+            .bind(own)
     } else if let Some(product_type) = read.input.product_type {
         let sql = "SELECT id, name, state, version FROM catalog.product
                    WHERE type_id = $3 AND id > coalesce($1::bigint, 0)

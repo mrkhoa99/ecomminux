@@ -72,6 +72,7 @@ impl Command for EditProduct {
     async fn run(&self, tx: &mut Tx) -> Result<SavedProduct, CommandError> {
         let changes = Changes {
             product_type: self.product_type,
+            state: None,
             name: self.name.clone(),
             description: self.description.clone(),
             attributes: self.attributes.clone(),

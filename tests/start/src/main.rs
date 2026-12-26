@@ -315,6 +315,7 @@ fn main() -> ExitCode {
             ];
         }
         Ok("files") => modules = vec![Box::new(Pictures)],
+        Ok("catalog") => modules = vec![Box::new(catalog::Catalog)],
         Ok("unknown place") => modules.push(Box::new(Joins {
             name: "lost",
             hooks: || vec![Hook::check(&SAVE, allow)],

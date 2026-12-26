@@ -6,7 +6,8 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use super::{
-    EditOption, EditValue, EditVariant, SavedProduct, changed, finish, keep_attributes, type_of,
+    EditOption, EditValue, EditVariant, SavedProduct, changed, finish, keep_attributes,
+    options_of_type,
 };
 use crate::api::EDIT;
 use crate::product::{Changes, Product};
@@ -78,6 +79,7 @@ impl CreateProduct {
         };
         Changes {
             product_type: self.product_type,
+            state: None,
             name: Some(self.name.clone()),
             description: self.description.clone(),
             attributes: self.attributes.clone(),
@@ -105,10 +107,8 @@ impl Command for CreateProduct {
         let before = Product::empty();
         let mut changes = self.changes();
         keep_attributes(tx, &changes).await?;
-        if self.options.is_none()
-            && let Some(own) = type_of(tx, self.product_type).await?
-        {
-            changes.options = Some(own.options.iter().map(EditOption::from).collect());
+        if self.options.is_none() {
+            changes.options = options_of_type(tx, self.product_type).await?;
         }
         let mut product = changed(tx, &before, &changes).await?;
         product.id = store::insert(tx.db(), &product).await?;

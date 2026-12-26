@@ -82,14 +82,15 @@ pub(crate) async fn keep_skus(db: &mut PgConnection, keys: &[String]) -> Result<
     Ok(())
 }
 
-/// Which of these SKUs belong to other products. They must be in lower case.
+/// Which of these SKUs belong to other products, and to which. They must be in lower case.
 pub(crate) async fn taken(
     db: &mut PgConnection,
     product: i64,
     keys: &[String],
-) -> Result<Vec<String>, CommandError> {
-    let sql = "SELECT sku_key FROM catalog.variant WHERE sku_key = ANY($1) AND product_id <> $2";
-    let taken = sqlx::query_scalar(sql).bind(keys).bind(product);
+) -> Result<Vec<(String, i64)>, CommandError> {
+    let sql = "SELECT sku_key, product_id FROM catalog.variant
+               WHERE sku_key = ANY($1) AND product_id <> $2";
+    let taken = sqlx::query_as(sql).bind(keys).bind(product);
     Ok(taken.fetch_all(db).await?)
 }
 

@@ -3,7 +3,7 @@
 #![allow(dead_code, reason = "not every test file needs everything")]
 #![allow(clippy::unwrap_used, reason = "a failed unwrap is a failed test")]
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::Duration;
 
@@ -11,7 +11,7 @@ use ecomminux_http::Api;
 use ecomminux_kernel::access::{
     Access, AddAgent, AddApp, AddRole, AddStaff, Caller, CreateKey, GiveRole, Permission,
 };
-use ecomminux_kernel::api::{Endpoint, Method, Page, PageRequest, Read};
+use ecomminux_kernel::api::{Endpoint, Load, LoadResult, Loaded, Method, Page, PageRequest, Read};
 use ecomminux_kernel::command::{Command, CommandError, Database, Problems, Tx};
 use ecomminux_kernel::{Module, Registry, Status, set_up};
 use serde::{Deserialize, Serialize};
@@ -45,6 +45,7 @@ impl Module for Shop {
         vec![
             Endpoint::command::<AddItem>(Method::Post, "/items"),
             Endpoint::command::<RenameItem>(Method::Patch, "/items/{id}"),
+            Endpoint::file::<LoadItem>(Method::Post, "/shelves/{shelf}/items"),
             Endpoint::list("/items", view, list_items),
             Endpoint::read("/items/{id}", view, one_item),
             Endpoint::read("/public/{id}", Access::Public, one_item),
@@ -93,6 +94,59 @@ impl Command for AddItem {
         tokio::time::sleep(Duration::from_millis(wait.into())).await;
         tx.record("shop.item", id, "created");
         Ok(id)
+    }
+}
+
+/// Adds an item for each line of a file. One whose key begins with `known` is there already.
+#[derive(Deserialize)]
+struct LoadItem {
+    shelf: String,
+    key: String,
+    note: Option<String>,
+    mark: Option<String>,
+    how: Option<How>,
+    wait_ms: Option<u32>,
+}
+
+impl Command for LoadItem {
+    const NAME: &'static str = "shop.load_item";
+    const ACCESS: Access = Access::Needs(&EDIT);
+    type Output = Loaded;
+    async fn run(&self, tx: &mut Tx) -> Result<Loaded, CommandError> {
+        if let Some(how) = self.how {
+            fail(how)?;
+        }
+        let sql = "INSERT INTO shop.item (name, began) VALUES ($1, clock_timestamp()) RETURNING id";
+        let id = sqlx::query_scalar(sql)
+            .bind(&self.key)
+            .fetch_one(tx.db())
+            .await?;
+        let wait = self.wait_ms.unwrap_or(0);
+        tokio::time::sleep(Duration::from_millis(wait.into())).await;
+        sqlx::query("UPDATE shop.item SET ended = clock_timestamp() WHERE id = $1")
+            .bind(id)
+            .execute(tx.db())
+            .await?;
+        tx.record("shop.item", id, "created");
+        let result = LoadResult::Added;
+        Ok(Loaded { result, id })
+    }
+}
+
+impl Load for LoadItem {
+    fn check_address(address: &BTreeMap<String, String>, problems: &mut Problems) {
+        problems.check(address["shelf"] == "a", "shelf", "unknown", "No such shelf");
+    }
+    fn key(&self) -> &str {
+        &self.key
+    }
+    fn marks(&self) -> Vec<String> {
+        assert!(self.shelf == "a" && self.note.is_none());
+        self.mark.iter().cloned().collect()
+    }
+    async fn unchanged(_: &Database, lines: &[Self]) -> Result<Vec<Option<i64>>, CommandError> {
+        let known = |line: &Self| line.key.starts_with("known").then_some(77);
+        Ok(lines.iter().map(known).collect())
     }
 }
 
@@ -273,7 +327,8 @@ pub(crate) async fn start(db: &PgPool) -> Server {
         .unwrap();
     sqlx::raw_sql(
         "CREATE SCHEMA IF NOT EXISTS shop; CREATE SCHEMA IF NOT EXISTS club;
-         CREATE TABLE shop.item (id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY, name text NOT NULL)",
+         CREATE TABLE shop.item (id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY, name text NOT NULL,
+             began timestamptz, ended timestamptz)",
     )
     .execute(db)
     .await

@@ -39,6 +39,7 @@ The tests also need an S3 server, see [Test with S3](docs/guides/store-files.md#
 - [Sell in markets](docs/guides/sell-in-markets.md): decide which products are for sale where
 - [Use special values](docs/guides/use-special-values.md): another name for a market, channel or language
 - [Translate labels](docs/guides/translate-labels.md): options, attributes and categories in other languages
+- [Load products from a file](docs/guides/load-products.md): from another program, again and again without duplicates
 - [Show product images](docs/guides/product-images.md): photos for each variant, with texts in other languages
 - [Control access](docs/guides/control-access.md)
 - [Read the audit record](docs/guides/read-the-audit-record.md)

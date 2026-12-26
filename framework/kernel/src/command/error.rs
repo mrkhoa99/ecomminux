@@ -49,6 +49,8 @@ pub enum Temporary {
     Storage,
     #[error("too many files are being sent")]
     TooManyFiles,
+    #[error("too many loads are running")]
+    TooManyLoads,
 }
 
 /// A mistake in our code. The text is for the log, so it must not contain personal data.

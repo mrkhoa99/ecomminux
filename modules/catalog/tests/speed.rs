@@ -657,3 +657,26 @@ async fn measure(shop: &support::Shop, address: &str, times: usize) {
         all[times - 1]
     );
 }
+
+/// SC-001 of bulk changes, without HTTP and with fewer products.
+#[sqlx::test]
+#[ignore = "a measurement"]
+async fn loading_products_is_fast(db: PgPool) {
+    let shop = shop(&db).await;
+    let product = |n: usize| {
+        let variant =
+            |v: usize| json!({"sku": format!("{n}-{v}"), "values": {"Size": v.to_string()}});
+        let variants: Vec<_> = (0..6).map(variant).collect();
+        json!({
+            "key": format!("A-{n}"), "name": format!("Product {n}"), "variants": variants,
+            "options": [{"name": "Size", "values": ["0", "1", "2", "3", "4", "5"]}],
+        })
+    };
+    let file: Vec<_> = (0..20_000).map(product).collect();
+    for expected in [[20_000, 0, 0, 0], [0, 0, 20_000, 0]] {
+        let begin = Instant::now();
+        let (_, totals) = shop.load("erp", &file).await;
+        println!("20,000 products, {totals:?}: {:?}", begin.elapsed());
+        assert_eq!(totals, expected);
+    }
+}
