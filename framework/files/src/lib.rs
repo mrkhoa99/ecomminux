@@ -3,6 +3,7 @@
 //! crash, the clean-up finds everything in the table.
 
 mod copies;
+mod fetch;
 mod folder;
 mod image;
 mod operate;
@@ -20,7 +21,10 @@ use ecomminux_kernel::Registry;
 use ecomminux_kernel::access::Caller;
 use ecomminux_kernel::api::Read;
 use ecomminux_kernel::command::{CommandError, Database, Problems, Temporary};
-use ecomminux_kernel::file::{Accept, File, FileKind, FileType, StoredFile, Unfinished, Unused};
+use ecomminux_kernel::file::{
+    Accept, Doing, Fetched, File, FileKind, FileType, FileWork, StoredFile, Unfinished, Unused,
+};
+use ecomminux_kernel::job::Work;
 use futures_util::{Stream, StreamExt};
 use sha2::{Digest, Sha256};
 use tokio::sync::Semaphore;
@@ -29,6 +33,7 @@ use tokio::time::timeout;
 pub use operate::{Copied, Problem};
 pub use storage::{InvalidStorage, Storage, StorageError};
 
+use fetch::Web;
 use image::ImageStart;
 use storage::{ByteStream, InRow};
 
@@ -50,6 +55,7 @@ pub struct Files {
     storage: Storage,
     kinds: Arc<[Accept]>,
     turns: Arc<Semaphore>,
+    web: Arc<Web>,
 }
 
 /// Why a file was not accepted. Nothing of it is kept.
@@ -85,7 +91,16 @@ impl Files {
             storage,
             kinds: registry.file_kinds().into(),
             turns: Arc::new(Semaphore::new(AT_ONCE)),
+            web: Arc::new(Web::new(&[])),
         }
+    }
+
+    /// Lets jobs fetch files from these machines, although they are not public. Each is a name or an IP
+    /// address.
+    #[must_use]
+    pub fn fetch_also_from(self, machines: &[String]) -> Self {
+        let web = Arc::new(Web::new(machines));
+        Self { web, ..self }
     }
 
     pub fn storage(&self) -> &Storage {
@@ -294,6 +309,27 @@ impl Files {
                 tracing::error!(%cause, file = id, "the file storage failed while a file was read");
             }
         }))
+    }
+}
+
+impl FileWork for Files {
+    fn make_copies<'a>(
+        &'a self,
+        work: &'a Work,
+        kind: &'a FileKind,
+        file: i64,
+        widths: &'a [u32],
+    ) -> Doing<'a, Vec<i64>> {
+        Box::pin(self.make_copies_of(work, kind, file, widths))
+    }
+
+    fn fetch<'a>(
+        &'a self,
+        work: &'a Work,
+        kind: &'a FileKind,
+        address: &'a str,
+    ) -> Doing<'a, Fetched> {
+        Box::pin(self.fetch_from(work, kind, address))
     }
 }
 

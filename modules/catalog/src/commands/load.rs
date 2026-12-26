@@ -12,6 +12,7 @@ use super::{
 };
 use crate::api::EDIT;
 use crate::attribute::store as attributes;
+use crate::load::images::{self, LoadImage};
 use crate::load::places::{LoadSpecial, Places};
 use crate::load::store::{self as keys, Owner};
 use crate::load::{LoadState, LoadVariant, Plan, is_source};
@@ -48,6 +49,8 @@ pub struct LoadProduct {
     pub channels: Option<BTreeMap<String, OfferSetting>>,
     /// Values for markets, channels and languages.
     pub special: Option<Vec<LoadSpecial>>,
+    /// All images of this source, in their order. A job fetches them after the load.
+    pub images: Option<Vec<LoadImage>>,
     #[serde(skip)]
     pub(crate) fingerprint: [u8; 32],
 }
@@ -121,6 +124,7 @@ impl Command for LoadProduct {
         };
         let mut found = Found::default();
         let places = Places::find(tx, self, id, &mut found).await?;
+        images::check(self.images.as_deref().unwrap_or_default(), &mut found);
         places.lock_categories(tx).await?;
         // Everything else is locked in the same order as when a product is created or edited.
         let mut before = Product::empty();
@@ -152,14 +156,17 @@ impl Command for LoadProduct {
         let after = changed(tx, &before, &plan.changes).await;
         let after = with_problems(after.map_err(|error| plan.name_fields(error)), found)?;
         let (saved, mut result) = save(tx, &before, after).await?;
-        if places.save(tx, saved.id).await? && result == LoadResult::Unchanged {
+        let mut is_changed = places.save(tx, saved.id).await?;
+        if let Some(list) = &self.images {
+            is_changed |= images::save(tx, &self.source, saved.id, list).await?;
+        }
+        if is_changed && result == LoadResult::Unchanged {
             result = LoadResult::Changed;
         }
         keys::save(tx.db(), self, saved.id, saved.version).await?;
         Places::check_saved(tx, self, saved.id).await?;
-        if result == LoadResult::Unchanged {
-            tx.nothing_to_record();
-        }
+        // Also if only an image is on its way. The change log has it when it arrives.
+        tx.nothing_to_record();
         Ok(Loaded {
             result,
             id: saved.id,

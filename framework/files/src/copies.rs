@@ -4,7 +4,7 @@ use std::convert::Infallible;
 
 use bytes::Bytes;
 use ecomminux_kernel::command::CommandError;
-use ecomminux_kernel::file::{FileKind, MakeCopies, Making, StoredFile};
+use ecomminux_kernel::file::{FileKind, StoredFile};
 use ecomminux_kernel::job::Work;
 use futures_util::{TryStreamExt, stream};
 use tokio::task::spawn_blocking;
@@ -16,42 +16,37 @@ use crate::{Files, SendError};
 /// The longest part of a name, so that the new end always fits.
 const LONGEST_NAME: usize = 200;
 
-impl MakeCopies for Files {
-    /// Returns nothing if the original is gone or cannot have copies.
-    fn make<'a>(
-        &'a self,
-        work: &'a Work,
-        kind: &'a FileKind,
-        file: i64,
-        widths: &'a [u32],
-    ) -> Making<'a> {
-        Box::pin(async move {
-            let Some(original) = work.database().stored_file_of(kind, file).await? else {
-                return Ok(Vec::new());
-            };
-            let bytes = self
-                .read_all_bytes(&original)
-                .await
-                .map_err(StorageError::into_command_error)?;
-            let widths = widths.to_vec();
-            // It keeps a processor busy, and nobody can stop it in the middle.
-            let copies = spawn_blocking(move || resize::make_copies(&bytes, &widths)).await;
-            let copies =
-                copies.map_err(|_| CommandError::internal("the image broke the program"))?;
-            let copies = copies.unwrap_or_else(|reason| {
-                tracing::info!(file, %reason, "an image gets no copies");
-                Vec::new()
-            });
-            let mut ids = Vec::new();
-            for copy in copies {
-                ids.push(self.send_copy(work, kind, &original.name, copy).await?);
-            }
-            Ok(ids)
-        })
-    }
-}
-
 impl Files {
+    /// Returns nothing if the original is gone or cannot have copies.
+    pub(crate) async fn make_copies_of(
+        &self,
+        work: &Work,
+        kind: &FileKind,
+        file: i64,
+        widths: &[u32],
+    ) -> Result<Vec<i64>, CommandError> {
+        let Some(original) = work.database().stored_file_of(kind, file).await? else {
+            return Ok(Vec::new());
+        };
+        let bytes = self
+            .read_all_bytes(&original)
+            .await
+            .map_err(StorageError::into_command_error)?;
+        let widths = widths.to_vec();
+        // It keeps a processor busy, and nobody can stop it in the middle.
+        let copies = spawn_blocking(move || resize::make_copies(&bytes, &widths)).await;
+        let copies = copies.map_err(|_| CommandError::internal("the image broke the program"))?;
+        let copies = copies.unwrap_or_else(|reason| {
+            tracing::info!(file, %reason, "an image gets no copies");
+            Vec::new()
+        });
+        let mut ids = Vec::new();
+        for copy in copies {
+            ids.push(self.send_copy(work, kind, &original.name, copy).await?);
+        }
+        Ok(ids)
+    }
+
     async fn read_all_bytes(&self, file: &StoredFile) -> Result<Vec<u8>, StorageError> {
         let size = u64::try_from(file.size).unwrap_or_default();
         let mut pieces = self.storage.read(&file.key, 0..size).await?;

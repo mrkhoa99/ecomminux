@@ -10,7 +10,7 @@ use std::time::Duration;
 use ecomminux_kernel::Registry;
 use ecomminux_kernel::change::Follower;
 use ecomminux_kernel::command::Database;
-use ecomminux_kernel::file::MakeCopies;
+use ecomminux_kernel::file::FileWork;
 use ecomminux_kernel::job::JobKind;
 use tokio::sync::watch;
 use tokio::task::JoinSet;
@@ -27,7 +27,7 @@ pub struct Worker {
     database: Database,
     jobs: Vec<JobKind>,
     followers: Vec<Follower>,
-    images: Option<Arc<dyn MakeCopies>>,
+    files: Option<Arc<dyn FileWork>>,
     keep: Duration,
 }
 
@@ -39,16 +39,16 @@ impl Worker {
             database,
             jobs: registry.jobs().to_vec(),
             followers: registry.followers().to_vec(),
-            images: None,
+            files: None,
             keep: KEEP,
         }
     }
 
-    /// For jobs that make smaller copies of images.
+    /// For jobs that fetch files or make smaller copies of images.
     #[must_use]
-    pub fn with_images(self, images: Arc<dyn MakeCopies>) -> Self {
-        let images = Some(images);
-        Self { images, ..self }
+    pub fn with_files(self, files: Arc<dyn FileWork>) -> Self {
+        let files = Some(files);
+        Self { files, ..self }
     }
 
     /// For tests: a crash is noticed after this time, and not after a minute.

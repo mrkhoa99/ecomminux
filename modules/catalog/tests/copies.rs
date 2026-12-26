@@ -88,7 +88,7 @@ impl Studio {
     fn start(&self) -> Working {
         let options = self.db.connect_options();
         let database = Database::new((*options).clone(), &registry());
-        let worker = Worker::new(database, &registry()).with_images(Arc::new(self.files.clone()));
+        let worker = Worker::new(database, &registry()).with_files(Arc::new(self.files.clone()));
         let (stop, stopped) = watch::channel(false);
         let ended = tokio::spawn(async move { worker.run(stopped).await });
         Working { stop, ended }

@@ -22,7 +22,7 @@ use crate::product::{Found, key};
 use crate::product_type::{self, ProductType};
 use crate::store;
 
-pub(crate) use image::images_of_product;
+pub(crate) use image::{images_of_product, list_missing_images};
 pub(crate) use label::{
     list_untranslated_labels, list_words, one_word, translations_of_attribute,
     translations_of_category,

@@ -28,7 +28,7 @@ The users of this spec are module developers and operators.
 A module saves a photo, and a job makes small copies of it. The staff member gets the answer at once. The copies are
 there a few seconds later, even if a server is switched off in between.
 
-**Why this priority**: image sizes (C12) and loading images (C13) need exactly this.
+**Why this priority**: image sizes (C12) and loading images (C14) need exactly this.
 
 **Independent Test**: a sample module adds jobs. Run several workers, kill them, and compare the results with the jobs.
 

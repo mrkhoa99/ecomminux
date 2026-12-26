@@ -112,11 +112,13 @@ impl Shop {
         let (endpoint, id) = endpoints
             .iter()
             .filter(|e| e.method() == ecomminux_kernel::api::Method::Get)
-            .find_map(|e| match e.address().split_once("{id}") {
+            .find_map(|e| match e.address().split_once('{') {
                 Some((start, end)) => {
-                    let id = path.strip_prefix(start)?.strip_suffix(end)?;
-                    id.parse::<i64>().ok()?;
-                    Some((e, Some(id)))
+                    let (name, end) = end.split_once('}')?;
+                    let value = path.strip_prefix(start)?.strip_suffix(end)?;
+                    let is_id = value.parse::<i64>().is_ok();
+                    (is_id == (name == "id") && !value.contains('/'))
+                        .then_some((e, Some((name, value))))
                 }
                 None => (e.address() == path).then_some((e, None)),
             })
@@ -124,7 +126,7 @@ impl Shop {
         let mut input = Input::default();
         input
             .address
-            .extend(id.map(|id| ("id".to_owned(), id.to_owned())));
+            .extend(id.map(|(name, value)| (name.to_owned(), value.to_owned())));
         for part in query.split('&').filter(|part| !part.is_empty()) {
             let (name, value) = part.split_once('=').unwrap();
             input.address.insert(name.to_owned(), value.to_owned());

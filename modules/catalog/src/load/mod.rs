@@ -1,5 +1,7 @@
 //! Turns a line of a file into the changes of a product. No database here.
 
+pub(crate) mod image_store;
+pub(crate) mod images;
 pub(crate) mod places;
 pub(crate) mod store;
 

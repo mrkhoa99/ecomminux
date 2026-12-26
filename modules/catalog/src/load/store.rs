@@ -87,9 +87,9 @@ pub(crate) async fn save(
 ) -> Result<(), CommandError> {
     let saved = sqlx::query(concat!(
         "INSERT INTO catalog.product_key AS k (source, key, product_id, line, version, places)
-         SELECT $1, $2, p.id, $4, $5, CASE WHEN $6 THEN ",
+         SELECT $1, $2, p.id, $4, $5, concat(CASE WHEN $6 THEN ",
         stamp!(),
-        " END FROM catalog.product p WHERE p.id = $3
+        " END, ' ', CASE WHEN $7 THEN p.images_version END) FROM catalog.product p WHERE p.id = $3
          ON CONFLICT (source, key) DO UPDATE
              SET line = excluded.line, version = excluded.version, places = excluded.places
              WHERE k.product_id = excluded.product_id"
@@ -100,6 +100,7 @@ pub(crate) async fn save(
     .bind(line.fingerprint.as_slice())
     .bind(version)
     .bind(line.has_places())
+    .bind(line.images.is_some())
     .execute(db)
     .await?;
     // Somebody else has just given the key to another product. The next attempt finds it.
@@ -123,20 +124,29 @@ pub(crate) async fn unchanged(
         .map(|line| line.fingerprint.as_slice())
         .collect();
     let have_places: Vec<_> = lines.iter().map(LoadProduct::has_places).collect();
+    let have_images: Vec<_> = lines.iter().map(|line| line.images.is_some()).collect();
     let ids = sqlx::query_scalar(concat!(
-        "SELECT p.id FROM unnest($2::text[], $3::bytea[], $4::bool[]) WITH ORDINALITY
-             AS n (key, line, has_places, place)
+        "SELECT p.id FROM unnest($2::text[], $3::bytea[], $4::bool[], $5::bool[]) WITH ORDINALITY
+             AS n (key, line, has_places, has_images, place)
          LEFT JOIN catalog.product_key k ON k.source = $1 AND k.key = n.key AND k.line = n.line
          LEFT JOIN catalog.product p ON p.id = k.product_id AND p.version = k.version
-             AND CASE WHEN n.has_places THEN k.places = ",
+             AND CASE WHEN n.has_places OR n.has_images
+                 THEN k.places = concat(CASE WHEN n.has_places THEN ",
         stamp!(),
-        " ELSE true END
+        " END, ' ', CASE WHEN n.has_images THEN p.images_version END) ELSE true END
+             -- An image that has failed gets another chance.
+             AND NOT (n.has_images AND EXISTS (
+                 SELECT FROM catalog.loaded_image i
+                 WHERE i.product_id = p.id AND i.source = $1 AND i.place IS NOT NULL
+                     AND i.image_id IS NULL
+                     AND (i.asked_at IS NULL OR i.asked_at < now() - interval '1 day')))
          ORDER BY n.place"
     ))
     .bind(&first.source)
     .bind(keys)
     .bind(fingerprints)
     .bind(have_places)
+    .bind(have_images)
     .fetch_all(db)
     .await?;
     Ok(ids)

@@ -16,7 +16,7 @@ use serde_json::Value;
 
 use crate::access::{Access, Caller};
 use crate::command::{Command, CommandError, Database, Problems, Tx};
-use crate::file::{FileKind, MakeCopies};
+use crate::file::{Fetched, FileKind, FileWork};
 
 pub use look::{GivenUpJob, JobStatus};
 pub use steps::{Failure, TakenJob};
@@ -52,10 +52,11 @@ pub trait Job: Serialize + DeserializeOwned + Send + Sync + 'static {
 #[derive(Debug)]
 pub struct Work {
     database: Database,
-    images: Option<Arc<dyn MakeCopies>>,
+    files: Option<Arc<dyn FileWork>>,
     kind: &'static str,
     id: i64,
     attempts: i32,
+    most_attempts: u32,
     finished: AtomicBool,
 }
 
@@ -85,9 +86,31 @@ impl Work {
         file: i64,
         widths: &[u32],
     ) -> Result<Vec<i64>, CommandError> {
-        let images = self.images.as_deref();
-        let images = images.ok_or_else(|| CommandError::internal("the worker has no files"))?;
-        images.make(self, kind, file, widths).await
+        self.files()?.make_copies(self, kind, file, widths).await
+    }
+
+    /// Fetches a file from the web, with the same checks as when a client sends it. `address` can come
+    /// from anybody: machines inside the network of the shop are never asked, unless the operator has
+    /// allowed them. A command must then use the file with
+    /// [`Tx::use_file`](crate::command::Tx::use_file).
+    ///
+    /// An error means that something of the shop does not work, and not the other server.
+    pub async fn fetch_file(
+        &self,
+        kind: &FileKind,
+        address: &str,
+    ) -> Result<Fetched, CommandError> {
+        self.files()?.fetch(self, kind, address).await
+    }
+
+    fn files(&self) -> Result<&dyn FileWork, CommandError> {
+        let files = self.files.as_deref();
+        files.ok_or_else(|| CommandError::internal("the worker has no files"))
+    }
+
+    /// If this attempt fails, there is no other one. The job can then save why.
+    pub fn is_last_attempt(&self) -> bool {
+        u32::try_from(self.attempts).is_ok_and(|attempts| attempts >= self.most_attempts)
     }
 
     /// Runs a command and ends the job, both or nothing. So the command counts exactly once, also if a
