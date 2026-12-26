@@ -234,11 +234,18 @@ pub(crate) async fn with_images(
     Ok(products.fetch_all(db).await?)
 }
 
+/// The ID of the image that was added last, or 0.
+pub(crate) async fn newest_image(db: impl PgExecutor<'_>) -> Result<i64, CommandError> {
+    let sql = "SELECT coalesce(max(id), 0) FROM catalog.product_image";
+    Ok(sqlx::query_scalar(sql).fetch_one(db).await?)
+}
+
 /// The files of the images for which nobody has asked for these copies yet. Marks them, so the next one
 /// who asks does not get them again.
 pub(crate) async fn without_copies(
     db: &mut PgConnection,
     products: &[i64],
+    until: Option<i64>,
     recipe: i32,
 ) -> Result<Vec<i64>, CommandError> {
     // Whoever changes images locks the product first.
@@ -248,10 +255,12 @@ pub(crate) async fn without_copies(
         .await?;
     let mut files: Vec<i64> = sqlx::query_scalar(
         "UPDATE catalog.product_image SET copies_asked = $2
-         WHERE product_id = ANY ($1) AND copies_asked <> $2 RETURNING file_id",
+         WHERE product_id = ANY ($1) AND copies_asked <> $2 AND ($3::bigint IS NULL OR id <= $3)
+         RETURNING file_id",
     )
     .bind(products)
     .bind(recipe)
+    .bind(until)
     .fetch_all(db)
     .await?;
     files.sort_unstable();
