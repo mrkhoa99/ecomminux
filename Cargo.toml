@@ -12,14 +12,22 @@ publish = false
 [workspace.dependencies]
 ecomminux-kernel = { path = "framework/kernel" }
 ecomminux-cli = { path = "framework/cli" }
+ecomminux-files = { path = "framework/files" }
 ecomminux-http = { path = "framework/http" }
 
 catalog = { path = "modules/catalog" }
 
 axum = { version = "0.8.9", default-features = false, features = ["http1", "json", "tokio"] }
+bytes = "1"
 clap = { version = "4.6", features = ["derive", "env"] }
+futures-util = { version = "0.3", default-features = false, features = ["std"] }
 getrandom = "0.4"
 humantime = "2"
+# Without the feature "aws", which would bring a second library for encryption. `ring` is already used.
+object_store = { version = "0.14.2", default-features = false, features = ["aws-base", "reqwest", "ring"] }
+percent-encoding = "2"
+reqwest = { version = "0.13", default-features = false, features = ["rustls-no-provider"] }
+rustls = { version = "0.23", default-features = false, features = ["ring"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 sha2 = { version = "0.11", default-features = false }

@@ -5,9 +5,10 @@
 use std::process::ExitCode;
 use std::time::Duration;
 
-use ecomminux_kernel::access::{Access, AddStaff, Caller, MANAGE_ACCESS};
+use ecomminux_kernel::access::{Access, AddStaff, Caller, MANAGE_ACCESS, Permission};
 use ecomminux_kernel::api::{Endpoint, Method};
 use ecomminux_kernel::command::{Command, CommandError, Database, RetryKey, Tx};
+use ecomminux_kernel::file::{Accept, FileKind, FileType, MB};
 use ecomminux_kernel::hook::{CheckPlace, Checking, Hook, Place};
 use ecomminux_kernel::{Migrator, Module, Registry};
 use sqlx::migrate::{Migration, MigrationType};
@@ -62,6 +63,64 @@ impl Module for Sample {
         let sql = AssertSqlSafe(self.sql).into_sql_str();
         let change = Migration::new(1, "test".into(), MigrationType::Simple, sql, false);
         Some(Migrator::with_migrations(vec![change]))
+    }
+}
+
+const EDIT: Permission = Permission::new("pictures.edit", "Edit pictures");
+const PICTURE: FileKind = FileKind::new("pictures.picture", &EDIT, &[FileType::Any], 100 * MB);
+
+/// Accepts files.
+struct Pictures;
+
+impl Module for Pictures {
+    fn name(&self) -> &'static str {
+        "pictures"
+    }
+    fn permissions(&self) -> &'static [Permission] {
+        &[EDIT]
+    }
+    fn endpoints(&self) -> Vec<Endpoint> {
+        vec![
+            Endpoint::command::<Hang>(Method::Post, "/hang"),
+            Endpoint::command::<TakeDown>(Method::Post, "/take-down"),
+        ]
+    }
+    fn file_kinds(&self) -> Vec<Accept> {
+        vec![Accept::public(PICTURE)]
+    }
+}
+
+#[derive(serde::Serialize, serde::Deserialize)]
+struct Hang {
+    picture: i64,
+}
+
+impl Command for Hang {
+    const NAME: &'static str = "pictures.hang";
+    const ACCESS: Access = Access::Needs(&EDIT);
+    type Output = String;
+
+    async fn run(&self, tx: &mut Tx) -> Result<String, CommandError> {
+        let file = tx.use_file(&PICTURE, "picture", self.picture).await?;
+        tx.record("pictures.picture", self.picture, "hung");
+        Ok(file.address)
+    }
+}
+
+#[derive(serde::Serialize, serde::Deserialize)]
+struct TakeDown {
+    picture: i64,
+}
+
+impl Command for TakeDown {
+    const NAME: &'static str = "pictures.take_down";
+    const ACCESS: Access = Access::Needs(&EDIT);
+    type Output = ();
+
+    async fn run(&self, tx: &mut Tx) -> Result<(), CommandError> {
+        tx.release_file(&PICTURE, self.picture).await?;
+        tx.record("pictures.picture", self.picture, "taken_down");
+        Ok(())
     }
 }
 
@@ -255,6 +314,7 @@ fn main() -> ExitCode {
                 }),
             ];
         }
+        Ok("files") => modules = vec![Box::new(Pictures)],
         Ok("unknown place") => modules.push(Box::new(Joins {
             name: "lost",
             hooks: || vec![Hook::check(&SAVE, allow)],

@@ -30,9 +30,24 @@ jobs:
           POSTGRES_PASSWORD: postgres
         ports: ["5432:5432"]
         options: --health-cmd "pg_isready -h 127.0.0.1 -U postgres" --health-interval 1s --health-retries 60
+      s3:
+        image: rustfs/rustfs:1.1.0
+        env:
+          RUSTFS_ACCESS_KEY: ecomminux
+          RUSTFS_SECRET_KEY: ecomminux-test
+        ports: ["9000:9000"]
     env:
       DATABASE_URL: postgres://postgres:postgres@127.0.0.1:5432/postgres
+      ECOMMINUX_TEST_S3: http://127.0.0.1:9000
+      AWS_ACCESS_KEY_ID: ecomminux
+      AWS_SECRET_ACCESS_KEY: ecomminux-test
+      AWS_REGION: us-east-1
     steps:
       - uses: actions/checkout@v7
+      - name: Create the bucket for the tests
+        run: >
+          curl --fail --silent --show-error --retry 30 --retry-delay 1 --retry-all-errors -X PUT
+          --aws-sigv4 "aws:amz:us-east-1:s3" --user "$AWS_ACCESS_KEY_ID:$AWS_SECRET_ACCESS_KEY"
+          "$ECOMMINUX_TEST_S3/test"
       - run: rustup toolchain install stable --profile minimal && rustup default stable
       - run: cargo test --workspace --locked

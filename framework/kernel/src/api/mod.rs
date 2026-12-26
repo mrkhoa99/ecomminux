@@ -18,6 +18,8 @@ use crate::command::{Command, CommandError, Database, RetryKey};
 
 pub(crate) use audit::kernel_endpoints;
 pub use input::Input;
+#[doc(hidden)]
+pub use output::write as write_json;
 pub use page::{Page, PageRequest};
 pub use time::Time;
 

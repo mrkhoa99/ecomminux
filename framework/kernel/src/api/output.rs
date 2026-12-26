@@ -9,7 +9,7 @@ use crate::command::CommandError;
 
 /// Writes JSON with every 64-bit number as text, because JavaScript rounds large numbers. The type
 /// decides, so nobody can forget it for an ID.
-pub(super) fn write<T: Serialize>(value: &T) -> Result<Vec<u8>, CommandError> {
+pub fn write<T: Serialize>(value: &T) -> Result<Vec<u8>, CommandError> {
     let mut text = Vec::new();
     value
         .serialize(&mut Serializer::with_formatter(&mut text, LargeAsText))

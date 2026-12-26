@@ -5,6 +5,7 @@ pub mod api;
 pub mod audit;
 pub mod change;
 pub mod command;
+pub mod file;
 pub mod hook;
 mod module;
 pub mod money;

@@ -13,6 +13,7 @@ use std::time::Duration;
 
 use axum::Router;
 use clap::Parser;
+use ecomminux_files::{Files, Storage, StorageError};
 use ecomminux_http::Api;
 use ecomminux_kernel::access::{AddOwner, Caller};
 use ecomminux_kernel::command::{CommandError, Database, Problem};
@@ -25,7 +26,9 @@ use tokio::task::JoinSet;
 use tokio::time::{Instant, sleep, timeout, timeout_at};
 use tracing_subscriber::EnvFilter;
 
-use config::{AddOwnerArgs, AuditArgs, Cli, Command, RunArgs};
+use config::{
+    AddOwnerArgs, AuditArgs, Cli, Command, FilesArgs, FilesCommand, FilesMistake, RunArgs,
+};
 use ops::Ops;
 
 const RETRY_EVERY: Duration = Duration::from_millis(500);
@@ -49,6 +52,12 @@ enum RunError {
     Setup(#[from] SetupError),
     #[error("{}", explain(.0))]
     Command(#[from] CommandError),
+    #[error("cannot use the file storage {name}: {source}")]
+    Storage { name: String, source: StorageError },
+    #[error(transparent)]
+    Files(#[from] StorageError),
+    #[error("{0} files are missing or damaged")]
+    BadFiles(u64),
     #[error(transparent)]
     Io(#[from] io::Error),
 }
@@ -75,6 +84,7 @@ pub fn run(modules: Vec<Box<dyn Module>>) -> ExitCode {
         Command::Run(args) => &args.database,
         Command::AddOwner(args) => &args.database,
         Command::Audit(args) => &args.database,
+        Command::Files(command) => &command.common().database,
         Command::Hooks => {
             return match hooks::print(registry.hooks(), &mut io::stdout().lock()) {
                 Ok(()) => ExitCode::SUCCESS,
@@ -91,6 +101,11 @@ pub fn run(modules: Vec<Box<dyn Module>>) -> ExitCode {
         Err(error) => return fail(&error, MISTAKE),
     };
 
+    let storages = match storages(&command, &registry) {
+        Ok(storages) => storages,
+        Err(error) => return fail(&error, MISTAKE),
+    };
+
     let filter = EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new("info"));
     tracing_subscriber::fmt()
         .with_env_filter(filter)
@@ -100,9 +115,15 @@ pub fn run(modules: Vec<Box<dyn Module>>) -> ExitCode {
     let result = tokio::runtime::Runtime::new()
         .map_err(RunError::from)
         .and_then(|runtime| match command {
-            Command::Run(args) => runtime.block_on(start(args, registry, api, database)),
+            Command::Run(args) => {
+                let files = storages.0.map(|storage| Files::new(&registry, storage));
+                runtime.block_on(start(args, registry, api, files, database))
+            }
             Command::AddOwner(args) => runtime.block_on(add_owner(args, registry, database)),
             Command::Audit(args) => runtime.block_on(show_audit(args, registry, database)),
+            Command::Files(command) => {
+                runtime.block_on(look_after_files(command, registry, storages, database))
+            }
             Command::Hooks => Ok(()), // Done above, without a database.
         });
     match result {
@@ -150,10 +171,88 @@ async fn show_audit(
     Ok(())
 }
 
+/// The storage of the project, and the one to copy to.
+type Storages = (Option<Storage>, Option<Storage>);
+
+fn storages(command: &Command, registry: &Registry) -> Result<Storages, FilesMistake> {
+    match command {
+        // Without files, nobody needs to think about a storage.
+        Command::Run(args) if !registry.file_kinds().is_empty() => {
+            Ok((Some(args.files.storage()?), None))
+        }
+        Command::Files(command) => {
+            let to = match command {
+                FilesCommand::Copy(args) => {
+                    let to = FilesArgs {
+                        address: Some(args.to.clone()),
+                        endpoint: args.to_endpoint.clone(),
+                    };
+                    Some(to.storage()?)
+                }
+                _ => None,
+            };
+            Ok((Some(command.common().files.storage()?), to))
+        }
+        _ => Ok((None, None)),
+    }
+}
+
+async fn test(storage: &Storage) -> Result<(), RunError> {
+    storage.test().await.map_err(|source| RunError::Storage {
+        name: storage.name(),
+        source,
+    })
+}
+
+async fn look_after_files(
+    command: FilesCommand,
+    registry: Registry,
+    (storage, to): Storages,
+    database: PgConnectOptions,
+) -> Result<(), RunError> {
+    let Some(storage) = storage else {
+        return Ok(());
+    };
+    test(&storage).await?;
+    if let Some(to) = &to {
+        test(to).await?;
+    }
+    wait_for_database(&database, command.common().database.wait()).await?;
+    set_up(&registry, &database, &Status::new(&registry)).await?;
+    let database = Database::new(database, &registry);
+    let files = Files::new(&registry, storage);
+    let mut bad = 0;
+    match (command, to) {
+        (FilesCommand::Clean(_), _) => {
+            println!("removed {}", files.clean(&database).await?);
+        }
+        (FilesCommand::Copy(_), Some(to)) => {
+            let done = files.copy(&database, &to).await?;
+            for problem in &done.problems {
+                println!("{problem}");
+            }
+            println!("copied {}, already there {}", done.copied, done.skipped);
+            bad = done.problems.len() as u64;
+        }
+        _ => {
+            let show = |problem: &ecomminux_files::Problem| {
+                bad += 1;
+                println!("{problem}");
+            };
+            println!("checked {}", files.check(&database, show).await?);
+        }
+    }
+    if bad > 0 {
+        return Err(RunError::BadFiles(bad));
+    }
+    Ok(())
+}
+
 async fn start(
     args: RunArgs,
     registry: Registry,
-    api: Api,
+    mut api: Api,
+    files: Option<Files>,
     database: PgConnectOptions,
 ) -> Result<(), RunError> {
     let stop_signal = stop_signal()?;
@@ -173,6 +272,9 @@ async fn start(
 
     let set_up = async {
         wait_for_database(&database, args.database.wait()).await?;
+        if let Some(files) = &files {
+            test(files.storage()).await?;
+        }
         set_up(&registry, &database, &status).await?;
         Ok::<_, RunError>(())
     };
@@ -185,6 +287,9 @@ async fn start(
     if args.role.answers_requests() {
         // Nobody waits longer for a read, so PostgreSQL must stop it too. Commands set their own limit.
         let database = database.options([("statement_timeout", "30s")]);
+        if let Some(files) = files {
+            api = api.with_files(files);
+        }
         let router = api.router(Database::new(database, &registry));
         serve(&mut servers, "public", args.listen, router, &stopped).await?;
     }

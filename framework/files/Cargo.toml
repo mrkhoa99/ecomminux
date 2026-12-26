@@ -1,0 +1,33 @@
+[package]
+name = "ecomminux-files"
+description = "Keeps the files of the modules in a folder or in S3-compatible storage"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+bytes.workspace = true
+ecomminux-kernel.workspace = true
+futures-util.workspace = true
+getrandom.workspace = true
+object_store.workspace = true
+reqwest.workspace = true
+rustls.workspace = true
+sha2.workspace = true
+thiserror.workspace = true
+tokio = { workspace = true, features = ["fs", "io-util", "sync", "time"] }
+tracing.workspace = true
+
+[dev-dependencies]
+ecomminux-http.workspace = true
+axum.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sqlx.workspace = true
+tokio = { workspace = true, features = ["macros", "net", "rt-multi-thread"] }
+tracing-subscriber.workspace = true
+
+[lints]
+workspace = true

@@ -2,6 +2,7 @@ use sqlx::migrate::Migrator;
 
 use crate::access::Permission;
 use crate::api::Endpoint;
+use crate::file::Accept;
 use crate::hook::{Hook, Place};
 
 /// A named part of the platform with its own storage.
@@ -34,6 +35,11 @@ pub trait Module: Send + Sync + 'static {
     /// What this module adds at the places of other modules. All hooks run in the order of the modules
     /// in the project, but a module always comes after those that it needs.
     fn hooks(&self) -> Vec<Hook> {
+        Vec::new()
+    }
+
+    /// The kinds of files that the module accepts. Clients send them to `/v1/<module>/files/<kind>`.
+    fn file_kinds(&self) -> Vec<Accept> {
         Vec::new()
     }
 

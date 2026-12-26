@@ -1,6 +1,7 @@
 use axum::http::header::{CONTENT_TYPE, RETRY_AFTER, WWW_AUTHENTICATE};
 use axum::http::{HeaderValue, StatusCode};
 use axum::response::{IntoResponse, Response};
+use ecomminux_files::SendError;
 use ecomminux_kernel::command::{CommandError, Problem};
 use serde::Serialize;
 
@@ -82,6 +83,13 @@ impl Failure {
         "wrong_content_type",
         "the header \"Content-Type\" must be \"application/json\"",
     );
+    pub(crate) const UNKNOWN_FILE: Fixed =
+        Fixed(StatusCode::NOT_FOUND, "not_found", "file not found");
+    pub(crate) const WRONG_RANGE: Fixed = Fixed(
+        StatusCode::RANGE_NOT_SATISFIABLE,
+        "wrong_range",
+        "the file does not have this part",
+    );
     pub(crate) const INTERNAL: Fixed = Fixed(
         StatusCode::INTERNAL_SERVER_ERROR,
         "internal",
@@ -111,6 +119,25 @@ impl Failure {
             code: error.kind(),
             detail: error.to_string(),
             problems,
+        }
+    }
+
+    pub(crate) fn from_sending(error: &SendError, is_visitor: bool) -> Self {
+        match error {
+            SendError::Command(error) => Self::from_command(error, is_visitor),
+            SendError::TooLarge { .. } => Self {
+                status: StatusCode::PAYLOAD_TOO_LARGE,
+                code: "file_too_large",
+                detail: error.to_string(),
+                problems: Vec::new(),
+            },
+            SendError::TooSlow => Self::TOO_SLOW.into(),
+            SendError::Broken => Self {
+                status: StatusCode::BAD_REQUEST,
+                code: "unreadable_body",
+                detail: error.to_string(),
+                problems: Vec::new(),
+            },
         }
     }
 

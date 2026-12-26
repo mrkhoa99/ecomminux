@@ -45,6 +45,10 @@ pub enum Temporary {
     Busy,
     #[error("the database is not available")]
     Unavailable,
+    #[error("the file storage is not available")]
+    Storage,
+    #[error("too many files are being sent")]
+    TooManyFiles,
 }
 
 /// A mistake in our code. The text is for the log, so it must not contain personal data.
