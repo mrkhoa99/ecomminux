@@ -10,6 +10,7 @@ use crate::Registry;
 use crate::access::{Caller, check};
 use crate::api::LoadLimits;
 use crate::audit::save_failure;
+use crate::cache::Cache;
 use crate::hook::Hooks;
 use crate::index::IndexKind;
 use crate::job::JobKind;
@@ -37,6 +38,7 @@ pub struct Database {
     job_kinds: Arc<[&'static str]>,
     index_names: Arc<[&'static str]>,
     load_limits: LoadLimits,
+    cache: Option<Cache>,
 }
 
 impl Database {
@@ -55,7 +57,19 @@ impl Database {
             job_kinds: registry.jobs().iter().map(JobKind::name).collect(),
             index_names: registry.indexes().iter().map(IndexKind::name).collect(),
             load_limits: LoadLimits::new(),
+            cache: None,
         }
+    }
+
+    /// Lets modules keep answers with [`cached`](Self::cached). Without it, every answer is made.
+    #[must_use]
+    pub fn with_cache(self, cache: Cache) -> Self {
+        let cache = Some(cache);
+        Self { cache, ..self }
+    }
+
+    pub(crate) fn cache(&self) -> Option<&Cache> {
+        self.cache.as_ref()
     }
 
     /// Connections for reading. PostgreSQL refuses a change through them.

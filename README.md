@@ -47,6 +47,7 @@ The tests also need an S3 server, see [Test with S3](docs/guides/store-files.md#
 - [Work in the background](docs/guides/work-in-the-background.md): jobs that may be slow or fail
 - [Follow changes](docs/guides/follow-changes.md)
 - [Keep an index](docs/guides/keep-an-index.md): a copy for fast reading, which can be built again while it is read
+- [Keep answers](docs/guides/keep-answers.md): do slow work once, until its data changes
 - [Project structure](docs/guides/project-structure.md)
 - [Design patterns](docs/guides/design-patterns.md): also for Magento and MedusaJS developers
 - [Spec map](specs/README.md): what is planned, and what is done

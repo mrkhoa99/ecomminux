@@ -6,6 +6,7 @@ use axum::extract::State;
 use axum::http::StatusCode;
 use axum::routing::get;
 use axum::{Json, Router};
+use ecomminux_kernel::cache::{Cache, CacheStatus};
 use ecomminux_kernel::change::ReaderStatus;
 use ecomminux_kernel::command::Database;
 use ecomminux_kernel::index::IndexStatus;
@@ -22,6 +23,7 @@ pub(crate) struct Ops {
     pub(crate) role: Role,
     pub(crate) status: Status,
     pub(crate) database: Database,
+    pub(crate) cache: Option<Cache>,
 }
 
 #[derive(Serialize)]
@@ -36,6 +38,8 @@ struct Report {
     jobs: Option<Vec<JobStatus>>,
     /// `null` as for the readers.
     indexes: Option<Vec<IndexStatus>>,
+    /// `null` if this copy keeps no answers.
+    cache: Option<CacheStatus>,
 }
 
 pub(crate) fn router(ops: Ops) -> Router {
@@ -68,6 +72,7 @@ async fn status(State(ops): State<Ops>) -> Json<Report> {
         readers: readers.ok().and_then(Result::ok),
         jobs: jobs.ok().and_then(Result::ok),
         indexes: indexes.ok().and_then(Result::ok),
+        cache: ops.cache.as_ref().map(Cache::status),
     })
 }
 

@@ -17,6 +17,8 @@ pub struct Tx {
     /// A nested command or a place has failed, so nothing can be saved.
     failed: bool,
     entries: Vec<Entry>,
+    /// The tags of answers that are not right any more.
+    clears: Vec<String>,
     /// The result for the audit record.
     result: &'static str,
     /// The command that runs now has said what it changed.
@@ -43,6 +45,7 @@ impl Tx {
             job_kinds,
             failed: false,
             entries: Vec::new(),
+            clears: Vec::new(),
             result: "saved",
             stated: false,
         }
@@ -94,6 +97,12 @@ impl Tx {
             record_id,
             action,
         });
+    }
+
+    /// Removes every kept answer with this tag, on every copy of the program and within one second after the
+    /// command is saved. See [`Database::cached`](super::Database::cached).
+    pub fn clear(&mut self, tag: impl Into<String>) {
+        self.clears.push(tag.into());
     }
 
     /// Says that readers of the change log do not need to know about this command. A command that
@@ -153,7 +162,8 @@ impl Tx {
         Ok(audit)
     }
 
-    /// One statement for both, so that the audit record costs no extra trip to the database.
+    /// One statement for everything, so that the audit record and the clears cost no extra trip to the
+    /// database.
     async fn write_entries(&mut self, command: &str) -> Result<i64, sqlx::Error> {
         let entries = std::mem::take(&mut self.entries);
         let kinds: Vec<_> = entries.iter().map(|entry| entry.kind).collect();
@@ -162,6 +172,9 @@ impl Tx {
         let caller = self.caller.to_string();
         let caller_id = self.caller.id();
         let result = self.result;
+        let mut clears = std::mem::take(&mut self.clears);
+        clears.sort_unstable();
+        clears.dedup();
         sqlx::query_scalar(
             "WITH entry AS (
                  SELECT * FROM unnest($1::text[], $2::bigint[], $3::text[])
@@ -169,6 +182,8 @@ impl Tx {
              ), change AS (
                  INSERT INTO kernel.change (kind, record_id, action)
                  SELECT kind, record_id, action FROM entry ORDER BY position
+             ), clear AS (
+                 INSERT INTO kernel.cache_clear (tags) SELECT $8::text[] WHERE cardinality($8) > 0
              ), audit AS (
                  INSERT INTO kernel.audit (command, caller, staff_id, result, changes)
                  VALUES ($4, $5,
@@ -188,6 +203,7 @@ impl Tx {
         .bind(caller)
         .bind(caller_id)
         .bind(result)
+        .bind(clears)
         .fetch_one(self.db())
         .await
     }
