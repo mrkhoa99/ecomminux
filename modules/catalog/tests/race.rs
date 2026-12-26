@@ -1398,3 +1398,105 @@ async fn no_image_points_to_something_that_is_gone(db: PgPool) {
     assert!(counts.iter().all(|n| *n > 0), "{counts:?}");
     assert!([removed, in_use, languages, cleaned].iter().all(|n| *n > 0));
 }
+
+/// SC-004 of bulk changes: 5 callers load overlapping files, and 5 others edit the same products by hand.
+#[sqlx::test]
+async fn loads_and_edits_do_not_lose_anything(db: PgPool) {
+    const PRODUCTS: usize = 40;
+    let shop = Arc::new(shop(&db).await);
+    // Every third product was made by hand before, so all loads want to give it their key.
+    for n in (0..PRODUCTS).step_by(3) {
+        shop.create(support::book(&format!("s-{n}"))).await.unwrap();
+    }
+    let loads: Vec<_> = (0..5_u64)
+        .map(|worker| {
+            let shop = Arc::clone(&shop);
+            tokio::spawn(async move {
+                let mut state = worker + 1;
+                let mut all = [0; 4];
+                for round in 0..12 {
+                    let start = random(&mut state, PRODUCTS);
+                    let line = |n: usize| {
+                        let n = (start + n) % PRODUCTS;
+                        json!({
+                            "key": format!("k-{n}"), "name": format!("{worker} {round}"),
+                            "variants": [{"sku": format!("s-{n}"), "barcode": format!("{worker} {round}")}],
+                        })
+                    };
+                    let file: Vec<_> = (0..30).map(line).collect();
+                    let (results, totals) = shop.load("erp", &file).await;
+                    assert_eq!(totals[3], 0, "{results:?}");
+                    for (sum, own) in all.iter_mut().zip(totals) {
+                        *sum += own;
+                    }
+                }
+                all
+            })
+        })
+        .collect();
+    let stop = Arc::new(AtomicBool::new(false));
+    let editors: Vec<_> = (0..5_u64)
+        .map(|worker| {
+            let (shop, stop, db) = (Arc::clone(&shop), Arc::clone(&stop), db.clone());
+            tokio::spawn(async move {
+                let mut state = worker + 100;
+                let (mut saved, mut refused) = (0, 0);
+                while !stop.load(Ordering::Relaxed) {
+                    let sql = "SELECT id FROM catalog.product ORDER BY random() LIMIT 1";
+                    let id: i64 = sqlx::query_scalar(sql).fetch_one(&db).await.unwrap();
+                    let _ = random(&mut state, 2);
+                    let product = shop.read(id).await;
+                    // It counts up in a field that no file has.
+                    let count: i64 = product["description"]
+                        .as_str()
+                        .unwrap()
+                        .parse()
+                        .unwrap_or(0);
+                    let edit = json!({
+                        "id": id.to_string(), "version": product["version"],
+                        "description": (count + 1).to_string(),
+                    });
+                    match shop.run::<EditProduct>(edit).await {
+                        Ok(_) => saved += 1,
+                        Err(error) => {
+                            assert_eq!(error.kind(), "conflict");
+                            refused += 1;
+                        }
+                    }
+                }
+                (saved, refused)
+            })
+        })
+        .collect();
+    let mut totals = [0; 4];
+    for load in loads {
+        for (sum, own) in totals.iter_mut().zip(load.await.unwrap()) {
+            *sum += own;
+        }
+    }
+    stop.store(true, Ordering::Relaxed);
+    let (mut saved, mut refused) = (0, 0);
+    for editor in editors {
+        let (own_saved, own_refused) = editor.await.unwrap();
+        saved += own_saved;
+        refused += own_refused;
+    }
+    println!("loads: {totals:?}, edits: {saved} saved, {refused} refused");
+    let by_hand = i64::try_from(PRODUCTS.div_ceil(3)).unwrap();
+    let all = i64::try_from(PRODUCTS).unwrap();
+    assert_eq!(totals[0], all - by_hand);
+    assert!(totals[1] > 100 && saved > 50, "{totals:?} {saved}");
+    let counts: (i64, i64, i64, i64, i64) = sqlx::query_as(
+        "SELECT (SELECT count(*) FROM catalog.product), (SELECT count(*) FROM catalog.variant),
+             (SELECT count(*) FROM catalog.product_key),
+             (SELECT sum(nullif(description, '')::bigint)::bigint FROM catalog.product),
+             (SELECT count(*) FROM catalog.product p JOIN catalog.product_key k ON k.product_id = p.id
+              JOIN catalog.variant v ON v.product_id = p.id
+              WHERE v.sku = 's-' || substr(k.key, 3) AND v.barcode = p.name)",
+    )
+    .fetch_one(&db)
+    .await
+    .unwrap();
+    // The last column: the name and the barcode are always from the same line.
+    assert_eq!(counts, (all, all, all, saved, all));
+}

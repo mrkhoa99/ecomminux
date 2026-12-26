@@ -142,6 +142,67 @@ impl Shop {
         value
     }
 
+    /// Loads a file, and gives its results and the totals. The totals are added, changed, unchanged and
+    /// refused.
+    pub(crate) async fn load(&self, source: &str, file: &[Value]) -> (Vec<Value>, [i64; 4]) {
+        use ecomminux_kernel::api::{Line, Lines, LoadRequest};
+        let endpoints = Catalog.endpoints();
+        let address = "/sources/{source}/products";
+        let endpoint = endpoints.iter().find(|e| e.address() == address).unwrap();
+        let (send, lines) = tokio::sync::mpsc::channel(1);
+        let (results, mut answer) = tokio::sync::mpsc::channel(1);
+        let request = LoadRequest {
+            database: self.database.clone(),
+            caller: TEST.clone(),
+            address: [("source".to_owned(), source.to_owned())].into(),
+            lines,
+            results,
+        };
+        let work = endpoint.load(request).await.unwrap();
+        let texts: Vec<_> = file
+            .iter()
+            .map(|line| line.to_string().into_bytes())
+            .collect();
+        let lines = texts.into_iter().zip(1..);
+        let send = async move {
+            let mut lines = lines.map(|(text, number)| Line {
+                number,
+                text: Some(text),
+            });
+            loop {
+                let next: Vec<_> = lines.by_ref().take(100).collect();
+                if next.is_empty() {
+                    break;
+                }
+                send.send(Lines::Next(next)).await.unwrap();
+            }
+            send.send(Lines::End).await.unwrap();
+        };
+        let read = async {
+            let mut all = Vec::new();
+            while let Some(text) = answer.recv().await {
+                let text = String::from_utf8(text).unwrap();
+                all.extend(text.lines().map(|line| serde_json::from_str(line).unwrap()));
+            }
+            all
+        };
+        let ((), (), mut all): (_, _, Vec<Value>) = tokio::join!(work, send, read);
+        let end = all.pop().unwrap();
+        assert_eq!(all.len(), file.len(), "{end}");
+        let total = |name: &str| end["end"][name].as_i64().expect("the end");
+        let totals = ["added", "changed", "unchanged", "refused"].map(total);
+        (all, totals)
+    }
+
+    /// Loads one product, which must be accepted. Gives the result and the ID.
+    pub(crate) async fn load_one(&self, source: &str, product: Value) -> (String, i64) {
+        let (results, _) = self.load(source, &[product]).await;
+        let id = results[0]["id"]
+            .as_str()
+            .unwrap_or_else(|| panic!("{results:?}"));
+        (text(&results[0]["result"]), id.parse().unwrap())
+    }
+
     /// A photo that the test has sent. Its bytes are not kept, because the catalog never reads them.
     pub(crate) async fn photo(&self) -> i64 {
         self.sent(&TEST, Some((800, 600))).await
@@ -203,6 +264,17 @@ pub(crate) fn text(value: &Value) -> String {
 
 pub(crate) fn number(value: &Value) -> i64 {
     value.as_str().unwrap().parse().unwrap()
+}
+
+/// The wrong fields of a refused line with their codes.
+pub(crate) fn line_problems(line: &Value) -> Vec<(String, String)> {
+    let problems = line["problems"]
+        .as_array()
+        .unwrap_or_else(|| panic!("{line}"));
+    let problems = problems.iter();
+    problems
+        .map(|p| (text(&p["field"]), text(&p["code"])))
+        .collect()
 }
 
 /// The wrong fields with their codes, in the order in which they were found.

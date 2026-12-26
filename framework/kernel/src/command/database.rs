@@ -8,6 +8,7 @@ use tokio::time::{Instant, sleep, timeout, timeout_at};
 use super::{Command, CommandError, Problems, Temporary, Tx};
 use crate::Registry;
 use crate::access::{Caller, check};
+use crate::api::LoadLimits;
 use crate::audit::save_failure;
 use crate::hook::Hooks;
 
@@ -31,6 +32,7 @@ pub struct Database {
     write: PgPool,
     read: PgPool,
     hooks: Arc<Hooks>,
+    load_limits: LoadLimits,
 }
 
 impl Database {
@@ -46,6 +48,7 @@ impl Database {
                 .acquire_timeout(READ_CONNECTION_WITHIN)
                 .connect_lazy_with(read_only),
             hooks: registry.shared_hooks(),
+            load_limits: LoadLimits::new(),
         }
     }
 
@@ -57,6 +60,10 @@ impl Database {
     /// The hooks of the project, for [`AdjustPlace::run`](crate::hook::AdjustPlace::run).
     pub fn hooks(&self) -> &Hooks {
         &self.hooks
+    }
+
+    pub(crate) fn load_limits(&self) -> &LoadLimits {
+        &self.load_limits
     }
 
     /// For a connection of its own, outside the pools.

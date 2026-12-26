@@ -19,6 +19,7 @@ use tracing::Instrument;
 
 use crate::caller::{Who, hex, new_visitor_text};
 use crate::error::Failure;
+use crate::load;
 
 /// A body that arrives more slowly is refused.
 const BODY_WITHIN: Duration = Duration::from_secs(10);
@@ -170,6 +171,17 @@ impl Served {
         let fields = self.fields.iter().map(|&name| name.to_owned());
         let mut address: BTreeMap<_, _> = fields.zip(values).collect();
         read_query(&parts.uri, kind, &mut address).map_err(|p| failed(CommandError::Invalid(p)))?;
+        if kind == Kind::Load {
+            if !["application/jsonl", "application/x-ndjson"]
+                .iter()
+                .any(|name| has_type(&parts.headers, name))
+            {
+                return Err(Failure::WRONG_LINES_TYPE.into());
+            }
+            let caller = who.into_caller();
+            let answer = load::answer(&self.endpoint, database, caller, address, body);
+            return answer.await.map_err(failed);
+        }
         let body = if kind == Kind::Read {
             Map::new()
         } else {
@@ -266,8 +278,17 @@ fn read_query(
     }
 }
 
+/// Is this the content type? The part after `;` does not count.
+fn has_type(headers: &HeaderMap, name: &str) -> bool {
+    headers
+        .get(CONTENT_TYPE)
+        .and_then(|value| value.to_str().ok()?.split(';').next())
+        .is_some_and(|value| value.trim().eq_ignore_ascii_case(name))
+}
+
 async fn read_body(request: Request) -> Result<Map<String, Value>, Failure> {
-    let content_type = request.headers().get(CONTENT_TYPE).cloned();
+    let has_no_type = !request.headers().contains_key(CONTENT_TYPE);
+    let is_json = has_type(request.headers(), "application/json");
     let body = timeout(BODY_WITHIN, Bytes::from_request(request, &()))
         .await
         .map_err(|_| Failure::TOO_SLOW)?;
@@ -276,13 +297,9 @@ async fn read_body(request: Request) -> Result<Map<String, Value>, Failure> {
         _ => Failure::UNREADABLE_BODY,
     })?;
     // A command without any input needs no body.
-    if body.is_empty() && content_type.is_none() {
+    if body.is_empty() && has_no_type {
         return Ok(Map::new());
     }
-    let is_json = content_type
-        .as_ref()
-        .and_then(|value| value.to_str().ok()?.split(';').next())
-        .is_some_and(|value| value.trim().eq_ignore_ascii_case("application/json"));
     if !is_json {
         return Err(Failure::WRONG_CONTENT_TYPE.into());
     }

@@ -3,6 +3,7 @@
 
 mod audit;
 mod input;
+mod load;
 mod output;
 mod page;
 mod time;
@@ -18,6 +19,8 @@ use crate::command::{Command, CommandError, Database, RetryKey};
 
 pub(crate) use audit::kernel_endpoints;
 pub use input::Input;
+pub(crate) use load::LoadLimits;
+pub use load::{Line, Lines, Load, LoadRequest, LoadResult, Loaded, Loading};
 #[doc(hidden)]
 pub use output::write as write_json;
 pub use page::{Page, PageRequest};
@@ -48,6 +51,8 @@ pub struct Endpoint {
     since: u16,
     until: Option<Until>,
     run: Run,
+    /// Only for [`Kind::Load`].
+    begin: Option<load::Begin>,
 }
 
 type Run = Arc<dyn Fn(Request) -> Answering + Send + Sync>;
@@ -62,6 +67,8 @@ pub enum Kind {
     Change,
     /// Cannot recognise a repeat, for this reason.
     ChangeOnce(&'static str),
+    /// Gets a file with one input on each line. It is safe to repeat without a retry key.
+    Load,
 }
 
 /// The last version that has an endpoint.
@@ -198,6 +205,16 @@ impl Endpoint {
             since: 1,
             until: None,
             run: Arc::new(move |request| Box::pin(run(request))),
+            begin: None,
+        }
+    }
+
+    /// A command that runs for each line of a file, see [`Load`].
+    pub fn file<C: Load>(method: Method, address: &'static str) -> Self {
+        let run = |_| async { Err(CommandError::internal("a load has no single answer")) };
+        Self {
+            begin: Some(load::begin::<C>()),
+            ..Self::new(method, address, C::ACCESS, Kind::Load, run)
         }
     }
 
@@ -238,6 +255,14 @@ impl Endpoint {
 
     pub fn last_version(&self) -> Option<Until> {
         self.until
+    }
+
+    /// Checks the permission and the address of a load, and gives its work. Dropping the work stops it,
+    /// and the line in work is saved fully or not at all.
+    pub async fn load(&self, request: LoadRequest) -> Result<Loading, CommandError> {
+        let begin = self.begin.as_ref();
+        let begin = begin.ok_or_else(|| CommandError::internal("this endpoint is not a load"))?;
+        begin(request).await
     }
 
     /// Runs the command or read. It checks the permission.

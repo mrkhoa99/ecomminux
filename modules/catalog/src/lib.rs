@@ -9,6 +9,7 @@ mod endpoints;
 mod image;
 mod label;
 mod language;
+mod load;
 mod market;
 mod product;
 mod product_type;

@@ -624,3 +624,68 @@ async fn an_app_sends_photos_and_shows_them(db: PgPool) {
     }
     std::fs::remove_dir_all(folder).unwrap();
 }
+
+#[sqlx::test]
+async fn an_app_loads_a_file(db: PgPool) {
+    let shop = shop(&db).await;
+    let view = app(&shop, &["catalog.view"]).await;
+    let edit = app(&shop, &["catalog.edit"]).await;
+    let load = async |key: Option<&str>, source: &str, file: &str| {
+        let mut request = Request::post(format!("/v1/catalog/sources/{source}/products"))
+            .header("Content-Type", "application/jsonl");
+        if let Some(key) = key {
+            request = request.header("Authorization", format!("Bearer {key}"));
+        }
+        let request = request.body(Body::from(file.to_owned())).unwrap();
+        let answer = shop.router.clone().oneshot(request).await.unwrap();
+        let status = answer.status().as_u16();
+        let bytes = to_bytes(answer.into_body(), 10_000).await.unwrap();
+        (status, String::from_utf8(bytes.to_vec()).unwrap())
+    };
+    // The example of the contract.
+    let file = r#"{"key": "A-1001", "name": "T-shirt", "state": "active", "options": [{"name": "Size", "values": ["S", "M"]}], "variants": [{"sku": "TS-S", "values": {"Size": "S"}}, {"sku": "TS-M", "values": {"Size": "M"}}]}
+{"key": "A-1002", "description": "", "variants": [{"sku": "ts-s", "archived": true}]}"#;
+    assert_eq!(load(None, "erp", file).await.0, 401);
+    assert_eq!(load(Some(&view), "erp", file).await.0, 403);
+    for source in ["ERP", "a.b", &"x".repeat(41)] {
+        assert_eq!(load(Some(&edit), source, file).await.0, 422, "{source}");
+    }
+    let count = "SELECT count(*) FROM catalog.product";
+    let count: i64 = sqlx::query_scalar(count).fetch_one(&db).await.unwrap();
+    assert_eq!(count, 0);
+
+    let (status, answer) = load(Some(&edit), "erp", file).await;
+    assert_eq!(status, 200);
+    let lines: Vec<Value> = answer
+        .lines()
+        .map(|line| serde_json::from_str(line).unwrap())
+        .collect();
+    assert_eq!(
+        lines[0],
+        json!({"line": 1, "key": "A-1001", "result": "added", "id": "1"})
+    );
+    let message = "Product 1 has this SKU, and this line is not for it";
+    let problem = json!({"field": "variants[0].sku", "code": "taken", "message": message});
+    let refused = json!({
+        "line": 2, "key": "A-1002", "result": "refused", "code": "invalid_input",
+        "detail": "the input is not valid", "problems": [problem],
+    });
+    assert_eq!(lines[1], refused);
+    let end = json!({"end": {"added": 1, "changed": 0, "unchanged": 0, "refused": 1}});
+    assert_eq!(lines[2..], [end]);
+
+    for (address, status) in [
+        ("/products?source=erp&key=A-1001", 200),
+        ("/products?source=erp", 422),
+        ("/products?key=A-1001", 422),
+        ("/products?source=erp&key=A-1001&sku=ts-s", 422),
+    ] {
+        let answer = send(&shop, Some(&view), "", ("GET", address, None)).await;
+        assert_eq!(answer.0, status, "{address} {answer:?}");
+    }
+    // The audit record shows who has loaded the product.
+    let audit = "SELECT count(*) FROM kernel.audit WHERE command = 'catalog.load_product'
+        AND caller LIKE 'app%'";
+    let audit: i64 = sqlx::query_scalar(audit).fetch_one(&db).await.unwrap();
+    assert_eq!(audit, 2);
+}

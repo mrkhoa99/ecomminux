@@ -5,6 +5,7 @@ mod edit;
 mod image;
 mod label;
 mod language;
+mod load;
 mod market;
 mod offer;
 mod placement;
@@ -37,6 +38,7 @@ pub use label::{
     TranslateWords,
 };
 pub use language::{AddLanguage, EditLanguage, RemoveLanguage, RemovedLanguage, SavedLanguage};
+pub use load::LoadProduct;
 pub use market::{AddChannel, AddMarket, EditChannel, EditMarket, SavedPlace};
 pub use offer::{ChangedOffers, OfferSetting, SetOffers};
 pub use placement::PlaceProducts;
@@ -88,6 +90,15 @@ async fn type_of(tx: &mut Tx, id: Option<i64>) -> Result<Option<ProductType>, Co
         Err(CommandError::NotFound(_)) => Ok(None),
         product_type => product_type.map(Some),
     }
+}
+
+/// The options that a new product gets from its type.
+async fn options_of_type(
+    tx: &mut Tx,
+    id: Option<i64>,
+) -> Result<Option<Vec<EditOption>>, CommandError> {
+    let own = type_of(tx, id).await?;
+    Ok(own.map(|own| own.options.iter().map(EditOption::from).collect()))
 }
 
 /// Notes the values that a product has, but its new type does not.
@@ -159,6 +170,7 @@ async fn changed(
 ) -> Result<Product, CommandError> {
     let kinds = delivery_kinds(tx.hooks())?;
     let mut after = before.clone();
+    after.state = changes.state.unwrap_or(before.state);
     let mut found = Found::default();
     let names: HashSet<_> = codes(changes).collect();
     let mut named = HashMap::new();
@@ -204,10 +216,11 @@ async fn changed(
     let list: Vec<_> = keys.keys().cloned().collect();
     store::keep_skus(tx.db(), &list).await?;
     let mut taken = store::taken(tx.db(), before.id, &list).await?;
-    taken.sort_by_key(|key| keys[key]);
-    for key in taken {
+    taken.sort_by_key(|(key, _)| keys[key]);
+    for (key, owner) in taken {
         let field = format!("variants[{}].sku", keys[&key]);
-        found.add(field, "taken", "Another product has this SKU");
+        let message = format!("Product {owner} has this SKU");
+        found.add(field, "taken", &message);
     }
     found.into_problems().into_result()?;
     Ok(after)

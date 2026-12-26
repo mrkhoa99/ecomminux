@@ -14,15 +14,16 @@ pub use crate::commands::{
     AddAttribute, AddCategory, AddChannel, AddLanguage, AddMarket, AddProductType, ChangedCategory,
     ChangedOffers, CreateProduct, DeleteCategory, EditAttribute, EditCategory, EditChannel,
     EditLanguage, EditMarket, EditOption, EditProduct, EditProductType, EditValue, EditVariant,
-    ImageChange, MoveCategory, NewOption, NewVariant, NewWord, OfferSetting, PlaceProducts,
-    RemoveLanguage, RemovedLanguage, SavedAttribute, SavedCategory, SavedImages, SavedLanguage,
-    SavedPlace, SavedProduct, SavedProductType, SavedSpecialValues, SavedTranslation, SavedWord,
-    SavedWords, SetImages, SetOffers, SetProductState, SetSpecialValues, TranslateAttribute,
-    TranslateCategory, TranslateWords,
+    ImageChange, LoadProduct, MoveCategory, NewOption, NewVariant, NewWord, OfferSetting,
+    PlaceProducts, RemoveLanguage, RemovedLanguage, SavedAttribute, SavedCategory, SavedImages,
+    SavedLanguage, SavedPlace, SavedProduct, SavedProductType, SavedSpecialValues,
+    SavedTranslation, SavedWord, SavedWords, SetImages, SetOffers, SetProductState,
+    SetSpecialValues, TranslateAttribute, TranslateCategory, TranslateWords,
 };
 pub use crate::delivery::{
     DeliveryKind, DeliveryKinds, Shipped, add_delivery_kind, delivery_kinds,
 };
+pub use crate::load::{LoadState, LoadVariant};
 pub use crate::product::{OptionValue, Product, ProductOption, State, Variant};
 pub use crate::special::SpecialValues;
 

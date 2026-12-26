@@ -8,6 +8,7 @@ license.workspace = true
 publish.workspace = true
 
 [dependencies]
+catalog.workspace = true
 ecomminux-cli.workspace = true
 ecomminux-kernel.workspace = true
 serde.workspace = true
