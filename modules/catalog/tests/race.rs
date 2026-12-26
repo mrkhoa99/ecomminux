@@ -9,10 +9,12 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicI64, Ordering};
 
 use catalog::api::{
-    AddCategory, AddLanguage, AddMarket, AddProductType, DeleteCategory, EditLanguage, EditMarket,
-    EditProduct, EditProductType, MoveCategory, PlaceProducts, RemoveLanguage, SetOffers,
-    SetSpecialValues,
+    AddCategory, AddLanguage, AddMarket, AddProductType, DeleteCategory, EditCategory,
+    EditLanguage, EditMarket, EditProduct, EditProductType, MoveCategory, PlaceProducts,
+    RemoveLanguage, SetOffers, SetSpecialValues, TranslateAttribute, TranslateCategory,
+    TranslateWords,
 };
+use ecomminux_kernel::command::CommandError;
 use serde_json::{Value, json};
 use sqlx::postgres::PgPool;
 use support::{Shop, shop};
@@ -950,4 +952,255 @@ async fn no_special_value_is_missing_in_the_type(db: PgPool) {
     }
     println!("special values first, types first: {results:?}");
     assert!(results.iter().all(|n| *n > 0), "{results:?}");
+}
+
+/// SC-003: callers translate, while choices, categories and languages go away.
+#[sqlx::test]
+async fn no_translation_belongs_to_something_that_is_gone(db: PgPool) {
+    let shop = Arc::new(shop(&db).await);
+    add_languages(&shop, &["en", "fr", "de"]).await;
+    let choice = |n: i64| json!({"code": format!("c{n}"), "name": format!("C{n}")});
+    let material = json!({"code": "material", "name": "M", "owner": "product", "kind": "choice", "choices": [choice(0)]});
+    shop.add_attribute(material).await.unwrap();
+    let (round, stop) = (
+        Arc::new(AtomicI64::new(1)),
+        Arc::new(AtomicBool::new(false)),
+    );
+    let add = async |n: i64| {
+        let json = json!({"name": format!("Category {n}")});
+        shop.run::<AddCategory>(json).await.unwrap().id
+    };
+    let mut category = add(0).await;
+    round.store(category, Ordering::Relaxed);
+    // The first word of each result says what was translated, and the second whether it was saved.
+    let workers: Vec<_> = (0..10)
+        .map(|worker| {
+            let (shop, round, stop) = (Arc::clone(&shop), Arc::clone(&round), Arc::clone(&stop));
+            tokio::spawn(async move {
+                let mut counts = [[0; 2]; 3];
+                let language = ["fr", "de"][worker / 3 % 2];
+                while !stop.load(Ordering::Relaxed) {
+                    let kind = worker % 3;
+                    let n = round.load(Ordering::Relaxed);
+                    let result = match kind {
+                        0 => {
+                            let json =
+                                json!({"id": n.to_string(), "language": language, "name": "x"});
+                            shop.run::<TranslateCategory>(json).await.map(|_| ())
+                        }
+                        1 => {
+                            let list = shop.get("/attributes/1/translations").await;
+                            let items = list["items"].as_array().unwrap();
+                            let mut own = items.iter().filter(|i| i["language"] == language);
+                            let version = own.next().map(|item| item["version"].clone());
+                            let choices = json!({format!("c{n}"): "x"});
+                            let json = json!({
+                                "id": "1", "language": language, "version": version,
+                                "choices": choices,
+                            });
+                            shop.run::<TranslateAttribute>(json).await.map(|_| ())
+                        }
+                        _ => {
+                            let word =
+                                |n: i64| json!({"option": format!("{worker} {n}"), "text": "x"});
+                            let json = json!({"language": language, "words": [word(n)]});
+                            shop.run::<TranslateWords>(json).await.map(|_| ())
+                        }
+                    };
+                    match result {
+                        Ok(()) => counts[kind][0] += 1,
+                        // Never an error of the database, which would mean that a check was too late.
+                        Err(CommandError::Conflict(_) | CommandError::NotFound(_)) => {
+                            counts[kind][1] += 1;
+                        }
+                        error => {
+                            let wrong = support::problems(error);
+                            assert!(
+                                wrong[0].0 == "language" || wrong[0].0.starts_with("choices."),
+                                "{wrong:?}"
+                            );
+                            counts[kind][1] += 1;
+                        }
+                    }
+                    // Long enough that both languages are sometimes free.
+                    let wait = 10 + 3 * worker as u64;
+                    tokio::time::sleep(std::time::Duration::from_millis(wait)).await;
+                }
+                counts
+            })
+        })
+        .collect();
+    let (mut removed, mut in_use, mut main) = (0, 0, 0);
+    let mut n = 0;
+    // On a busy computer, it can take longer until each of them has happened.
+    while n < 100 || (n < 2000 && [removed, in_use, main].contains(&0)) {
+        n += 1;
+        let old = category;
+        category = add(n).await;
+        // The choice with this number replaces the one before.
+        shop.edit_attribute(1, json!({"choices": [choice(category)]}))
+            .await
+            .unwrap();
+        round.store(category, Ordering::Relaxed);
+        let json = json!({"id": old.to_string()});
+        shop.run::<DeleteCategory>(json).await.unwrap();
+        tokio::time::sleep(std::time::Duration::from_millis(3)).await;
+
+        let list = shop.get("/languages").await;
+        // Almost always, something is translated into both languages, so make them free first.
+        sqlx::raw_sql(
+            "DELETE FROM catalog.word; DELETE FROM catalog.category_label;
+             DELETE FROM catalog.attribute_label;",
+        )
+        .execute(&db)
+        .await
+        .unwrap();
+        let items = list["items"].as_array().unwrap();
+        let find = |code: &str| items.iter().find(|item| item["code"] == code).cloned();
+        let make_main = |language: Value| {
+            let json = json!({"id": language["id"], "version": language["version"], "main": true});
+            shop.run::<EditLanguage>(json)
+        };
+        let result = match (find("en").unwrap(), find("de")) {
+            (en, _) if en["main"] == json!(false) => make_main(en).await.map(|_| ()),
+            (_, None) => {
+                add_languages(&shop, &["de"]).await;
+                Ok(())
+            }
+            (_, Some(de)) if n % 2 == 0 => {
+                let json = json!({"id": de["id"]});
+                let result = shop.run::<RemoveLanguage>(json).await;
+                result.map(|_| removed += 1)
+            }
+            _ => make_main(find("fr").unwrap()).await.map(|_| main += 1),
+        };
+        if let Err(error) = result {
+            assert_eq!(support::problems::<()>(Err(error))[0].1, "in_use");
+            in_use += 1;
+        }
+        let wrong: i64 = sqlx::query_scalar(
+            "SELECT (SELECT count(*) FROM (
+                     SELECT language_id FROM catalog.category_label
+                     UNION ALL SELECT language_id FROM catalog.attribute_label
+                     UNION ALL SELECT language_id FROM catalog.word) t
+                 JOIN catalog.language l ON l.id = t.language_id WHERE l.main)
+             + (SELECT count(*) FROM catalog.attribute_label t
+                 JOIN catalog.attribute a ON a.id = t.attribute_id,
+                 jsonb_object_keys(t.choices) AS own (choice)
+                 WHERE NOT a.choices @> jsonb_build_array(jsonb_build_object('code', own.choice)))",
+        )
+        .fetch_one(&db)
+        .await
+        .unwrap();
+        assert_eq!(wrong, 0);
+    }
+    stop.store(true, Ordering::Relaxed);
+    let mut counts = [[0; 2]; 3];
+    for worker in workers {
+        for (all, own) in counts.iter_mut().zip(worker.await.unwrap()) {
+            all[0] += own[0];
+            all[1] += own[1];
+        }
+    }
+    println!("saved and refused: {counts:?}, removed: {removed}, in use: {in_use}, main: {main}");
+    assert!(counts.iter().flatten().all(|n| *n > 0), "{counts:?}");
+    assert!([removed, in_use, main].iter().all(|n| *n > 0));
+}
+
+/// 10 callers count together in one translation of each kind, and sometimes take it back. Others edit
+/// the main texts, and must never be refused.
+#[sqlx::test]
+async fn no_translation_is_lost(db: PgPool) {
+    let shop = Arc::new(shop(&db).await);
+    add_languages(&shop, &["en", "fr"]).await;
+    let json = json!({"name": "Shoes"});
+    shop.run::<AddCategory>(json).await.unwrap();
+    let care = json!({"code": "care", "name": "Care", "owner": "product", "kind": "text"});
+    shop.add_attribute(care).await.unwrap();
+    let stop = Arc::new(AtomicBool::new(false));
+    let editor = {
+        let (shop, stop) = (Arc::clone(&shop), Arc::clone(&stop));
+        tokio::spawn(async move {
+            let mut n = 0;
+            while !stop.load(Ordering::Relaxed) {
+                n += 1;
+                let name = json!({"name": format!("Name {n}")});
+                shop.edit_attribute(1, name.clone()).await.unwrap();
+                let version = shop.get("/categories/1").await["version"].clone();
+                let json = json!({"id": "1", "version": version, "name": name["name"]});
+                shop.run::<EditCategory>(json).await.unwrap();
+                tokio::time::sleep(std::time::Duration::from_millis(2)).await;
+            }
+            n
+        })
+    };
+    let workers: Vec<_> = (0..10)
+        .map(|worker| {
+            let shop = Arc::clone(&shop);
+            tokio::spawn(async move {
+                let mut all = Vec::new();
+                for kind in 0..3 {
+                    let mut saved = Vec::new();
+                    while saved.len() < 20 {
+                        let address = [
+                            "/categories/1/translations",
+                            "/attributes/1/translations",
+                            "/words?language=fr",
+                        ][kind];
+                        let list = shop.get(address).await;
+                        let items = list["items"].as_array().unwrap();
+                        let old = items.first().cloned().unwrap_or_default();
+                        let text = old["name"].as_str().or(old["text"].as_str());
+                        let count = text.map_or(0, |text| text.parse().unwrap());
+                        let new = if count == 7 { 0 } else { count + 1 };
+                        let text = if new == 0 {
+                            String::new()
+                        } else {
+                            new.to_string()
+                        };
+                        let label = json!({
+                            "id": "1", "language": "fr", "version": old["version"], "name": text,
+                        });
+                        let result = match kind {
+                            0 => shop.run::<TranslateCategory>(label).await.map(|_| ()),
+                            1 => shop.run::<TranslateAttribute>(label).await.map(|_| ()),
+                            _ => {
+                                // Both words always change together, but not in the same order.
+                                let word = |option: &str| {
+                                    let own = items.iter().find(|item| item["option"] == option);
+                                    let version = own.map(|own| own["version"].clone());
+                                    json!({"option": option, "text": text, "version": version})
+                                };
+                                let mut words = [word("a"), word("b")];
+                                if worker % 2 == 0 {
+                                    words.reverse();
+                                }
+                                let json = json!({"language": "fr", "words": words});
+                                shop.run::<TranslateWords>(json).await.map(|_| ())
+                            }
+                        };
+                        match result {
+                            Ok(()) => saved.push(new),
+                            Err(error) => assert_eq!(error.kind(), "conflict"),
+                        }
+                    }
+                    all.push(saved);
+                }
+                all
+            })
+        })
+        .collect();
+    let mut counts = [[0; 8]; 3];
+    for worker in workers {
+        for (kind, saved) in worker.await.unwrap().into_iter().enumerate() {
+            for n in saved {
+                counts[kind][n] += 1;
+            }
+        }
+    }
+    stop.store(true, Ordering::Relaxed);
+    let edits = editor.await.unwrap();
+    // Every number comes equally often, because no change was built on an old one.
+    assert_eq!(counts, [[25; 8]; 3]);
+    assert!(edits > 10, "{edits}");
 }

@@ -2,7 +2,7 @@
 An open-source commerce platform, built in Rust, for building, customizing, and running your business with AI agents.
 
 **Status:** early development. The catalog has products, variants, custom attributes, product types, categories, markets
-and channels, and translations of products, over an HTTP API. There is no price, stock or checkout yet.
+and channels, and translations, over an HTTP API. There is no price, stock or checkout yet.
 
 ## Try it with Docker
 
@@ -34,6 +34,7 @@ cargo test --workspace
 - [Use categories](docs/guides/use-categories.md): build a tree and sort the products in it
 - [Sell in markets](docs/guides/sell-in-markets.md): decide which products are for sale where
 - [Use special values](docs/guides/use-special-values.md): another name for a market, channel or language
+- [Translate labels](docs/guides/translate-labels.md): options, attributes and categories in other languages
 - [Control access](docs/guides/control-access.md)
 - [Read the audit record](docs/guides/read-the-audit-record.md)
 - [Follow changes](docs/guides/follow-changes.md)

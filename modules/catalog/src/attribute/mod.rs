@@ -134,7 +134,7 @@ impl Attribute {
         }
     }
 
-    fn has_choice(&self, code: &str) -> bool {
+    pub(crate) fn has_choice(&self, code: &str) -> bool {
         self.choices.iter().any(|choice| choice.code == code)
     }
 

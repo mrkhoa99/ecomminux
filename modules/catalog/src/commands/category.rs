@@ -10,7 +10,7 @@ use crate::product::Found;
 pub(super) const CATEGORY: &str = "catalog.category";
 
 const MOST_CATEGORIES: usize = 5000;
-const LONGEST_NAME: usize = 200;
+pub(super) const LONGEST_NAME: usize = 200;
 const LONGEST_DESCRIPTION: usize = 10_000;
 
 /// The answer of a change of a category.
@@ -21,7 +21,7 @@ pub struct SavedCategory {
     pub version: Version,
 }
 
-fn check_description(description: &str, found: &mut Found) {
+pub(super) fn check_description(description: &str, found: &mut Found) {
     if description.chars().count() > LONGEST_DESCRIPTION {
         let message = "Enter at most 10000 characters";
         found.add("description", "too_long", message);

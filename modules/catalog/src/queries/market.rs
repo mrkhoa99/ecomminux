@@ -2,11 +2,9 @@ use ecomminux_kernel::api::{Page, PageRequest, Read};
 use ecomminux_kernel::command::CommandError;
 use serde::{Deserialize, Serialize};
 
-use super::{ListedProduct, NoFilters, OneRecord};
+use super::{ListedProduct, NoFilters, OneRecord, language_of_reader};
 use crate::api::OfferSetting;
-use crate::language;
 use crate::market::{Channel, Market, store};
-use crate::product::Found;
 
 pub(crate) async fn list_markets(
     read: Read<NoFilters>,
@@ -44,15 +42,7 @@ pub(crate) async fn list_channel_products(
     page: PageRequest,
 ) -> Result<Page<ListedProduct>, CommandError> {
     let input = read.input;
-    let mut language = None;
-    if input.language.is_some() {
-        let languages = language::store::all(read.database.read()).await?;
-        let mut found = Found::default();
-        let code = input.language.as_deref();
-        let other = languages.other_than_main(code, "language", &mut found);
-        found.into_problems().into_result()?;
-        language = other.map(|language| language.id);
-    }
+    let language = language_of_reader(&read.database, input.language.as_deref()).await?;
     // The names are looked up only for this page. The order is the same as in
     // `special::ForReader::choose`.
     let products: Vec<ListedProduct> = sqlx::query_as(

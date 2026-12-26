@@ -92,8 +92,8 @@ pub(crate) async fn list(
     list.iter().map(read).collect()
 }
 
-/// The normal values and all special ones that can count for a reader. One statement, so that they
-/// belong together.
+/// The normal values and all special ones that can count for a reader, with the options in the
+/// language. One statement, so that they belong together.
 pub(crate) async fn for_reader(
     db: impl PgExecutor<'_>,
     product: i64,
@@ -111,7 +111,25 @@ pub(crate) async fn for_reader(
                  WHERE s.product_id = p.id AND (s.language_id IS NULL OR s.language_id = $3)
                      AND (s.channel_id = $2
                          OR s.market_id = (SELECT market_id FROM catalog.channel WHERE id = $2)
-                         OR (s.market_id IS NULL AND s.channel_id IS NULL)))
+                         OR (s.market_id IS NULL AND s.channel_id IS NULL))),
+             'options', (
+                 SELECT coalesce(json_agg(json_build_object('id', o.id, 'name', coalesce((
+                     SELECT w.text FROM catalog.word w WHERE w.language_id = $3
+                         AND w.option_key = lower(o.name COLLATE pg_unicode_fast) COLLATE \"C\"
+                         AND w.value_key = ''
+                 ), o.name), 'values', (
+                     SELECT coalesce(json_agg(json_build_object('id', v.id, 'value', coalesce((
+                         SELECT w.text FROM catalog.word w WHERE w.language_id = $3
+                             AND w.option_key = lower(o.name COLLATE pg_unicode_fast) COLLATE \"C\"
+                             AND w.value_key = lower(v.value COLLATE pg_unicode_fast) COLLATE \"C\"
+                     ), v.value)) ORDER BY v.place), '[]')
+                     FROM catalog.option_value v WHERE v.option_id = o.id
+                 )) ORDER BY o.place), '[]')
+                 FROM catalog.product_option o WHERE o.product_id = p.id),
+             'variants', (
+                 SELECT coalesce(json_agg(DISTINCT v.attributes
+                     - ARRAY(SELECT code FROM catalog.attribute WHERE archived)), '[]')
+                 FROM catalog.variant v WHERE v.product_id = p.id)
          )::text FROM catalog.product p WHERE p.id = $1"
     );
     let json: Option<String> = sqlx::query_scalar(sql)

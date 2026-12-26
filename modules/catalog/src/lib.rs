@@ -6,6 +6,7 @@ mod category;
 mod commands;
 mod delivery;
 mod endpoints;
+mod label;
 mod language;
 mod market;
 mod product;

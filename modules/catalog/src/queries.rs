@@ -1,7 +1,8 @@
+mod label;
 mod market;
 mod special;
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 use ecomminux_kernel::api::{Page, PageRequest, Read};
 use ecomminux_kernel::command::{CommandError, Database, Problems, Version};
@@ -11,17 +12,46 @@ use crate::api::{AttributeOwner, AttributeValues, ProductOption, State, Variant}
 use crate::attribute::{self, Attribute};
 use crate::category::{self, Shown};
 use crate::delivery::delivery_kinds;
+use crate::label::CategoryLabel;
+use crate::label::store as labels;
 use crate::language;
 use crate::product::{Found, key};
 use crate::product_type::{self, ProductType};
 use crate::store;
 
+pub(crate) use label::{
+    list_untranslated_labels, list_words, one_word, translations_of_attribute,
+    translations_of_category,
+};
 pub(crate) use market::{list_channel_products, list_channels, list_markets, offers_of_product};
 pub(crate) use special::{list_languages, list_special_values, values_of_product};
 
 #[derive(Deserialize)]
 pub(crate) struct OneRecord {
     id: i64,
+}
+
+/// A record whose names can be read in a language.
+#[derive(Deserialize)]
+pub(crate) struct OneInLanguage {
+    id: i64,
+    /// Without it, the main one.
+    language: Option<String>,
+}
+
+/// The ID of the language that a request names, or `None` for the main one.
+async fn language_of_reader(
+    db: &Database,
+    code: Option<&str>,
+) -> Result<Option<i64>, CommandError> {
+    if code.is_none() {
+        return Ok(None);
+    }
+    let languages = language::store::all(db.read()).await?;
+    let mut found = Found::default();
+    let language = languages.other_than_main(code, "language", &mut found);
+    found.into_problems().into_result()?;
+    Ok(language.map(|language| language.id))
 }
 
 /// The same fields as in [`Product`](crate::api::Product), but each variant says whether it is for sale.
@@ -68,8 +98,13 @@ pub(crate) async fn one_product(read: Read<OneRecord>) -> Result<ShownProduct, C
     })
 }
 
-pub(crate) async fn one_attribute(read: Read<OneRecord>) -> Result<Attribute, CommandError> {
-    attribute::store::load(read.database.read(), read.input.id).await
+pub(crate) async fn one_attribute(read: Read<OneInLanguage>) -> Result<Attribute, CommandError> {
+    let (input, db) = (read.input, read.database);
+    let language = language_of_reader(&db, input.language.as_deref()).await?;
+    let mut attribute = attribute::store::load(db.read(), input.id).await?;
+    let one = std::iter::once(&mut attribute);
+    labels::translate(db.read(), one, language).await?;
+    Ok(attribute)
 }
 
 pub(crate) async fn one_product_type(read: Read<OneRecord>) -> Result<ProductType, CommandError> {
@@ -99,6 +134,8 @@ pub(crate) struct ListAttributes {
     code: Option<String>,
     /// Without it, archived attributes are left out.
     archived: Option<bool>,
+    /// Without it, the main one.
+    language: Option<String>,
 }
 
 pub(crate) async fn list_attributes(
@@ -107,6 +144,7 @@ pub(crate) async fn list_attributes(
 ) -> Result<Page<Attribute>, CommandError> {
     let input = read.input;
     let everything = input.code.is_some();
+    let language = language_of_reader(&read.database, input.language.as_deref()).await?;
     let list = attribute::store::list(
         read.database.read(),
         input.owner,
@@ -115,7 +153,9 @@ pub(crate) async fn list_attributes(
         page.after()?,
         page.one_more(),
     );
-    Ok(Page::new(list.await?, &page, |attribute| attribute.id))
+    let mut list = list.await?;
+    labels::translate(read.database.read(), list.iter_mut(), language).await?;
+    Ok(Page::new(list, &page, |attribute| attribute.id))
 }
 
 #[derive(Deserialize)]
@@ -144,15 +184,10 @@ pub(crate) struct ListedProduct {
 }
 
 /// The ID of a language that is not the main one.
-async fn other_language(db: &Database, code: &str) -> Result<i64, CommandError> {
+async fn other_language(db: &Database, code: &str, field: &str) -> Result<i64, CommandError> {
     let languages = language::store::all(db.read()).await?;
     let mut found = Found::default();
-    let field = "without_name_in";
-    let language = languages.other_than_main(Some(code), field, &mut found);
-    if languages.is_main(Some(code)) {
-        let message = "Every product has a name in the main language";
-        found.add(field, "invalid", message);
-    }
+    let language = languages.to_translate(code, field, &mut found);
     found.into_problems().into_result()?;
     let language = language.ok_or_else(|| CommandError::internal("a language is missing"))?;
     Ok(language.id)
@@ -204,7 +239,7 @@ pub(crate) async fn list_products(
             .bind(product_type)
             .bind(state)
     } else if let Some(code) = &read.input.without_name_in {
-        let language = other_language(&read.database, code).await?;
+        let language = other_language(&read.database, code, "without_name_in").await?;
         let sql = "SELECT id, name, state, version FROM catalog.product p
                    WHERE id > coalesce($1::bigint, 0)
                        AND CASE WHEN $4::text IS NULL THEN state <> 'archived' ELSE state = $4 END
@@ -250,14 +285,15 @@ pub(crate) struct ListedCategory {
 }
 
 impl ListedCategory {
-    fn of(category: &Shown<'_>) -> Self {
+    /// `names` has the translated ones.
+    fn of(category: &Shown<'_>, names: &HashMap<i64, String>) -> Self {
         let node = category.node;
         Self {
             id: node.id,
             version: node.version,
             parent: node.parent,
             level: category.level,
-            name: node.name.clone(),
+            name: names.get(&node.id).unwrap_or(&node.name).clone(),
             visible: node.visible,
             shown: category.shown,
         }
@@ -270,9 +306,28 @@ pub(crate) struct ListedCategories {
     items: Vec<ListedCategory>,
 }
 
-pub(crate) async fn category_tree(read: Read<NoFilters>) -> Result<ListedCategories, CommandError> {
+#[derive(Deserialize)]
+pub(crate) struct ReadTree {
+    /// Without it, the main one.
+    language: Option<String>,
+}
+
+/// The names of categories in the language that a request names. Empty for the main one.
+async fn names_in(db: &Database, code: Option<&str>) -> Result<HashMap<i64, String>, CommandError> {
+    match language_of_reader(db, code).await? {
+        Some(language) => labels::category_names(db.read(), language).await,
+        None => Ok(HashMap::new()),
+    }
+}
+
+pub(crate) async fn category_tree(read: Read<ReadTree>) -> Result<ListedCategories, CommandError> {
+    let names = names_in(&read.database, read.input.language.as_deref()).await?;
     let tree = category::store::load(read.database.read()).await?;
-    let items = tree.in_order().iter().map(ListedCategory::of).collect();
+    let list = tree.in_order();
+    let items = list
+        .iter()
+        .map(|category| ListedCategory::of(category, &names));
+    let items = items.collect();
     Ok(ListedCategories { items })
 }
 
@@ -283,14 +338,22 @@ pub(crate) struct ShownCategory {
     description: String,
 }
 
-pub(crate) async fn one_category(read: Read<OneRecord>) -> Result<ShownCategory, CommandError> {
-    let id = read.input.id;
-    let (tree, description) = category::store::load_with(read.database.read(), id).await?;
+pub(crate) async fn one_category(read: Read<OneInLanguage>) -> Result<ShownCategory, CommandError> {
+    let (input, db) = (read.input, read.database);
+    let id = input.id;
+    let language = language_of_reader(&db, input.language.as_deref()).await?;
+    let mut label = CategoryLabel::default();
+    if let Some(language) = language {
+        let saved = labels::of_category(db.read(), id, language).await?;
+        label = saved.map(|saved| saved.label).unwrap_or_default();
+    }
+    let names = label.name.map(|name| (id, name)).into_iter().collect();
+    let (tree, description) = category::store::load_with(db.read(), id).await?;
     let list = tree.only(&HashSet::from([id]));
     match (list.first(), description) {
         (Some(category), Some(description)) => Ok(ShownCategory {
-            category: ListedCategory::of(category),
-            description,
+            category: ListedCategory::of(category, &names),
+            description: label.description.unwrap_or(description),
         }),
         _ => Err(CommandError::NotFound("category")),
     }
@@ -298,8 +361,9 @@ pub(crate) async fn one_category(read: Read<OneRecord>) -> Result<ShownCategory,
 
 /// In the order of the tree.
 pub(crate) async fn categories_of_product(
-    read: Read<OneRecord>,
+    read: Read<OneInLanguage>,
 ) -> Result<ListedCategories, CommandError> {
+    let names = names_in(&read.database, read.input.language.as_deref()).await?;
     let ids: Option<Vec<i64>> = sqlx::query_scalar(
         "SELECT ARRAY(SELECT category_id FROM catalog.category_product WHERE product_id = p.id)
          FROM catalog.product p WHERE p.id = $1",
@@ -310,7 +374,11 @@ pub(crate) async fn categories_of_product(
     let ids = ids.ok_or(CommandError::NotFound("product"))?;
     let tree = category::store::load(read.database.read()).await?;
     let ids = ids.into_iter().collect();
-    let items = tree.only(&ids).iter().map(ListedCategory::of).collect();
+    let list = tree.only(&ids);
+    let items = list
+        .iter()
+        .map(|category| ListedCategory::of(category, &names));
+    let items = items.collect();
     Ok(ListedCategories { items })
 }
 
@@ -355,11 +423,7 @@ pub(crate) async fn list_category_products(
         .fetch_all(read.database.read())
         .await?;
     if products.is_empty() {
-        let sql = "SELECT EXISTS (SELECT FROM catalog.category WHERE id = $1)";
-        let exists = sqlx::query_scalar(sql).bind(input.id);
-        if !exists.fetch_one(read.database.read()).await? {
-            return Err(CommandError::NotFound("category"));
-        }
+        category::store::check_exists(read.database.read(), input.id).await?;
     }
     let place = |product: &ListedProduct| if inside { product.id } else { product.place };
     Ok(Page::new(products, &page, place))

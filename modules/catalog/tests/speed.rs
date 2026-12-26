@@ -454,3 +454,112 @@ async fn many_special_values_are_fast(db: PgPool) {
         .unwrap();
     println!("remove a language: {:?}", begin.elapsed());
 }
+
+/// SC-001 and SC-004 of labels: 100,000 products, 1,800,000 option values, 50,000 words, 5 languages.
+#[sqlx::test]
+#[ignore = "a measurement"]
+async fn many_words_are_fast(db: PgPool) {
+    use catalog::api::TranslateWords;
+    let shop = shop(&db).await;
+    // French has all words but one, German a half, Italian none. The product 100001 is the largest.
+    sqlx::raw_sql(
+        "INSERT INTO catalog.market (code, name, currency, countries, offers_all, open)
+         VALUES ('m', 'M', 'EUR', '{}', true, true);
+         INSERT INTO catalog.channel (market_id, code, name, open) VALUES (1, 'c', 'C', true);
+         INSERT INTO catalog.language (code, name, main)
+         SELECT code, code, code = 'en' FROM unnest(ARRAY['en', 'fr', 'de', 'it', 'es']) code;
+         INSERT INTO catalog.category (place, name, description, visible)
+         SELECT n, 'Category ' || n, 'Text', true FROM generate_series(1, 5000) n;
+         INSERT INTO catalog.category_label (category_id, language_id, name, description)
+         SELECT n, 2, 'Rayon ' || n, 'Texte' FROM generate_series(1, 5000) n;
+         INSERT INTO catalog.product (name, description, state)
+         SELECT 'Product ' || n, '', CASE WHEN n % 20 = 0 THEN 'archived' ELSE 'active' END
+         FROM generate_series(1, 100001) n;
+         INSERT INTO catalog.product_option (id, product_id, place, name)
+         SELECT p * 10 + o, p, o,
+             CASE o WHEN 0 THEN 'Size' WHEN 1 THEN 'Colour' ELSE 'Style ' || p % 500 END
+         FROM generate_series(1, 100000) p, generate_series(0, 2) o;
+         INSERT INTO catalog.option_value (id, option_id, place, value)
+         SELECT o.id * 10 + v, o.id, v, CASE o.place WHEN 0 THEN 'S' || v
+             WHEN 1 THEN 'Red ' || (o.product_id * 7 + v) % 25000
+             ELSE 'V' || (o.product_id / 500) % 25 * 2 + v END
+         FROM catalog.product_option o, generate_series(0, 7) v WHERE o.place < 2 OR v < 2;
+         INSERT INTO catalog.product_option (id, product_id, place, name)
+         SELECT 90000000 + o, 100001, o, 'Large ' || o FROM generate_series(1, 5) o;
+         INSERT INTO catalog.option_value (id, option_id, place, value)
+         SELECT 900000000 + o * 1000 + v, 90000000 + o, v, 'L' || v FROM generate_series(1, 5) o, generate_series(1, 200) v;
+         INSERT INTO catalog.word (language_id, option, value, text)
+         SELECT 2, name, NULL, 'mot' FROM catalog.product_option GROUP BY name
+         UNION ALL SELECT 2, o.name, v.value, 'mot' FROM catalog.product_option o
+             JOIN catalog.option_value v ON v.option_id = o.id
+             WHERE v.value <> 'Red 24999' GROUP BY o.name, v.value;
+         INSERT INTO catalog.word (language_id, option, value, text)
+         SELECT 3, option, value, 'Wort' FROM catalog.word WHERE language_id = 2 AND id % 2 = 0;
+         ANALYZE;",
+    )
+    .execute(&db)
+    .await
+    .unwrap();
+    let words: i64 = sqlx::query_scalar("SELECT count(*) FROM catalog.word WHERE language_id = 2")
+        .fetch_one(&db)
+        .await
+        .unwrap();
+    println!("words in French: {words}");
+    let mut times = Vec::new();
+    for id in (1..=100_001).step_by(500) {
+        let begin = Instant::now();
+        shop.get(&format!("/products/{id}/values?channel=1&language=fr"))
+            .await;
+        times.push(begin.elapsed());
+    }
+    let first = times[0];
+    let largest = times[times.len() - 1];
+    times.sort_unstable();
+    println!(
+        "one product: first {first:?}, middle {:?}, slowest {:?}, the largest {largest:?}",
+        times[times.len() / 2],
+        times[times.len() - 1]
+    );
+    for address in [
+        "/channels/1/products?language=fr&limit=100",
+        "/categories?language=fr",
+        "/words?language=fr&limit=100",
+        "/words?language=fr&option=colour&limit=100",
+        "/untranslated-labels?language=fr&limit=100",
+        "/untranslated-labels?language=de&limit=100",
+        "/untranslated-labels?language=it&limit=100",
+    ] {
+        let (mut times, mut after, mut items) = (Vec::new(), String::new(), 0);
+        // Enough pages to get from the categories to the words.
+        while times.len() < 110 {
+            let begin = Instant::now();
+            let page = shop.get(&format!("{address}{after}")).await;
+            times.push(begin.elapsed());
+            items += page["items"].as_array().unwrap().len();
+            // One page is not enough to measure, so read it again.
+            after = match page["next"].as_str() {
+                Some(next) => format!("&after={next}"),
+                None if times.len() < 10 => String::new(),
+                None => break,
+            };
+        }
+        times.sort_unstable();
+        println!(
+            "{address}: middle {:?}, slowest {:?} of {}, {items} items",
+            times[times.len() / 2],
+            times[times.len() - 1],
+            times.len()
+        );
+    }
+    let one = json!({"language": "it", "words": [{"option": "Size", "value": "S1", "text": "P"}]});
+    let begin = Instant::now();
+    shop.run::<TranslateWords>(one).await.unwrap();
+    println!("a word of 100,000 products: {:?}", begin.elapsed());
+    let word = |n: usize| json!({"option": "Colour", "value": format!("Red {n}"), "text": "Rosso"});
+    let words: Vec<_> = (0..500).map(word).collect();
+    let begin = Instant::now();
+    shop.run::<TranslateWords>(json!({"language": "it", "words": words}))
+        .await
+        .unwrap();
+    println!("500 words: {:?}", begin.elapsed());
+}

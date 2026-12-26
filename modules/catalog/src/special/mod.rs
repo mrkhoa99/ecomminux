@@ -9,6 +9,7 @@ use ecomminux_kernel::command::Version;
 use serde::{Deserialize, Serialize};
 
 use crate::attribute::{AttributeValue, AttributeValues};
+use crate::product::ProductOption;
 
 /// What is different for a product in one place and language. Without a market and a channel, it
 /// counts everywhere.
@@ -56,6 +57,10 @@ pub(crate) struct ForReader {
     pub(crate) attributes: AttributeValues,
     /// At most one for each place and language.
     pub(crate) special: Vec<SpecialValues>,
+    /// With their names in the language of the reader, if there is a translation.
+    pub(crate) options: Vec<ProductOption>,
+    /// The attributes of the variants. Those that are the same are here once.
+    pub(crate) variants: Vec<AttributeValues>,
 }
 
 /// A value, and where it comes from. Without a place, it counts everywhere.
@@ -74,6 +79,14 @@ pub(crate) struct ValuesForReader {
     name: Sourced<String>,
     description: Sourced<String>,
     attributes: BTreeMap<String, Sourced<AttributeValue>>,
+}
+
+impl ValuesForReader {
+    pub(crate) fn attributes(&self) -> impl Iterator<Item = (&String, &AttributeValue)> {
+        self.attributes
+            .iter()
+            .map(|(code, sourced)| (code, &sourced.value))
+    }
 }
 
 impl ForReader {

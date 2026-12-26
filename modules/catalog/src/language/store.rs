@@ -12,7 +12,7 @@ pub(crate) async fn keep(db: &mut PgConnection) -> Result<(), CommandError> {
     Ok(())
 }
 
-/// Waits until nobody else changes a language or saves values in one, and keeps them out.
+/// Waits until nobody else changes a language, or saves values or translations in one, and keeps them out.
 pub(crate) async fn lock(db: &mut PgConnection) -> Result<(), CommandError> {
     sqlx::raw_sql("LOCK TABLE catalog.language IN SHARE ROW EXCLUSIVE MODE")
         .execute(db)

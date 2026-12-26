@@ -1,12 +1,15 @@
+use std::collections::BTreeMap;
+
 use ecomminux_kernel::api::{Page, PageRequest, Read};
 use ecomminux_kernel::command::{CommandError, Version};
 use serde::{Deserialize, Serialize};
 
 use super::NoFilters;
 use crate::attribute::{self, AttributeKind, AttributeValues};
+use crate::label::{self, ShownLabel};
 use crate::language::{self, Language};
 use crate::market::store as markets;
-use crate::product::Found;
+use crate::product::{Found, ProductOption};
 use crate::special::store::{self, Filter};
 use crate::special::{Saved, ValuesForReader};
 
@@ -30,10 +33,20 @@ pub(crate) struct ReadValues {
     language: Option<String>,
 }
 
+/// Everything that a page of a product shows in one language.
+#[derive(Serialize)]
+pub(crate) struct ProductForReader {
+    #[serde(flatten)]
+    values: ValuesForReader,
+    options: Vec<ProductOption>,
+    /// The names of the attributes that have a value.
+    labels: BTreeMap<String, ShownLabel>,
+}
+
 /// What a reader gets, and where each value comes from.
 pub(crate) async fn values_of_product(
     read: Read<ReadValues>,
-) -> Result<ValuesForReader, CommandError> {
+) -> Result<ProductForReader, CommandError> {
     let (input, db) = (read.input, read.database);
     let languages = language::store::all(db.read()).await?;
     let mut found = Found::default();
@@ -49,15 +62,28 @@ pub(crate) async fn values_of_product(
     }
     found.into_problems().into_result()?;
     let language = language.map(|language| language.id);
-    let values = store::for_reader(db.read(), input.id, input.channel, language).await?;
-    let mut texts = Vec::new();
-    // Without languages, it does not matter which attributes are texts.
-    if languages.main().is_some() {
-        texts = attribute::store::codes_of_kind(db.read(), AttributeKind::Text).await?;
-    }
+    let mut values = store::for_reader(db.read(), input.id, input.channel, language).await?;
+    let special = values.special.iter().map(|special| &special.attributes);
+    let all = special.chain(&values.variants).chain([&values.attributes]);
+    let codes = label::codes(all);
+    let mut attributes = attribute::store::named(db.read(), &codes).await?;
+    label::store::translate(db.read(), attributes.values_mut(), language).await?;
+
     let main = languages.main().map(|language| language.code.as_str());
-    let is_text = |code: &str| texts.iter().any(|text| text == code);
-    Ok(values.choose(input.id, main, is_text))
+    let is_text = |code: &str| {
+        let attribute = attributes.get(code);
+        attribute.is_some_and(|attribute| attribute.kind == AttributeKind::Text)
+    };
+    let options = std::mem::take(&mut values.options);
+    let variants = std::mem::take(&mut values.variants);
+    let values = values.choose(input.id, main, is_text);
+    let shown = values.attributes().chain(variants.iter().flatten());
+    let labels = label::of_values(shown, &attributes);
+    Ok(ProductForReader {
+        values,
+        options,
+        labels,
+    })
 }
 
 #[derive(Deserialize)]

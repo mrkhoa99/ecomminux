@@ -13,6 +13,16 @@ pub(crate) async fn lock_tree(db: &mut PgConnection) -> Result<(), CommandError>
     Ok(())
 }
 
+pub(crate) async fn check_exists(db: impl PgExecutor<'_>, id: i64) -> Result<(), CommandError> {
+    let sql = "SELECT EXISTS (SELECT FROM catalog.category WHERE id = $1)";
+    let exists: bool = sqlx::query_scalar(sql).bind(id).fetch_one(db).await?;
+    if exists {
+        Ok(())
+    } else {
+        Err(CommandError::NotFound("category"))
+    }
+}
+
 pub(crate) async fn load(db: impl PgExecutor<'_>) -> Result<Tree, CommandError> {
     Ok(load_with(db, 0).await?.0)
 }
@@ -123,7 +133,8 @@ pub(crate) async fn delete(db: &mut PgConnection, id: i64) -> Result<(), Command
     Ok(())
 }
 
-/// Waits until nobody else changes the products of this category, or the category itself.
+/// Waits until nobody else changes the products of this category, its translations, or the category
+/// itself.
 pub(crate) async fn lock_products(db: &mut PgConnection, id: i64) -> Result<(), CommandError> {
     let sql = "SELECT id FROM catalog.category WHERE id = $1 FOR UPDATE";
     let found: Option<i64> = sqlx::query_scalar(sql).bind(id).fetch_optional(db).await?;

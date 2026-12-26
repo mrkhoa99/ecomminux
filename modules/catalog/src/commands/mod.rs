@@ -2,6 +2,7 @@ mod attribute;
 mod category;
 mod create;
 mod edit;
+mod label;
 mod language;
 mod market;
 mod offer;
@@ -28,6 +29,10 @@ pub use category::{
 };
 pub use create::{CreateProduct, NewOption, NewVariant};
 pub use edit::{EditOption, EditProduct, EditValue, EditVariant};
+pub use label::{
+    NewWord, SavedTranslation, SavedWord, SavedWords, TranslateAttribute, TranslateCategory,
+    TranslateWords,
+};
 pub use language::{AddLanguage, EditLanguage, RemoveLanguage, RemovedLanguage, SavedLanguage};
 pub use market::{AddChannel, AddMarket, EditChannel, EditMarket, SavedPlace};
 pub use offer::{ChangedOffers, OfferSetting, SetOffers};

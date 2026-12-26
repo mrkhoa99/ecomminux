@@ -13,9 +13,10 @@ pub use crate::commands::{
     AddAttribute, AddCategory, AddChannel, AddLanguage, AddMarket, AddProductType, ChangedCategory,
     ChangedOffers, CreateProduct, DeleteCategory, EditAttribute, EditCategory, EditChannel,
     EditLanguage, EditMarket, EditOption, EditProduct, EditProductType, EditValue, EditVariant,
-    MoveCategory, NewOption, NewVariant, OfferSetting, PlaceProducts, RemoveLanguage,
+    MoveCategory, NewOption, NewVariant, NewWord, OfferSetting, PlaceProducts, RemoveLanguage,
     RemovedLanguage, SavedAttribute, SavedCategory, SavedLanguage, SavedPlace, SavedProduct,
-    SavedProductType, SavedSpecialValues, SetOffers, SetProductState, SetSpecialValues,
+    SavedProductType, SavedSpecialValues, SavedTranslation, SavedWord, SavedWords, SetOffers,
+    SetProductState, SetSpecialValues, TranslateAttribute, TranslateCategory, TranslateWords,
 };
 pub use crate::delivery::{
     DeliveryKind, DeliveryKinds, Shipped, add_delivery_kind, delivery_kinds,
