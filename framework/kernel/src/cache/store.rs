@@ -12,6 +12,10 @@ use super::CacheStatus;
 /// Kept answers are given only if the clears were read within this time. It is what a module can rely on.
 const TRUST: Duration = Duration::from_secs(1);
 
+/// No answer is given for longer. During an update, the old version of the program clears nothing that is new.
+/// It also ends every mistake that a module makes with its tags.
+const LONGEST_LIFE: Duration = Duration::from_secs(600);
+
 /// An answer that takes longer to make is not kept.
 const REMEMBER_CLEARS: Duration = Duration::from_secs(60);
 
@@ -47,7 +51,11 @@ impl Moment {
 
     /// Can something that was read from the database at this time still be given?
     pub(super) fn is_recent(self) -> bool {
-        self.0.elapsed() <= TRUST && self.1.elapsed().is_ok_and(|age| age <= TRUST)
+        self.is_within(TRUST)
+    }
+
+    fn is_within(self, time: Duration) -> bool {
+        self.0.elapsed() <= time && self.1.elapsed().is_ok_and(|age| age <= time)
     }
 }
 
@@ -68,6 +76,8 @@ pub(super) struct Store {
 }
 
 struct Kept {
+    /// When somebody began to make it.
+    began: Moment,
     body: Arc<[u8]>,
     tags: Vec<Arc<str>>,
     size: usize,
@@ -136,6 +146,11 @@ impl Store {
         if !self.looks.can_be_trusted() {
             return None;
         }
+        let kept = self.answers.get(name)?;
+        if !kept.began.is_within(LONGEST_LIFE) {
+            self.remove(name);
+            return None;
+        }
         let kept = self.answers.get_mut(name)?;
         self.uses += 1;
         if let Some(name) = self.by_use.remove(&kept.used) {
@@ -182,8 +197,14 @@ impl Store {
         self.looks.last
     }
 
-    /// `before` is the last look before the answer was begun.
-    pub(super) fn keep(&mut self, name: &str, body: &Arc<[u8]>, tags: Vec<String>, before: u64) {
+    /// The answer was begun at this moment, and `before` is the last look before it.
+    pub(super) fn keep(
+        &mut self,
+        name: &str,
+        body: &Arc<[u8]>,
+        tags: Vec<String>,
+        (began, before): (Moment, u64),
+    ) {
         let texts: usize = tags.iter().map(String::len).sum();
         let size = EXTRA + body.len() + name.len() + 2 * texts + tags.len() * 50;
         if size > self.limit / 10 || self.looks.has_cleared(&tags, before) {
@@ -213,6 +234,7 @@ impl Store {
         self.by_use.insert(self.uses, Arc::clone(&name));
         self.size += size;
         let kept = Kept {
+            began,
             body: Arc::clone(body),
             tags: own,
             size,
@@ -321,7 +343,7 @@ mod tests {
 
     fn keep(store: &mut Store, name: &str, tags: &[&str], before: u64) -> bool {
         let tags = tags.iter().map(|tag| (*tag).to_owned()).collect();
-        store.keep(name, &vec![7; 1000].into(), tags, before);
+        store.keep(name, &vec![7; 1000].into(), tags, (Moment::now(), before));
         store.answers.contains_key(name)
     }
 
@@ -369,6 +391,17 @@ mod tests {
         assert!(store.looks.cleared.len() <= MOST_REMEMBERED);
         assert!(!keep(&mut store, "1", &["c"], 1));
         assert!(keep(&mut store, "1", &["c"], 15));
+    }
+
+    #[test]
+    fn no_answer_lives_longer_than_ten_minutes() {
+        let (mut store, _) = store(1_000_000);
+        for (age, is_there) in [(590, true), (610, false)] {
+            let began = Moment(Instant::now(), SystemTime::now() - Duration::from_secs(age));
+            store.keep("1", &vec![7; 1000].into(), vec!["a".to_owned()], (began, 1));
+            assert_eq!(store.find("1").is_some(), is_there);
+            assert_eq!(store.answers.len(), usize::from(is_there));
+        }
     }
 
     #[test]
@@ -427,7 +460,7 @@ mod tests {
                 }
                 _ => {
                     let body = vec![7; usize::try_from(random(2500)).unwrap()];
-                    store.keep(&name, &body.into(), tags, before);
+                    store.keep(&name, &body.into(), tags, (Moment::now(), before));
                 }
             }
             most = most.max(store.answers.len());

@@ -126,6 +126,10 @@ it is.
 - **Nothing limits the number of requests yet.** Do not open a shop to the internet before the spec F20.
 - **After you take a module with a delivery kind out of your project,** run `ecomminux indexes rebuild search.products`.
 
+- **Lists and filters are kept in memory** and made again when something on them changes. After the index has a change, it can take one
+  more second until every shopper sees it. An answer has an `ETag`. Send it with `If-None-Match`, and the answer is
+  `304` without content if nothing has changed. Browsers do this by themselves.
+
 ## For developers
 
 - The index is made as in [Keep an index](keep-an-index.md). `modules/search/src/index.rs` is a full example.

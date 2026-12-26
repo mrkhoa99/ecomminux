@@ -17,6 +17,7 @@ mod queries;
 mod shop;
 mod special;
 mod store;
+mod tags;
 
 use ecomminux_kernel::access::Permission;
 use ecomminux_kernel::api::Endpoint;

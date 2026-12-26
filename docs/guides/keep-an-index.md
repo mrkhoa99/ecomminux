@@ -164,6 +164,8 @@ before each part, so an edit does not wait for a large city.
 - `records` returns `limit` IDs if there are as many. Fewer mean the end, so never filter them afterwards.
 - A read must be over after 50 seconds. The old slot is emptied one minute after a rebuild at the earliest. If you need longer,
   set `KEEP_OLD`.
+- If you [keep answers](keep-answers.md) that read the index, clear their tags in `write`, but only if `slot.is_read()`. Nobody sees the other
+  slot yet.
 - The index is a second or two behind. Before you sell something, ask the module that owns the data.
 
 ## For operators

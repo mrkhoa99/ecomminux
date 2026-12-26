@@ -7,6 +7,7 @@ use crate::api::MANAGE_MARKETS;
 use crate::delivery::is_name;
 use crate::market::{Channel, Market, check_countries, store};
 use crate::product::Found;
+use crate::tags;
 
 /// The kinds of these entries in the change log.
 const MARKET: &str = "catalog.market";
@@ -126,6 +127,11 @@ impl Command for EditMarket {
         after.version = next;
         store::update_market(tx.db(), &after).await?;
         tx.record(MARKET, id, "edited");
+        if after.open != before.open {
+            for channel in store::channels_of(tx.db(), id).await? {
+                tx.clear(tags::channel(channel));
+            }
+        }
         if after.offers_all != before.offers_all {
             tx.record(MARKET, id, "offers_all_changed");
         }
@@ -216,6 +222,9 @@ impl Command for EditChannel {
         after.version = next;
         store::update_channel(tx.db(), &after).await?;
         tx.record(CHANNEL, id, "edited");
+        if after.open != before.open {
+            tx.clear(tags::channel(id));
+        }
         Ok(SavedPlace { id, version: next })
     }
 }

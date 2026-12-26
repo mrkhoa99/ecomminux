@@ -53,6 +53,7 @@ Endpoint::read("/people/{id}", Access::Needs(&VIEW), one_person),
 - The function gets a `Read` with `database`, `caller` and `input`. Use `read.database.read()` for the query.
 - The platform has checked the permission. "Is this order yours?" is still your check, with `read.caller`.
 - Write `Access::Public` only for data that everybody may see.
+- If many people ask for the same public data, let the platform [keep the answer](keep-answers.md).
 
 ## Lists
 

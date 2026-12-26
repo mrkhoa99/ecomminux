@@ -11,6 +11,7 @@ use serde::{Deserialize, Serialize};
 use super::store;
 use crate::api::{EDIT, PRODUCT_IMAGE};
 use crate::commands::PRODUCT;
+use crate::tags;
 
 /// In pixels, for phones, tablets and large screens.
 const WIDTHS: [u32; 4] = [320, 640, 1280, 1920];
@@ -135,6 +136,7 @@ impl Command for ConnectCopies {
             // For those who keep their own copy of the products.
             for product in store::products_with(tx.db(), self.file).await? {
                 tx.record(PRODUCT, product, "image_copies_made");
+                tx.clear(tags::images(product));
             }
         }
         Ok(())

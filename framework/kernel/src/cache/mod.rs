@@ -109,7 +109,7 @@ impl Cache {
         match result {
             Ok(answer) => {
                 let body: Arc<[u8]> = answer.body.into();
-                store.keep(name, &body, answer.tags, before);
+                store.keep(name, &body, answer.tags, (began, before));
                 *state = State::Made(began, Arc::clone(&body));
                 Ok(body)
             }

@@ -431,3 +431,47 @@ async fn counts_are_fast(db: PgPool) {
         assert!(slowest < Duration::from_secs(3), "SC-002");
     }
 }
+
+/// SC-002 of the response cache.
+#[sqlx::test]
+#[ignore = "a measurement"]
+async fn kept_pages_are_fast(db: PgPool) {
+    let (shop, _) = for_shoppers(&db).await;
+    let cached = shop.cached().await;
+    let mut pages = Vec::new();
+    for category in 1..=50 {
+        for more in ["", "&sort=name", "&options=Size:M"] {
+            pages.push(format!(
+                "/search/products?channel=1&limit=24&category={category}{more}"
+            ));
+        }
+        pages.push(format!(
+            "/search/filters?channel=1&category={}",
+            category + 1
+        ));
+    }
+    let mut times = [Vec::new(), Vec::new()];
+    for _ in 0..50 {
+        for page in &pages {
+            let begin = Instant::now();
+            let ((status, _), was_kept) = cached.get(page).await;
+            times[usize::from(was_kept)].push(begin.elapsed());
+            assert_eq!(status, 200);
+        }
+    }
+    for (what, times) in ["made", "kept"].iter().zip(&mut times) {
+        times.sort();
+        let at = |part: usize| times[times.len() * part / 100];
+        println!(
+            "{what}: {} times, middle {:?}, 99% {:?}",
+            times.len(),
+            at(50),
+            at(99)
+        );
+    }
+    let kept = &times[1];
+    assert!(
+        kept[kept.len() * 99 / 100] < Duration::from_millis(2),
+        "SC-002"
+    );
+}

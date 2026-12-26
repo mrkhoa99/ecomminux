@@ -2,12 +2,15 @@
 
 use std::collections::HashMap;
 
-use catalog::api::{OpenChannel, PublicAttribute, open_channel, public_attributes};
+use catalog::api::{
+    OpenChannel, PublicAttribute, open_channel, public_attributes, tags as catalog_tags,
+};
 use ecomminux_kernel::command::{CommandError, Database, Problems};
 use sqlx::{PgConnection, Postgres, QueryBuilder};
 
 use crate::filter::{Filter, Filters};
 use crate::index::Products;
+use crate::tags::{self, Part};
 
 const LONGEST_SEARCH: usize = 100;
 /// Since this version, the index has words and filters.
@@ -53,7 +56,7 @@ impl Wanted {
         let length = words.map_or(0, |words| words.chars().count());
         let message = "Enter at most 100 characters";
         problems.check(length <= LONGEST_SEARCH, "words", "too_long", message);
-        // Asked every time, because a private one must not be a filter from the moment of the change.
+        // Not from the index, because a private one must soon not be a filter any more.
         let known = public_attributes(database.read()).await?;
         let mut filters = Filters::default();
         if let Some(text) = &fields.attributes {
@@ -86,6 +89,28 @@ impl Wanted {
             filters,
         };
         Ok((wanted, known))
+    }
+
+    /// What the answer depends on, besides the products that it shows. `parts` are those that the answer always
+    /// uses.
+    pub(crate) fn tags(&self, parts: &[Part]) -> Vec<String> {
+        let mut tags = vec![
+            tags::INDEX.to_owned(),
+            catalog_tags::LANGUAGES.to_owned(),
+            catalog_tags::channel(self.channel.id),
+        ];
+        let mut parts = parts.to_vec();
+        parts.push(Part::Products);
+        if !matches!(self.words, Words::Any) {
+            parts.push(Part::Names);
+        }
+        if !(self.filters.for_product.is_empty() && self.filters.for_variant.is_empty()) {
+            parts.push(Part::Filters);
+            tags.push(catalog_tags::ATTRIBUTES.to_owned());
+        }
+        let own = parts.iter();
+        tags.extend(own.map(|part| tags::part(*part, self.channel.id, self.category)));
+        tags
     }
 
     pub(crate) fn finds_nothing(&self) -> bool {

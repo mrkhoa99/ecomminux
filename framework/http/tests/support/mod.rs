@@ -11,7 +11,10 @@ use ecomminux_http::Api;
 use ecomminux_kernel::access::{
     Access, AddAgent, AddApp, AddRole, AddStaff, Caller, CreateKey, GiveRole, Permission,
 };
-use ecomminux_kernel::api::{Endpoint, Load, LoadResult, Loaded, Method, Page, PageRequest, Read};
+use ecomminux_kernel::api::{
+    Endpoint, Load, LoadResult, Loaded, Method, Page, PageRequest, Read, SharedRead,
+};
+use ecomminux_kernel::cache::Cache;
 use ecomminux_kernel::command::{Command, CommandError, Database, Problems, Tx};
 use ecomminux_kernel::{Module, Registry, Status, set_up};
 use serde::{Deserialize, Serialize};
@@ -53,6 +56,9 @@ impl Module for Shop {
             Endpoint::command_without_retry_key::<MakeSecret>(Method::Post, "/secrets", reason),
             Endpoint::command::<Break>(Method::Put, "/broken"),
             Endpoint::read("/broken/{how}", Access::Public, broken_read),
+            Endpoint::shared_read("/shared/{id}", shared_item),
+            Endpoint::shared_list("/shared", shared_items),
+            Endpoint::shared_read("/forgotten", async |_: SharedRead<Nothing>| Ok(1)),
         ]
     }
 }
@@ -65,8 +71,47 @@ impl Module for Club {
         &[JOIN]
     }
     fn endpoints(&self) -> Vec<Endpoint> {
-        vec![Endpoint::command::<AddMember>(Method::Post, "/members")]
+        vec![
+            Endpoint::command::<AddMember>(Method::Post, "/members"),
+            Endpoint::shared_read("/shared/{id}", async |read: SharedRead<Shared>| {
+                read.depends_on("club");
+                Ok(read.input.id)
+            }),
+        ]
     }
+}
+
+#[derive(Deserialize)]
+struct Nothing {}
+
+#[derive(Deserialize)]
+struct Shared {
+    id: i64,
+    how: Option<How>,
+}
+
+async fn shared_item(read: SharedRead<Shared>) -> Result<String, CommandError> {
+    read.depends_on("shop.item");
+    if let Some(how) = read.input.how {
+        fail(how)?;
+    }
+    let sql = "SELECT name FROM shop.item WHERE id = $1";
+    let name = sqlx::query_scalar(sql).bind(read.input.id);
+    let name = name.fetch_optional(read.database.read()).await?;
+    name.ok_or(CommandError::NotFound("item"))
+}
+
+async fn shared_items(
+    read: SharedRead<Nothing>,
+    page: PageRequest,
+) -> Result<Page<String>, CommandError> {
+    read.depends_on("shop.item");
+    let sql = "SELECT name FROM shop.item WHERE name > $1 ORDER BY name LIMIT $2";
+    let names = sqlx::query_scalar(sql)
+        .bind(page.after::<String>()?.unwrap_or_default())
+        .bind(page.one_more());
+    let names = names.fetch_all(read.database.read()).await?;
+    Ok(Page::new(names, &page, String::clone))
 }
 
 #[derive(Serialize, Deserialize)]
@@ -333,7 +378,12 @@ pub(crate) async fn start(db: &PgPool) -> Server {
     .execute(db)
     .await
     .unwrap();
-    let port = serve(options.clone()).await;
+    let cache = Cache::new(1_000_000);
+    let database = Database::new(options.clone(), &registry).with_cache(cache.clone());
+    let port = serve_database(database.clone()).await;
+    let mut end = db.close_event();
+    // It ends with the test, so that the database can be removed.
+    tokio::spawn(async move { end.do_until(cache.follow(&database)).await });
     Server {
         port,
         database: Database::new(options.clone(), &registry),
@@ -343,8 +393,11 @@ pub(crate) async fn start(db: &PgPool) -> Server {
 
 /// Serves the modules with another way to the database.
 pub(crate) async fn serve(options: PgConnectOptions) -> u16 {
-    let api = Api::new(&registry()).unwrap();
-    let router = api.router(Database::new(options, &registry()));
+    serve_database(Database::new(options, &registry())).await
+}
+
+async fn serve_database(database: Database) -> u16 {
+    let router = Api::new(&registry()).unwrap().router(database);
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let port = listener.local_addr().unwrap().port();
     tokio::spawn(async move { axum::serve(listener, router).await });

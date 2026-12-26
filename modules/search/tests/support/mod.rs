@@ -3,17 +3,21 @@
 #![allow(dead_code, reason = "not every test file needs everything")]
 #![allow(clippy::unwrap_used, reason = "a failed unwrap is a failed test")]
 
+pub(crate) mod edits;
+
 use std::time::{Duration, Instant};
 
 use axum::body::Body;
 use axum::http::Request;
 use catalog::Catalog;
 use catalog::api::{
-    AddAttribute, AddCategory, AddChannel, AddMarket, CreateProduct, PlaceProducts, SetProductState,
+    AddAttribute, AddCategory, AddChannel, AddMarket, CreateProduct, PRODUCT_IMAGE, PlaceProducts,
+    SetProductState,
 };
 use ecomminux_http::Api;
 use ecomminux_kernel::access::{AddApp, AddRole, Caller, CreateKey, GiveRole};
 use ecomminux_kernel::api::Input;
+use ecomminux_kernel::cache::Cache;
 use ecomminux_kernel::command::{Command, CommandError, Database};
 use ecomminux_kernel::index::{Indexer, Taken};
 use ecomminux_kernel::{Registry, Status, set_up};
@@ -133,20 +137,59 @@ impl Shop {
         key.reveal().to_owned()
     }
 
+    /// The same shop with a cache in front of its answers.
+    pub(crate) async fn cached(&self) -> Cached {
+        let cache = Cache::new(50_000_000);
+        let options = (*self.db.connect_options()).clone();
+        let database = Database::new(options, &self.registry).with_cache(cache.clone());
+        let router = Api::new(&self.registry).unwrap().router(database.clone());
+        let mut end = self.db.close_event();
+        let follow = cache.clone();
+        // It ends with the test, so that the database can be removed.
+        tokio::spawn(async move { end.do_until(follow.follow(&database)).await });
+        while !cache.status().works {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+        Cached { cache, router }
+    }
+
     /// Asks over HTTP.
     pub(crate) async fn get(&self, key: Option<&str>, address: &str) -> (u16, Value) {
-        let mut request = Request::get(format!("/v1{address}"));
-        if let Some(key) = key {
-            request = request.header("Authorization", format!("Bearer {key}"));
-        }
-        let request = request.body(Body::empty()).unwrap();
-        let answer = self.router.clone().oneshot(request).await.unwrap();
-        let status = answer.status().as_u16();
-        let body = axum::body::to_bytes(answer.into_body(), 1 << 20)
-            .await
-            .unwrap();
-        (status, serde_json::from_slice(&body).unwrap_or(json!(null)))
+        ask(&self.router, key, address).await
     }
+}
+
+pub(crate) struct Cached {
+    cache: Cache,
+    router: axum::Router,
+}
+
+impl Cached {
+    /// The answer, and whether it was kept.
+    pub(crate) async fn get(&self, address: &str) -> ((u16, Value), bool) {
+        let before = self.cache.status().found;
+        let answer = ask(&self.router, None, address).await;
+        (answer, self.cache.status().found > before)
+    }
+}
+
+async fn ask(router: &axum::Router, key: Option<&str>, address: &str) -> (u16, Value) {
+    let mut request = Request::get(format!("/v1{address}"));
+    if let Some(key) = key {
+        request = request.header("Authorization", format!("Bearer {key}"));
+    }
+    let request = request.body(Body::empty()).unwrap();
+    let answer = router.clone().oneshot(request).await.unwrap();
+    let status = answer.status().as_u16();
+    let body = axum::body::to_bytes(answer.into_body(), 1 << 20)
+        .await
+        .unwrap();
+    let mut body: Value = serde_json::from_slice(&body).unwrap_or(json!(null));
+    // Each error has its own.
+    if let Some(error) = body.as_object_mut() {
+        error.remove("request_id");
+    }
+    (status, body)
 }
 
 /// Does everything that is to do now.
@@ -257,4 +300,12 @@ pub(crate) async fn ready(shop: &Shop) -> Box<Indexer> {
     let mut indexer = shop.indexer().await;
     work(&mut indexer).await;
     indexer
+}
+
+/// The ID of a new file.
+pub(crate) async fn photo(shop: &Shop) -> i64 {
+    let (db, kind) = (&shop.database, &PRODUCT_IMAGE);
+    let file = db.begin_file(&TEST, kind, "a.jpg").await.unwrap();
+    let done = db.finish_file(&TEST, file.id, "image/jpeg", 9, &[7; 32], Some((800, 600)));
+    done.await.unwrap().id
 }

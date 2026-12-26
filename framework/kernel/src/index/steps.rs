@@ -192,7 +192,7 @@ impl<C: Command> Command for Begin<C> {
              WHERE name = $1",
         )
         .bind(self.guard.name)
-        .bind(self.slot.0)
+        .bind(self.slot.number)
         .bind(self.version)
         .execute(tx.db())
         .await?;
@@ -277,6 +277,7 @@ impl Command for Switch {
         .fetch_one(tx.db())
         .await?;
         tx.record("kernel.index", id, "switched");
+        tx.clear(self.guard.name);
         Ok(true)
     }
 }
@@ -397,8 +398,9 @@ impl Indexer {
             batch => batch?,
         };
         let state = self.state().await?;
-        let slots = state.slot.into_iter().chain(state.building);
-        let slots: Vec<_> = slots.map(Slot).collect();
+        let read = state.slot.map(Slot::read);
+        let filled = state.building.map(Slot::filled);
+        let slots: Vec<_> = read.into_iter().chain(filled).collect();
         if !batch.is_empty() {
             let mut records = (self.kind.affected)(&self.database, batch.changes()).await?;
             // The first ones are the most important.
@@ -424,7 +426,8 @@ impl Indexer {
         if let Some(building) = state.building
             && state.building_version == Some(self.kind.version)
         {
-            let has_built = self.may_lock() && self.build(Slot(building), state.after_id).await?;
+            let has_built =
+                self.may_lock() && self.build(Slot::filled(building), state.after_id).await?;
             return Ok(has_built || has_written || !batch.is_empty());
         }
         // `None` if it was never complete.
@@ -494,7 +497,7 @@ impl Indexer {
     /// Begins to fill the place that nobody reads. `false` if it must wait.
     async fn begin(&mut self) -> Result<bool, CommandError> {
         let slot = self.state().await?.slot;
-        let slot = slot.map_or(Slot(0), |slot| Slot(slot).other());
+        let slot = Slot::filled(slot.map_or(0, |slot| 1 - slot));
         let version = self.kind.version;
         let has_begun = (self.kind.empty)(&self.database, self.guard, slot, version).await?;
         if has_begun {

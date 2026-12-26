@@ -1,4 +1,4 @@
-//! What a list for shoppers must ask at every request, because a copy would be too late.
+//! What a list for shoppers must ask whenever it is made, because the copy in an index would be too late.
 
 use std::collections::HashMap;
 

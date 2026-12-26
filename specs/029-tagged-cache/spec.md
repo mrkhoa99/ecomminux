@@ -102,6 +102,6 @@ A thousand shoppers open a page at the moment when its answer was cleared.
 
 - Each copy has its own answers in its memory. They are gone after a restart.
 - An answer can be up to one second old. Whatever must be exact, such as a cart, stock or a price in the checkout, is never kept.
-- An answer that changes with time alone, such as a price until midnight, needs an end. That comes with the first spec that needs it.
+- An answer that changes with time alone, such as a price until midnight, needs an end. That comes with the first spec that needs it. Since X4, no answer is given for longer than 10 minutes.
 - Copies that keep answers for browsers or a content network are part of X4.
 - A shared storage such as Redis can be added later behind the same functions.
