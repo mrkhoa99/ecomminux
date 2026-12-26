@@ -48,6 +48,39 @@ This finds products in leather **or** cotton, **and** up to 200 wide, which have
 
 All fields, limits and errors are in the [contract](../../specs/027-search-filters/contracts/http.md).
 
+## Show the filters beside a list
+
+Ask for the filters with the same fields as the list, but without `sort`, `after` and `limit`:
+
+```bash
+curl "http://127.0.0.1:4000/v1/search/filters?channel=1&language=fr&category=5&options=Colour:Red"
+```
+
+```json
+{
+  "products": 12,
+  "attributes": [
+    {"code": "material", "name": "Matière", "kind": "choice", "unit": null,
+      "values": [{"value": "leather", "name": "Cuir", "products": 9}]},
+    {"code": "width", "name": "Largeur", "kind": "number", "unit": "cm", "products": 12, "from": "80", "to": "240.5"}
+  ],
+  "options": [
+    {"option": "Colour", "name": "Couleur", "more": false,
+      "values": [{"value": "Red", "name": "Rouge", "products": 12}, {"value": "Blue", "name": "Bleu", "products": 4}]}
+  ]
+}
+```
+
+- **Show `name`, and send `code`, `option` and `value`.** Those are the same in every language.
+- **A number says how long the list would be** with this value instead of the others chosen for the same attribute or option. So the
+  shopper still sees 4 blue products after choosing red.
+- **Values without products are not there.** Your program knows which filters are chosen, and shows them anyway.
+- **Ask for the list and the filters at the same time,** and show the list first. Counting looks at every product of a list. With
+  200,000 products in a shop, it takes about 0.1 seconds for a category with 5,000 of them, but 2 seconds for all.
+- The next page of a list has the same filters. Do not ask again.
+
+The [contract](../../specs/028-filter-counts/contracts/http.md) has the details.
+
 ## See what the index has
 
 You need a key with the permission `catalog.view`, see [Control access](control-access.md).

@@ -8,6 +8,9 @@ use std::time::{Duration, Instant};
 use axum::body::Body;
 use axum::http::Request;
 use catalog::Catalog;
+use catalog::api::{
+    AddAttribute, AddCategory, AddChannel, AddMarket, CreateProduct, PlaceProducts, SetProductState,
+};
 use ecomminux_http::Api;
 use ecomminux_kernel::access::{AddApp, AddRole, Caller, CreateKey, GiveRole};
 use ecomminux_kernel::api::Input;
@@ -187,4 +190,71 @@ impl Random {
     pub(crate) fn id(&mut self, most: u64) -> String {
         (self.below(most) + 1).to_string()
     }
+}
+
+/// An open market with an open channel, and attributes of all kinds. `margin` is private.
+pub(crate) async fn open_shop(db: &PgPool) -> Shop {
+    let shop = shop(db).await;
+    let market = json!({"code": "eu", "name": "EU", "currency": "EUR", "countries": ["FR"],
+        "open": true});
+    shop.run::<AddMarket>(market).await.unwrap();
+    let channel = json!({"market": "1", "code": "web", "name": "Web", "open": true});
+    shop.run::<AddChannel>(channel).await.unwrap();
+    let choices = json!([{"code": "leather", "name": "Leather"}, {"code": "wood", "name": "Wood"},
+        {"code": "steel", "name": "Steel"}]);
+    for (code, owner, kind, public) in [
+        ("material", "product", "choice", true),
+        ("rooms", "product", "choices", true),
+        ("width", "product", "number", true),
+        ("made_on", "product", "date", true),
+        ("foldable", "product", "yes_no", true),
+        ("care", "product", "text", true),
+        ("margin", "product", "number", false),
+        ("weight", "variant", "number", true),
+    ] {
+        let mut json = json!({"code": code, "name": code, "owner": owner, "kind": kind,
+            "public": public});
+        if kind.starts_with("choice") {
+            json["choices"] = choices.clone();
+        }
+        shop.run::<AddAttribute>(json).await.unwrap();
+    }
+    shop
+}
+
+/// An active product with one variant.
+pub(crate) async fn product(shop: &Shop, name: &str, attributes: Value) -> i64 {
+    let sku = name.replace(' ', "-").to_uppercase();
+    let json = json!({"name": name, "attributes": attributes, "variants": [{"sku": sku}]});
+    active(shop, json).await
+}
+
+pub(crate) async fn active(shop: &Shop, json: Value) -> i64 {
+    let id = shop.run::<CreateProduct>(json).await.unwrap().id;
+    let json = json!({"id": id.to_string(), "version": "1", "state": "active"});
+    shop.run::<SetProductState>(json).await.unwrap();
+    id
+}
+
+pub(crate) async fn category(
+    shop: &Shop,
+    name: &str,
+    parent: Option<i64>,
+    products: &[i64],
+) -> i64 {
+    let parent = parent.map(|id| id.to_string());
+    let json = json!({"name": name, "parent": parent, "visible": true});
+    let id = shop.run::<AddCategory>(json).await.unwrap().id;
+    let products: Vec<_> = products.iter().map(ToString::to_string).collect();
+    if !products.is_empty() {
+        let json = json!({"id": id.to_string(), "put": products});
+        shop.run::<PlaceProducts>(json).await.unwrap();
+    }
+    id
+}
+
+pub(crate) async fn ready(shop: &Shop) -> Box<Indexer> {
+    let mut indexer = shop.indexer().await;
+    work(&mut indexer).await;
+    indexer
 }

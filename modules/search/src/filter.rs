@@ -9,7 +9,7 @@ const MOST_FILTERS: usize = 10;
 const MOST_VALUES: usize = 50;
 
 /// Between a name and its value. No name can have a control character.
-const BETWEEN: char = '\u{1F}';
+pub(crate) const BETWEEN: char = '\u{1F}';
 
 /// What the index has for an attribute, to find a product or variant by it.
 pub(crate) fn of_attribute(code: &str, value: &AttributeValue) -> Vec<String> {
@@ -48,6 +48,20 @@ pub(crate) enum Filter {
         is_date: bool,
         ranges: Vec<Range>,
     },
+}
+
+impl Filter {
+    /// How the short texts for the same attribute or option begin.
+    pub(crate) fn own(&self) -> String {
+        match self {
+            Self::OneOf(texts) => {
+                let text = texts.first().map_or("", String::as_str);
+                let name = text.split(BETWEEN).next().unwrap_or_default();
+                format!("{name}{BETWEEN}")
+            }
+            Self::Within { code, .. } => format!("a{code}{BETWEEN}"),
+        }
+    }
 }
 
 /// Both ends belong to it. `None` has no end.

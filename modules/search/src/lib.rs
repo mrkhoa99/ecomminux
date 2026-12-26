@@ -1,10 +1,12 @@
 //! Products in a form that is fast to search and list. It gets everything from other modules, and keeps
 //! nothing of its own.
 
+mod count;
 mod filter;
 mod index;
 mod list;
 mod queries;
+mod wanted;
 
 use ecomminux_kernel::access::{Access, Permission};
 use ecomminux_kernel::api::Endpoint;
@@ -29,6 +31,7 @@ impl Module for Search {
     fn endpoints(&self) -> Vec<Endpoint> {
         vec![
             Endpoint::list("/products", Access::Public, list::list_products),
+            Endpoint::read("/filters", Access::Public, count::filters_of_list),
             Endpoint::read(
                 "/products/{id}",
                 Access::Needs(&catalog::api::VIEW),

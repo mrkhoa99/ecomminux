@@ -5,78 +5,14 @@
 mod support;
 
 use catalog::api::{
-    AddAttribute, AddCategory, AddChannel, AddLanguage, AddMarket, CreateProduct, EditAttribute,
-    EditCategory, EditChannel, EditMarket, PRODUCT_IMAGE, PlaceProducts, SetImages, SetOffers,
-    SetProductState, SetSpecialValues,
+    AddLanguage, CreateProduct, EditAttribute, EditCategory, EditChannel, EditMarket,
+    PRODUCT_IMAGE, SetImages, SetOffers, SetProductState, SetSpecialValues,
 };
-use ecomminux_kernel::index::Indexer;
 use serde_json::{Value, json};
 use sqlx::postgres::PgPool;
-use support::{Shop, TEST, encode, shop, work};
+use support::{Shop, TEST, active, category, encode, open_shop, product, ready, work};
 
 const LIST: &str = "/search/products?channel=1";
-
-/// An open market with an open channel, and attributes of all kinds. `margin` is private.
-async fn open_shop(db: &PgPool) -> Shop {
-    let shop = shop(db).await;
-    let market = json!({"code": "eu", "name": "EU", "currency": "EUR", "countries": ["FR"],
-        "open": true});
-    shop.run::<AddMarket>(market).await.unwrap();
-    let channel = json!({"market": "1", "code": "web", "name": "Web", "open": true});
-    shop.run::<AddChannel>(channel).await.unwrap();
-    let choices = json!([{"code": "leather", "name": "Leather"}, {"code": "wood", "name": "Wood"},
-        {"code": "steel", "name": "Steel"}]);
-    for (code, owner, kind, public) in [
-        ("material", "product", "choice", true),
-        ("rooms", "product", "choices", true),
-        ("width", "product", "number", true),
-        ("made_on", "product", "date", true),
-        ("foldable", "product", "yes_no", true),
-        ("care", "product", "text", true),
-        ("margin", "product", "number", false),
-        ("weight", "variant", "number", true),
-    ] {
-        let mut json = json!({"code": code, "name": code, "owner": owner, "kind": kind,
-            "public": public});
-        if kind.starts_with("choice") {
-            json["choices"] = choices.clone();
-        }
-        shop.run::<AddAttribute>(json).await.unwrap();
-    }
-    shop
-}
-
-/// An active product with one variant.
-async fn product(shop: &Shop, name: &str, attributes: Value) -> i64 {
-    let sku = name.replace(' ', "-").to_uppercase();
-    let json = json!({"name": name, "attributes": attributes, "variants": [{"sku": sku}]});
-    active(shop, json).await
-}
-
-async fn active(shop: &Shop, json: Value) -> i64 {
-    let id = shop.run::<CreateProduct>(json).await.unwrap().id;
-    let json = json!({"id": id.to_string(), "version": "1", "state": "active"});
-    shop.run::<SetProductState>(json).await.unwrap();
-    id
-}
-
-async fn category(shop: &Shop, name: &str, parent: Option<i64>, products: &[i64]) -> i64 {
-    let parent = parent.map(|id| id.to_string());
-    let json = json!({"name": name, "parent": parent, "visible": true});
-    let id = shop.run::<AddCategory>(json).await.unwrap().id;
-    let products: Vec<_> = products.iter().map(ToString::to_string).collect();
-    if !products.is_empty() {
-        let json = json!({"id": id.to_string(), "put": products});
-        shop.run::<PlaceProducts>(json).await.unwrap();
-    }
-    id
-}
-
-async fn ready(shop: &Shop) -> Box<Indexer> {
-    let mut indexer = shop.indexer().await;
-    work(&mut indexer).await;
-    indexer
-}
 
 /// The names that a visitor gets. `more` is the rest of the address.
 async fn names(shop: &Shop, more: &str) -> Vec<String> {
@@ -401,6 +337,13 @@ async fn filters_of_all_kinds(db: PgPool) {
         ("&attributes=width:..", "CBA"),
         ("&attributes=width:-10,1000", "CB"),
         ("&attributes=width:..0,500..", "CB"),
+        ("&attributes=width:0..99,100..999", ""),
+        ("&attributes=width:0..100,50..1000", "CA"),
+        // From more to less, there is nothing.
+        ("&attributes=width:1000..0", ""),
+        ("&attributes=width:1000..0,99.5", "A"),
+        ("&attributes=made_on:2026-12-31..2025-01-01", ""),
+        ("&attributes=made_on:0001-01-01..9999-12-31", "BA"),
         ("&attributes=made_on:2026-01-31", "A"),
         ("&attributes=made_on:2026-01-01..2026-01-31", "A"),
         ("&attributes=made_on:..2026-01-30", "B"),

@@ -1,4 +1,4 @@
-//! SC-003: random requests for lists have the same answer as a slow and simple program, which looks at
+//! SC-003: random requests for lists and their filters have the same answer as a slow and simple program, which looks at
 //! every product. Needs PostgreSQL, see `DATABASE_URL`.
 
 #![allow(clippy::unwrap_used, reason = "a failed unwrap is a failed test")]
@@ -215,6 +215,134 @@ async fn save(shop: &Shop, random: &mut Random, known: &mut Known, number: u64) 
 type Check = Box<dyn Fn(&Known) -> bool>;
 type CheckVariant = Box<dyn Fn(&KnownVariant) -> bool>;
 
+/// What a request asks for. Each filter has the name of its attribute or option.
+struct Asked {
+    all: Vec<Check>,
+    of_product: Vec<(&'static str, Check)>,
+    of_variant: Vec<(&'static str, CheckVariant)>,
+}
+
+impl Asked {
+    /// Is the product there, with a variant for which `variant` is true? The filter with this name does not
+    /// count.
+    fn finds(&self, own: &Known, without: &str, variant: impl Fn(&KnownVariant) -> bool) -> bool {
+        let mut filters = self.of_product.iter().filter(|(name, _)| *name != without);
+        self.all.iter().all(|check| check(own))
+            && filters.all(|(_, check)| check(own))
+            && own.variants.iter().any(|own| {
+                let mut filters = self.of_variant.iter().filter(|(name, _)| *name != without);
+                filters.all(|(_, check)| check(own)) && variant(own)
+            })
+    }
+
+    /// The filters of the list, in short.
+    fn counted(&self, all: &[Known]) -> BTreeMap<String, String> {
+        let mut counted = BTreeMap::new();
+        let mut add = |name: &str, value: &str, products: usize| {
+            if products > 0 {
+                counted.insert(format!("{name}:{value}"), products.to_string());
+            }
+        };
+        let count = |name: &str, has: &dyn Fn(&Known) -> bool| {
+            let found = all
+                .iter()
+                .filter(|own| self.finds(own, name, |_| true) && has(own));
+            found.count()
+        };
+        add("", "", count("", &|_| true));
+        for choice in CHOICES {
+            add(
+                "material",
+                choice,
+                count("material", &|own| own.material == Some(choice)),
+            );
+            add(
+                "rooms",
+                choice,
+                count("rooms", &|own| own.rooms.contains(&choice)),
+            );
+        }
+        for value in [true, false] {
+            let products = count("foldable", &|own| own.foldable == Some(value));
+            add("foldable", &value.to_string(), products);
+        }
+        for (name, values) in [("Size", SIZES), ("Colour", COLOURS)] {
+            for value in values {
+                let has = |own: &KnownVariant| {
+                    value == if name == "Size" { own.size } else { own.colour }
+                };
+                let found = all.iter().filter(|own| self.finds(own, name, has));
+                add(name, value, found.count());
+            }
+        }
+        let mut add = |name: &str, products: usize, ends: Option<(String, String)>| {
+            if let Some((from, to)) = ends {
+                counted.insert(name.to_owned(), format!("{products} from {from} to {to}"));
+            }
+        };
+        let found = |name: &str| {
+            let name = name.to_owned();
+            all.iter()
+                .filter(move |own| self.finds(own, &name, |_| true))
+        };
+        let widths: Vec<_> = found("width").filter_map(|own| own.width).collect();
+        let ends = widths.iter().min().zip(widths.iter().max());
+        let short = |tenth: &i64| {
+            let text = tenths(*tenth);
+            text.strip_suffix(".0").unwrap_or(&text).to_owned()
+        };
+        add(
+            "width",
+            widths.len(),
+            ends.map(|(from, to)| (short(from), short(to))),
+        );
+        let dates: Vec<_> = found("made_on").filter_map(|own| own.made_on).collect();
+        let ends = dates.iter().min().zip(dates.iter().max());
+        let ends = ends.map(|(from, to)| (from.to_string(), to.to_string()));
+        add("made_on", dates.len(), ends);
+        let mut weights = BTreeSet::new();
+        let mut products = 0;
+        for own in all {
+            let fits = |weight: i64| self.finds(own, "weight", |own| own.weight == weight);
+            let own: Vec<_> = (0..5).filter(|weight| fits(*weight)).collect();
+            products += usize::from(!own.is_empty());
+            weights.extend(own);
+        }
+        let ends = weights.first().zip(weights.last());
+        let ends = ends.map(|(from, to)| (from.to_string(), to.to_string()));
+        add("weight", products, ends);
+        counted
+    }
+}
+
+/// The answer in the same short form.
+fn short(answer: &Value) -> BTreeMap<String, String> {
+    let mut all = BTreeMap::new();
+    if answer["products"] != 0 {
+        all.insert(":".to_owned(), answer["products"].to_string());
+    }
+    let parts = ["attributes", "options"].map(|key| answer[key].as_array().unwrap());
+    for part in parts.into_iter().flatten() {
+        let name = part
+            .get("code")
+            .or(part.get("option"))
+            .unwrap()
+            .as_str()
+            .unwrap();
+        let Some(values) = part.get("values") else {
+            let ends = ["from", "to"].map(|end| part[end].as_str().unwrap());
+            let text = format!("{} from {} to {}", part["products"], ends[0], ends[1]);
+            all.insert(name.to_owned(), text);
+            continue;
+        };
+        for value in values.as_array().unwrap() {
+            let key = format!("{name}:{}", value["value"].as_str().unwrap());
+            all.insert(key, value["products"].to_string());
+        }
+    }
+    all
+}
+
 /// One or two values, and their text in a request.
 fn values(random: &mut Random, all: &[&'static str]) -> (Vec<&'static str>, String) {
     let values: Vec<_> = (0..=random.below(2)).map(|_| pick(random, all)).collect();
@@ -235,11 +363,20 @@ fn range(random: &mut Random, low: i64, high: i64, text: fn(i64) -> String) -> (
     }
 }
 
-/// A random request: its address, and the products that the simple program finds.
-fn request(random: &mut Random, all: &[Known]) -> (String, Vec<i64>) {
+/// A random request.
+struct Request {
+    /// The fields of a list and of its filters.
+    fields: String,
+    sort: String,
+    /// The products that the simple program finds.
+    ids: Vec<i64>,
+    counted: BTreeMap<String, String>,
+}
+
+fn request(random: &mut Random, all: &[Known]) -> Request {
     let channel = usize::try_from(random.below(2)).unwrap();
     let language = usize::try_from(random.below(2)).unwrap();
-    let mut address = format!("/search/products?channel={}", channel + 1);
+    let mut address = format!("channel={}", channel + 1);
     if language == 1 || random.chance(2) {
         address += ["&language=en", "&language=fr"][language];
     }
@@ -262,54 +399,65 @@ fn request(random: &mut Random, all: &[Known]) -> (String, Vec<i64>) {
         }));
     }
     let (mut attributes, mut options) = (Vec::new(), Vec::new());
-    let mut for_variant: Vec<CheckVariant> = Vec::new();
+    let mut of_product: Vec<(&str, Check)> = Vec::new();
+    let mut of_variant: Vec<(&str, CheckVariant)> = Vec::new();
     if random.chance(4) {
         let (wanted, text) = values(random, &CHOICES);
         attributes.push(format!("material:{text}"));
-        checks.push(Box::new(move |own| {
-            own.material.is_some_and(|own| wanted.contains(&own))
-        }));
+        of_product.push((
+            "material",
+            Box::new(move |own| own.material.is_some_and(|own| wanted.contains(&own))),
+        ));
     }
     if random.chance(4) {
         let (wanted, text) = values(random, &CHOICES);
         attributes.push(format!("rooms:{text}"));
-        checks.push(Box::new(move |own| {
-            own.rooms.iter().any(|own| wanted.contains(own))
-        }));
+        of_product.push((
+            "rooms",
+            Box::new(move |own| own.rooms.iter().any(|own| wanted.contains(own))),
+        ));
     }
     if random.chance(4) {
         let (from, to, text) = range(random, -110, 310, tenths);
         attributes.push(format!("width:{text}"));
-        checks.push(Box::new(move |own| {
-            own.width.is_some_and(|own| (from..=to).contains(&own))
-        }));
+        of_product.push((
+            "width",
+            Box::new(move |own| own.width.is_some_and(|own| (from..=to).contains(&own))),
+        ));
     }
     if random.chance(5) {
         let date = pick(random, &DATES);
         attributes.push(format!("made_on:{date}.."));
-        checks.push(Box::new(move |own| {
-            own.made_on.is_some_and(|own| own >= date)
-        }));
+        of_product.push((
+            "made_on",
+            Box::new(move |own| own.made_on.is_some_and(|own| own >= date)),
+        ));
     }
     if random.chance(5) {
         let wanted = random.chance(2);
         attributes.push(format!("foldable:{wanted}"));
-        checks.push(Box::new(move |own| own.foldable == Some(wanted)));
+        of_product.push((
+            "foldable",
+            Box::new(move |own| own.foldable == Some(wanted)),
+        ));
     }
     if random.chance(4) {
         let (from, to, text) = range(random, 0, 5, |number| number.to_string());
         attributes.push(format!("weight:{text}"));
-        for_variant.push(Box::new(move |own| (from..=to).contains(&own.weight)));
+        of_variant.push((
+            "weight",
+            Box::new(move |own| (from..=to).contains(&own.weight)),
+        ));
     }
     if random.chance(3) {
         let (wanted, text) = values(random, &SIZES);
         options.push(format!("size:{text}"));
-        for_variant.push(Box::new(move |own| wanted.contains(&own.size)));
+        of_variant.push(("Size", Box::new(move |own| wanted.contains(&own.size))));
     }
     if random.chance(3) {
         let (wanted, text) = values(random, &COLOURS);
         options.push(format!("Colour:{}", text.to_uppercase()));
-        for_variant.push(Box::new(move |own| wanted.contains(&own.colour)));
+        of_variant.push(("Colour", Box::new(move |own| wanted.contains(&own.colour))));
     }
     for (field, filters) in [("attributes", attributes), ("options", options)] {
         if !filters.is_empty() {
@@ -331,16 +479,12 @@ fn request(random: &mut Random, all: &[Known]) -> (String, Vec<i64>) {
     } else {
         sort
     };
-    if !sort.is_empty() {
-        address += &format!("&sort={sort}");
-    }
-    let found = all.iter().filter(|own| {
-        checks.iter().all(|check| check(own))
-            && own
-                .variants
-                .iter()
-                .any(|variant| for_variant.iter().all(|check| check(variant)))
-    });
+    let asked = Asked {
+        all: checks,
+        of_product,
+        of_variant,
+    };
+    let found = all.iter().filter(|own| asked.finds(own, "", |_| true));
     let mut found: Vec<_> = found.collect();
     match (sort, category) {
         ("name", _) => found.sort_by_key(|own| (plain(&own.names[language]), own.id)),
@@ -350,7 +494,16 @@ fn request(random: &mut Random, all: &[Known]) -> (String, Vec<i64>) {
         }),
         _ => found.sort_by_key(|own| -own.id),
     }
-    (address, found.iter().map(|own| own.id).collect())
+    Request {
+        fields: address,
+        sort: if sort.is_empty() {
+            String::new()
+        } else {
+            format!("&sort={sort}")
+        },
+        ids: found.iter().map(|own| own.id).collect(),
+        counted: asked.counted(all),
+    }
 }
 
 /// Is it the same category, or one inside it?
@@ -391,9 +544,14 @@ async fn random_requests_have_the_right_answer(db: PgPool) {
     work(&mut indexer).await;
     let (mut found, mut empty) = (0, 0);
     for _ in 0..1000 {
-        let (address, expected) = request(&mut random, &all);
+        let asked = request(&mut random, &all);
+        let address = format!("/search/products?{}{}", asked.fields, asked.sort);
         let ids = all_pages(&shop, &mut random, &address).await;
-        assert_eq!(ids, expected, "{address}");
+        assert_eq!(ids, asked.ids, "{address}");
+        let address = format!("/search/filters?{}", asked.fields);
+        let (status, answer) = shop.get(None, &address).await;
+        assert_eq!(status, 200, "{address}: {answer}");
+        assert_eq!(short(&answer), asked.counted, "{address}");
         found += usize::from(!ids.is_empty() && ids.len() < 50);
         empty += usize::from(ids.is_empty());
     }

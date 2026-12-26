@@ -7,8 +7,9 @@ use ecomminux_kernel::file::FileCopy;
 use serde::Serialize;
 use sqlx::postgres::PgExecutor;
 
-use crate::attribute::{AttributeKind, AttributeOwner};
+use crate::attribute::{self, Attribute, AttributeKind, AttributeOwner, Choice};
 use crate::image::store::{self, by_id};
+use crate::label::{self, word};
 use crate::language;
 use crate::product::Found;
 
@@ -71,6 +72,65 @@ pub async fn public_attributes(
         Ok((code, PublicAttribute { owner, kind }))
     };
     rows.into_iter().map(attribute).collect()
+}
+
+/// What a shopper sees of an attribute that can be a filter.
+#[derive(Clone, Debug, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct FilterAttribute {
+    pub code: String,
+    pub name: String,
+    pub kind: AttributeKind,
+    pub unit: Option<String>,
+    /// In the order of staff. Empty for the other kinds.
+    pub choices: Vec<Choice>,
+}
+
+/// Those of the attributes that shoppers can see, in the order in which staff added them, with the names
+/// in the language of the reader.
+pub async fn filter_attributes(
+    db: &Database,
+    codes: &[&str],
+    channel: &OpenChannel,
+) -> Result<Vec<FilterAttribute>, CommandError> {
+    let mut found = attribute::store::named(db.read(), codes).await?;
+    found.retain(|_, attribute| attribute.public && !attribute.archived);
+    label::store::translate(db.read(), found.values_mut(), channel.translation).await?;
+    let mut found: Vec<_> = found.into_values().collect();
+    found.sort_by_key(|attribute| attribute.id);
+    let shown = |own: Attribute| FilterAttribute {
+        code: own.code,
+        name: own.name,
+        kind: own.kind,
+        unit: own.unit,
+        choices: own.choices,
+    };
+    Ok(found.into_iter().map(shown).collect())
+}
+
+/// The names of options, or of their values, in the language of the reader and in the same order. Those
+/// without a translation stay as they are.
+pub async fn option_names(
+    db: &Database,
+    words: &[(&str, Option<&str>)],
+    channel: &OpenChannel,
+) -> Result<Vec<String>, CommandError> {
+    let (options, values): (Vec<_>, Vec<_>) = words.iter().copied().unzip();
+    let mut names: Vec<_> = words
+        .iter()
+        .map(|(name, value)| value.unwrap_or(name).to_owned())
+        .collect();
+    if channel.translation.is_none() {
+        return Ok(names);
+    }
+    let mut db = db.read().acquire().await?;
+    let found = word::find(&mut db, channel.translation, &options, &values).await?;
+    for (name, word) in names.iter_mut().zip(found) {
+        if let Some(text) = word.text {
+            *name = text;
+        }
+    }
+    Ok(names)
 }
 
 /// How a list shows a product.
