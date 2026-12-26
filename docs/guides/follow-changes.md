@@ -1,7 +1,7 @@
 # Follow changes
 
 A follower gets every change and does its own work, such as updating search or clearing a cache. It never
-misses a saved change. This guide shows one that keeps a list of people's names in lowercase, for searching.
+misses a saved change. For a copy that must be built again while people read it, [keep an index](keep-an-index.md). This guide shows one that keeps a list of people's names in lowercase, for searching.
 
 ## The work
 

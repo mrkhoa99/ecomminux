@@ -1,7 +1,8 @@
-//! Runs the background work of the modules: jobs that commands left behind, and followers of the change
-//! log. Any number of copies of the program can do this at the same time.
+//! Runs the background work of the modules: jobs that commands left behind, followers of the change log,
+//! and indexes. Any number of copies of the program can do this at the same time.
 
 mod followers;
+mod indexes;
 mod jobs;
 
 use std::sync::Arc;
@@ -11,7 +12,9 @@ use ecomminux_kernel::Registry;
 use ecomminux_kernel::change::Follower;
 use ecomminux_kernel::command::Database;
 use ecomminux_kernel::file::FileWork;
+use ecomminux_kernel::index::IndexKind;
 use ecomminux_kernel::job::JobKind;
+use indexes::Indexing;
 use tokio::sync::watch;
 use tokio::task::JoinSet;
 
@@ -27,6 +30,7 @@ pub struct Worker {
     database: Database,
     jobs: Vec<JobKind>,
     followers: Vec<Follower>,
+    indexes: Vec<IndexKind>,
     files: Option<Arc<dyn FileWork>>,
     keep: Duration,
 }
@@ -39,6 +43,7 @@ impl Worker {
             database,
             jobs: registry.jobs().to_vec(),
             followers: registry.followers().to_vec(),
+            indexes: registry.indexes().to_vec(),
             files: None,
             keep: KEEP,
         }
@@ -65,6 +70,13 @@ impl Worker {
         for follower in &self.followers {
             let work = followers::keep_following(self.database.clone(), *follower);
             followers.spawn(work);
+        }
+        for index in &self.indexes {
+            let indexing = Indexing {
+                kind: *index,
+                has_warned: false,
+            };
+            followers.spawn(followers::keep_following(self.database.clone(), indexing));
         }
         jobs::run(self, stopped).await;
     }

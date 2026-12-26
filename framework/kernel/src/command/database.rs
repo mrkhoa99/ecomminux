@@ -11,6 +11,7 @@ use crate::access::{Caller, check};
 use crate::api::LoadLimits;
 use crate::audit::save_failure;
 use crate::hook::Hooks;
+use crate::index::IndexKind;
 use crate::job::JobKind;
 
 pub(super) const ATTEMPTS: u32 = 3;
@@ -34,6 +35,7 @@ pub struct Database {
     read: PgPool,
     hooks: Arc<Hooks>,
     job_kinds: Arc<[&'static str]>,
+    index_names: Arc<[&'static str]>,
     load_limits: LoadLimits,
 }
 
@@ -51,6 +53,7 @@ impl Database {
                 .connect_lazy_with(read_only),
             hooks: registry.shared_hooks(),
             job_kinds: registry.jobs().iter().map(JobKind::name).collect(),
+            index_names: registry.indexes().iter().map(IndexKind::name).collect(),
             load_limits: LoadLimits::new(),
         }
     }
@@ -68,6 +71,11 @@ impl Database {
     /// The names of all kinds of jobs in the project.
     pub(crate) fn job_kinds(&self) -> &[&'static str] {
         &self.job_kinds
+    }
+
+    /// The names of all indexes in the project.
+    pub(crate) fn index_names(&self) -> &[&'static str] {
+        &self.index_names
     }
 
     /// For the platform's own notes, such as who has a job. Shop data is only changed by commands.

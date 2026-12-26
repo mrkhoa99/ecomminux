@@ -5,6 +5,7 @@ use crate::api::Endpoint;
 use crate::change::Follower;
 use crate::file::Accept;
 use crate::hook::{Hook, Place};
+use crate::index::IndexKind;
 use crate::job::JobKind;
 
 /// A named part of the platform with its own storage.
@@ -53,6 +54,11 @@ pub trait Module: Send + Sync + 'static {
 
     /// The work that the module does for every change of some records.
     fn followers(&self) -> Vec<Follower> {
+        Vec::new()
+    }
+
+    /// Copies of data for fast reading, which the platform keeps up to date.
+    fn indexes(&self) -> Vec<IndexKind> {
         Vec::new()
     }
 
