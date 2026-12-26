@@ -19,9 +19,13 @@ mod store;
 
 use ecomminux_kernel::access::Permission;
 use ecomminux_kernel::api::Endpoint;
+use ecomminux_kernel::change::Follower;
 use ecomminux_kernel::file::Accept;
 use ecomminux_kernel::hook::Place;
+use ecomminux_kernel::job::JobKind;
 use ecomminux_kernel::{Migrator, Module};
+
+use image::copies::{FollowImages, MakeCopies, MakeOldCopies};
 
 /// The module, for the list in `main`.
 pub struct Catalog;
@@ -44,6 +48,12 @@ impl Module for Catalog {
     }
     fn file_kinds(&self) -> Vec<Accept> {
         vec![Accept::public(api::PRODUCT_IMAGE)]
+    }
+    fn jobs(&self) -> Vec<JobKind> {
+        vec![JobKind::of::<MakeCopies>(), JobKind::of::<MakeOldCopies>()]
+    }
+    fn followers(&self) -> Vec<Follower> {
+        vec![Follower::of::<FollowImages>()]
     }
     fn places(&self) -> Vec<Place> {
         vec![

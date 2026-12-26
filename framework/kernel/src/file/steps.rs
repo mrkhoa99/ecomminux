@@ -3,7 +3,7 @@
 
 use std::time::Duration;
 
-use super::{File, FileKind, Row};
+use super::{File, FileKind, Row, copies};
 use crate::access::{Access, Caller, MAINTAIN, check};
 use crate::command::{Command, CommandError, Database, Problems, Tx};
 
@@ -254,7 +254,7 @@ impl Command for TakeUnusedFiles {
         tx.nothing_to_record();
         // It also takes the files that a stopped clean-up has marked. A row that a command holds is
         // skipped, and one that a command has just used no longer has a time.
-        let files = sqlx::query_as(
+        let files: Vec<Unused> = sqlx::query_as(
             "UPDATE kernel.file SET state = 'removing' WHERE id IN (
                  SELECT id FROM kernel.file
                  WHERE unused_since < clock_timestamp() - make_interval(secs => $1)
@@ -265,6 +265,8 @@ impl Command for TakeUnusedFiles {
         .bind(AT_ONCE)
         .fetch_all(tx.db())
         .await?;
+        let ids: Vec<_> = files.iter().map(|file| file.id).collect();
+        copies::release(tx.db(), &ids).await?;
         Ok(files)
     }
 }

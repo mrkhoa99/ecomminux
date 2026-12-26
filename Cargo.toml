@@ -21,11 +21,16 @@ catalog = { path = "modules/catalog" }
 axum = { version = "0.8.9", default-features = false, features = ["http1", "json", "tokio"] }
 bytes = "1"
 clap = { version = "4.6", features = ["derive", "env"] }
+fast_image_resize = { version = "6.2", features = ["image"] }
 futures-util = { version = "0.3", default-features = false, features = ["std"] }
 getrandom = "0.4"
+# Reads images from strangers, so only with code in Rust.
+image = { version = "0.25.10", default-features = false, features = ["gif", "jpeg", "png", "webp"] }
 imagesize = { version = "0.15.0", default-features = false, features = ["jpeg", "png", "gif", "webp", "heif"] }
 kamadak-exif = "0.6.2"
 humantime = "2"
+# The same version as in `image`.
+moxcms = "0.8"
 # Without the feature "aws", which would bring a second library for encryption. `ring` is already used.
 object_store = { version = "0.14.2", default-features = false, features = ["aws-base", "reqwest", "ring"] }
 percent-encoding = "2"
@@ -40,6 +45,8 @@ tokio = "1.55"
 tower = { version = "0.5.3", default-features = false, features = ["util"] }
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+# Only writes images, with the library of Google in C.
+webp = { version = "0.3.1", default-features = false }
 
 [workspace.lints.rust]
 unsafe_code = "forbid"
@@ -48,3 +55,17 @@ unreachable_pub = "warn"
 [workspace.lints.clippy]
 all = { level = "warn", priority = -1 }
 unwrap_used = "warn"
+
+# Without this, a photo takes about a minute in a development build.
+[profile.dev.package]
+fast_image_resize.opt-level = 3
+fdeflate.opt-level = 3
+gif.opt-level = 3
+image.opt-level = 3
+image-webp.opt-level = 3
+libwebp-sys.opt-level = 3
+moxcms.opt-level = 3
+png.opt-level = 3
+pxfm.opt-level = 3
+weezl.opt-level = 3
+zune-jpeg.opt-level = 3

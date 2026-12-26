@@ -2,7 +2,7 @@ use std::collections::{BTreeMap, HashMap};
 
 use ecomminux_kernel::api::Read;
 use ecomminux_kernel::command::{CommandError, Database, Version};
-use ecomminux_kernel::file::File;
+use ecomminux_kernel::file::{File, FileCopy};
 use serde::Serialize;
 
 use super::{ListedProduct, OneRecord};
@@ -24,6 +24,8 @@ pub(crate) struct ShownImage {
     media_type: String,
     width: Option<i32>,
     height: Option<i32>,
+    /// From small to large. Empty until they are ready.
+    copies: Vec<FileCopy>,
     pub(super) linked_to: Vec<i64>,
     /// `None` if nobody has described the image. Clients must not invent a text.
     text: Option<String>,
@@ -54,6 +56,7 @@ impl ShownImage {
             media_type: file.media_type,
             width: file.width,
             height: file.height,
+            copies: file.copies,
             linked_to: image.linked_to.into_iter().collect(),
             text,
             translations,
@@ -90,6 +93,8 @@ pub(crate) struct MainImage {
     address: String,
     width: Option<i32>,
     height: Option<i32>,
+    /// From small to large. Empty until they are ready.
+    copies: Vec<FileCopy>,
     text: Option<String>,
 }
 
@@ -115,6 +120,7 @@ pub(super) async fn add_main_images(
             address: file.address,
             width: file.width,
             height: file.height,
+            copies: file.copies,
             text: image.text,
         };
         Some((image.product_id, shown))

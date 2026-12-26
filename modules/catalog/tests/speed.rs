@@ -585,6 +585,11 @@ async fn many_images_are_fast(db: PgPool) {
              100000, sha256('a'), 1, true, NULL, 800, 600 FROM generate_series(1, 500000) n;
          INSERT INTO catalog.product_image (product_id, place, file_id, text)
          SELECT (n - 1) / 5 + 1, (n - 1) % 5, n, 'A photo of the product' FROM generate_series(1, 500000) n;
+         INSERT INTO kernel.file (key, kind, sender, name, state, type, size, fingerprint, uses,
+             was_used, unused_since, width, height, copy_of)
+         SELECT md5(n || ' ' || w), 'catalog.product_image', 'system test', 'a.webp', 'sent',
+             'image/webp', 10000, sha256('a'), 1, true, NULL, w, w * 3 / 4, n
+         FROM generate_series(1, 500000) n, unnest(ARRAY[320, 640, 1280, 1920]) w;
          INSERT INTO catalog.image_text (image_id, language_id, text)
          SELECT n, l, 'Une photo du produit' FROM generate_series(1, 500000) n, generate_series(2, 4) l
          WHERE l > 2 OR n <> 499990;",
@@ -618,7 +623,17 @@ async fn many_images_are_fast(db: PgPool) {
         };
         json!(files.iter().enumerate().map(image).collect::<Vec<_>>())
     };
-    sqlx::raw_sql("ANALYZE").execute(&db).await.unwrap();
+    sqlx::raw_sql(
+        "INSERT INTO kernel.file (key, kind, sender, name, state, type, size, fingerprint, uses,
+             was_used, unused_since, width, height, copy_of)
+         SELECT md5(id || ' ' || w), kind, sender, name, state, type, size, fingerprint, 1, true, NULL,
+             w, w * 3 / 4, id
+         FROM kernel.file, unnest(ARRAY[320, 640, 1280, 1920]) w WHERE id > 2500000;
+         ANALYZE",
+    )
+    .execute(&db)
+    .await
+    .unwrap();
     for linked in [100, 0] {
         let begin = Instant::now();
         shop.set_images(id, images(linked)).await.unwrap();

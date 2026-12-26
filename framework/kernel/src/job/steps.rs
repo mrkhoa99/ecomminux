@@ -13,6 +13,7 @@ use tokio::time::timeout;
 
 use super::{JobKind, Work};
 use crate::command::{CommandError, Database, Problem, Temporary};
+use crate::file::MakeCopies;
 
 /// The longest wait for one step.
 const STEP_WITHIN: Duration = Duration::from_secs(5);
@@ -43,9 +44,15 @@ pub enum Failure {
 
 impl TakenJob {
     /// The work of this attempt, and a way to ask afterwards whether it has already ended the job.
-    pub fn work(&self, kind: &JobKind, database: &Database) -> Arc<Work> {
+    pub fn work(
+        &self,
+        kind: &JobKind,
+        database: &Database,
+        images: Option<Arc<dyn MakeCopies>>,
+    ) -> Arc<Work> {
         Arc::new(Work {
             database: database.clone(),
+            images,
             kind: kind.name,
             id: self.id,
             attempts: self.attempts,

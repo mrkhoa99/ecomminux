@@ -274,7 +274,7 @@ async fn only_the_worker_that_has_a_job_can_end_it(db: PgPool) {
         job: id,
         name: name.to_owned(),
     };
-    let work = old[0].work(&kind, database);
+    let work = old[0].work(&kind, database, None);
     let error = work.finish_with(&save("old")).await.unwrap_err();
     assert_eq!(
         error,
@@ -290,7 +290,7 @@ async fn only_the_worker_that_has_a_job_can_end_it(db: PgPool) {
         Ok(false)
     );
     assert_eq!(project.number(RUNNING).await, 1);
-    let work = new[0].work(&kind, database);
+    let work = new[0].work(&kind, database, None);
     work.finish_with(&save("new")).await.unwrap();
     assert!(work.is_finished());
     assert_eq!(project.results().await, ["new"]);

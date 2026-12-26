@@ -10,6 +10,7 @@ use std::future::Future;
 use std::io::{self, Write};
 use std::net::SocketAddr;
 use std::process::ExitCode;
+use std::sync::Arc;
 use std::time::Duration;
 
 use axum::Router;
@@ -302,7 +303,10 @@ async fn start(
 
     if args.role.does_background_work() {
         // With its own connections, so that it never takes those of the requests.
-        let worker = Worker::new(Database::new(database.clone(), &registry), &registry);
+        let mut worker = Worker::new(Database::new(database.clone(), &registry), &registry);
+        if let Some(files) = &files {
+            worker = worker.with_images(Arc::new(files.clone()));
+        }
         let stopped = stopped.clone();
         servers.spawn(async move {
             worker.run(stopped).await;

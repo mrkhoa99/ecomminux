@@ -58,7 +58,7 @@ The folders are described in [Project structure](../docs/guides/project-structur
 | C5 | [Market-specific values](015-market-values/spec.md) | A name can differ by market, channel or language, with a clear fallback | C2, C4 | done |
 | C11 | [Translated labels](016-translated-labels/spec.md) | Names of options, choices, attributes and categories can be translated | C3, C5 | done |
 | C6 | [Product media](018-product-media/spec.md) | Images can be added, ordered and linked to variants | C1, F17 | done |
-| C12 | Image sizes | A phone loads a small image, and not the photo as it was sent | C6 | planned |
+| C12 | [Image sizes](021-image-sizes/spec.md) | A phone loads a small image, and not the photo as it was sent | C6, F8 | done |
 | C7 | [Bulk changes](019-bulk-changes/spec.md) | A large file can be loaded again without duplicates | C2, F5 | done |
 | C13 | Load more than products | A file can also bring images, categories, markets and translations | C3, C5, C6, C7, F8 | planned |
 | X1 | Product index | An edited product is updated in the index without a rebuild | C2, C3, C4, F16 | planned |

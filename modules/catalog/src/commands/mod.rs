@@ -47,7 +47,7 @@ pub use special::{SavedSpecialValues, SetSpecialValues};
 pub use state::SetProductState;
 
 /// The kind of the entries for products in the change log.
-const PRODUCT: &str = "catalog.product";
+pub(crate) const PRODUCT: &str = "catalog.product";
 
 /// The answer of every change.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]

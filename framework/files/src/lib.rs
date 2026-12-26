@@ -2,9 +2,11 @@
 //! its row is saved before the first byte is sent, and removed after the bytes are gone. So after a
 //! crash, the clean-up finds everything in the table.
 
+mod copies;
 mod folder;
 mod image;
 mod operate;
+mod resize;
 mod s3;
 mod storage;
 
@@ -43,7 +45,7 @@ const AT_ONCE: usize = 32;
 const WAIT_FOR_TURN: Duration = Duration::from_secs(5);
 
 /// The files of a project. Clones share the same limits.
-#[derive(Clone)]
+#[derive(Clone, Debug)]
 pub struct Files {
     storage: Storage,
     kinds: Arc<[Accept]>,
