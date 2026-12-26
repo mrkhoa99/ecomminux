@@ -22,6 +22,9 @@ pub(crate) async fn run(command: &IndexesCommand, database: &Database) -> Result
                 if let Some(written) = index.written {
                     write!(out, "  {written} records written")?;
                 }
+                if index.waiting > 0 {
+                    write!(out, "  {} records wait", index.waiting)?;
+                }
                 writeln!(out)?;
             }
         }

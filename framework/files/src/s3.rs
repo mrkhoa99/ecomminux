@@ -1,5 +1,5 @@
 use std::ops::Range;
-use std::time::Duration;
+use std::time::{Duration, SystemTime};
 
 use bytes::{Bytes, BytesMut};
 use futures_util::{StreamExt, TryStreamExt};
@@ -8,7 +8,7 @@ use object_store::multipart::{MultipartStore, PartId};
 use object_store::path::Path;
 use object_store::{ClientOptions, Error, GetOptions, ObjectStore, ObjectStoreExt, RetryConfig};
 
-use crate::storage::{ByteStream, InvalidStorage, SaveUpload, StorageError};
+use crate::storage::{ByteStream, InvalidStorage, SaveUpload, StorageError, TEST};
 
 /// The smallest part that S3 allows. All parts except the last have this size, because Cloudflare R2
 /// needs that. A file of 1 GB has 205 parts, and 10,000 are allowed.
@@ -105,6 +105,23 @@ impl S3 {
         }
         ignore_missing(self.client.delete(&path).await)
     }
+
+    pub(crate) async fn remove_tests(&self, before: SystemTime) -> Result<(), StorageError> {
+        // The names of all other files come before these, so it does not go through the whole storage.
+        let mut files = self
+            .client
+            .list_with_offset(Some(&self.folder), &self.path(TEST));
+        while let Some(file) = files.try_next().await? {
+            let is_test = file
+                .location
+                .filename()
+                .is_some_and(|name| name.starts_with(TEST));
+            if is_test && SystemTime::from(file.last_modified) < before {
+                ignore_missing(self.client.delete(&file.location).await)?;
+            }
+        }
+        Ok(())
+    }
 }
 
 /// The library for HTTPS needs a choice. An error means that somebody has chosen before.
@@ -199,5 +216,30 @@ impl From<Error> for StorageError {
             // It has the address and the answer of the storage, but no password.
             other => Self::Failed(other.to_string()),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::storage::Nowhere;
+
+    #[tokio::test]
+    async fn only_old_tests_are_removed() {
+        let endpoint = std::env::var("ECOMMINUX_TEST_S3").expect("these tests need an S3 server");
+        let time = std::time::UNIX_EPOCH.elapsed().unwrap().as_nanos();
+        let s3 = S3::new(&format!("test/old-tests-{time}"), Some(&endpoint)).unwrap();
+        let (test, file) = ("test-0123456789abcdef", "0123456789abcdef0123456789abcdef");
+        for key in [test, file] {
+            let mut writer = s3.write(key);
+            writer.write(Bytes::from("x"), &Nowhere).await.unwrap();
+            writer.finish(&Nowhere).await.unwrap();
+        }
+        let hour = Duration::from_secs(3600);
+        s3.remove_tests(SystemTime::now() - hour).await.unwrap();
+        assert_eq!(s3.size(test).await.unwrap(), Some(1));
+        s3.remove_tests(SystemTime::now() + hour).await.unwrap();
+        assert_eq!(s3.size(test).await.unwrap(), None);
+        assert_eq!(s3.size(file).await.unwrap(), Some(1));
     }
 }

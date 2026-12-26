@@ -1,9 +1,10 @@
 //! What an operator can do with all files.
 
 use std::fmt;
+use std::time::SystemTime;
 
 use ecomminux_kernel::command::Database;
-use ecomminux_kernel::file::StoredFile;
+use ecomminux_kernel::file::{KEEP_UNUSED, StoredFile};
 use futures_util::StreamExt;
 use sha2::{Digest, Sha256};
 
@@ -47,6 +48,14 @@ impl Files {
     /// Removes the files that nothing has used for a day, and tells how many. It can run at any time,
     /// also twice at once, and after one that was stopped.
     pub async fn clean(&self, database: &Database) -> Result<u64, StorageError> {
+        // Not important enough to stop the rest, for example if S3 does not allow to list files.
+        if let Err(cause) = self
+            .storage
+            .remove_tests(SystemTime::now() - KEEP_UNUSED)
+            .await
+        {
+            tracing::warn!(%cause, "small test files may be left in the file storage");
+        }
         let mut total = 0;
         loop {
             let files = database.take_unused_files().await?;

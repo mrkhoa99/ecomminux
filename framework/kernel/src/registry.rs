@@ -851,6 +851,9 @@ mod tests {
                     fn empty(_: Slot) -> Nothing {
                         Nothing
                     }
+                    fn tables(_: Slot) -> &'static [&'static str] {
+                        &[]
+                    }
                 }
             };
         }

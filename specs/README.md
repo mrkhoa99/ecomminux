@@ -63,7 +63,7 @@ The folders are described in [Project structure](../docs/guides/project-structur
 | C13 | [Load more than products](022-load-places/spec.md) | A file can also bring categories, markets and translations | C3, C5, C7 | done |
 | C14 | [Load images](023-load-images/spec.md) | A file can bring images from web addresses | C6, C7, F8 | done |
 | X1 | [Product index](025-product-index/spec.md) | An edited product is updated in the index without a rebuild | C2, C3, C4, C5, F16 | done |
-| X2 | Full product rebuild | A rebuild of a large catalog finishes while shoppers read and staff edit | X1 | planned |
+| X2 | [Full product rebuild](026-full-product-rebuild/spec.md) | A rebuild of a large catalog finishes while shoppers read and staff edit | X1 | done |
 | X3 | Search and filters | A shopper can search, filter, sort and page | X1, F9 | planned |
 | X4 | Response cache | An edit clears only the pages that show that product | X1, F9, F15 | planned |
 
