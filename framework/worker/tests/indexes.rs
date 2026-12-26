@@ -76,6 +76,13 @@ impl<const V: i32, const KEEP: u64> Index for Search<V, KEEP> {
     fn empty(slot: Slot) -> EmptyEntries {
         EmptyEntries { slot }
     }
+
+    fn tables(slot: Slot) -> &'static [&'static str] {
+        match slot.number() {
+            0 => &["town.entry_0"],
+            _ => &["town.entry_1"],
+        }
+    }
 }
 
 struct WriteEntries {
@@ -554,21 +561,95 @@ async fn a_slow_reader_does_not_stop_others(db: PgPool) {
     sqlx::query(read).execute(&mut *slow).await.unwrap();
     project.rebuild().await;
     let step = tokio::spawn(async move { (indexer.step().await, indexer) });
-    let waits = "SELECT count(*) FROM pg_locks WHERE NOT granted AND mode = 'AccessExclusiveLock'
-        AND database = (SELECT oid FROM pg_database WHERE datname = current_database())";
-    project.wait_for(waits, 1).await;
-    let begin = Instant::now();
-    project.number(read).await;
-    assert!(
-        begin.elapsed() < Duration::from_secs(3),
-        "{:?}",
-        begin.elapsed()
-    );
+    // Others read while the worker waits for the slow one.
+    let mut slowest = Duration::ZERO;
+    while !step.is_finished() {
+        let begin = Instant::now();
+        project.number(read).await;
+        slowest = slowest.max(begin.elapsed());
+    }
+    assert!(slowest < Duration::from_secs(3), "{slowest:?}");
+    assert_eq!(project.number(IS_READY).await, 0);
     slow.commit().await.unwrap();
-    // It may have ended without success.
-    let (_, mut indexer) = step.await.unwrap();
+    let (has_worked, mut indexer) = step.await.unwrap();
+    assert!(has_worked.is_ok());
+    work_until_ready(&project, &mut indexer).await;
+}
+
+/// After a locked table, the next try comes a few seconds later.
+async fn work_until_ready(project: &Project, indexer: &mut Indexer) {
+    let begin = Instant::now();
+    while project.number(IS_READY).await == 0 {
+        assert!(begin.elapsed() < Duration::from_secs(20));
+        work(indexer).await;
+        sleep(Duration::from_millis(50)).await;
+    }
+}
+
+/// The unfinished place must not be used, although it cannot be emptied now.
+#[sqlx::test]
+async fn a_locked_rebuild_that_missed_changes_starts_again(db: PgPool) {
+    let project = project::<1, 0>(&db, 3000).await;
+    let mut indexer = project.take().await;
     work(&mut indexer).await;
-    assert_eq!(project.number(IS_READY).await, 1);
+    project.rebuild().await;
+    let has_begun =
+        "SELECT count(*) FROM kernel.index_state WHERE after_id >= 1000 AND building = 1";
+    while project.number(has_begun).await == 0 {
+        assert!(indexer.step().await.unwrap());
+    }
+    project
+        .sql(
+            "UPDATE kernel.reader SET state = 'must_rebuild';
+             UPDATE town.person SET name = 'Missed' WHERE id = 5",
+        )
+        .await;
+    let mut other = db.begin().await.unwrap();
+    sqlx::query("LOCK TABLE town.entry_1 IN ACCESS SHARE MODE")
+        .execute(&mut *other)
+        .await
+        .unwrap();
+    work(&mut indexer).await;
+    assert_eq!(project.number(IS_READY).await, 0);
+    assert_eq!(project.number(DIFFERENT).await, 1);
+    other.commit().await.unwrap();
+    work_until_ready(&project, &mut indexer).await;
+    assert_eq!(
+        project
+            .number("SELECT slot::bigint FROM kernel.index_state")
+            .await,
+        1
+    );
+    assert_eq!(project.number(DIFFERENT).await, 0);
+}
+
+/// PostgreSQL cleans up a table, or a backup reads it. That can take hours, and edits go on.
+#[sqlx::test]
+async fn edits_do_not_wait_for_a_locked_table(db: PgPool) {
+    let project = project::<1, 0>(&db, 1000).await;
+    let _worker = project.start();
+    project.wait_for(IS_READY, 1).await;
+    for lock in [
+        // The next place cannot be examined, and so it cannot be read yet.
+        "LOCK TABLE town.entry_1 IN SHARE UPDATE EXCLUSIVE MODE",
+        // The next place cannot be emptied.
+        "LOCK TABLE town.entry_0 IN ACCESS SHARE MODE",
+    ] {
+        let mut other = db.begin().await.unwrap();
+        sqlx::query(lock).execute(&mut *other).await.unwrap();
+        project.rebuild().await;
+        let mut slowest = Duration::ZERO;
+        for id in 1..=16 {
+            project.edit(Edit::Rename(id)).await;
+            slowest = slowest.max(project.wait_for(DIFFERENT, 0).await);
+            sleep(Duration::from_millis(300)).await;
+        }
+        assert_eq!(project.number(IS_READY).await, 0, "{lock}");
+        assert!(slowest < Duration::from_secs(2), "{lock}: {slowest:?}");
+        other.commit().await.unwrap();
+        project.wait_for(IS_READY, 1).await;
+        assert_eq!(project.number(DIFFERENT).await, 0);
+    }
 }
 
 #[sqlx::test]
@@ -628,6 +709,148 @@ async fn a_rebuild_writes_each_record_once(db: PgPool) {
         2300
     );
     assert_eq!(project.number(DIFFERENT).await, 0);
+}
+
+/// 5,000 people live in the street. An edit does not wait for all of them.
+#[sqlx::test]
+async fn an_edit_comes_before_many_others(db: PgPool) {
+    let project = project::<1, 0>(&db, 10_000).await;
+    let mut indexer = project.take().await;
+    work(&mut indexer).await;
+    let waiting = async || {
+        let status = project.database.indexes().await.unwrap().remove(0);
+        status.waiting
+    };
+    assert_eq!(waiting().await, 0);
+    let renamed = "SELECT count(*) FROM town.entry WHERE name LIKE 'Person 9999!%'";
+
+    // In the same step as the large change, although all others have lower IDs.
+    project.edit(Edit::RenameStreet(2)).await;
+    project.edit(Edit::Rename(9999)).await;
+    assert!(indexer.step().await.unwrap());
+    assert_eq!(project.number(renamed).await, 1);
+    let first = waiting().await;
+    assert!((4000..5000).contains(&first), "{first}");
+
+    // After it, and one more large change. Nobody waits twice.
+    project.edit(Edit::RenameStreet(2)).await;
+    project.edit(Edit::Rename(9999)).await;
+    assert!(indexer.step().await.unwrap());
+    let renamed = "SELECT count(*) FROM town.entry WHERE name LIKE 'Person 9999!! %'";
+    assert_eq!(project.number(renamed).await, 1);
+    let second = waiting().await;
+    assert!((4000..5000).contains(&second), "{second}");
+
+    // Another worker goes on. A rebuild begins and ends meanwhile.
+    drop(indexer);
+    project.nobody_has_it().await;
+    project.rebuild().await;
+    let mut indexer = project.take().await;
+    assert!(indexer.step().await.unwrap());
+    assert!(waiting().await < second);
+    work(&mut indexer).await;
+    assert_eq!(waiting().await, 0);
+    assert_eq!(project.number(DIFFERENT).await, 0);
+
+    // Without a rebuild, it does not stop before the end either.
+    project.edit(Edit::RenameStreet(1)).await;
+    work(&mut indexer).await;
+    assert_eq!(project.number(DIFFERENT).await, 0);
+}
+
+/// Both places get a large change during a rebuild, also the records that it has written already.
+#[sqlx::test]
+async fn a_large_change_during_a_rebuild(db: PgPool) {
+    let project = project::<1, 0>(&db, 4000).await;
+    let mut indexer = project.take().await;
+    work(&mut indexer).await;
+    project.rebuild().await;
+    let after = "SELECT after_id FROM kernel.index_state WHERE building IS NOT NULL";
+    let has_begun =
+        "SELECT count(*) FROM kernel.index_state WHERE after_id >= 1500 AND building = 1";
+    while project.number(has_begun).await == 0 {
+        assert!(indexer.step().await.unwrap());
+    }
+    assert!(project.number(after).await < 3000);
+    project.edit(Edit::RenameStreet(1)).await;
+    work(&mut indexer).await;
+    assert_eq!(
+        project
+            .number("SELECT slot::bigint FROM kernel.index_state")
+            .await,
+        1
+    );
+    assert_eq!(project.number(DIFFERENT).await, 0);
+    let old = "SELECT count(*) FROM town.entry WHERE slot = 0 AND name LIKE '%Long Street!'";
+    assert_eq!(project.number(old).await, 2000);
+}
+
+/// Before the first build, there is nothing to correct.
+#[sqlx::test]
+async fn a_large_change_before_the_first_build(db: PgPool) {
+    let project = project::<1, 0>(&db, 3000).await;
+    // The reader is up to date, but the build has not begun.
+    let mut indexer = project.take().await;
+    indexer.step().await.unwrap();
+    project
+        .sql(
+            "UPDATE kernel.index_state
+             SET building = NULL, building_version = NULL, began_at = NULL, after_id = 0",
+        )
+        .await;
+    project.edit(Edit::RenameStreet(1)).await;
+    indexer.step().await.unwrap();
+    let list = "SELECT count(*) FROM kernel.index_record";
+    assert_eq!(project.number(list).await, 0);
+    work(&mut indexer).await;
+    assert_eq!(project.number(DIFFERENT).await, 0);
+}
+
+#[sqlx::test]
+async fn killed_workers_forget_nobody(db: PgPool) {
+    let project = project::<1, 0>(&db, 20_000).await;
+    let list = "SELECT count(*) FROM kernel.index_record";
+    let worker = project.start();
+    project.wait_for(IS_READY, 1).await;
+    drop(worker);
+    project.nobody_has_it().await;
+    let mut stopped_early = 0;
+    for n in 0..20_u64 {
+        let person = i64::try_from(n * 900 + 3).unwrap();
+        project.edit(Edit::RenameStreet(1 + person % 2)).await;
+        project.edit(Edit::Rename(person)).await;
+        let worker = project.start();
+        let has_list = "SELECT count(*) FROM (SELECT FROM kernel.index_record LIMIT 1) t";
+        project.wait_for(has_list, 1).await;
+        sleep(Duration::from_millis(11 * (n % 7))).await;
+        drop(worker);
+        project.nobody_has_it().await;
+        stopped_early += i32::from(project.number(list).await > 0);
+    }
+    assert!(stopped_early >= 5, "{stopped_early}");
+    let _worker = project.start();
+    project.wait_for(DIFFERENT, 0).await;
+    project.wait_for(list, 0).await;
+}
+
+/// The first reader of a new place must not wait for the service of PostgreSQL that does this.
+#[sqlx::test]
+async fn a_new_place_has_statistics(db: PgPool) {
+    let project = project::<1, 0>(&db, 3000).await;
+    project
+        .sql(
+            "ALTER TABLE town.entry_0 SET (autovacuum_enabled = false);
+             ALTER TABLE town.entry_1 SET (autovacuum_enabled = false)",
+        )
+        .await;
+    let mut indexer = project.take().await;
+    let known = "SELECT reltuples::bigint FROM pg_class c, kernel.index_state s
+        WHERE c.oid = ('town.entry_' || s.slot)::regclass";
+    for _ in 0..2 {
+        work(&mut indexer).await;
+        assert_eq!(project.number(known).await, 3000);
+        project.rebuild().await;
+    }
 }
 
 #[sqlx::test]

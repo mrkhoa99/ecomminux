@@ -8,7 +8,8 @@ use sqlx::postgres::PgPool;
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 #[non_exhaustive]
 pub struct ShopChanges {
-    /// Can have a product more than once, also one that does not exist or is not active any more.
+    /// The changed ones first. It can have a product more than once, also one that does not exist or is
+    /// not active any more.
     pub products: Vec<i64>,
     /// Their products are not known here any more, so look for them in your copy.
     pub deleted_categories: Vec<i64>,

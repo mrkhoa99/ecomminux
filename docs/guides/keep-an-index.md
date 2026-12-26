@@ -107,8 +107,18 @@ impl Index for Search {
     fn empty(slot: Slot) -> EmptyEntries {
         EmptyEntries { slot }
     }
+
+    fn tables(slot: Slot) -> &'static [&'static str] {
+        match slot.number() {
+            0 => &["people.entry_0"],
+            _ => &["people.entry_1"],
+        }
+    }
 }
 ```
+
+The platform collects statistics about the tables before a new slot is read. Without them, PostgreSQL could be very slow in
+the first minute.
 
 **4. List it** in `impl Module for People`:
 
@@ -137,9 +147,12 @@ If the index had the city of each person, a new name for a city would concern ev
 
 ```rust
 async fn affected(database: &Database, changes: &[Change]) -> Result<Vec<i64>, CommandError> {
-    // the changed people, and everybody in the changed cities
+    // the changed people first, then everybody in the changed cities
 }
 ```
+
+The first 500 are written at once. The others wait in a list, and the worker writes them in parts. It looks for new changes
+before each part, so an edit does not wait for a large city.
 
 ## Rules
 
@@ -159,6 +172,8 @@ ecomminux indexes rebuild people.search
 ```
 
 The rebuild needs a worker, and storage for a second copy. `/status` on the operator address shows under `indexes` how many
-records are written. A worker that crashes loses nothing: another one goes on where it stopped.
+records are written, and how many wait after a change that concerns many. A worker that crashes loses nothing: another one goes on where it stopped.
+
+If something else uses the tables for long, such as a backup, a rebuild waits for it. Edits still arrive.
 
 If you go back to an older version of the program, it does not change the index any more. Run `indexes rebuild` then.

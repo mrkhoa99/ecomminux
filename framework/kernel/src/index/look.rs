@@ -16,29 +16,33 @@ pub struct IndexStatus {
     pub written: Option<i64>,
     /// Since the rebuild began.
     pub building_seconds: Option<i64>,
+    /// How many records are still to write after a change that concerns many.
+    pub waiting: i64,
 }
 
 impl Database {
     /// The indexes of all modules.
     pub async fn indexes(&self) -> Result<Vec<IndexStatus>, CommandError> {
-        type Row = (String, String, Option<i32>, Option<i64>, Option<i64>);
+        type Row = (String, String, Option<i32>, Option<i64>, Option<i64>, i64);
         let rows: Vec<Row> = sqlx::query_as(
             "SELECT name, CASE WHEN building IS NULL AND slot IS NULL THEN 'waiting'
                      WHEN slot IS NULL THEN 'building' WHEN building IS NULL THEN 'ready'
                      ELSE 'rebuilding' END,
                  version, CASE WHEN building IS NOT NULL THEN written END,
-                 extract(epoch FROM clock_timestamp() - began_at)::bigint
+                 extract(epoch FROM clock_timestamp() - began_at)::bigint,
+                 (SELECT count(*) FROM kernel.index_record r WHERE r.name = name.name)
              FROM unnest($1::text[]) AS name LEFT JOIN kernel.index_state USING (name) ORDER BY name",
         )
         .bind(self.index_names())
         .fetch_all(self.read())
         .await?;
-        let status = |(name, state, version, written, building_seconds)| IndexStatus {
+        let status = |(name, state, version, written, building_seconds, waiting)| IndexStatus {
             name,
             state,
             version,
             written,
             building_seconds,
+            waiting,
         };
         Ok(rows.into_iter().map(status).collect())
     }

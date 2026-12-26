@@ -55,6 +55,21 @@ impl Index for Products {
     fn empty(slot: Slot) -> EmptyIndex {
         EmptyIndex { slot }
     }
+
+    fn tables(slot: Slot) -> &'static [&'static str] {
+        match slot.number() {
+            0 => &[
+                "search.product_0",
+                "search.variant_0",
+                "search.product_category_0",
+            ],
+            _ => &[
+                "search.product_1",
+                "search.variant_1",
+                "search.product_category_1",
+            ],
+        }
+    }
 }
 
 pub(crate) struct WriteProducts {

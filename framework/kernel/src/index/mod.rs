@@ -51,7 +51,8 @@ pub trait Index: 'static {
     type Empty: Command;
 
     /// The records to write again after these changes. Usually, they are the changed ones. The list can
-    /// be long, and can name a record more than once.
+    /// be long, and can name a record more than once. Put the changed records first: the first 500 are
+    /// written at once, and the others in parts, between newer changes.
     fn affected(
         database: &Database,
         changes: &[Change],
@@ -75,6 +76,11 @@ pub trait Index: 'static {
 
     /// Removes everything from this place, which nobody reads.
     fn empty(slot: Slot) -> Self::Empty;
+
+    /// The tables of this place. The platform locks them before they are emptied. Before the place is
+    /// read, it collects statistics about them, so that PostgreSQL reads them in the best way from the
+    /// beginning.
+    fn tables(slot: Slot) -> &'static [&'static str];
 }
 
 type WriteFn = for<'a> fn(&'a Database, Guard, &'a [Slot], &'a [i64], Written) -> Doing<'a, ()>;
@@ -90,7 +96,8 @@ pub struct IndexKind {
     affected: for<'a> fn(&'a Database, &'a [Change]) -> Doing<'a, Vec<i64>>,
     records: for<'a> fn(&'a Database, i64, i64) -> Doing<'a, Vec<i64>>,
     write: WriteFn,
-    empty: for<'a> fn(&'a Database, Guard, Slot, i32) -> Doing<'a, ()>,
+    empty: for<'a> fn(&'a Database, Guard, Slot, i32) -> Doing<'a, bool>,
+    tables: fn(Slot) -> &'static [&'static str],
 }
 
 impl IndexKind {
@@ -104,11 +111,19 @@ impl IndexKind {
             records: |database, after, limit| Box::pin(I::records(database, after, limit)),
             write: |database, guard, slots, records, written| {
                 let commands = slots.iter().map(|slot| I::write(*slot, records)).collect();
-                Box::pin(steps::write(database, guard, commands, written))
+                Box::pin(steps::write(database, guard, commands, records, written))
             },
             empty: |database, guard, slot, version| {
-                Box::pin(steps::begin(database, guard, I::empty(slot), slot, version))
+                Box::pin(steps::begin(
+                    database,
+                    guard,
+                    I::empty(slot),
+                    I::tables(slot),
+                    slot,
+                    version,
+                ))
             },
+            tables: I::tables,
         }
     }
 
