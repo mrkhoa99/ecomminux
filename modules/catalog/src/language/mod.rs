@@ -50,4 +50,19 @@ impl Languages {
         }
         language.filter(|language| !language.main)
     }
+
+    /// The language that a request names in `field`, if it is not the main one. Everything else is
+    /// noted.
+    pub(crate) fn to_translate(
+        &self,
+        code: &str,
+        field: &str,
+        found: &mut Found,
+    ) -> Option<&Language> {
+        if self.is_main(Some(code)) {
+            let message = "This is the main language, and only the others have translations";
+            found.add(field, "invalid", message);
+        }
+        self.other_than_main(Some(code), field, found)
+    }
 }

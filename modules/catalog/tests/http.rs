@@ -15,7 +15,8 @@ use tower::ServiceExt;
 /// The key of a new app with these permissions.
 async fn app(shop: &Shop, permissions: &[&str]) -> String {
     let database = &shop.database;
-    let name = format!("App {permissions:?}");
+    // A name can have 100 characters.
+    let name: String = format!("App {permissions:?}").chars().take(100).collect();
     let add = AddApp { name: name.clone() };
     let caller = database.execute(&TEST, &add).await.unwrap();
     let permissions = permissions.iter().map(|&p| p.to_owned()).collect();
@@ -423,5 +424,118 @@ async fn an_app_translates_a_product(db: PgPool) {
         if n == 3 {
             assert_eq!(answer["name"]["value"], "Livre");
         }
+    }
+}
+
+/// An app reads what is missing, translates it, and the list is empty.
+#[sqlx::test]
+async fn an_app_translates_all_labels(db: PgPool) {
+    let shop = shop(&db).await;
+    let all = [
+        "catalog.view",
+        "catalog.edit",
+        "catalog.manage_attributes",
+        "catalog.manage_categories",
+        "catalog.manage_markets",
+    ];
+    let keys = [
+        app(&shop, &all[..1]).await,
+        app(&shop, &all[1..2]).await,
+        app(&shop, &all[2..3]).await,
+        app(&shop, &all[3..4]).await,
+        app(&shop, &all[4..]).await,
+    ];
+    let every = app(&shop, &all).await;
+    let mut shirt = support::book("B");
+    shirt["options"] = json!([{"name": "Size", "values": ["S"]}]);
+    shirt["variants"][0]["values"] = json!({"Size": "S"});
+    let care = json!({"code": "care", "name": "Care", "owner": "product", "kind": "text"});
+    for (n, call) in [
+        (
+            "POST",
+            "/languages",
+            Some(&json!({"code": "en", "name": "English"})),
+        ),
+        (
+            "POST",
+            "/languages",
+            Some(&json!({"code": "fr", "name": "French"})),
+        ),
+        ("POST", "/categories", Some(&json!({"name": "Shirts"}))),
+        ("POST", "/attributes", Some(&care)),
+        ("POST", "/products", Some(&shirt)),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let answer = send(&shop, Some(&every), &format!("start {n}"), call).await;
+        assert_eq!(answer.0, 200, "{answer:?}");
+    }
+    let missing = json!({"items": [
+        {"kind": "category", "id": "1", "field": "name", "text": "Shirts"},
+        {"kind": "attribute", "id": "1", "text": "Care"},
+        {"kind": "option", "option": "Size", "products": 1},
+        {"kind": "value", "option": "Size", "value": "S", "products": 1},
+    ], "next": null});
+    let shirts = json!({"language": "fr", "name": "Chemises"});
+    let entretien = json!({"language": "fr", "name": "Entretien"});
+    let words = json!({"language": "fr", "words": [
+        {"option": "Size", "text": "Taille"}, {"option": "Size", "value": "S", "text": "P"},
+    ]});
+    let saved = |version: &str| Some(json!({"id": "1", "version": version}));
+    let new = json!({"words": [{"id": "1", "version": "3"}, {"id": "2", "version": "4"}]});
+    let none = json!({"items": [], "next": null});
+    let labels = "/untranslated-labels?language=fr";
+    // The number is the place of the only permission that is needed.
+    let requests: [(usize, Call<'_>, Option<Value>); 10] = [
+        (0, ("GET", labels, None), Some(missing)),
+        (
+            3,
+            ("PATCH", "/categories/1/translations", Some(&shirts)),
+            saved("1"),
+        ),
+        (
+            2,
+            ("PATCH", "/attributes/1/translations", Some(&entretien)),
+            saved("2"),
+        ),
+        (1, ("PATCH", "/words", Some(&words)), Some(new)),
+        (0, ("GET", labels, None), Some(none)),
+        (0, ("GET", "/categories/1/translations", None), None),
+        (0, ("GET", "/attributes/1/translations", None), None),
+        (0, ("GET", "/words?language=fr", None), None),
+        (0, ("GET", "/words/2", None), None),
+        (0, ("GET", "/products/1/values?language=fr", None), None),
+    ];
+    for (n, (needs, request, expected)) in requests.into_iter().enumerate() {
+        for (place, key) in keys.iter().enumerate() {
+            if place != needs {
+                let answer = send(&shop, Some(key), &n.to_string(), request).await;
+                assert_eq!(answer.0, 403, "{place} {request:?}");
+            }
+        }
+        let (status, answer) = send(&shop, Some(&keys[needs]), &n.to_string(), request).await;
+        assert_eq!(status, 200, "{request:?} {answer}");
+        assert!(expected.as_ref().is_none_or(|e| *e == answer), "{answer}");
+        if n == 9 {
+            assert_eq!(answer["options"][0]["values"][0]["value"], "P");
+        }
+    }
+    for (address, status) in [
+        ("/untranslated-labels", 422),
+        ("/untranslated-labels?language=en", 422),
+        ("/untranslated-labels?language=it", 422),
+        ("/words", 422),
+        ("/words?language=en", 422),
+        ("/words/9", 404),
+        ("/categories?language=it", 422),
+        ("/categories/1?language=it", 422),
+        ("/categories/9/translations", 404),
+        ("/attributes?language=it", 422),
+        ("/attributes/9/translations", 404),
+        ("/products/1/categories?language=it", 422),
+    ] {
+        let answer = send(&shop, Some(&every), "", ("GET", address, None)).await;
+        assert_eq!(answer.0, status, "{address} {answer:?}");
     }
 }

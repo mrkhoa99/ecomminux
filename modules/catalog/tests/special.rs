@@ -218,7 +218,7 @@ async fn readers_get_their_language(db: PgPool) {
         "id": id.to_string(),
         "name": {"value": "Canapé", "market": null, "channel": null, "language": "fr"},
         "description": {"value": "For three", "market": null, "channel": null, "language": "en"},
-        "attributes": {},
+        "attributes": {}, "options": [], "labels": {},
     });
     assert_eq!(values, expected);
 }

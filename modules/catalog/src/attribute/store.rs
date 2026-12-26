@@ -2,7 +2,7 @@ use ecomminux_kernel::command::{CommandError, Version};
 use sqlx::AssertSqlSafe;
 use sqlx::postgres::{PgConnection, PgExecutor};
 
-use super::{Attribute, AttributeKind, AttributeOwner, Attributes, Stricter};
+use super::{Attribute, AttributeOwner, Attributes, Stricter};
 
 /// An attribute as JSON, for a query on `catalog.attribute a`.
 macro_rules! attribute {
@@ -52,7 +52,7 @@ pub(crate) async fn load(db: impl PgExecutor<'_>, id: i64) -> Result<Attribute, 
 
 /// Those with these codes, also archived ones.
 pub(crate) async fn named(
-    db: &mut PgConnection,
+    db: impl PgExecutor<'_>,
     codes: &[&str],
 ) -> Result<Attributes, CommandError> {
     let sql = concat!(
@@ -111,16 +111,6 @@ pub(crate) async fn list(
         .fetch_all(db)
         .await?;
     list.iter().map(|json| read(json)).collect()
-}
-
-/// The codes of all attributes of this kind for products.
-pub(crate) async fn codes_of_kind(
-    db: impl PgExecutor<'_>,
-    kind: AttributeKind,
-) -> Result<Vec<String>, CommandError> {
-    let sql = "SELECT code FROM catalog.attribute WHERE owner = 'product' AND kind = $1";
-    let codes = sqlx::query_scalar(sql).bind(kind.as_str());
-    Ok(codes.fetch_all(db).await?)
 }
 
 /// How many attributes are not archived.

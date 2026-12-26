@@ -5,13 +5,14 @@ use crate::api::{
     AddAttribute, AddCategory, AddChannel, AddLanguage, AddMarket, AddProductType, CreateProduct,
     DeleteCategory, EditAttribute, EditCategory, EditChannel, EditLanguage, EditMarket,
     EditProduct, EditProductType, MoveCategory, PlaceProducts, RemoveLanguage, SetOffers,
-    SetProductState, SetSpecialValues, VIEW,
+    SetProductState, SetSpecialValues, TranslateAttribute, TranslateCategory, TranslateWords, VIEW,
 };
 use crate::queries::{
     categories_of_product, category_tree, list_attributes, list_category_products,
     list_channel_products, list_channels, list_delivery_kinds, list_languages, list_markets,
-    list_product_types, list_products, list_special_values, offers_of_product, one_attribute,
-    one_category, one_product, one_product_type, values_of_product,
+    list_product_types, list_products, list_special_values, list_untranslated_labels, list_words,
+    offers_of_product, one_attribute, one_category, one_product, one_product_type, one_word,
+    translations_of_attribute, translations_of_category, values_of_product,
 };
 
 pub(crate) fn all() -> Vec<Endpoint> {
@@ -51,6 +52,22 @@ pub(crate) fn all() -> Vec<Endpoint> {
         Endpoint::command::<EditAttribute>(Method::Patch, "/attributes/{id}"),
         Endpoint::read("/attributes/{id}", view, one_attribute),
         Endpoint::list("/attributes", view, list_attributes),
+        Endpoint::command::<TranslateCategory>(Method::Patch, "/categories/{id}/translations"),
+        Endpoint::list(
+            "/categories/{id}/translations",
+            view,
+            translations_of_category,
+        ),
+        Endpoint::command::<TranslateAttribute>(Method::Patch, "/attributes/{id}/translations"),
+        Endpoint::list(
+            "/attributes/{id}/translations",
+            view,
+            translations_of_attribute,
+        ),
+        Endpoint::command::<TranslateWords>(Method::Patch, "/words"),
+        Endpoint::list("/words", view, list_words),
+        Endpoint::read("/words/{id}", view, one_word),
+        Endpoint::list("/untranslated-labels", view, list_untranslated_labels),
         Endpoint::command::<AddProductType>(Method::Post, "/product-types"),
         Endpoint::command::<EditProductType>(Method::Patch, "/product-types/{id}"),
         Endpoint::read("/product-types/{id}", view, one_product_type),

@@ -4,10 +4,11 @@ use serde::{Deserialize, Serialize};
 
 use crate::api::MANAGE_ATTRIBUTES;
 use crate::attribute::{Attribute, AttributeKind, AttributeOwner, Choice, Rules, is_code, store};
+use crate::label;
 use crate::product::Found;
 
 /// The kind of these entries in the change log.
-const ATTRIBUTE: &str = "catalog.attribute";
+pub(super) const ATTRIBUTE: &str = "catalog.attribute";
 
 const MOST_ATTRIBUTES: i64 = 500;
 
@@ -178,6 +179,11 @@ impl Command for EditAttribute {
             _ => "edited",
         };
         store::update(tx.db(), &after, next).await?;
+        let removed = before.choices.iter().map(|choice| choice.code.as_str());
+        let removed: Vec<_> = removed.filter(|code| !after.has_choice(code)).collect();
+        if !removed.is_empty() {
+            label::store::forget_choices(tx.db(), id, &removed).await?;
+        }
         tx.record(ATTRIBUTE, id, action);
         Ok(SavedAttribute { id, version: next })
     }

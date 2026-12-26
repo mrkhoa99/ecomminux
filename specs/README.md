@@ -56,7 +56,7 @@ The folders are described in [Project structure](../docs/guides/project-structur
 | C3 | [Categories](012-categories/spec.md) | A product appears in a category tree, in a chosen order | C1 | done |
 | C4 | [Markets and channels](013-markets-channels/spec.md) | A product can be sold in one market and hidden in another | C1 | done |
 | C5 | [Market-specific values](015-market-values/spec.md) | A name can differ by market, channel or language, with a clear fallback | C2, C4 | done |
-| C11 | Translated labels | Names of options, choices, attributes and categories can be translated | C3, C5 | planned |
+| C11 | [Translated labels](016-translated-labels/spec.md) | Names of options, choices, attributes and categories can be translated | C3, C5 | done |
 | C6 | Product media | Images can be added, ordered and linked to variants | C1, F17 | planned |
 | C7 | Bulk changes | A large file can be loaded again without duplicates | C2, F5 | planned |
 | X1 | Product index | An edited product is updated in the index without a rebuild | C2, C3, C4, F16 | planned |
