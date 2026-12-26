@@ -28,7 +28,8 @@ pub use crate::load::places::LoadSpecial;
 pub use crate::load::{LoadState, LoadVariant};
 pub use crate::product::{OptionValue, Product, ProductOption, State, Variant};
 pub use crate::shop::{
-    Look, ShopCategory, ShopChanges, ShopProduct, ShopVariant, next_active_products, shop_changes,
+    Look, MainImage, OpenChannel, PublicAttribute, ShopCategory, ShopChanges, ShopProduct,
+    ShopVariant, main_images, next_active_products, open_channel, public_attributes, shop_changes,
     shop_products,
 };
 pub use crate::special::SpecialValues;

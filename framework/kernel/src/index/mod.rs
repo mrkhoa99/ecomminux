@@ -145,9 +145,16 @@ impl fmt::Debug for IndexKind {
 impl Database {
     /// The place of an index to read. Ask again for each request, because a rebuild changes it.
     pub async fn index_slot<I: Index>(&self) -> Result<Slot, CommandError> {
-        let sql = "SELECT slot FROM kernel.index_state WHERE name = $1";
+        self.index_slot_since::<I>(1).await
+    }
+
+    /// The same for what the index only has since this version. After an update of the program, the client
+    /// hears that it should try again, until everything is built with it.
+    pub async fn index_slot_since<I: Index>(&self, version: i32) -> Result<Slot, CommandError> {
+        let sql = "SELECT slot FROM kernel.index_state WHERE name = $1 AND version >= $2";
         let slot: Option<Option<i16>> = sqlx::query_scalar(sql)
             .bind(I::NAME)
+            .bind(version)
             .fetch_optional(self.read())
             .await?;
         let not_ready = CommandError::Temporary(Temporary::Unavailable);

@@ -144,20 +144,27 @@ async fn a_large_catalog_is_built_again(db: PgPool) {
     }
     println!("first build: {:?}", begin.elapsed());
 
-    // Shoppers read the first page of a category all the time.
-    let reader = {
+    // Shoppers read the first page of a category all the time: with a complete request, and only from the
+    // index.
+    let reader = |is_request: bool| {
         let (shop, stopped) = (Arc::clone(&shop), stop.subscribe());
         tokio::spawn(async move {
             let mut times = Vec::new();
             while !*stopped.borrow() {
                 let begin = Instant::now();
-                let rows = "SELECT count(*) FROM (
-                    SELECT p.name FROM kernel.index_state s
-                    JOIN search.product_category c ON c.slot = s.slot AND c.category_id = 1
-                    JOIN search.product p ON p.slot = s.slot AND p.product_id = c.product_id
-                        AND p.channel_id = 1 AND p.language = 'en'
-                    ORDER BY c.place LIMIT 24) t";
-                assert_eq!(shop.number(rows).await, 24);
+                if is_request {
+                    let page = "/search/products?channel=1&category=1&limit=24";
+                    let (_, answer) = shop.get(None, page).await;
+                    assert_eq!(answer["items"].as_array().unwrap().len(), 24);
+                } else {
+                    let rows = "SELECT count(*) FROM (
+                        SELECT p.name FROM kernel.index_state s
+                        JOIN search.product_category c ON c.slot = s.slot AND c.category_id = 1
+                        JOIN search.product p ON p.slot = s.slot AND p.product_id = c.product_id
+                            AND p.channel_id = 1 AND p.language = 'en'
+                        ORDER BY c.place LIMIT 24) t";
+                    assert_eq!(shop.number(rows).await, 24);
+                }
                 times.push(begin.elapsed());
                 tokio::time::sleep(Duration::from_millis(5)).await;
             }
@@ -165,6 +172,7 @@ async fn a_large_catalog_is_built_again(db: PgPool) {
             times
         })
     };
+    let (requests, reader) = (reader(true), reader(false));
     let begin = Instant::now();
     let quiet = edit_until(&shop, async || begin.elapsed() > Duration::from_secs(5)).await;
     print("edits, nothing else to do", &quiet);
@@ -198,11 +206,143 @@ async fn a_large_catalog_is_built_again(db: PgPool) {
     stop.send(true).unwrap();
     let pages = reader.await.unwrap();
     print("a page of a category", &pages);
+    print("the same with a complete request", &requests.await.unwrap());
     worker.await.unwrap();
     // The goals are for this many.
     if count == "200000" {
         assert!(rebuild < Duration::from_secs(120), "SC-001");
         assert!(slowest < Duration::from_secs(2), "SC-002");
         assert!(pages[pages.len() - 1] < Duration::from_millis(50), "SC-003");
+    }
+}
+
+/// Two words in each name, and attributes of each kind: `a1` is a choice of 100, `a2` a number below
+/// 1,000, `a3` a date, and `a4` yes or no.
+const FOR_SHOPPERS: &str = "
+    UPDATE catalog.attribute SET kind = (ARRAY['choice', 'number', 'date', 'yes_no'])[id] WHERE id < 5;
+    UPDATE catalog.channel SET open = true;
+    UPDATE catalog.product SET
+        name = (ARRAY['Red', 'Blue', 'Green', 'White'])[1 + id % 4] || ' Word' || id % 2000 || ' ' || id,
+        attributes = attributes || jsonb_build_object('a1', 'c' || id % 100, 'a2', (id * 7 % 1000)::text,
+            'a3', (date '2020-01-01' + (id % 2000)::int)::text, 'a4', id % 2 = 0);
+    DELETE FROM catalog.special_value;
+    INSERT INTO catalog.category_product SELECT 500, n, n FROM generate_series(1, COUNT) n;
+    ANALYZE;";
+
+#[sqlx::test]
+#[ignore = "a measurement"]
+async fn lists_are_fast(db: PgPool) {
+    let shop = shop(&db).await;
+    let count = std::env::var("ECOMMINUX_TEST_PRODUCTS").unwrap_or("200000".to_owned());
+    shop.sql(&(PRODUCTS.to_owned() + FOR_SHOPPERS).replace("COUNT", &count))
+        .await;
+    let mut indexer = shop.indexer().await;
+    println!("{count} products: {:?}", work(&mut indexer).await);
+    let size = "SELECT sum(pg_total_relation_size(c.oid))::bigint / 1000000 FROM pg_class c
+        WHERE relnamespace = 'search'::regnamespace AND relkind = 'r'";
+    println!("size: {} MB", shop.number(size).await);
+
+    let mut slowest = Duration::ZERO;
+    let mut usual = Vec::new();
+    // Those that are not usual only count for SC-002.
+    for (is_usual, what, more) in [
+        (true, "everything", ""),
+        (true, "by name", "&sort=name"),
+        (true, "a small category", "&category=7"),
+        (true, "a small category by name", "&category=7&sort=name"),
+        (true, "a category with half", "&category=1"),
+        (
+            true,
+            "a category with half, by name",
+            "&category=1&sort=name",
+        ),
+        (
+            true,
+            "a category with half, newest",
+            "&category=1&sort=newest",
+        ),
+        (true, "a rare word", "&words=word77"),
+        (true, "a rare word by name", "&words=word77&sort=name"),
+        (true, "two words", "&words=red%20word12"),
+        (true, "an SKU", "&words=S4711-2"),
+        (true, "a common word", "&words=red"),
+        (true, "one letter", "&words=w"),
+        (true, "a word that nothing has", "&words=nothing"),
+        (true, "a choice", "&attributes=a1:c5"),
+        (true, "a choice by name", "&attributes=a1:c5&sort=name"),
+        (true, "a size", "&options=Size:M"),
+        (true, "a size by name", "&options=Size:M&sort=name"),
+        (true, "a number", "&attributes=a2:10..200"),
+        (
+            true,
+            "a category with filters",
+            "&category=1&attributes=a1:c5,c6;a4:true&options=Size:M",
+        ),
+        (
+            true,
+            "a small category with filters",
+            "&category=7&attributes=a2:10..200&options=Size:M",
+        ),
+        (
+            true,
+            "a word with filters",
+            "&words=red&attributes=a1:c4;a2:..500",
+        ),
+        (false, "a choice that nothing has", "&attributes=a1:zero"),
+        (false, "a number that nothing has", "&attributes=a2:5000.."),
+        (false, "the same by name", "&attributes=a2:5000..&sort=name"),
+        (
+            false,
+            "the same in the largest category",
+            "&category=500&attributes=a2:5000..&sort=name",
+        ),
+        (
+            false,
+            "a date that nothing has, and all else",
+            "&category=500&words=w&attributes=a3:2030-01-01..;a2:0..;a4:true,false&options=Size:S,M,L&sort=name",
+        ),
+        (
+            false,
+            "filters that exclude each other",
+            "&attributes=a4:true;a2:1..1;a1:c1,c3,c5,c7&sort=name",
+        ),
+    ] {
+        let mut times = Vec::new();
+        let mut after = String::new();
+        let mut items = 0;
+        for page in 0..20 {
+            // The first five pages, each four times.
+            if page % 5 == 0 {
+                after.clear();
+            }
+            let address = format!("/search/products?channel=1&limit=24{more}{after}");
+            let begin = Instant::now();
+            let (status, answer) = shop.get(None, &address).await;
+            times.push(begin.elapsed());
+            assert_eq!(status, 200, "{answer}");
+            if page == 0 {
+                items = answer["items"].as_array().unwrap().len();
+            }
+            after = match answer["next"].as_str() {
+                Some(next) => format!("&after={next}"),
+                None => String::new(),
+            };
+        }
+        times.sort();
+        println!(
+            "{:>9.1?} {:>9.1?}  {items:>2}  {what}",
+            times[10], times[19]
+        );
+        slowest = slowest.max(times[19]);
+        if is_usual {
+            usual.extend(times);
+        }
+    }
+    usual.sort();
+    let most = usual[usual.len() * 95 / 100];
+    println!("95 of 100 usual requests: {most:?}, slowest of all: {slowest:?}");
+    if count == "200000" {
+        assert!(most < Duration::from_millis(50), "SC-001");
+        assert!(slowest < Duration::from_secs(2), "SC-002");
     }
 }

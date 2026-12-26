@@ -18,34 +18,8 @@ use ecomminux_worker::Worker;
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
 use sqlx::postgres::PgPool;
-use support::{Shop, TEST, shop, work};
+use support::{Random, Shop, TEST, shop, work};
 use tokio::sync::watch;
-
-/// Always the same numbers for the same seed.
-struct Random(u64);
-
-impl Random {
-    /// From 0 to below `end`.
-    fn below(&mut self, end: u64) -> u64 {
-        self.0 ^= self.0 << 13;
-        self.0 ^= self.0 >> 7;
-        self.0 ^= self.0 << 17;
-        self.0 % end
-    }
-
-    fn chance(&mut self, one_in: u64) -> bool {
-        self.below(one_in) == 0
-    }
-
-    fn one_of<'a>(&mut self, all: &[&'a str]) -> &'a str {
-        all[usize::try_from(self.below(all.len() as u64)).unwrap()]
-    }
-
-    /// An ID that may exist.
-    fn id(&mut self, most: u64) -> String {
-        (self.below(most) + 1).to_string()
-    }
-}
 
 const PRODUCTS: u64 = 40;
 const CATEGORIES: u64 = 14;

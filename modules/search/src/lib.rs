@@ -1,7 +1,9 @@
 //! Products in a form that is fast to search and list. It gets everything from other modules, and keeps
 //! nothing of its own.
 
+mod filter;
 mod index;
+mod list;
 mod queries;
 
 use ecomminux_kernel::access::{Access, Permission};
@@ -25,11 +27,14 @@ impl Module for Search {
         &[INDEX]
     }
     fn endpoints(&self) -> Vec<Endpoint> {
-        vec![Endpoint::read(
-            "/products/{id}",
-            Access::Needs(&catalog::api::VIEW),
-            queries::one_product,
-        )]
+        vec![
+            Endpoint::list("/products", Access::Public, list::list_products),
+            Endpoint::read(
+                "/products/{id}",
+                Access::Needs(&catalog::api::VIEW),
+                queries::one_product,
+            ),
+        ]
     }
     fn indexes(&self) -> Vec<IndexKind> {
         vec![IndexKind::of::<index::Products>()]

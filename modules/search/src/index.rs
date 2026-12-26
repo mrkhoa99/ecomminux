@@ -1,6 +1,11 @@
 //! Writes the product index.
 
-use catalog::api::{delivery_kinds, next_active_products, shop_changes, shop_products};
+use std::collections::{BTreeSet, HashMap};
+
+use catalog::api::{
+    AttributeValues, PublicAttribute, delivery_kinds, next_active_products, public_attributes,
+    shop_changes, shop_products,
+};
 use ecomminux_kernel::access::Access;
 use ecomminux_kernel::change::Change;
 use ecomminux_kernel::command::{Command, CommandError, Database, Tx};
@@ -8,12 +13,13 @@ use ecomminux_kernel::index::{Index, Slot};
 use serde_json::{Value, json};
 
 use crate::INDEX;
+use crate::filter::{has_short_texts, of_attribute, of_option};
 
 pub(crate) struct Products;
 
 impl Index for Products {
     const NAME: &'static str = "search.products";
-    const VERSION: i32 = 1;
+    const VERSION: i32 = 2;
     const KINDS: &'static [&'static str] = &[
         "catalog.product",
         "catalog.category",
@@ -85,19 +91,38 @@ impl Command for WriteProducts {
     async fn run(&self, tx: &mut Tx) -> Result<(), CommandError> {
         let kinds = delivery_kinds(tx.hooks())?;
         let products = shop_products(tx.db(), &kinds, &self.ids).await?;
+        let public = public_attributes(&mut *tx.db()).await?;
         let (mut looks, mut variants, mut categories) = (Vec::new(), Vec::new(), Vec::new());
+        // Most looks of a product have the same name. Its words are found only once.
+        let mut names = Vec::new();
         for product in &products {
+            let skus: Vec<_> = product
+                .variants
+                .iter()
+                .map(|variant| variant.sku.as_str())
+                .collect();
+            let skus = skus.join(" ");
+            let own: BTreeSet<_> = product.looks.iter().map(|look| &look.name).collect();
+            names.extend(
+                own.into_iter()
+                    .map(|name| json!({"product_id": product.id, "name": name, "skus": skus})),
+            );
             looks.extend(product.looks.iter().map(|look| {
                 json!({
                     "product_id": product.id, "channel_id": look.channel,
                     "language": look.language.as_deref().unwrap_or_default(),
                     "name": look.name, "attributes": look.attributes,
+                    "filters": short_texts(&look.attributes, &public),
                 })
             }));
             variants.extend(product.variants.iter().map(|variant| {
+                let mut filters = short_texts(&variant.attributes, &public);
+                let options = variant.options.iter();
+                filters.extend(options.map(|(name, value)| of_option(name, value)));
                 json!({
                     "product_id": product.id, "id": variant.id, "sku": variant.sku,
                     "options": variant.options, "attributes": variant.attributes,
+                    "filters": filters,
                 })
             }));
             categories.extend(product.categories.iter().map(|category| {
@@ -117,37 +142,58 @@ impl Command for WriteProducts {
         for (sql, rows) in [
             (
                 "INSERT INTO search.product
-                     (slot, product_id, channel_id, language, name, attributes)
-                 SELECT $1, product_id, channel_id, language, name, attributes
-                 FROM jsonb_to_recordset($2::text::jsonb) AS n (product_id bigint, channel_id bigint,
-                     language text, name text, attributes jsonb)",
-                looks,
+                     (slot, product_id, channel_id, language, name, attributes, words, sort_name,
+                      filters)
+                 SELECT $1, product_id, channel_id, language, name, attributes, words, sort_name,
+                     filters
+                 FROM jsonb_to_recordset($2::text::jsonb -> 'looks') AS n (product_id bigint,
+                     channel_id bigint, language text, name text, attributes jsonb, filters text[])
+                 JOIN (
+                     SELECT product_id, name, left(search.plain(name), 100) AS sort_name,
+                         array_to_tsvector(search.words_of(name || ' ' || skus)) AS words
+                     FROM jsonb_to_recordset($2::text::jsonb -> 'names')
+                         AS n (product_id bigint, name text, skus text)
+                     -- Not once more for each look.
+                     OFFSET 0
+                 ) AS names USING (product_id, name)",
+                json!({"looks": looks, "names": names}),
             ),
             (
-                "INSERT INTO search.variant (slot, product_id, id, sku, options, attributes)
-                 SELECT $1, product_id, id, sku, options, attributes
+                "INSERT INTO search.variant
+                     (slot, product_id, id, sku, options, attributes, filters)
+                 SELECT $1, product_id, id, sku, options, attributes, filters
                  FROM jsonb_to_recordset($2::text::jsonb) AS n (product_id bigint, id bigint,
-                     sku text, options jsonb, attributes jsonb)",
-                variants,
+                     sku text, options jsonb, attributes jsonb, filters text[])",
+                Value::Array(variants),
             ),
             (
                 "INSERT INTO search.product_category (slot, product_id, category_id, place)
                  SELECT $1, product_id, category_id, place
                  FROM jsonb_to_recordset($2::text::jsonb) AS n (product_id bigint,
                      category_id bigint, place bigint)",
-                categories,
+                Value::Array(categories),
             ),
         ] {
             let insert = sqlx::query(sql).bind(self.slot.number());
-            insert
-                .bind(Value::Array(rows).to_string())
-                .execute(tx.db())
-                .await?;
+            insert.bind(rows.to_string()).execute(tx.db()).await?;
         }
         // A copy of data that is already in the log.
         tx.nothing_to_record();
         Ok(())
     }
+}
+
+/// To find a product or variant by its choices.
+fn short_texts(values: &AttributeValues, public: &HashMap<String, PublicAttribute>) -> Vec<String> {
+    let has_them = |code: &str| {
+        public
+            .get(code)
+            .is_some_and(|own| has_short_texts(own.kind))
+    };
+    let values = values.iter().filter(|(code, _)| has_them(code));
+    values
+        .flat_map(|(code, value)| of_attribute(code, value))
+        .collect()
 }
 
 pub(crate) struct EmptyIndex {

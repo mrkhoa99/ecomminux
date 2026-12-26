@@ -20,6 +20,7 @@ use crate::language;
 use crate::load::store as keys;
 use crate::product::{Found, key};
 use crate::product_type::{self, ProductType};
+use crate::shop::MainImage;
 use crate::store;
 
 pub(crate) use image::{images_of_product, list_missing_images};
@@ -30,7 +31,7 @@ pub(crate) use label::{
 pub(crate) use market::{list_channel_products, list_channels, list_markets, offers_of_product};
 pub(crate) use special::{list_languages, list_special_values, values_of_product};
 
-use image::{MainImage, ShownImages, Texts, add_main_images, images_of};
+use image::{ShownImages, Texts, add_main_images, images_of};
 
 #[derive(Deserialize)]
 pub(crate) struct OneRecord {

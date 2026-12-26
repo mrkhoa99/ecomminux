@@ -1,10 +1,52 @@
 # Find products
 
 The module `search` keeps a **product index**: how each product looks in each channel and language, ready to read. The worker
-updates it a moment after every change. This guide is for staff who wonder why a product is not in a shop, and for
-developers.
+updates it a moment after every change. This guide is for developers of storefronts, and for staff who wonder why a product
+is not in a shop.
 
-Searching and filtering for shoppers come later, with the spec X3.
+## Lists for shoppers
+
+Everybody can read the products of an open channel, without a key:
+
+```bash
+curl "http://127.0.0.1:4000/v1/search/products?channel=1&language=fr&category=5&words=canape&limit=24"
+```
+
+```json
+{
+  "items": [
+    {
+      "id": "9",
+      "name": "Canapé",
+      "image": {"address": "/files/4f...", "width": 1200, "height": 800, "copies": [], "text": "A red sofa"}
+    }
+  ],
+  "next": "5b0e..."
+}
+```
+
+For the next page, send the same request with `after` and the text in `next`. All fields but `channel` are optional.
+
+- **`category`** also finds the products of the categories inside it.
+- **`words`** finds the beginning of words in names and SKUs: `can rou` finds "Canapé rouge". All words must match.
+- **`sort`** is `place` (the order of staff in a category), `name` or `newest`.
+
+## Filters
+
+```bash
+curl -G "http://127.0.0.1:4000/v1/search/products" -d channel=1 \
+  --data-urlencode "attributes=material:leather,cotton;width:..200" --data-urlencode "options=Colour:Red;Size:M"
+```
+
+This finds products in leather **or** cotton, **and** up to 200 wide, which have a variant that is red **and** in size M.
+
+- Attributes have their code, and choices too. Options have their names and values in the main language.
+- Numbers and dates can be from one value to another: `10..200`, `10..`, `..200`. Both ends belong to it.
+- Yes or no is `foldable:true`.
+- Write `\` before `;`, `:`, `,` or `\` in a name or value: `Size:1\,5 l`.
+- Only public attributes can be filters, and not those with free texts.
+
+All fields, limits and errors are in the [contract](../../specs/027-search-filters/contracts/http.md).
 
 ## See what the index has
 
@@ -27,7 +69,8 @@ There is one look for each channel and language. A `place` of `null` means that 
 
 ## Why is a product not there?
 
-If the answer is `404`, check these in this order:
+If the lists say that there is no such **channel**, the channel or its market is closed. If only a product is missing, ask what
+the index has, as above. If the answer is `404`, check these in this order:
 
 1. Is the product `active`? See `GET /v1/catalog/products/1`.
 2. Is one of its variants `for_sale`? It is in the same answer.
@@ -43,7 +86,11 @@ it is.
 
 - **The index has closed channels too,** so that everything is there when you open one. `for_sale` in the offers of a product
   also says whether the channel is open.
-- **If the answer is `503`,** the index is being built for the first time.
+- **If the answer is `503`,** the index is being built for the first time. The lists also answer so after an update that changes
+  what the index has. The new content is built when the last worker of the old version has stopped, and not sooner than a
+  minute after the last rebuild.
+- **A search has no order by the best match,** and misspelled words find nothing.
+- **Nothing limits the number of requests yet.** Do not open a shop to the internet before the spec F20.
 - **After you take a module with a delivery kind out of your project,** run `ecomminux indexes rebuild search.products`.
 
 ## For developers

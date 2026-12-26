@@ -152,3 +152,39 @@ pub(crate) async fn work(indexer: &mut Indexer) -> Duration {
     while indexer.step().await.unwrap() {}
     begin.elapsed()
 }
+
+/// A value for an address.
+pub(crate) fn encode(value: &str) -> String {
+    let is_safe = |byte: &u8| byte.is_ascii_alphanumeric();
+    let encode = |byte: u8| match is_safe(&byte) {
+        true => char::from(byte).to_string(),
+        false => format!("%{byte:02X}"),
+    };
+    value.bytes().map(encode).collect()
+}
+
+/// Always the same numbers for the same seed.
+pub(crate) struct Random(pub(crate) u64);
+
+impl Random {
+    /// From 0 to below `end`.
+    pub(crate) fn below(&mut self, end: u64) -> u64 {
+        self.0 ^= self.0 << 13;
+        self.0 ^= self.0 >> 7;
+        self.0 ^= self.0 << 17;
+        self.0 % end
+    }
+
+    pub(crate) fn chance(&mut self, one_in: u64) -> bool {
+        self.below(one_in) == 0
+    }
+
+    pub(crate) fn one_of<'a>(&mut self, all: &[&'a str]) -> &'a str {
+        all[usize::try_from(self.below(all.len() as u64)).unwrap()]
+    }
+
+    /// An ID that may exist.
+    pub(crate) fn id(&mut self, most: u64) -> String {
+        (self.below(most) + 1).to_string()
+    }
+}
