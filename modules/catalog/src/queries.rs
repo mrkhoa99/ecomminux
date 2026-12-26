@@ -1,3 +1,4 @@
+mod image;
 mod label;
 mod market;
 mod special;
@@ -12,6 +13,7 @@ use crate::api::{AttributeOwner, AttributeValues, ProductOption, State, Variant}
 use crate::attribute::{self, Attribute};
 use crate::category::{self, Shown};
 use crate::delivery::delivery_kinds;
+use crate::image::ImagesByValue;
 use crate::label::CategoryLabel;
 use crate::label::store as labels;
 use crate::language;
@@ -19,12 +21,15 @@ use crate::product::{Found, key};
 use crate::product_type::{self, ProductType};
 use crate::store;
 
+pub(crate) use image::images_of_product;
 pub(crate) use label::{
     list_untranslated_labels, list_words, one_word, translations_of_attribute,
     translations_of_category,
 };
 pub(crate) use market::{list_channel_products, list_channels, list_markets, offers_of_product};
 pub(crate) use special::{list_languages, list_special_values, values_of_product};
+
+use image::{MainImage, ShownImages, Texts, add_main_images, images_of};
 
 #[derive(Deserialize)]
 pub(crate) struct OneRecord {
@@ -67,6 +72,7 @@ pub(crate) struct ShownProduct {
     attributes: AttributeValues,
     options: Vec<ProductOption>,
     variants: Vec<ShownVariant>,
+    images: ShownImages,
 }
 
 #[derive(Serialize)]
@@ -74,14 +80,21 @@ struct ShownVariant {
     #[serde(flatten)]
     variant: Variant,
     for_sale: bool,
+    /// The IDs of its images, in the order in which to show them.
+    images: Vec<i64>,
 }
 
 pub(crate) async fn one_product(read: Read<OneRecord>) -> Result<ShownProduct, CommandError> {
     let kinds = delivery_kinds(read.database.hooks())?;
     let product = store::load(read.database.read(), read.input.id).await?;
+    let images = images_of(&read.database, read.input.id, Texts::For(None)).await?;
+    let linked = images.items.iter();
+    let linked = linked.map(|image| (image.id, image.linked_to.as_slice()));
+    let by_value = ImagesByValue::new(linked, &product.options);
     let is_active = product.state == State::Active;
     let variants = product.variants.into_iter();
     let variants = variants.map(|variant| ShownVariant {
+        images: by_value.of_variant(&variant.value_ids),
         for_sale: is_active && !variant.archived && kinds.find(&variant.delivery).is_some(),
         variant,
     });
@@ -95,6 +108,7 @@ pub(crate) async fn one_product(read: Read<OneRecord>) -> Result<ShownProduct, C
         attributes: product.attributes,
         options: product.options,
         variants: variants.collect(),
+        images,
     })
 }
 
@@ -169,6 +183,8 @@ pub(crate) struct ListProducts {
     product_type: Option<i64>,
     /// Only those without a name in this language that counts everywhere.
     without_name_in: Option<String>,
+    /// Only those with an image that has no text in this language.
+    without_image_text_in: Option<String>,
 }
 
 #[derive(Serialize, sqlx::FromRow)]
@@ -177,6 +193,9 @@ pub(crate) struct ListedProduct {
     name: String,
     state: String,
     version: i64,
+    /// The first one, if there is any.
+    #[sqlx(skip)]
+    image: Option<MainImage>,
     /// Only for the products of one category.
     #[serde(skip)]
     #[sqlx(default)]
@@ -204,15 +223,18 @@ pub(crate) async fn list_products(
         input.sku.is_some(),
         input.product_type.is_some(),
         input.without_name_in.is_some(),
+        input.without_image_text_in.is_some(),
     ];
     if filters.iter().filter(|is_used| **is_used).count() > 1 {
         let field = if filters[2] {
             "without_name_in"
+        } else if filters[3] {
+            "without_image_text_in"
         } else {
             "type"
         };
         let mut problems = Problems::default();
-        let message = "Send only one of sku, type and without_name_in";
+        let message = "Send only one of sku, type, without_name_in and without_image_text_in";
         problems.add(field, "invalid", message);
         return Err(CommandError::Invalid(problems));
     }
@@ -253,6 +275,35 @@ pub(crate) async fn list_products(
             .bind(page.one_more())
             .bind(language)
             .bind(state)
+    } else if let Some(code) = &read.input.without_image_text_in {
+        let languages = language::store::all(read.database.read()).await?;
+        let mut found = Found::default();
+        let language = languages.other_than_main(Some(code), "without_image_text_in", &mut found);
+        found.into_problems().into_result()?;
+        let sql = if language.is_some() {
+            "SELECT id, name, state, version FROM catalog.product p
+             WHERE id > coalesce($1::bigint, 0)
+                 AND CASE WHEN $4::text IS NULL THEN state <> 'archived' ELSE state = $4 END
+                 AND EXISTS (
+                     SELECT FROM catalog.product_image i WHERE i.product_id = p.id
+                         AND NOT EXISTS (
+                             SELECT FROM catalog.image_text t
+                             WHERE t.image_id = i.id AND t.language_id = $3))
+             ORDER BY id LIMIT $2"
+        } else {
+            "SELECT id, name, state, version FROM catalog.product p
+             WHERE id > coalesce($1::bigint, 0) AND $3::bigint IS NULL
+                 AND CASE WHEN $4::text IS NULL THEN state <> 'archived' ELSE state = $4 END
+                 AND EXISTS (
+                     SELECT FROM catalog.product_image i
+                     WHERE i.product_id = p.id AND i.text IS NULL)
+             ORDER BY id LIMIT $2"
+        };
+        sqlx::query_as(sql)
+            .bind(page.after::<i64>()?)
+            .bind(page.one_more())
+            .bind(language.map(|language| language.id))
+            .bind(state)
     } else if let Some(state) = state {
         let sql = "SELECT id, name, state, version FROM catalog.product
                    WHERE state = $3 AND id > coalesce($1::bigint, 0) ORDER BY id LIMIT $2";
@@ -268,7 +319,8 @@ pub(crate) async fn list_products(
             .bind(page.after::<i64>()?)
             .bind(page.one_more())
     };
-    let products: Vec<ListedProduct> = products.fetch_all(read.database.read()).await?;
+    let mut products: Vec<ListedProduct> = products.fetch_all(read.database.read()).await?;
+    add_main_images(&read.database, &mut products, None).await?;
     Ok(Page::new(products, &page, |product| product.id))
 }
 
@@ -415,7 +467,7 @@ pub(crate) async fn list_category_products(
              AND ($1::bigint IS NULL OR c.place > $1)
          ORDER BY c.place LIMIT $2"
     };
-    let products: Vec<ListedProduct> = sqlx::query_as(sql)
+    let mut products: Vec<ListedProduct> = sqlx::query_as(sql)
         .bind(page.after::<i64>()?)
         .bind(page.one_more())
         .bind(input.id)
@@ -425,6 +477,7 @@ pub(crate) async fn list_category_products(
     if products.is_empty() {
         category::store::check_exists(read.database.read(), input.id).await?;
     }
+    add_main_images(&read.database, &mut products, None).await?;
     let place = |product: &ListedProduct| if inside { product.id } else { product.place };
     Ok(Page::new(products, &page, place))
 }

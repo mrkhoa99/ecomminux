@@ -3,6 +3,7 @@
 //! crash, the clean-up finds everything in the table.
 
 mod folder;
+mod image;
 mod operate;
 mod s3;
 mod storage;
@@ -26,6 +27,7 @@ use tokio::time::timeout;
 pub use operate::{Copied, Problem};
 pub use storage::{InvalidStorage, Storage, StorageError};
 
+use image::ImageStart;
 use storage::{ByteStream, InRow};
 
 /// A client that sends nothing for this long is gone.
@@ -34,7 +36,7 @@ const NEXT_BYTES_WITHIN: Duration = Duration::from_secs(30);
 /// The clean-up takes files that were not finished for a day, so an upload must end long before.
 const SEND_WITHIN: Duration = Duration::from_secs(60 * 60);
 
-/// How many files one copy of the program receives at the same time. Each needs up to 5 MB of memory.
+/// How many files one copy of the program receives at the same time. Each needs up to 6 MB of memory.
 const AT_ONCE: usize = 32;
 
 /// How long a file waits for its turn.
@@ -72,6 +74,7 @@ struct Sent {
     file_type: FileType,
     size: u64,
     fingerprint: Vec<u8>,
+    width_and_height: Option<(i32, i32)>,
 }
 
 impl Files {
@@ -125,7 +128,14 @@ impl Files {
                 let media_type = sent.file_type.media_type();
                 let size = i64::try_from(sent.size).unwrap_or(i64::MAX);
                 database
-                    .finish_file(caller, unfinished.id, media_type, size, &sent.fingerprint)
+                    .finish_file(
+                        caller,
+                        unfinished.id,
+                        media_type,
+                        size,
+                        &sent.fingerprint,
+                        sent.width_and_height,
+                    )
                     .await
                     .map_err(SendError::from)
             }
@@ -175,9 +185,13 @@ impl Files {
         let save = InRow(database, file.id);
         let mut writer = self.storage.write(&file.key).await?;
         let mut fingerprint = Sha256::new();
+        let mut image = ImageStart::new(file_type);
         let mut piece = Some(start.freeze());
         while let Some(bytes) = piece {
             fingerprint.update(&bytes);
+            if let Some(image) = &mut image {
+                image.add(&bytes);
+            }
             writer.write(bytes, &save).await?;
             piece = next().await?;
         }
@@ -186,6 +200,7 @@ impl Files {
             file_type,
             size,
             fingerprint: fingerprint.finalize().to_vec(),
+            width_and_height: image.and_then(|image| image.size()),
         })
     }
 

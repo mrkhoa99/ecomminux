@@ -134,12 +134,19 @@ async fn send(
         name: &'a str,
         r#type: &'a str,
         size: i64,
+        /// Only of an image, if it could be read.
+        #[serde(skip_serializing_if = "Option::is_none")]
+        width: Option<i32>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        height: Option<i32>,
     }
     let sent = Sent {
         id: file.id,
         name: &file.name,
         r#type: &file.media_type,
         size: file.size,
+        width: file.width,
+        height: file.height,
     };
     let body = write_json(&sent).map_err(|error| failed(&error, is_visitor))?;
     Ok(json(body.into()))

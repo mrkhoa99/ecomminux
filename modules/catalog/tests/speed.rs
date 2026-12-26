@@ -563,3 +563,97 @@ async fn many_words_are_fast(db: PgPool) {
         .unwrap();
     println!("500 words: {:?}", begin.elapsed());
 }
+
+/// SC-004 of images: 100,000 products and 500,000 images. The product 100001 has 100 images and 1,000
+/// variants.
+#[sqlx::test]
+#[ignore = "a measurement"]
+async fn many_images_are_fast(db: PgPool) {
+    let shop = shop(&db).await;
+    let values: Vec<_> = (0..100).map(|n| n.to_string()).collect();
+    sqlx::raw_sql(
+        "INSERT INTO catalog.market (code, name, currency, countries, offers_all, open)
+         VALUES ('m', 'M', 'EUR', '{}', true, true);
+         INSERT INTO catalog.channel (market_id, code, name, open) VALUES (1, 'c', 'C', true);
+         INSERT INTO catalog.language (code, name, main)
+         SELECT code, code, code = 'en' FROM unnest(ARRAY['en', 'fr', 'de', 'it', 'es']) code;
+         INSERT INTO catalog.product (name, description, state)
+         SELECT 'Product ' || n, repeat('text ', 50), 'active' FROM generate_series(1, 100000) n;
+         INSERT INTO kernel.file (key, kind, sender, name, state, type, size, fingerprint, uses,
+             was_used, unused_since, width, height)
+         SELECT md5(n::text), 'catalog.product_image', 'system test', 'a.jpg', 'sent', 'image/jpeg',
+             100000, sha256('a'), 1, true, NULL, 800, 600 FROM generate_series(1, 500000) n;
+         INSERT INTO catalog.product_image (product_id, place, file_id, text)
+         SELECT (n - 1) / 5 + 1, (n - 1) % 5, n, 'A photo of the product' FROM generate_series(1, 500000) n;
+         INSERT INTO catalog.image_text (image_id, language_id, text)
+         SELECT n, l, 'Une photo du produit' FROM generate_series(1, 500000) n, generate_series(2, 4) l
+         WHERE l > 2 OR n <> 499990;",
+    )
+    .execute(&db)
+    .await
+    .unwrap();
+    let variants: Vec<_> = (0..1000)
+        .map(|n| {
+            json!({"sku": format!("L-{n}"), "values": {
+            "Colour": (n % 100).to_string(), "Size": (n / 100).to_string()}})
+        })
+        .collect();
+    let options = json!([{"name": "Colour", "values": values}, {"name": "Size", "values": values}]);
+    let large = json!({"name": "Large", "options": options, "variants": variants});
+    let id = shop.create(large).await.unwrap().id;
+    let product = shop.read(id).await;
+    let mut files = Vec::new();
+    for _ in 0..100 {
+        files.push(shop.photo().await.to_string());
+    }
+    let images = |linked: usize| {
+        let image = |(n, file): (usize, &String)| {
+            let value = &product["options"][0]["values"][n]["id"];
+            let linked_to = if n < linked {
+                json!([value])
+            } else {
+                json!([])
+            };
+            json!({"file": file, "linked_to": linked_to, "text": "A photo", "translations": {"fr": "Une photo"}})
+        };
+        json!(files.iter().enumerate().map(image).collect::<Vec<_>>())
+    };
+    sqlx::raw_sql("ANALYZE").execute(&db).await.unwrap();
+    for linked in [100, 0] {
+        let begin = Instant::now();
+        shop.set_images(id, images(linked)).await.unwrap();
+        println!("save 100 images, {linked} linked: {:?}", begin.elapsed());
+        for address in [
+            format!("/products/{id}"),
+            format!("/products/{id}/values?language=fr"),
+        ] {
+            measure(&shop, &address, 20).await;
+        }
+    }
+    for address in [
+        "/products/50000",
+        "/products?limit=100",
+        "/channels/1/products?language=fr&limit=100",
+        "/products?without_image_text_in=fr&limit=100",
+        "/products?without_image_text_in=es&limit=100",
+        "/products?without_image_text_in=en&limit=100",
+    ] {
+        measure(&shop, address, 20).await;
+    }
+}
+
+async fn measure(shop: &support::Shop, address: &str, times: usize) {
+    let mut all = Vec::new();
+    for _ in 0..times {
+        let begin = Instant::now();
+        shop.get(address).await;
+        all.push(begin.elapsed());
+    }
+    let first = all[0];
+    all.sort_unstable();
+    println!(
+        "{address}: first {first:?}, middle {:?}, slowest {:?}",
+        all[times / 2],
+        all[times - 1]
+    );
+}

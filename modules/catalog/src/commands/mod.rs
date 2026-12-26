@@ -2,6 +2,7 @@ mod attribute;
 mod category;
 mod create;
 mod edit;
+mod image;
 mod label;
 mod language;
 mod market;
@@ -19,6 +20,7 @@ use serde::{Deserialize, Serialize};
 use crate::api::BEFORE_SAVE_PRODUCT;
 use crate::attribute as attributes;
 use crate::delivery::delivery_kinds;
+use crate::image::store as images;
 use crate::product::{Changes, Found, Product, State, key};
 use crate::product_type::{self as types, ProductType};
 use crate::store;
@@ -29,6 +31,7 @@ pub use category::{
 };
 pub use create::{CreateProduct, NewOption, NewVariant};
 pub use edit::{EditOption, EditProduct, EditValue, EditVariant};
+pub use image::{ImageChange, SavedImages, SetImages};
 pub use label::{
     NewWord, SavedTranslation, SavedWord, SavedWords, TranslateAttribute, TranslateCategory,
     TranslateWords,
@@ -123,6 +126,31 @@ async fn check_required(
     Ok(())
 }
 
+/// Notes the images that are linked to an option value which is gone.
+async fn check_images(
+    tx: &mut Tx,
+    before: &Product,
+    after: &Product,
+    found: &mut Found,
+) -> Result<(), CommandError> {
+    let values = |product: &Product| -> HashSet<i64> {
+        let values = product.options.iter().flat_map(|option| &option.values);
+        values.map(|value| value.id).collect()
+    };
+    let gone: Vec<_> = values(before).difference(&values(after)).copied().collect();
+    if gone.is_empty() {
+        return Ok(());
+    }
+    let images = images::linked_to(tx.db(), &gone).await?;
+    if !images.is_empty() {
+        let images: Vec<_> = images.iter().map(i64::to_string).collect();
+        let images = images.join(", ");
+        let message = format!("Images are linked to a value that is left out: {images}");
+        found.add("options", "in_use", &message);
+    }
+    Ok(())
+}
+
 /// The product after the changes, if nothing is wrong. Nothing is saved yet.
 async fn changed(
     tx: &mut Tx,
@@ -156,6 +184,8 @@ async fn changed(
     }
     let types = [old_type.as_ref(), new_type.as_ref()];
     check_required(tx, before, &after, types, &places, &mut found).await?;
+
+    check_images(tx, before, &after, &mut found).await?;
 
     let old: HashMap<_, _> = before
         .variants

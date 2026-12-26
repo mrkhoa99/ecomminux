@@ -82,7 +82,7 @@ async fn send(database: &Database, caller: &Caller) -> i64 {
 
 async fn finish(database: &Database, caller: &Caller, id: i64) -> Result<File, CommandError> {
     database
-        .finish_file(caller, id, "image/png", 9, &[7; 32])
+        .finish_file(caller, id, "image/png", 9, &[7; 32], None)
         .await
 }
 

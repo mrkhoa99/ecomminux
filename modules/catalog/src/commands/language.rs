@@ -3,6 +3,7 @@ use ecomminux_kernel::command::{Command, CommandError, Tx, Version};
 use serde::{Deserialize, Serialize};
 
 use crate::api::MANAGE_MARKETS;
+use crate::image::store as images;
 use crate::label;
 use crate::language::{store, usual_code};
 use crate::product::Found;
@@ -99,6 +100,11 @@ impl Command for EditLanguage {
                 let message = format!("Products with a value in another language: {count}");
                 found.add("main", "in_use", &message);
             }
+            let count = images::count_texts(tx.db(), None).await?;
+            if count > 0 {
+                let message = format!("Images with a text in another language: {count}");
+                found.add("main", "in_use", &message);
+            }
             let count = label::store::count(tx.db(), None).await?;
             if count > 0 {
                 let message = format!("Labels with a translation: {count}");
@@ -124,7 +130,7 @@ impl Command for EditLanguage {
     }
 }
 
-/// Removes a language in which no product has a value, and no label a translation.
+/// Removes a language in which no product has a value, no image a text, and no label a translation.
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct RemoveLanguage {
     pub id: i64,
@@ -155,6 +161,11 @@ impl Command for RemoveLanguage {
         let count = store::count_products(tx.db(), Some(id)).await?;
         if count > 0 {
             let message = format!("Products with a value in this language: {count}");
+            found.add("id", "in_use", &message);
+        }
+        let count = images::count_texts(tx.db(), Some(id)).await?;
+        if count > 0 {
+            let message = format!("Images with a text in this language: {count}");
             found.add("id", "in_use", &message);
         }
         let count = label::store::count(tx.db(), Some(id)).await?;

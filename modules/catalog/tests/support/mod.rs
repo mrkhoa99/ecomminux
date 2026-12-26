@@ -5,8 +5,8 @@
 
 use catalog::Catalog;
 use catalog::api::{
-    AddAttribute, CreateProduct, EditAttribute, EditProduct, SavedAttribute, SavedProduct,
-    SetProductState,
+    AddAttribute, CreateProduct, EditAttribute, EditProduct, PRODUCT_IMAGE, SavedAttribute,
+    SavedImages, SavedProduct, SetImages, SetProductState,
 };
 use ecomminux_http::Api;
 use ecomminux_kernel::access::Caller;
@@ -140,6 +140,32 @@ impl Shop {
         // A field that is there twice would be lost in `value`.
         assert_eq!(value.to_string().len(), reply.body.len());
         value
+    }
+
+    /// A photo that the test has sent. Its bytes are not kept, because the catalog never reads them.
+    pub(crate) async fn photo(&self) -> i64 {
+        self.sent(&TEST, Some((800, 600))).await
+    }
+
+    pub(crate) async fn sent(&self, caller: &Caller, size: Option<(i32, i32)>) -> i64 {
+        let db = &self.database;
+        let file = db
+            .begin_file(caller, &PRODUCT_IMAGE, "a.jpg")
+            .await
+            .unwrap();
+        let done = db.finish_file(caller, file.id, "image/jpeg", 9, &[7; 32], size);
+        done.await.unwrap().id
+    }
+
+    /// Saves the images of the newest version.
+    pub(crate) async fn set_images(
+        &self,
+        id: i64,
+        images: Value,
+    ) -> Result<SavedImages, CommandError> {
+        let version = self.get(&format!("/products/{id}/images")).await["version"].clone();
+        let json = json!({"id": id.to_string(), "version": version, "images": images});
+        self.run::<SetImages>(json).await
     }
 
     /// The names of the listed products.

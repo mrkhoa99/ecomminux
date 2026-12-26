@@ -6,6 +6,9 @@ mod support;
 
 use axum::body::{Body, to_bytes};
 use axum::http::Request;
+use ecomminux_files::{Files, Storage};
+use ecomminux_http::Api;
+use ecomminux_kernel::Registry;
 use ecomminux_kernel::access::{AddApp, AddRole, CreateKey, GiveRole};
 use serde_json::{Value, json};
 use sqlx::postgres::PgPool;
@@ -80,11 +83,12 @@ async fn an_app_works_with_a_product(db: PgPool) {
     let variant = json!({
         "id": product["variants"][0]["id"], "sku": "ts-s-blue", "barcode": null,
         "delivery": "shipped", "archived": false, "for_sale": true,
-        "values": {"Size": "S", "Colour": "Blue"}, "attributes": {},
+        "values": {"Size": "S", "Colour": "Blue"}, "attributes": {}, "images": [],
     });
     assert_eq!(product["variants"][0], variant);
     let (_, list) = send("", ("GET", "/products?sku=TS-M-RED", None)).await;
-    let item = json!({"id": "1", "name": "Shirt", "state": "active", "version": "3"});
+    let item =
+        json!({"id": "1", "name": "Shirt", "state": "active", "version": "3", "image": null});
     assert_eq!(list, json!({"items": [item], "next": null}));
 
     let (status, refused) = send("4", ("PATCH", "/products/1", Some(&edit))).await;
@@ -538,4 +542,85 @@ async fn an_app_translates_all_labels(db: PgPool) {
         let answer = send(&shop, Some(&every), "", ("GET", address, None)).await;
         assert_eq!(answer.0, status, "{address} {answer:?}");
     }
+}
+
+#[sqlx::test]
+async fn an_app_sends_photos_and_shows_them(db: PgPool) {
+    let mut shop = shop(&db).await;
+    let folder = std::env::temp_dir().join(format!("catalog-{}", std::process::id()));
+    std::fs::create_dir_all(&folder).unwrap();
+    let registry = Registry::new(vec![Box::new(catalog::Catalog)]).unwrap();
+    let storage = Storage::new(folder.to_str().unwrap(), None).unwrap();
+    let api = Api::new(&registry).unwrap();
+    let api = api.with_files(Files::new(&registry, storage));
+    shop.router = api.router(shop.database.clone());
+    shop.create(t_shirt("a")).await.unwrap();
+    let view = app(&shop, &["catalog.view"]).await;
+    let edit = app(&shop, &["catalog.edit"]).await;
+    let red = shop.read(1).await["options"][1]["values"][1]["id"].clone();
+
+    let photo = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../framework/files/tests/images/turned.jpg"
+    );
+    let photo = std::fs::read(photo).unwrap();
+    let upload = async |key: &str| {
+        let request = Request::post("/v1/catalog/files/product_image")
+            .header("Authorization", format!("Bearer {key}"))
+            .header("File-Name", "red.jpg")
+            .body(Body::from(photo.clone()));
+        let answer = shop.router.clone().oneshot(request.unwrap()).await.unwrap();
+        let status = answer.status().as_u16();
+        let bytes = to_bytes(answer.into_body(), 10_000).await.unwrap();
+        (status, serde_json::from_slice::<Value>(&bytes).unwrap())
+    };
+    assert_eq!(upload(&view).await.0, 403);
+    let mut files = Vec::new();
+    for _ in 0..8 {
+        let (status, file) = upload(&edit).await;
+        assert_eq!((status, &file["width"]), (200, &json!(40)), "{file}");
+        assert_eq!(file["height"], 60);
+        files.push(file["id"].clone());
+    }
+    // SC-001: 8 photos are added, ordered, linked and described with one request.
+    let images = files.iter().rev();
+    let images = images.map(|file| json!({"file": file, "linked_to": [red], "text": "Red"}));
+    let images = json!({"version": "1", "images": images.collect::<Vec<_>>()});
+    let put = ("PUT", "/products/1/images", Some(&images));
+    assert_eq!(send(&shop, Some(&view), "1", put).await.0, 403);
+    assert_eq!(send(&shop, None, "1", put).await.0, 401);
+    let (status, saved) = send(&shop, Some(&edit), "1", put).await;
+    assert_eq!((status, &saved["version"]), (200, &json!("2")), "{saved}");
+    // The same request again, as after a lost answer.
+    assert_eq!(
+        send(&shop, Some(&edit), "1", put).await,
+        (200, saved.clone())
+    );
+
+    for address in [
+        "/products/1/images",
+        "/products/1",
+        "/products?without_image_text_in=fr",
+    ] {
+        let answer = send(&shop, Some(&edit), "", ("GET", address, None)).await;
+        assert_eq!(answer.0, 403, "{address}");
+    }
+    let (_, product) = send(&shop, Some(&view), "", ("GET", "/products/1", None)).await;
+    assert_eq!(product["variants"][1]["images"], saved["images"]);
+    assert_eq!(product["variants"][0]["images"], json!([]));
+    let (status, all) = send(&shop, Some(&view), "", ("GET", "/products/1/images", None)).await;
+    assert_eq!((status, all["items"].as_array().unwrap().len()), (200, 8));
+    let address = product["images"]["items"][7]["address"].as_str().unwrap();
+    let request = Request::get(address).body(Body::empty()).unwrap();
+    let answer = shop.router.clone().oneshot(request).await.unwrap();
+    assert_eq!(to_bytes(answer.into_body(), 10_000).await.unwrap(), photo);
+    for (address, status) in [
+        ("/products/9/images", 404),
+        ("/products?without_image_text_in=it", 422),
+        ("/products?without_image_text_in=en&sku=a", 422),
+    ] {
+        let answer = send(&shop, Some(&view), "", ("GET", address, None)).await;
+        assert_eq!(answer.0, status, "{address} {answer:?}");
+    }
+    std::fs::remove_dir_all(folder).unwrap();
 }

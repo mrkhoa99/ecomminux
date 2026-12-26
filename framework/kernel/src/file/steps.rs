@@ -77,12 +77,14 @@ impl Database {
         media_type: &str,
         size: i64,
         fingerprint: &[u8],
+        width_and_height: Option<(i32, i32)>,
     ) -> Result<File, CommandError> {
         let finish = FinishFile {
             id,
             media_type,
             size,
             fingerprint,
+            width_and_height,
         };
         self.execute(caller, &finish).await
     }
@@ -187,6 +189,8 @@ struct FinishFile<'a> {
     media_type: &'a str,
     size: i64,
     fingerprint: &'a [u8],
+    /// Only for an image.
+    width_and_height: Option<(i32, i32)>,
 }
 
 impl Command for FinishFile<'_> {
@@ -199,15 +203,17 @@ impl Command for FinishFile<'_> {
         let sender = tx.caller().to_string();
         let row: Option<Row> = sqlx::query_as(
             "UPDATE kernel.file SET state = 'sent', upload = NULL, type = $3, size = $4,
-                 fingerprint = $5, unused_since = clock_timestamp()
+                 fingerprint = $5, width = $6, height = $7, unused_since = clock_timestamp()
              WHERE id = $1 AND sender = $2 AND state = 'sending'
-             RETURNING id, key, name, type, size",
+             RETURNING id, key, name, type, size, width, height",
         )
         .bind(self.id)
         .bind(sender)
         .bind(self.media_type)
         .bind(self.size)
         .bind(self.fingerprint)
+        .bind(self.width_and_height.map(|(width, _)| width))
+        .bind(self.width_and_height.map(|(_, height)| height))
         .fetch_optional(tx.db())
         .await?;
         tx.record("kernel.file", self.id, "sent");

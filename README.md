@@ -20,6 +20,7 @@ You need Rust 1.94 or newer, and Docker for PostgreSQL.
 ```bash
 docker compose up --wait postgres
 export DATABASE_URL=postgres://postgres:postgres@127.0.0.1:54320/postgres
+mkdir -p files && export ECOMMINUX_FILES=files   # where images are kept
 cargo run --bin ecomminux -- run
 ```
 
@@ -38,6 +39,7 @@ The tests also need an S3 server, see [Test with S3](docs/guides/store-files.md#
 - [Sell in markets](docs/guides/sell-in-markets.md): decide which products are for sale where
 - [Use special values](docs/guides/use-special-values.md): another name for a market, channel or language
 - [Translate labels](docs/guides/translate-labels.md): options, attributes and categories in other languages
+- [Show product images](docs/guides/product-images.md): photos for each variant, with texts in other languages
 - [Control access](docs/guides/control-access.md)
 - [Read the audit record](docs/guides/read-the-audit-record.md)
 - [Follow changes](docs/guides/follow-changes.md)

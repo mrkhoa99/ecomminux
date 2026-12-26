@@ -24,18 +24,35 @@ pub struct File {
     pub media_type: String,
     /// In bytes.
     pub size: i64,
+    /// Of an image, in pixels, as a person sees it. `None` if it could not be read.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub width: Option<i32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub height: Option<i32>,
 }
 
-type Row = (i64, String, String, String, i64);
+#[derive(sqlx::FromRow)]
+struct Row {
+    id: i64,
+    key: String,
+    name: String,
+    #[sqlx(rename = "type")]
+    media_type: String,
+    size: i64,
+    width: Option<i32>,
+    height: Option<i32>,
+}
 
 impl From<Row> for File {
-    fn from((id, key, name, media_type, size): Row) -> Self {
+    fn from(row: Row) -> Self {
         Self {
-            id,
-            address: format!("/files/{key}"),
-            name,
-            media_type,
-            size,
+            id: row.id,
+            address: format!("/files/{}", row.key),
+            name: row.name,
+            media_type: row.media_type,
+            size: row.size,
+            width: row.width,
+            height: row.height,
         }
     }
 }
@@ -57,7 +74,7 @@ impl Tx {
         let row: Option<Row> = sqlx::query_as(
             "UPDATE kernel.file SET uses = uses + 1, was_used = true, unused_since = NULL
              WHERE id = $1 AND kind = $2 AND sender = $3 AND state = 'sent'
-             RETURNING id, key, name, type, size",
+             RETURNING id, key, name, type, size, width, height",
         )
         .bind(id)
         .bind(kind.name())
@@ -98,7 +115,7 @@ impl Database {
     /// asks, so ask only for files of records that the caller may see.
     pub async fn files(&self, ids: &[i64]) -> Result<Vec<File>, CommandError> {
         let rows: Vec<Row> = sqlx::query_as(
-            "SELECT id, key, name, type, size
+            "SELECT id, key, name, type, size, width, height
              FROM unnest($1::bigint[]) WITH ORDINALITY AS wanted (id, place)
              JOIN kernel.file USING (id) WHERE state = 'sent' ORDER BY place",
         )
