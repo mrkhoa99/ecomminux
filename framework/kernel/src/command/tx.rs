@@ -13,6 +13,7 @@ pub struct Tx {
     caller: Caller,
     transaction: Transaction<'static, Postgres>,
     hooks: Arc<Hooks>,
+    job_kinds: Arc<[&'static str]>,
     /// A nested command or a place has failed, so nothing can be saved.
     failed: bool,
     entries: Vec<Entry>,
@@ -33,11 +34,13 @@ impl Tx {
         caller: Caller,
         transaction: Transaction<'static, Postgres>,
         hooks: Arc<Hooks>,
+        job_kinds: Arc<[&'static str]>,
     ) -> Self {
         Self {
             caller,
             transaction,
             hooks,
+            job_kinds,
             failed: false,
             entries: Vec::new(),
             result: "saved",
@@ -58,6 +61,11 @@ impl Tx {
     /// The hooks of the project, for [`AdjustPlace::run`](crate::hook::AdjustPlace::run).
     pub fn hooks(&self) -> &Hooks {
         &self.hooks
+    }
+
+    /// The names of all kinds of jobs in the project.
+    pub(crate) fn job_kinds(&self) -> &[&'static str] {
+        &self.job_kinds
     }
 
     pub(crate) fn shared_hooks(&self) -> Arc<Hooks> {

@@ -51,6 +51,9 @@ pub enum Temporary {
     TooManyFiles,
     #[error("too many loads are running")]
     TooManyLoads,
+    /// For work with a service that is not part of the shop.
+    #[error("a service outside the shop did not answer")]
+    Outside,
 }
 
 /// A mistake in our code. The text is for the log, so it must not contain personal data.
@@ -58,7 +61,7 @@ pub enum Temporary {
 pub struct Internal(String);
 
 impl Internal {
-    pub(super) fn text(&self) -> &str {
+    pub(crate) fn text(&self) -> &str {
         &self.0
     }
 }

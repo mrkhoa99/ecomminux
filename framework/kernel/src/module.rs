@@ -2,8 +2,10 @@ use sqlx::migrate::Migrator;
 
 use crate::access::Permission;
 use crate::api::Endpoint;
+use crate::change::Follower;
 use crate::file::Accept;
 use crate::hook::{Hook, Place};
+use crate::job::JobKind;
 
 /// A named part of the platform with its own storage.
 pub trait Module: Send + Sync + 'static {
@@ -40,6 +42,17 @@ pub trait Module: Send + Sync + 'static {
 
     /// The kinds of files that the module accepts. Clients send them to `/v1/<module>/files/<kind>`.
     fn file_kinds(&self) -> Vec<Accept> {
+        Vec::new()
+    }
+
+    /// The background work that the module's commands can add, with
+    /// [`Tx::add_job`](crate::command::Tx::add_job).
+    fn jobs(&self) -> Vec<JobKind> {
+        Vec::new()
+    }
+
+    /// The work that the module does for every change of some records.
+    fn followers(&self) -> Vec<Follower> {
         Vec::new()
     }
 

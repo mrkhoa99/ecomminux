@@ -10,7 +10,7 @@ framework/
   cli/          starts a project, and has the commands for operators
   files/        keeps files in a folder or in S3
   http/         API rules: callers, errors, retry keys, versions. Later: sign-in
-  worker/ *     background and scheduled jobs
+  worker/       runs jobs and followers in the background. Later: scheduled jobs
   cache/ *      tagged cache
   index/ *      indexing engine
 modules/        catalog. Later: pricing, inventory, cart, order, payment, customer, promotion, shipping, tax
@@ -39,7 +39,7 @@ modules/catalog/
     commands/       changes, such as "create product"
     queries/        reads
     endpoints.rs    HTTP endpoints
-    jobs.rs         background work
+    jobs/           background work
   tests/            tests on a real PostgreSQL
 ```
 

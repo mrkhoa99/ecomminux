@@ -8,6 +8,7 @@ use axum::routing::get;
 use axum::{Json, Router};
 use ecomminux_kernel::change::ReaderStatus;
 use ecomminux_kernel::command::Database;
+use ecomminux_kernel::job::JobStatus;
 use ecomminux_kernel::{ModuleStatus, Status};
 use serde::Serialize;
 
@@ -30,6 +31,8 @@ struct Report {
     modules: Vec<ModuleStatus>,
     /// `null` when the database does not answer in time.
     readers: Option<Vec<ReaderStatus>>,
+    /// `null` as for the readers.
+    jobs: Option<Vec<JobStatus>>,
 }
 
 pub(crate) fn router(ops: Ops) -> Router {
@@ -50,13 +53,15 @@ async fn ready(State(ops): State<Ops>) -> StatusCode {
 
 async fn status(State(ops): State<Ops>) -> Json<Report> {
     let readers = tokio::time::timeout(DATABASE_TIMEOUT, ops.database.readers());
-    let (database, readers) = tokio::join!(database_answers(&ops.database), readers);
+    let jobs = tokio::time::timeout(DATABASE_TIMEOUT, ops.database.jobs());
+    let (database, readers, jobs) = tokio::join!(database_answers(&ops.database), readers, jobs);
     Json(Report {
         role: ops.role,
         ready: database && ops.status.all_ready(),
         database: if database { "ok" } else { "unavailable" },
         modules: ops.status.modules(),
         readers: readers.ok().and_then(Result::ok),
+        jobs: jobs.ok().and_then(Result::ok),
     })
 }
 

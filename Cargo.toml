@@ -14,6 +14,7 @@ ecomminux-kernel = { path = "framework/kernel" }
 ecomminux-cli = { path = "framework/cli" }
 ecomminux-files = { path = "framework/files" }
 ecomminux-http = { path = "framework/http" }
+ecomminux-worker = { path = "framework/worker" }
 
 catalog = { path = "modules/catalog" }
 

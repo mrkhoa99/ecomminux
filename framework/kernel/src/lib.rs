@@ -7,6 +7,7 @@ pub mod change;
 pub mod command;
 pub mod file;
 pub mod hook;
+pub mod job;
 mod module;
 pub mod money;
 mod panic;

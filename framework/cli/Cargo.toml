@@ -13,6 +13,7 @@ clap.workspace = true
 ecomminux-files.workspace = true
 ecomminux-http.workspace = true
 ecomminux-kernel.workspace = true
+ecomminux-worker.workspace = true
 humantime.workspace = true
 serde.workspace = true
 sqlx.workspace = true

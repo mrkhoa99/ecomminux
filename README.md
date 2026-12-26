@@ -43,6 +43,7 @@ The tests also need an S3 server, see [Test with S3](docs/guides/store-files.md#
 - [Show product images](docs/guides/product-images.md): photos for each variant, with texts in other languages
 - [Control access](docs/guides/control-access.md)
 - [Read the audit record](docs/guides/read-the-audit-record.md)
+- [Work in the background](docs/guides/work-in-the-background.md): jobs that may be slow or fail
 - [Follow changes](docs/guides/follow-changes.md)
 - [Project structure](docs/guides/project-structure.md)
 - [Design patterns](docs/guides/design-patterns.md): also for Magento and MedusaJS developers

@@ -1,0 +1,203 @@
+//! Work that a command leaves behind, for a worker to do a moment later. The job is saved with the
+//! command, so there is never one without the other.
+
+mod look;
+mod steps;
+
+use std::fmt;
+use std::pin::Pin;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::Duration;
+
+use serde::Serialize;
+use serde::de::DeserializeOwned;
+use serde_json::Value;
+
+use crate::access::{Access, Caller};
+use crate::command::{Command, CommandError, Database, Problems, Tx};
+
+pub use look::{GivenUpJob, JobStatus};
+pub use steps::{Failure, TakenJob};
+
+/// A job should hold IDs, and not whole records.
+const LARGEST_INPUT: usize = 64 * 1024;
+
+/// One kind of background work. The struct that implements it holds the input, usually an ID. Do not put
+/// secrets or personal data in it, because a job that fails is kept.
+///
+/// After a crash, a job runs again from its beginning. So its last step should be
+/// [`Work::finish_with`], which saves the result and the end of the job together.
+pub trait Job: Serialize + DeserializeOwned + Send + Sync + 'static {
+    /// `<module>.<job>`, such as `catalog.make_sizes`. Do not change it while jobs may be waiting.
+    const NAME: &'static str;
+
+    /// The longest time for one attempt.
+    const LIMIT: Duration = Duration::from_secs(5 * 60);
+
+    /// How often it is tried before the worker gives up. With 10, the last attempt is about 1.5 hours
+    /// after the first.
+    const ATTEMPTS: u32 = 10;
+
+    /// How many can run at the same time on each worker.
+    const AT_ONCE: u32 = 4;
+
+    /// Does the work. An error means that it is tried again later, except for invalid input, a missing
+    /// record and a missing permission.
+    fn run(&self, work: &Work) -> impl Future<Output = Result<(), CommandError>> + Send;
+}
+
+/// What a running job can use.
+#[derive(Debug)]
+pub struct Work {
+    database: Database,
+    kind: &'static str,
+    id: i64,
+    attempts: i32,
+    finished: AtomicBool,
+}
+
+impl Work {
+    /// The same in every attempt. Send it to services outside the shop, so that they can ignore a second
+    /// attempt.
+    pub fn id(&self) -> i64 {
+        self.id
+    }
+
+    /// For reading, and for commands that may run twice.
+    pub fn database(&self) -> &Database {
+        &self.database
+    }
+
+    /// The platform, with the name of the job.
+    pub fn caller(&self) -> Caller {
+        Caller::system(self.kind)
+    }
+
+    /// Runs a command and ends the job, both or nothing. So the command counts exactly once, also if a
+    /// worker crashes or another one has taken the job meanwhile. This must be the last step.
+    pub async fn finish_with<C: Command>(&self, command: &C) -> Result<C::Output, CommandError> {
+        let finish = FinishWith {
+            work: self,
+            command,
+        };
+        let output = self.database.execute(&self.caller(), &finish).await?;
+        self.finished.store(true, Ordering::Relaxed);
+        Ok(output)
+    }
+}
+
+struct FinishWith<'a, C> {
+    work: &'a Work,
+    command: &'a C,
+}
+
+impl<C: Command> Command for FinishWith<'_, C> {
+    const NAME: &'static str = C::NAME;
+    const ACCESS: Access = C::ACCESS;
+    const LIMIT: Duration = C::LIMIT;
+    type Output = C::Output;
+
+    async fn run(&self, tx: &mut Tx) -> Result<C::Output, CommandError> {
+        let output = tx.run(self.command).await?;
+        if !steps::delete(tx.db(), self.work.id, self.work.attempts).await? {
+            return Err(CommandError::Conflict("another worker has this job now"));
+        }
+        Ok(output)
+    }
+}
+
+type Run = fn(Arc<Work>, Value) -> Pin<Box<dyn Future<Output = Result<(), CommandError>> + Send>>;
+
+/// A kind of job in the list of a module, see [`Module::jobs`](crate::Module::jobs).
+#[derive(Clone, Copy)]
+pub struct JobKind {
+    name: &'static str,
+    limit: Duration,
+    attempts: u32,
+    at_once: u32,
+    run: Run,
+}
+
+impl JobKind {
+    pub fn of<J: Job>() -> Self {
+        Self {
+            name: J::NAME,
+            limit: J::LIMIT,
+            attempts: J::ATTEMPTS,
+            at_once: J::AT_ONCE,
+            run: |work, input| {
+                Box::pin(async move {
+                    let job: J = serde_json::from_value(input).map_err(|_| unreadable())?;
+                    job.run(&work).await
+                })
+            },
+        }
+    }
+
+    pub fn name(&self) -> &'static str {
+        self.name
+    }
+
+    pub fn limit(&self) -> Duration {
+        self.limit
+    }
+
+    pub fn attempts(&self) -> u32 {
+        self.attempts
+    }
+
+    pub fn at_once(&self) -> u32 {
+        self.at_once
+    }
+
+    /// What is wrong with the constants of the job.
+    pub(crate) fn problem(&self) -> Option<&'static str> {
+        if self.limit.is_zero() {
+            Some("LIMIT must be more than zero")
+        } else if !(1..=1000).contains(&self.attempts) {
+            Some("ATTEMPTS must be 1 to 1000")
+        } else if !(1..=1000).contains(&self.at_once) {
+            Some("AT_ONCE must be 1 to 1000")
+        } else {
+            None
+        }
+    }
+}
+
+impl fmt::Debug for JobKind {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "JobKind({})", self.name)
+    }
+}
+
+/// The job was added by another version of the module. Trying again would not help.
+fn unreadable() -> CommandError {
+    let mut problems = Problems::default();
+    let message = "This version of the module cannot read the job";
+    problems.check(false, "job", "unreadable", message);
+    CommandError::Invalid(problems)
+}
+
+impl Tx {
+    /// Adds a job, and returns its ID. It is saved together with the command, and a worker runs it soon
+    /// after.
+    pub async fn add_job<J: Job>(&mut self, job: &J) -> Result<i64, CommandError> {
+        let wrong = |problem| CommandError::internal(format!("the job {}: {problem}", J::NAME));
+        if !self.job_kinds().contains(&J::NAME) {
+            // It would wait for ever.
+            return Err(wrong("no module of the project lists it"));
+        }
+        let input = serde_json::to_value(job).map_err(|_| wrong("cannot write it as JSON"))?;
+        if input.to_string().len() > LARGEST_INPUT {
+            return Err(wrong("it is larger than 64 KB"));
+        }
+        let sql = "INSERT INTO kernel.job (kind, input) VALUES ($1, $2) RETURNING id";
+        let id = sqlx::query_scalar(sql)
+            .bind(J::NAME)
+            .bind(input)
+            .fetch_one(self.db())
+            .await?;
+        Ok(id)
+    }
+}
