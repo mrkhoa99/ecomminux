@@ -60,7 +60,8 @@ The folders are described in [Project structure](../docs/guides/project-structur
 | C6 | [Product media](018-product-media/spec.md) | Images can be added, ordered and linked to variants | C1, F17 | done |
 | C12 | [Image sizes](021-image-sizes/spec.md) | A phone loads a small image, and not the photo as it was sent | C6, F8 | done |
 | C7 | [Bulk changes](019-bulk-changes/spec.md) | A large file can be loaded again without duplicates | C2, F5 | done |
-| C13 | Load more than products | A file can also bring images, categories, markets and translations | C3, C5, C6, C7, F8 | planned |
+| C13 | [Load more than products](022-load-places/spec.md) | A file can also bring categories, markets and translations | C3, C5, C7 | done |
+| C14 | Load images | A file can bring images from web addresses | C6, C7, F8 | planned |
 | X1 | Product index | An edited product is updated in the index without a rebuild | C2, C3, C4, F16 | planned |
 | X2 | Full product rebuild | A rebuild of a large catalog finishes while shoppers read and staff edit | X1 | planned |
 | X3 | Search and filters | A shopper can search, filter, sort and page | X1, F9 | planned |

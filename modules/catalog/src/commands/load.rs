@@ -6,11 +6,16 @@ use ecomminux_kernel::command::{Command, CommandError, Database, Problems, Tempo
 use serde::Deserialize;
 use serde_json::Value;
 
-use super::{NewOption, PRODUCT, changed, finish, keep_attributes, options_of_type};
+use super::{
+    NewOption, OfferSetting, PRODUCT, SavedProduct, changed, finish, keep_attributes,
+    options_of_type,
+};
 use crate::api::EDIT;
+use crate::attribute::store as attributes;
+use crate::load::places::{LoadSpecial, Places};
 use crate::load::store::{self as keys, Owner};
 use crate::load::{LoadState, LoadVariant, Plan, is_source};
-use crate::product::{Found, Product, State, key};
+use crate::product::{Changes, Found, Product, State, key};
 use crate::store;
 
 /// Adds or changes one product of another program. It changes only what is given, and never takes away
@@ -34,11 +39,42 @@ pub struct LoadProduct {
     pub options: Option<Vec<NewOption>>,
     /// A new product needs at least one.
     pub variants: Option<Vec<LoadVariant>>,
+    /// Paths of categories, such as `["Clothes", "T-shirts"]`. The product is added where it is not yet.
+    pub categories: Option<Vec<Vec<String>>>,
+    /// Paths of categories that the product is taken out of.
+    pub not_in_categories: Option<Vec<Vec<String>>>,
+    /// Settings by the code of the market.
+    pub markets: Option<BTreeMap<String, OfferSetting>>,
+    pub channels: Option<BTreeMap<String, OfferSetting>>,
+    /// Values for markets, channels and languages.
+    pub special: Option<Vec<LoadSpecial>>,
     #[serde(skip)]
     pub(crate) fingerprint: [u8; 32],
 }
 
 impl LoadProduct {
+    /// Does it say more than what belongs to the product itself?
+    pub(crate) fn has_places(&self) -> bool {
+        self.categories.is_some()
+            || self.not_in_categories.is_some()
+            || self.markets.is_some()
+            || self.channels.is_some()
+            || self.special.is_some()
+    }
+
+    /// Nobody can change an attribute until the line is saved. It comes before the locks of the SKUs, as
+    /// in all commands.
+    async fn keep_attributes(&self, tx: &mut Tx, changes: &Changes) -> Result<(), CommandError> {
+        let special = self.special.iter().flatten();
+        if special
+            .filter_map(|one| one.attributes.as_ref())
+            .any(|all| !all.is_empty())
+        {
+            return attributes::keep(tx.db()).await;
+        }
+        keep_attributes(tx, changes).await
+    }
+
     /// In lower case, each once.
     fn skus(&self) -> Vec<String> {
         let variants = self.variants.iter().flatten();
@@ -78,19 +114,25 @@ impl Command for LoadProduct {
     async fn run(&self, tx: &mut Tx) -> Result<Loaded, CommandError> {
         let skus = self.skus();
         let owner = keys::owner(tx.db(), &self.source, &self.key, &skus).await?;
-        // Everything is locked in the same order as when a product is created or edited.
-        let mut before = Product::empty();
-        match &owner {
+        let id = match &owner {
             Owner::Others(others) => return Err(self.refuse_others(others)),
-            Owner::Known(id) | Owner::BySku(id) => {
-                store::lock(tx.db(), *id).await?;
-                keep_attributes(tx, &Plan::new(self, &before).changes).await?;
-                before = store::load(tx.db(), *id).await?;
-            }
-            Owner::New => {
-                keep_attributes(tx, &Plan::new(self, &before).changes).await?;
-                store::keep_skus(tx.db(), &skus).await?;
-            }
+            Owner::Known(id) | Owner::BySku(id) => Some(*id),
+            Owner::New => None,
+        };
+        let mut found = Found::default();
+        let places = Places::find(tx, self, id, &mut found).await?;
+        places.lock_categories(tx).await?;
+        // Everything else is locked in the same order as when a product is created or edited.
+        let mut before = Product::empty();
+        if let Some(id) = id {
+            store::lock(tx.db(), id).await?;
+            self.keep_attributes(tx, &Plan::new(self, &before).changes)
+                .await?;
+            before = store::load(tx.db(), id).await?;
+        } else {
+            self.keep_attributes(tx, &Plan::new(self, &before).changes)
+                .await?;
+            store::keep_skus(tx.db(), &skus).await?;
         }
         // Another caller may have been faster while this one waited. A known key never changes.
         if !matches!(owner, Owner::Known(_))
@@ -107,51 +149,75 @@ impl Command for LoadProduct {
         if owner == Owner::New && self.options.is_none() {
             plan.changes.options = options_of_type(tx, self.product_type).await?;
         }
-        let mut after = changed(tx, &before, &plan.changes)
-            .await
-            .map_err(|error| plan.name_fields(error))?;
-        let new_state = match after.state {
-            state if state == before.state => None,
-            State::Active => Some("activated"),
-            _ => Some("made_draft"),
-        };
-        if owner == Owner::New {
-            after.id = store::insert(tx.db(), &after).await?;
-            let saved = finish(tx, &before, after, "created").await?;
-            if let Some(action) = new_state {
-                tx.record(PRODUCT, saved.id, action);
-            }
-            keys::save(tx.db(), self, saved.id, saved.version).await?;
-            return Ok(Loaded {
-                result: LoadResult::Added,
-                id: saved.id,
-            });
-        }
-        if after == before {
-            keys::save(tx.db(), self, before.id, before.version).await?;
-            tx.nothing_to_record();
-            return Ok(Loaded {
-                result: LoadResult::Unchanged,
-                id: before.id,
-            });
-        }
-        let is_edited = Product {
-            state: before.state,
-            ..after.clone()
-        } != before;
-        after.version = before.version.check(before.version)?;
-        store::update(tx.db(), &before, &after).await?;
-        let action = new_state.filter(|_| !is_edited).unwrap_or("edited");
-        let saved = finish(tx, &before, after, action).await?;
-        if let Some(action) = new_state.filter(|_| is_edited) {
-            tx.record(PRODUCT, saved.id, action);
+        let after = changed(tx, &before, &plan.changes).await;
+        let after = with_problems(after.map_err(|error| plan.name_fields(error)), found)?;
+        let (saved, mut result) = save(tx, &before, after).await?;
+        if places.save(tx, saved.id).await? && result == LoadResult::Unchanged {
+            result = LoadResult::Changed;
         }
         keys::save(tx.db(), self, saved.id, saved.version).await?;
+        Places::check_saved(tx, self, saved.id).await?;
+        if result == LoadResult::Unchanged {
+            tx.nothing_to_record();
+        }
         Ok(Loaded {
-            result: LoadResult::Changed,
+            result,
             id: saved.id,
         })
     }
+}
+
+/// Names the mistakes of the product and of its places together.
+fn with_problems(
+    after: Result<Product, CommandError>,
+    places: Found,
+) -> Result<Product, CommandError> {
+    let of_places = places.into_problems();
+    let mut all = match after {
+        Ok(after) => return of_places.into_result().map(|()| after),
+        Err(CommandError::Invalid(problems)) => problems,
+        Err(error) => return Err(error),
+    };
+    for problem in of_places.iter() {
+        all.add(problem.field.clone(), problem.code, problem.message.clone());
+    }
+    Err(CommandError::Invalid(all))
+}
+
+/// Saves the product itself. `before` is empty for a new one.
+async fn save(
+    tx: &mut Tx,
+    before: &Product,
+    mut after: Product,
+) -> Result<(SavedProduct, LoadResult), CommandError> {
+    let new_state = match after.state {
+        state if state == before.state => None,
+        State::Active => Some("activated"),
+        _ => Some("made_draft"),
+    };
+    if before.id == 0 {
+        after.id = store::insert(tx.db(), &after).await?;
+        let saved = finish(tx, before, after, "created").await?;
+        if let Some(action) = new_state {
+            tx.record(PRODUCT, saved.id, action);
+        }
+        return Ok((saved, LoadResult::Added));
+    }
+    if after == *before {
+        return Ok((SavedProduct::of(before), LoadResult::Unchanged));
+    }
+    let is_edited = Product {
+        state: before.state,
+        ..after.clone()
+    } != *before;
+    after.version = before.version.check(before.version)?;
+    store::update(tx.db(), before, &after).await?;
+    let action = new_state.filter(|_| !is_edited).unwrap_or("edited");
+    let saved = finish(tx, before, after, action).await?;
+    if let Some(action) = new_state.filter(|_| is_edited) {
+        tx.record(PRODUCT, saved.id, action);
+    }
+    Ok((saved, LoadResult::Changed))
 }
 
 impl LoadProduct {

@@ -1500,3 +1500,133 @@ async fn loads_and_edits_do_not_lose_anything(db: PgPool) {
     // The last column: the name and the barcode are always from the same line.
     assert_eq!(counts, (all, all, all, saved, all));
 }
+
+/// SC-002 of loading places. The files say yes to some places, and staff change these and others.
+#[sqlx::test]
+async fn loads_and_staff_do_not_block_each_other(db: PgPool) {
+    const PRODUCTS: usize = 20;
+    let shop = Arc::new(shop(&db).await);
+    for name in ["A", "B", "C", "D"] {
+        shop.run::<AddCategory>(json!({"name": name}))
+            .await
+            .unwrap();
+    }
+    for (code, country) in [("eu", "FR"), ("us", "US")] {
+        let market = json!({"code": code, "name": code, "currency": "EUR", "countries": [country]});
+        shop.run::<AddMarket>(market).await.unwrap();
+    }
+    add_languages(&shop, &["en", "fr", "de"]).await;
+    let line = |n: usize, round: usize| {
+        json!({
+            "key": format!("k-{n}"), "name": "Mug", "variants": [{"sku": format!("s-{n}")}],
+            "categories": [["B"], ["A"]], "not_in_categories": [["C"]], "markets": {"eu": "yes"},
+            "special": [{"language": "fr", "name": format!("Tasse {round}")}],
+        })
+    };
+    let file: Vec<_> = (0..PRODUCTS).map(|n| line(n, 0)).collect();
+    assert_eq!(shop.load("erp", &file).await.1, [20, 0, 0, 0]);
+    let loads: Vec<_> = (0..5_u64)
+        .map(|worker| {
+            let shop = Arc::clone(&shop);
+            tokio::spawn(async move {
+                let mut state = worker + 1;
+                for round in 0..15 {
+                    let start = random(&mut state, PRODUCTS);
+                    let file = (0..15).map(|n| line((start + n) % PRODUCTS, round));
+                    let file: Vec<_> = file.collect();
+                    let (results, totals) = shop.load("erp", &file).await;
+                    assert_eq!(totals[3], 0, "{results:?}");
+                }
+            })
+        })
+        .collect();
+    let stop = Arc::new(AtomicBool::new(false));
+    // Each has products of its own for the places that no file names.
+    let staff: Vec<_> = (0..5_usize)
+        .map(|worker| {
+            let (shop, stop) = (Arc::clone(&shop), Arc::clone(&stop));
+            tokio::spawn(async move {
+                let mut state = worker as u64 + 100;
+                let mut last = HashMap::new();
+                while !stop.load(Ordering::Relaxed) {
+                    let product = worker + 1 + 5 * random(&mut state, PRODUCTS / 5);
+                    let is_on = random(&mut state, 2) == 0;
+                    let field = if is_on { "put" } else { "remove" };
+                    // Also the places of the files, for several products in any order.
+                    let mut all: Vec<_> = (1..=PRODUCTS).map(|id| id.to_string()).collect();
+                    all.rotate_left(random(&mut state, PRODUCTS));
+                    let category = (random(&mut state, 3) + 1).to_string();
+                    let place = json!({"id": category, field: all[..6]});
+                    shop.run::<PlaceProducts>(place).await.unwrap();
+                    let offer = json!({"market": "1", "products": all[..6], "offered": "no"});
+                    shop.run::<SetOffers>(offer).await.unwrap();
+
+                    let place = json!({"id": "4", field: [product.to_string()]});
+                    shop.run::<PlaceProducts>(place).await.unwrap();
+                    let offered = if is_on { "yes" } else { "default" };
+                    let offer = json!({"market": "2", "products": [product.to_string()], "offered": offered});
+                    shop.run::<SetOffers>(offer).await.unwrap();
+                    let address = format!("/products/{product}/special-values?language=de");
+                    let old = shop.get(&address).await["items"][0]["version"].clone();
+                    let name = if is_on { "Becher" } else { "" };
+                    let values = json!({"id": product.to_string(), "language": "de", "version": old, "name": name});
+                    shop.run::<SetSpecialValues>(values).await.unwrap();
+                    last.insert(product as i64, is_on);
+                }
+                last
+            })
+        })
+        .collect();
+    for load in loads {
+        load.await.unwrap();
+    }
+    stop.store(true, Ordering::Relaxed);
+    let state = async |sql: &'static str| -> Vec<i64> {
+        sqlx::query_scalar(sql).fetch_all(&db).await.unwrap()
+    };
+    let mut wanted = Vec::new();
+    for one in staff {
+        let last = one.await.unwrap();
+        wanted.extend(
+            last.into_iter()
+                .filter(|(_, is_on)| *is_on)
+                .map(|(id, _)| id),
+        );
+    }
+    wanted.sort_unstable();
+    for sql in [
+        "SELECT product_id FROM catalog.category_product WHERE category_id = 4 ORDER BY 1",
+        "SELECT product_id FROM catalog.market_product WHERE market_id = 2 AND offered ORDER BY 1",
+        "SELECT product_id FROM catalog.special_value WHERE language_id = 3 ORDER BY 1",
+    ] {
+        assert_eq!(state(sql).await, wanted, "{sql}");
+    }
+    // One more load brings everything of the file back.
+    shop.load("erp", &file).await;
+    let all: Vec<i64> = (1..=20).collect();
+    for (sql, expected) in [
+        (
+            "SELECT product_id FROM catalog.category_product WHERE category_id = 1 ORDER BY 1",
+            &all,
+        ),
+        (
+            "SELECT product_id FROM catalog.category_product WHERE category_id = 2 ORDER BY 1",
+            &all,
+        ),
+        (
+            "SELECT product_id FROM catalog.category_product WHERE category_id = 3 ORDER BY 1",
+            &vec![],
+        ),
+        (
+            "SELECT product_id FROM catalog.market_product WHERE market_id = 1 AND offered ORDER BY 1",
+            &all,
+        ),
+        (
+            "SELECT product_id FROM catalog.special_value WHERE name = 'Tasse 0' ORDER BY 1",
+            &all,
+        ),
+    ] {
+        assert_eq!(state(sql).await, *expected, "{sql}");
+    }
+    assert_eq!(shop.load("erp", &file).await.1, [0, 0, 20, 0]);
+}

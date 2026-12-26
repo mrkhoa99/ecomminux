@@ -39,6 +39,26 @@ curl -H "Authorization: Bearer $KEY" "http://127.0.0.1:4000/v1/catalog/products?
 
 All fields are in the [contract](../../specs/019-bulk-changes/contracts/http.md).
 
+## Categories, markets and translations
+
+A line can also say where the product belongs. The categories, markets, channels and languages must exist in the shop:
+
+```bash
+cat > places.jsonl <<'END'
+{"key": "A-1002", "categories": [["Kitchen", "Cups"]], "markets": {"eu": "yes"}, "special": [{"language": "fr", "name": "Tasse"}]}
+END
+curl -X POST http://127.0.0.1:4000/v1/catalog/sources/erp/products \
+  -H "Authorization: Bearer $KEY" -H "Content-Type: application/jsonl" --data-binary @places.jsonl
+```
+
+- **A category is a path** from the top of the tree. `["Kitchen", "Cups"]` is "Cups" inside "Kitchen".
+- **Products are only added to categories.** To take one out, send `"not_in_categories": [["Kitchen", "Cups"]]`.
+- **A setting of a market or channel** is `yes`, `no` or `default`.
+- **`special` has the values that are different** in a language, a market or a channel. Send an empty text to take one back.
+- **After you rename or move a category,** change the paths in the file. Until then, these lines are refused.
+
+All of these fields are in [their contract](../../specs/022-load-places/contracts/http.md).
+
 ## Good to know
 
 - **Always look for `end`.** Without it, the load was interrupted. Send the whole file again. This is always safe.
