@@ -866,9 +866,10 @@ async fn the_check_adds_less_than_a_millisecond(db: PgPool) {
     }
     let [without, with] = times.map(|mut times| {
         times.sort();
-        times[times.len() / 2]
+        // Not the middle: on a busy computer, it is mostly the wait for a processor.
+        times[times.len() / 10]
     });
-    println!("middle time without the check {without:?}, with it {with:?}");
+    println!("time without the check {without:?}, with it {with:?}");
     assert!(
         with < without + Duration::from_millis(1),
         "{without:?} {with:?}"
