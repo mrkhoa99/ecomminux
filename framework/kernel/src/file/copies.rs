@@ -1,14 +1,10 @@
 //! Smaller copies of images. They are files like all others, and belong to their original.
 
-use std::fmt;
-use std::pin::Pin;
-
 use serde::{Deserialize, Serialize};
 use sqlx::postgres::PgConnection;
 
 use super::{FileKind, KEEP_UNUSED, StoredFile};
 use crate::command::{CommandError, Database, Tx};
-use crate::job::Work;
 
 /// A smaller copy of an image, always as WebP.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -17,21 +13,6 @@ pub struct FileCopy {
     pub address: String,
     pub width: i32,
     pub height: i32,
-}
-
-/// What [`MakeCopies::make`] returns: the IDs of the new files.
-pub type Making<'a> = Pin<Box<dyn Future<Output = Result<Vec<i64>, CommandError>> + Send + 'a>>;
-
-/// Makes smaller images. The crate `ecomminux-files` does it, and jobs use it through
-/// [`Work::make_copies`].
-pub trait MakeCopies: fmt::Debug + Send + Sync {
-    fn make<'a>(
-        &'a self,
-        work: &'a Work,
-        kind: &'a FileKind,
-        file: i64,
-        widths: &'a [u32],
-    ) -> Making<'a>;
 }
 
 impl Tx {

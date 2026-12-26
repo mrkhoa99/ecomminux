@@ -59,6 +59,35 @@ curl -X POST http://127.0.0.1:4000/v1/catalog/sources/erp/products \
 
 All of these fields are in [their contract](../../specs/022-load-places/contracts/http.md).
 
+## Images
+
+A line can have addresses of photos on the web. The platform fetches them in the background, after the load:
+
+```bash
+cat > images.jsonl <<'END'
+{"key": "A-1001", "images": [{"address": "https://img.example.com/front.jpg", "text": "Front"}, {"address": "https://img.example.com/small.jpg", "linked_to": {"Size": ["S"]}}]}
+END
+curl -X POST http://127.0.0.1:4000/v1/catalog/sources/erp/products \
+  -H "Authorization: Bearer $KEY" -H "Content-Type: application/jsonl" --data-binary @images.jsonl
+```
+
+A few minutes later, ask which ones are not there, and why:
+
+```bash
+curl -H "Authorization: Bearer $KEY" "http://127.0.0.1:4000/v1/catalog/sources/erp/missing-images"
+```
+
+- **`images` is the complete list of your program.** A photo that is no longer in it is removed, when all others are there.
+  Photos that staff have added stay at their places.
+- **An address is fetched once.** When a photo changes, give it a new address, such as `front.jpg?v=2`.
+- **If a server does not answer,** the platform tries again for about 1.5 hours. After that, and after other failures, the
+  next load tries again.
+- **Only addresses on the public internet work.** If the photos are on a machine in your own network, the operator starts
+  the worker with its name: `ECOMMINUX_FETCH_FROM=erp.internal`. Everybody who can load products can then fetch images from
+  this machine.
+
+All fields are in [their contract](../../specs/023-load-images/contracts/http.md).
+
 ## Good to know
 
 - **Always look for `end`.** Without it, the load was interrupted. Send the whole file again. This is always safe.

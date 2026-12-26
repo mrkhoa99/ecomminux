@@ -12,7 +12,7 @@ use crate::commands::ImageChange;
 use crate::language::Languages;
 use crate::product::{Found, ProductOption};
 
-const MOST_IMAGES: usize = 100;
+pub(crate) const MOST_IMAGES: usize = 100;
 const LONGEST_TEXT: usize = 500;
 
 /// All images of a product, in their order. The first is the main image.

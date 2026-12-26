@@ -1,13 +1,14 @@
 use std::collections::{BTreeMap, HashMap};
 
-use ecomminux_kernel::api::Read;
+use ecomminux_kernel::api::{Page, PageRequest, Read};
 use ecomminux_kernel::command::{CommandError, Database, Version};
 use ecomminux_kernel::file::{File, FileCopy};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 use super::{ListedProduct, OneRecord};
 use crate::image::store::{self, by_id};
 use crate::image::{Image, Images};
+use crate::load::image_store::{self as loaded, MissingImage};
 
 #[derive(Serialize)]
 pub(crate) struct ShownImages {
@@ -85,6 +86,36 @@ pub(super) async fn images_of(
 
 pub(crate) async fn images_of_product(read: Read<OneRecord>) -> Result<ShownImages, CommandError> {
     images_of(&read.database, read.input.id, Texts::All).await
+}
+
+#[derive(Deserialize)]
+pub(crate) struct ListMissing {
+    source: String,
+    state: Option<MissingState>,
+}
+
+#[derive(Clone, Copy, Deserialize)]
+#[serde(rename_all = "snake_case")]
+enum MissingState {
+    Waiting,
+    Failed,
+    Removed,
+}
+
+/// The images that a source wants for its products, but that are not there.
+pub(crate) async fn list_missing_images(
+    read: Read<ListMissing>,
+    page: PageRequest,
+) -> Result<Page<MissingImage>, CommandError> {
+    let ListMissing { source, state } = read.input;
+    let state = state.map(|state| match state {
+        MissingState::Waiting => "waiting",
+        MissingState::Failed => "failed",
+        MissingState::Removed => "removed",
+    });
+    let (after, limit) = (page.after()?, page.one_more());
+    let list = loaded::missing(read.database.read(), &source, state, after, limit).await?;
+    Ok(Page::new(list, &page, |image| image.id))
 }
 
 /// How a list shows a product.

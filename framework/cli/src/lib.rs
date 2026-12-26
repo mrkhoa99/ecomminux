@@ -305,7 +305,8 @@ async fn start(
         // With its own connections, so that it never takes those of the requests.
         let mut worker = Worker::new(Database::new(database.clone(), &registry), &registry);
         if let Some(files) = &files {
-            worker = worker.with_images(Arc::new(files.clone()));
+            let files = files.clone().fetch_also_from(&args.fetch_from);
+            worker = worker.with_files(Arc::new(files));
         }
         let stopped = stopped.clone();
         servers.spawn(async move {

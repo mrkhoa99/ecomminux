@@ -45,6 +45,11 @@ pub(crate) struct RunArgs {
     #[command(flatten)]
     pub(crate) files: FilesArgs,
 
+    /// Machines that are not public, but from which jobs may fetch files: names or IP addresses, separated
+    /// by commas. Everybody who may load products can then fetch from them
+    #[arg(long, env = "ECOMMINUX_FETCH_FROM", value_delimiter = ',')]
+    pub(crate) fetch_from: Vec<String>,
+
     /// Public address, for the roles "server" and "all"
     #[arg(long, env = "ECOMMINUX_LISTEN", default_value = "127.0.0.1:4000")]
     pub(crate) listen: SocketAddr,

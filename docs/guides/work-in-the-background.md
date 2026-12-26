@@ -93,6 +93,8 @@ Start the project and add a person. The initials are there after about a second.
 - **Do outside work first, and `finish_with` last.** After a crash, a call to another service can happen twice. Send
   `work.id()` with it, which is the same in every attempt, so that the service can ignore the second one.
 - If another service does not answer, return `CommandError::Temporary(Temporary::Outside)`.
+- **To fetch a file from an address that somebody else has written,** use `work.fetch_file(...)`, and never an HTTP client
+  of your own. It never reaches machines inside the network of the shop.
 - **Put IDs in a job,** and not names, addresses or passwords. A job that fails is kept. It should load the current data anyway.
 - **Do not change `NAME`,** or its waiting jobs are lost. A new field needs `#[serde(default)]`, because old jobs do not have it.
 - Work that keeps the processor busy, such as making an image smaller, belongs in `tokio::task::spawn_blocking`.

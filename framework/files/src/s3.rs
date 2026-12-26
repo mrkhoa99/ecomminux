@@ -113,7 +113,7 @@ impl S3 {
     reason = "it has no post-quantum encryption, but the connection to PostgreSQL uses it too, and a \
               second library for encryption would be large. Change both together"
 )]
-fn use_ring() {
+pub(crate) fn use_ring() {
     let _ = rustls::crypto::ring::default_provider().install_default();
 }
 

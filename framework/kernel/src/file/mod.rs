@@ -5,15 +5,17 @@
 mod copies;
 mod kind;
 mod steps;
+mod work;
 
 use serde::Serialize;
 use sqlx::types::Json;
 
 use crate::command::{CommandError, Database, Problems, Tx};
 
-pub use copies::{FileCopy, MakeCopies, Making};
+pub use copies::FileCopy;
 pub use kind::{Accept, FileKind, FileType, LARGEST_FILE, MB};
 pub use steps::{KEEP_UNUSED, StoredFile, Unfinished, Unused};
+pub use work::{Doing, FetchFailure, Fetched, FileWork};
 
 /// A file, for the answers of a module.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
@@ -97,6 +99,19 @@ impl Tx {
             problems.add(field, "not_found", message);
             CommandError::Invalid(problems)
         })
+    }
+
+    /// The one of `among` that has exactly the same bytes as `id`.
+    pub async fn same_file(&mut self, id: i64, among: &[i64]) -> Result<Option<i64>, CommandError> {
+        let same = sqlx::query_scalar(
+            "SELECT o.id FROM kernel.file n JOIN kernel.file o USING (fingerprint, size)
+             WHERE n.id = $1 AND o.id = ANY ($2) AND o.id <> n.id ORDER BY o.id LIMIT 1",
+        )
+        .bind(id)
+        .bind(among)
+        .fetch_optional(self.db())
+        .await?;
+        Ok(same)
     }
 
     /// Ends one use of a file. After the last one, the file can still be read for a day, because a page

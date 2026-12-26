@@ -26,6 +26,7 @@ use ecomminux_kernel::job::JobKind;
 use ecomminux_kernel::{Migrator, Module};
 
 use image::copies::{FollowImages, MakeCopies, MakeOldCopies};
+use load::images::FetchImage;
 
 /// The module, for the list in `main`.
 pub struct Catalog;
@@ -50,7 +51,11 @@ impl Module for Catalog {
         vec![Accept::public(api::PRODUCT_IMAGE)]
     }
     fn jobs(&self) -> Vec<JobKind> {
-        vec![JobKind::of::<MakeCopies>(), JobKind::of::<MakeOldCopies>()]
+        vec![
+            JobKind::of::<MakeCopies>(),
+            JobKind::of::<MakeOldCopies>(),
+            JobKind::of::<FetchImage>(),
+        ]
     }
     fn followers(&self) -> Vec<Follower> {
         vec![Follower::of::<FollowImages>()]

@@ -110,7 +110,7 @@ async fn start_next(
         };
         let attempt = Attempt {
             database: worker.database.clone(),
-            work: job.work(&place.kind, &worker.database, worker.images.clone()),
+            work: job.work(&place.kind, &worker.database, worker.files.clone()),
             kind: place.kind,
             id: job.id,
             attempts: job.attempts,

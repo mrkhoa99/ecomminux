@@ -82,6 +82,7 @@ A project whose modules accept files does not start without `ECOMMINUX_FILES`:
 |---|---|---|
 | `ECOMMINUX_FILES` | `/var/lib/ecomminux/files` | `s3://bucket/folder` |
 | `ECOMMINUX_FILES_ENDPOINT` | - | Only if it is not Amazon, such as `https://<account>.r2.cloudflarestorage.com` |
+| `ECOMMINUX_FETCH_FROM` | Machines in your own network from which [products get their images](load-products.md#images). Usually empty | the same |
 | `AWS_REGION`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` | - | From your provider |
 | Good for | One server | One or more servers |
 
