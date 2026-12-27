@@ -190,8 +190,10 @@ async fn a_visitor_gets_names_and_images(db: PgPool) {
     let image = |text: &str| json!({"address": address, "width": 800, "height": 600, "copies": [], "text": text});
     let expected = |name: &str, text: &str| {
         json!({"items": [
-            {"id": lamp.to_string(), "name": "Lamp", "image": null},
-            {"id": sofa.to_string(), "name": name, "image": image(text)},
+            {"id": lamp.to_string(), "name": "Lamp", "image": null, "price": null,
+                "price_varies": false},
+            {"id": sofa.to_string(), "name": name, "image": image(text), "price": null,
+                "price_varies": false},
         ], "next": null})
     };
     for (more, name, text) in [

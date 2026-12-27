@@ -5,6 +5,7 @@ mod count;
 mod filter;
 mod index;
 mod list;
+mod price;
 mod queries;
 mod tags;
 mod wanted;
@@ -24,7 +25,7 @@ impl Module for Search {
         "search"
     }
     fn needs(&self) -> &'static [&'static str] {
-        &["catalog"]
+        &["catalog", "pricing"]
     }
     fn permissions(&self) -> &'static [Permission] {
         &[INDEX]

@@ -38,7 +38,7 @@ A price of a list counts from the latest of its `since`, the `since` of the list
 
 | Kind | ID | Action |
 |---|---|---|
-| `pricing.price_list` | the list | `created`, `edited`, `prices_changed` |
+| `pricing.price_list` | the list | `created`, `edited`, `prices_changed`. Since P4 also `period_changed` |
 | `pricing.variant` | the variant | `list_price_changed` |
 
 A new period changes the price of every variant of the list, but there is only the entry of the list. A follower must also look at the start and end, because nothing is written when they come.

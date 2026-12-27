@@ -67,6 +67,7 @@ async fn ask(database: &Database, n: usize) {
     let name = format!("answer:{n}");
     let body = database.cached(&name, || async {
         Ok(Answer {
+            good_for: None,
             body: vec![7; 5000],
             tags: vec![
                 format!("tag:{}", n / 10),

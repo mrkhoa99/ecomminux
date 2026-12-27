@@ -1,13 +1,16 @@
 //! Random edits of a shop.
 
 use std::collections::BTreeSet;
+use std::time::{Duration, SystemTime};
 
 use catalog::api::{
     AddAttribute, AddCategory, AddChannel, AddLanguage, AddMarket, CreateProduct, DeleteCategory,
     EditAttribute, EditCategory, EditMarket, EditProduct, MoveCategory, PlaceProducts,
     RemoveLanguage, SetOffers, SetProductState, SetSpecialValues,
 };
+use ecomminux_kernel::api::Time;
 use ecomminux_kernel::command::{Command, CommandError};
+use pricing::api::{AddPriceList, EditPriceList, SetBasePrices, SetListPrices};
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
 use sqlx::postgres::PgPool;
@@ -36,7 +39,7 @@ pub(crate) async fn change_something(shop: &Shop, random: &mut Random) -> bool {
     let of = |table: &str, id: &str| {
         format!("SELECT version::text FROM catalog.{table} WHERE id = {id}")
     };
-    match random.below(20) {
+    match random.below(24) {
         0..=2 => {
             let sku = random.below(1 << 40).to_string();
             let small = json!({"sku": sku, "values": {"Size": "S"}, "attributes": {"wide": "1"}});
@@ -142,8 +145,70 @@ pub(crate) async fn change_something(shop: &Shop, random: &mut Random) -> bool {
             }
             change::<PlaceProducts>(shop, json).await
         }
-        _ => change_the_shop(shop, random).await,
+        19 => change_the_shop(shop, random).await,
+        _ => change_prices(shop, random).await,
     }
+}
+
+/// A base price, or something about a price list. Both markets have the euro.
+async fn change_prices(shop: &Shop, random: &mut Random) -> bool {
+    let id = random.id(PRODUCTS * 2);
+    let sql = format!("SELECT id::text FROM catalog.variant ORDER BY id OFFSET {id} LIMIT 1");
+    let Some(variant) = version(shop, sql).await else {
+        return false;
+    };
+    let amount = random.below(9).to_string();
+    let price = (!random.chance(4)).then(|| json!({"amount": amount, "currency": "EUR"}));
+    let list = random.id(3);
+    let mut one = json!({"variant": variant, "price": price});
+    match random.below(5) {
+        0..=1 => {
+            let market = random.id(2);
+            let sql = "SELECT version::text FROM pricing.base_price WHERE variant_id =";
+            let sql = format!("{sql} {variant} AND market_id = {market}");
+            one["version"] = json!(version(shop, sql).await);
+            change::<SetBasePrices>(shop, json!({"market": market, "prices": [one]})).await
+        }
+        2..=3 => {
+            let pieces = if random.chance(4) { 5 } else { 1 };
+            let sql = "SELECT version::text FROM pricing.list_price WHERE variant_id =";
+            let sql = format!("{sql} {variant} AND list_id = {list} AND quantity = {pieces}");
+            one["version"] = json!(version(shop, sql).await);
+            one["quantity"] = json!(pieces);
+            change::<SetListPrices>(shop, json!({"id": list, "prices": [one]})).await
+        }
+        _ => {
+            // Not soon, because the tests compare what they read at different moments.
+            let hour = |hours: u64| SystemTime::now() + Duration::from_secs(3600 * hours);
+            let past = SystemTime::now() - Duration::from_secs(1);
+            let start = match random.below(4) {
+                0 => None,
+                1..=2 => Some(past),
+                _ => Some(hour(random.below(50) + 1)),
+            };
+            let end = random.chance(2).then(|| hour(random.below(50) + 52));
+            edit_period(shop, &list, start, end).await
+        }
+    }
+}
+
+/// Adds the list if it is not there.
+pub(crate) async fn edit_period(
+    shop: &Shop,
+    list: &str,
+    start: Option<SystemTime>,
+    end: Option<SystemTime>,
+) -> bool {
+    let sql = format!("SELECT version::text FROM pricing.price_list WHERE id = {list}");
+    let version = version(shop, sql).await;
+    let mut json = json!({"name": "Sale", "starts_at": start.map(Time), "ends_at": end.map(Time)});
+    if version.is_none() {
+        json["market"] = json!(list.parse::<u8>().unwrap().min(2).to_string());
+        return change::<AddPriceList>(shop, json).await;
+    }
+    json["id"] = json!(list);
+    json["version"] = json!(version);
+    change::<EditPriceList>(shop, json).await
 }
 
 /// Something that concerns many products.

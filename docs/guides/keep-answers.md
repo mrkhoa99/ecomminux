@@ -30,6 +30,8 @@ If the command is saved, the answer is gone on every copy of the program within 
 - The endpoint is public, and the function does not get the caller, because everybody gets the same answer.
 - Each address with its fields has its own answer. Errors are not kept.
 - An answer without any tag is an error, because nobody could ever clear it.
+- If time alone changes the answer, such as a price until midnight, call `read.good_for(time)` with the time that is left. Calculate it with
+  the clock of the database.
 - Browsers may keep the answer too, but ask each time whether it is still right. The platform does this with an `ETag`.
 
 ## Choose good tags
@@ -55,6 +57,7 @@ let body = read.database.cached("people.count", || async {
     Ok(Answer {
         body: count.to_string().into_bytes(),
         tags: vec!["people.people".to_owned()],
+        good_for: None,
     })
 }).await?;
 ```
@@ -70,8 +73,7 @@ somebody else.
 - Tags are for the whole project, so begin them with your module: `people.person:12`.
 - Clear the tag in the command that changes what the answer is made from. If the answer is read from an
   [index](keep-an-index.md), that is the command that writes the index, not the one that edits the product.
-- No answer is given for longer than 10 minutes, even if nobody clears it. So an answer that changes with time alone, such as a price until
-  midnight, cannot be kept yet.
+- No answer is given for longer than 10 minutes, even if nobody clears it.
 
 ## For operators
 

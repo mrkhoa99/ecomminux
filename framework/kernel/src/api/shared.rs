@@ -1,6 +1,7 @@
 //! Reads whose answers are kept, and given to everybody who asks the same.
 
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::time::Duration;
 
 use serde::Serialize;
 use serde::de::DeserializeOwned;
@@ -15,17 +16,34 @@ use crate::command::{CommandError, Database};
 pub struct SharedRead<I> {
     pub database: Database,
     pub input: I,
-    tags: Tags,
+    notes: Notes,
 }
 
-type Tags = Arc<Mutex<Vec<String>>>;
+/// What an answer says about itself while it is made.
+type Notes = Arc<Mutex<Note>>;
+
+#[derive(Default)]
+struct Note {
+    tags: Vec<String>,
+    good_for: Option<Duration>,
+}
 
 impl<I> SharedRead<I> {
     /// The answer is made again after a command has cleared this tag, see
     /// [`Tx::clear`](crate::command::Tx::clear). An answer that depends on nothing is an error.
     pub fn depends_on(&self, tag: impl Into<String>) {
-        let mut tags = self.tags.lock().unwrap_or_else(PoisonError::into_inner);
-        tags.push(tag.into());
+        self.note().tags.push(tag.into());
+    }
+
+    /// The answer is right only for this time from now on, such as a price until midnight. The shortest time counts.
+    /// Without a call, it is right until a tag is cleared.
+    pub fn good_for(&self, time: Duration) {
+        let mut note = self.note();
+        note.good_for = Some(note.good_for.map_or(time, |other| other.min(time)));
+    }
+
+    fn note(&self) -> MutexGuard<'_, Note> {
+        self.notes.lock().unwrap_or_else(PoisonError::into_inner)
     }
 }
 
@@ -43,8 +61,8 @@ impl Endpoint {
         let run = move |request: Request| {
             let read = Arc::clone(&read);
             async move {
-                kept(request, |request, tags| async move {
-                    let output = read(shared(request, tags)?).await?;
+                kept(request, |request, notes| async move {
+                    let output = read(shared(request, notes)?).await?;
                     output::write(&output)
                 })
                 .await
@@ -66,10 +84,10 @@ impl Endpoint {
         let run = move |request: Request| {
             let read = Arc::clone(&read);
             async move {
-                kept(request, |mut request, tags| async move {
+                kept(request, |mut request, notes| async move {
                     let opened = List::open(address, &mut request.input);
                     let (list, page) = opened.map_err(CommandError::Invalid)?;
-                    let mut page = read(shared(request, tags)?, page).await?;
+                    let mut page = read(shared(request, notes)?, page).await?;
                     page.next = page.next.map(|place| list.write(&place));
                     output::write(&page)
                 })
@@ -83,7 +101,7 @@ impl Endpoint {
 /// Gives the kept answer, or makes it. Its name is the whole address with all fields.
 async fn kept<F>(
     request: Request,
-    make: impl FnOnce(Request, Tags) -> F + Send,
+    make: impl FnOnce(Request, Notes) -> F + Send,
 ) -> Result<Reply, CommandError>
 where
     F: Future<Output = Result<Vec<u8>, CommandError>> + Send,
@@ -92,14 +110,19 @@ where
     let name = serde_json::json!([&*address, request.input.address]).to_string();
     let database = request.database.clone();
     let body = database.cached(&name, || async {
-        let tags = Tags::default();
-        let body = make(request, Arc::clone(&tags)).await?;
-        let tags = std::mem::take(&mut *tags.lock().unwrap_or_else(PoisonError::into_inner));
+        let notes = Notes::default();
+        let body = make(request, Arc::clone(&notes)).await?;
+        let note = std::mem::take(&mut *notes.lock().unwrap_or_else(PoisonError::into_inner));
+        let Note { tags, good_for } = note;
         if tags.is_empty() {
             let text = format!("{address} does not say what its answer depends on");
             return Err(CommandError::internal(text));
         }
-        Ok(Answer { body, tags })
+        Ok(Answer {
+            body,
+            tags,
+            good_for,
+        })
     });
     Ok(Reply {
         body: body.await?,
@@ -110,11 +133,11 @@ where
 
 fn shared<I: DeserializeOwned>(
     request: Request,
-    tags: Tags,
+    notes: Notes,
 ) -> Result<SharedRead<I>, CommandError> {
     Ok(SharedRead {
         input: request.input.read().map_err(CommandError::Invalid)?,
         database: request.database,
-        tags,
+        notes,
     })
 }

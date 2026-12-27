@@ -103,6 +103,7 @@ async fn load(database: &Database, id: i64) -> Result<Answer, CommandError> {
         .fetch_one(database.read())
         .await?;
     Ok(Answer {
+        good_for: None,
         body: number.into_bytes(),
         tags: vec![format!("thing:{id}")],
     })
@@ -215,6 +216,7 @@ async fn an_answer_can_have_many_tags(db: PgPool) {
     let get = |name: &'static str, tags: &[&str]| {
         let tags = tags.iter().map(|tag| (*tag).to_owned()).collect();
         let answer = Answer {
+            good_for: None,
             body: name.into(),
             tags,
         };
@@ -337,6 +339,7 @@ async fn many_requests_make_an_answer_once(db: PgPool) {
                 made.fetch_add(1, Ordering::SeqCst);
                 sleep(Duration::from_millis(100)).await;
                 answer.map(|length| Answer {
+                    good_for: None,
                     body: vec![7; length],
                     tags: vec!["slow".to_owned()],
                 })
@@ -397,6 +400,7 @@ async fn the_oldest_answers_make_room(db: PgPool) {
         let body = copy.database.cached(&name, || async {
             made.fetch_add(1, Ordering::SeqCst);
             Ok(Answer {
+                good_for: None,
                 body: vec![7; 90_000],
                 tags: vec!["all".to_owned()],
             })
@@ -519,6 +523,7 @@ async fn one_failure_does_not_stop_the_cache(db: PgPool) {
                     return Err(CommandError::Conflict("as the test wants"));
                 }
                 Ok(Answer {
+                    good_for: None,
                     body: vec![7],
                     tags: Vec::new(),
                 })
@@ -555,6 +560,7 @@ async fn constant_clears_do_not_make_a_queue(db: PgPool) {
                 let body = copy.database.cached("busy", || async {
                     sleep(Duration::from_millis(takes)).await;
                     Ok(Answer {
+                        good_for: None,
                         body: vec![7],
                         tags: vec!["busy".to_owned()],
                     })

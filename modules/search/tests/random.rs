@@ -7,9 +7,11 @@ mod support;
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
+use std::time::{Duration, SystemTime};
 
 use ecomminux_kernel::command::Database;
 use ecomminux_worker::Worker;
+use pricing::api::current_prices;
 use serde_json::Value;
 use sqlx::postgres::PgPool;
 use support::edits::{allow_rebuild, change_something, start};
@@ -24,7 +26,7 @@ async fn random_changes(db: PgPool, seed: u64) {
     let mut largest = 0;
     for _ in 0..8 {
         let mut accepted = 0;
-        while accepted < 80 {
+        while accepted < 110 {
             accepted += u32::from(change_something(&shop, &mut random).await);
             if random.chance(8) {
                 indexer.step().await.unwrap();
@@ -123,6 +125,55 @@ async fn compare_with_the_catalog(shop: &Shop) {
         assert_eq!(direct, shown, "{id}");
     }
     assert!(count > 3, "{count}");
+    compare_with_the_prices(shop).await;
+}
+
+/// Now and later, each variant has the price that `pricing` says, and the product the lowest of them.
+async fn compare_with_the_prices(shop: &Shop) {
+    let variants = shop
+        .texts("SELECT DISTINCT id::text FROM search.variant")
+        .await;
+    let asked: Vec<_> = variants.iter().map(|id| (id.parse().unwrap(), 1)).collect();
+    let mut priced = 0;
+    for market in [1, 2] {
+        for hours in [0, 10, 30, 60, 200] {
+            // The lists begin and end at full hours after an edit, and this is between them.
+            let at = SystemTime::now() + Duration::from_secs(hours * 3600 + 1800);
+            let found = current_prices(shop.database.read(), market, &asked, Some(at)).await;
+            for ((variant, _), price) in asked.iter().zip(found.unwrap()) {
+                let price = price.map_or(-1, |own| own.price.micros());
+                let at = SystemTime::UNIX_EPOCH.elapsed().unwrap().as_secs() + hours * 3600 + 1800;
+                let sql = format!(
+                    "SELECT coalesce((SELECT micros FROM search.variant_price
+                         JOIN kernel.index_state USING (slot)
+                         WHERE variant_id = {variant} AND market_id = {market}
+                             AND starts_at <= to_timestamp({at}) AND ends_at > to_timestamp({at})), -1)"
+                );
+                let is_there = format!(
+                    "SELECT count(*) FROM search.variant v JOIN kernel.index_state USING (slot)
+                     JOIN search.price USING (slot, product_id)
+                     WHERE v.id = {variant} AND market_id = {market}"
+                );
+                if shop.number(&is_there).await > 0 {
+                    assert_eq!(shop.number(&sql).await, price, "{variant}, {hours} hours");
+                    priced += u32::from(price >= 0);
+                }
+            }
+            let at = SystemTime::UNIX_EPOCH.elapsed().unwrap().as_secs() + hours * 3600 + 1800;
+            let wrong = format!(
+                "SELECT count(*) FROM search.price p JOIN kernel.index_state USING (slot),
+                     LATERAL (SELECT min(micros) AS low, max(micros) AS high
+                         FROM search.variant_price v
+                         WHERE v.slot = p.slot AND v.product_id = p.product_id
+                             AND v.market_id = p.market_id AND v.starts_at <= to_timestamp({at})
+                             AND v.ends_at > to_timestamp({at})) v
+                 WHERE p.starts_at <= to_timestamp({at}) AND p.ends_at > to_timestamp({at})
+                     AND (p.micros, p.highest) IS DISTINCT FROM (low, high)"
+            );
+            assert_eq!(shop.number(&wrong).await, 0, "{hours} hours");
+        }
+    }
+    assert!(priced > 10, "{priced}");
 }
 
 /// Several people change the shop, and the worker follows them. It is replaced now and then.

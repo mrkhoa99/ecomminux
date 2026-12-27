@@ -6,11 +6,13 @@
 mod support;
 
 use std::sync::Arc;
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime};
 
 use catalog::api::{AddChannel, EditCategory, EditProduct};
+use ecomminux_kernel::api::Time;
 use ecomminux_kernel::command::Database;
 use ecomminux_worker::Worker;
+use pricing::api::EditPriceList;
 use serde_json::json;
 use sqlx::postgres::PgPool;
 use support::{Shop, TEST, shop, work};
@@ -229,11 +231,25 @@ const FOR_SHOPPERS: &str = "
     INSERT INTO catalog.category_product SELECT 500, n, n FROM generate_series(1, COUNT) n;
     ANALYZE;";
 
+/// Each variant has a price in both markets, from 5 to 505. One product of 50 has none. The first of two lists is a sale in
+/// a week, and the second one is a running sale. Each has one product of 20.
+const PRICES: &str = "
+    INSERT INTO pricing.base_price (variant_id, market_id, micros, currency, since)
+    SELECT v.id, m.id, (5 + product_id * 7919 % 50000 / 100.0 + v.id % 3) * 1000000, m.currency, now()
+    FROM catalog.variant v, catalog.market m WHERE product_id % 50 > 0;
+    INSERT INTO pricing.price_list (market_id, name, starts_at, ends_at, since) VALUES
+        (1, 'Later', now() + interval '7 days', now() + interval '9 days', now()),
+        (1, 'Now', now() - interval '1 day', now() + interval '3 days', now());
+    INSERT INTO pricing.list_price (list_id, variant_id, quantity, micros, currency, since)
+    SELECT l.id, v.id, 1, 4000000 + v.id % 1000 * 1000, 'EUR', now()
+    FROM catalog.variant v, pricing.price_list l WHERE product_id % 20 = l.id;
+    ANALYZE;";
+
 /// An open shop with its index, and how many products it has.
 async fn for_shoppers(db: &PgPool) -> (Shop, String) {
     let shop = shop(db).await;
     let count = std::env::var("ECOMMINUX_TEST_PRODUCTS").unwrap_or("200000".to_owned());
-    shop.sql(&(PRODUCTS.to_owned() + FOR_SHOPPERS).replace("COUNT", &count))
+    shop.sql(&(PRODUCTS.to_owned() + FOR_SHOPPERS + PRICES).replace("COUNT", &count))
         .await;
     let mut indexer = shop.indexer().await;
     println!("{count} products: {:?}", work(&mut indexer).await);
@@ -292,6 +308,55 @@ async fn lists_are_fast(db: PgPool) {
             true,
             "a word with filters",
             "&words=red&attributes=a1:c4;a2:..500",
+        ),
+        (true, "the lowest price", "&sort=lowest_price"),
+        (true, "the highest price", "&sort=highest_price"),
+        (
+            true,
+            "a small category by price",
+            "&category=7&sort=lowest_price",
+        ),
+        (
+            true,
+            "a category with half, by price",
+            "&category=1&sort=lowest_price",
+        ),
+        (
+            true,
+            "a rare word by price",
+            "&words=word77&sort=lowest_price",
+        ),
+        (true, "a range of prices", "&price=100..200"),
+        (
+            true,
+            "a range by price",
+            "&price=100..200&sort=lowest_price",
+        ),
+        (
+            true,
+            "a range by the highest price",
+            "&price=100..200&sort=highest_price",
+        ),
+        (
+            true,
+            "a range and a size in a category",
+            "&category=1&price=20..50&options=Size:M&sort=lowest_price",
+        ),
+        (
+            false,
+            "a size by price",
+            "&options=Size:M&sort=lowest_price",
+        ),
+        (false, "a price that nothing has", "&price=9000.."),
+        (
+            false,
+            "the same by price, in the largest category",
+            "&category=500&price=9000..&options=Size:S,M,L&sort=highest_price",
+        ),
+        (
+            false,
+            "a number that nothing has, by price",
+            "&attributes=a2:5000..&sort=lowest_price",
         ),
         (false, "a choice that nothing has", "&attributes=a1:zero"),
         (false, "a number that nothing has", "&attributes=a2:5000.."),
@@ -388,6 +453,12 @@ async fn counts_are_fast(db: PgPool) {
             "and four filters",
             "&category=600&attributes=a1:c40,c80;a2:10..900;a4:true&options=Size:M",
         ),
+        (true, "and a price", "&category=600&price=20..200"),
+        (
+            false,
+            "everything with a price and a size",
+            "&price=20..200&options=Size:M",
+        ),
         (true, "a rare word", "&words=word77"),
         (true, "nothing", "&words=nothing"),
         (false, "a common word", "&words=red"),
@@ -430,6 +501,27 @@ async fn counts_are_fast(db: PgPool) {
         assert!(most < Duration::from_millis(300), "SC-001");
         assert!(slowest < Duration::from_secs(3), "SC-002");
     }
+}
+
+/// SC-004 of the prices.
+#[sqlx::test]
+#[ignore = "a measurement"]
+async fn a_price_list_is_soon_in_the_index(db: PgPool) {
+    let shop = shop(&db).await;
+    let sql = PRODUCTS.to_owned() + FOR_SHOPPERS + PRICES;
+    // 3,334 products with 3 variants.
+    let sql = sql.replace("product_id % 20 = l.id", "product_id % 6 = l.id");
+    shop.sql(&sql.replace("COUNT", "20000")).await;
+    let mut indexer = shop.indexer().await;
+    work(&mut indexer).await;
+    let count = shop.number("SELECT count(*) FROM pricing.list_price WHERE list_id = 1");
+    assert!(count.await > 9_990);
+    let starts = SystemTime::now() + Duration::from_secs(3600);
+    let edit = json!({"id": "1", "version": "1", "name": "Later", "starts_at": Time(starts)});
+    shop.run::<EditPriceList>(edit).await.unwrap();
+    let time = work(&mut indexer).await;
+    println!("another period for 10,000 prices: {time:?}");
+    assert!(time < Duration::from_secs(30), "SC-004");
 }
 
 /// SC-002 of the response cache.

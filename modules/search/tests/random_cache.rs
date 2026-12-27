@@ -6,7 +6,7 @@
 mod support;
 
 use std::collections::HashMap;
-use std::time::Duration;
+use std::time::{Duration, SystemTime};
 
 use catalog::api::{
     AddAttribute, AddChannel, EditAttribute, EditChannel, EditLanguage, EditMarket, EditProduct,
@@ -15,7 +15,8 @@ use catalog::api::{
 use serde_json::json;
 use sqlx::postgres::PgPool;
 use support::edits::{
-    CATEGORIES, CODES, PRODUCTS, allow_rebuild, change, change_something, start, version,
+    CATEGORIES, CODES, PRODUCTS, allow_rebuild, change, change_something, edit_period, start,
+    version,
 };
 use support::{Random, Shop, photo, work};
 
@@ -44,9 +45,15 @@ fn random_page(random: &mut Random) -> String {
     if random.chance(4) {
         page += &format!("&attributes=material:{}", random.one_of(&["oak", "steel"]));
     }
+    if random.chance(4) {
+        page += &format!("&price={}", random.one_of(&["..3", "4..", "2..6", "0"]));
+    }
     if what == "products" {
         if random.chance(3) {
-            page += &format!("&sort={}", random.one_of(&["name", "newest"]));
+            page += &format!(
+                "&sort={}",
+                random.one_of(&["name", "newest", "lowest_price", "highest_price"])
+            );
         }
         if random.chance(2) {
             page += &format!("&limit={}", random.id(4));
@@ -60,7 +67,15 @@ async fn change_what_is_live(shop: &Shop, random: &mut Random, photos: &[i64]) -
     let of = |table: &str, id: &str| {
         format!("SELECT version::text FROM catalog.{table} WHERE id = {id}")
     };
-    match random.below(9) {
+    match random.below(11) {
+        9..=10 => {
+            // It begins or ends while the pages are read.
+            let soon =
+                |random: &mut Random| SystemTime::now() + Duration::from_millis(random.below(4000));
+            let start = soon(random);
+            let end = random.chance(2).then(|| start + Duration::from_secs(1));
+            edit_period(shop, &random.id(3), Some(start), end).await
+        }
         0..=1 => {
             let id = random.id(PRODUCTS);
             let sql = format!("SELECT images_version::text FROM catalog.product WHERE id = {id}");
@@ -193,8 +208,14 @@ async fn random_edits(db: PgPool, seed: u64) {
         work(&mut indexer).await;
         tokio::time::sleep(Duration::from_secs(1)).await;
         for (page, first) in pages.iter().zip(first) {
-            let (answer, was_kept) = cached.get(page).await;
-            let new = shop.get(None, page).await;
+            let (mut answer, mut was_kept) = cached.get(page).await;
+            let mut new = shop.get(None, page).await;
+            if answer != new {
+                // A price list may have begun just now, and a kept page can be a second old.
+                tokio::time::sleep(Duration::from_secs(1)).await;
+                (answer, was_kept) = cached.get(page).await;
+                new = shop.get(None, page).await;
+            }
             assert_eq!(answer, new, "seed {seed}, {page}, kept: {was_kept}");
             if first.0 == 200 {
                 *(if was_kept { &mut kept } else { &mut made }) += 1;

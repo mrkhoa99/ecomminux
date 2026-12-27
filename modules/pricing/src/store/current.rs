@@ -3,6 +3,7 @@ use ecomminux_kernel::money::{Currency, UnitPrice};
 use sqlx::postgres::PgExecutor;
 
 use crate::current::Candidate;
+use crate::periods::Offer;
 
 /// Every price of these variants that counts at a moment, for up to this many pieces. Without a moment, now.
 pub(crate) async fn candidates(
@@ -39,6 +40,35 @@ pub(crate) async fn candidates(
         began,
     };
     Ok(rows.into_iter().map(candidate).collect())
+}
+
+/// A variant and a market, with a price there.
+pub(crate) type Own = ((i64, i64), Offer);
+
+/// Every price for one piece that counts now or later, in all markets.
+pub(crate) async fn offers(
+    db: impl PgExecutor<'_>,
+    variants: &[i64],
+) -> Result<Vec<Own>, CommandError> {
+    // The clock is read after the snapshot, as in `candidates`.
+    let sql = "WITH clock AS MATERIALIZED (SELECT clock_timestamp() AS at)
+         SELECT variant_id, market_id, micros, currency, NULL::bigint, NULL::bigint
+         FROM pricing.base_price WHERE variant_id = ANY($1)
+         UNION ALL
+         SELECT p.variant_id, l.market_id, p.micros, p.currency,
+             CASE WHEN l.starts_at > clock.at
+                 THEN (extract(epoch FROM l.starts_at) * 1000000)::bigint END,
+             (extract(epoch FROM l.ends_at) * 1000000)::bigint
+         FROM clock, pricing.list_price p JOIN pricing.price_list l ON l.id = p.list_id
+         WHERE p.variant_id = ANY($1) AND p.quantity = 1 AND l.starts_at IS NOT NULL
+             AND (l.ends_at IS NULL OR l.ends_at > clock.at)";
+    type Row = (i64, i64, i64, Currency, Option<i64>, Option<i64>);
+    let rows: Vec<Row> = sqlx::query_as(sql).bind(variants).fetch_all(db).await?;
+    let offer = |(variant, market, micros, currency, from, until): Row| {
+        let price = UnitPrice::from_micros(micros, currency);
+        ((variant, market), Offer { price, from, until })
+    };
+    Ok(rows.into_iter().map(offer).collect())
 }
 
 /// The lowest price for one piece, in millionths, in the 30 days before a moment. In the order of the question.

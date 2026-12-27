@@ -78,6 +78,8 @@ pub(super) struct Store {
 struct Kept {
     /// When somebody began to make it.
     began: Moment,
+    /// For how long it can be given since then.
+    life: Duration,
     body: Arc<[u8]>,
     tags: Vec<Arc<str>>,
     size: usize,
@@ -147,7 +149,7 @@ impl Store {
             return None;
         }
         let kept = self.answers.get(name)?;
-        if !kept.began.is_within(LONGEST_LIFE) {
+        if !kept.began.is_within(kept.life) {
             self.remove(name);
             return None;
         }
@@ -203,6 +205,7 @@ impl Store {
         name: &str,
         body: &Arc<[u8]>,
         tags: Vec<String>,
+        good_for: Option<Duration>,
         (began, before): (Moment, u64),
     ) {
         let texts: usize = tags.iter().map(String::len).sum();
@@ -235,6 +238,7 @@ impl Store {
         self.size += size;
         let kept = Kept {
             began,
+            life: good_for.map_or(LONGEST_LIFE, |time| time.min(LONGEST_LIFE)),
             body: Arc::clone(body),
             tags: own,
             size,
@@ -343,7 +347,13 @@ mod tests {
 
     fn keep(store: &mut Store, name: &str, tags: &[&str], before: u64) -> bool {
         let tags = tags.iter().map(|tag| (*tag).to_owned()).collect();
-        store.keep(name, &vec![7; 1000].into(), tags, (Moment::now(), before));
+        store.keep(
+            name,
+            &vec![7; 1000].into(),
+            tags,
+            None,
+            (Moment::now(), before),
+        );
         store.answers.contains_key(name)
     }
 
@@ -398,9 +408,27 @@ mod tests {
         let (mut store, _) = store(1_000_000);
         for (age, is_there) in [(590, true), (610, false)] {
             let began = Moment(Instant::now(), SystemTime::now() - Duration::from_secs(age));
-            store.keep("1", &vec![7; 1000].into(), vec!["a".to_owned()], (began, 1));
+            store.keep(
+                "1",
+                &vec![7; 1000].into(),
+                vec!["a".to_owned()],
+                None,
+                (began, 1),
+            );
             assert_eq!(store.find("1").is_some(), is_there);
             assert_eq!(store.answers.len(), usize::from(is_there));
+        }
+    }
+
+    #[test]
+    fn an_answer_ends_when_it_is_not_right_any_more() {
+        let (mut store, _) = store(1_000_000);
+        for (good_for, age, is_there) in [(60, 50, true), (60, 70, false), (9000, 610, false)] {
+            let began = Moment(Instant::now(), SystemTime::now() - Duration::from_secs(age));
+            let good_for = Some(Duration::from_secs(good_for));
+            let tags = vec!["a".to_owned()];
+            store.keep("1", &vec![7; 1000].into(), tags, good_for, (began, 1));
+            assert_eq!(store.find("1").is_some(), is_there, "{good_for:?} {age}");
         }
     }
 
@@ -460,7 +488,7 @@ mod tests {
                 }
                 _ => {
                     let body = vec![7; usize::try_from(random(2500)).unwrap()];
-                    store.keep(&name, &body.into(), tags, (Moment::now(), before));
+                    store.keep(&name, &body.into(), tags, None, (Moment::now(), before));
                 }
             }
             most = most.max(store.answers.len());

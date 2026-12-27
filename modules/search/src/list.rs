@@ -6,9 +6,11 @@ use std::str::FromStr;
 use catalog::api::{MainImage, main_images, tags as catalog_tags};
 use ecomminux_kernel::api::{Page, PageRequest, SharedRead};
 use ecomminux_kernel::command::{CommandError, Problems};
+use ecomminux_kernel::money::UnitPrice;
 use serde::{Deserialize, Serialize};
 use sqlx::{Postgres, QueryBuilder};
 
+use crate::price;
 use crate::tags::{self, Part};
 use crate::wanted::{Fields, Wanted, add_filter, read_alone};
 
@@ -23,6 +25,8 @@ pub(crate) struct ListProducts {
     attributes: Option<String>,
     /// Such as `Size:M,L`.
     options: Option<String>,
+    /// Such as `10..20`, in the currency of the market.
+    price: Option<String>,
     sort: Option<Sort>,
 }
 
@@ -33,6 +37,14 @@ enum Sort {
     Place,
     Name,
     Newest,
+    LowestPrice,
+    HighestPrice,
+}
+
+impl Sort {
+    fn is_by_price(self) -> bool {
+        matches!(self, Self::LowestPrice | Self::HighestPrice)
+    }
 }
 
 #[derive(Serialize)]
@@ -40,6 +52,10 @@ pub(crate) struct ListedProduct {
     id: i64,
     name: String,
     image: Option<MainImage>,
+    /// The lowest one of its variants, for one piece. `None` if nobody can buy it.
+    price: Option<UnitPrice>,
+    /// Another variant costs more.
+    price_varies: bool,
 }
 
 #[derive(sqlx::FromRow)]
@@ -100,6 +116,7 @@ pub(crate) async fn list_products(
         Sort::Place => page.after()?.map(Start::Place),
         Sort::Name => page.after()?.map(Start::Name),
         Sort::Newest => page.after()?.map(Start::Newest),
+        Sort::LowestPrice | Sort::HighestPrice => page.after()?.map(Start::Price),
     };
     let fields = Fields {
         channel: input.channel,
@@ -108,6 +125,7 @@ pub(crate) async fn list_products(
         words: input.words.clone(),
         attributes: input.attributes.clone(),
         options: input.options.clone(),
+        price: input.price.clone(),
     };
     let (wanted, _) = Wanted::read(database, fields, problems).await?;
     let mut parts = Vec::new();
@@ -115,6 +133,7 @@ pub(crate) async fn list_products(
         Sort::Place => parts.push(Part::Places),
         Sort::Name => parts.push(Part::Names),
         Sort::Newest => {}
+        Sort::LowestPrice | Sort::HighestPrice => parts.push(Part::Prices),
     }
     for tag in wanted.tags(&parts) {
         read.depends_on(tag);
@@ -131,6 +150,12 @@ pub(crate) async fn list_products(
         .persistent(false)
         .fetch_all(&mut *db)
         .await?;
+    let ids: Vec<_> = rows.iter().map(|row| row.product_id).collect();
+    // In the same transaction, so that it is the same moment.
+    let prices = price::of_page(&mut db, &wanted, &ids).await?;
+    if let Some(time) = price::next_change(&mut db, &wanted).await? {
+        read.good_for(time);
+    }
     db.commit().await?;
     let rows = Page::new(rows, &page, |row| After {
         id: row.product_id,
@@ -142,10 +167,16 @@ pub(crate) async fn list_products(
         read.depends_on(catalog_tags::images(*id));
     }
     let mut images = main_images(database, &ids, &wanted.channel).await?;
-    let product = |row: Row| ListedProduct {
-        id: row.product_id,
-        name: row.name,
-        image: images.remove(&row.product_id),
+    let product = |row: Row| {
+        let price = prices.get(&row.product_id);
+        ListedProduct {
+            id: row.product_id,
+            name: row.name,
+            image: images.remove(&row.product_id),
+            price: price
+                .map(|(micros, _)| UnitPrice::from_micros(*micros, wanted.channel.currency)),
+            price_varies: price.is_some_and(|(_, varies)| *varies),
+        }
     };
     Ok(Page {
         items: rows.items.into_iter().map(product).collect(),
@@ -158,6 +189,7 @@ enum Start {
     Place(After<i64>),
     Name(After<String>),
     Newest(After<String>),
+    Price(After<i64>),
 }
 
 fn query(wanted: &Wanted, sort: Sort, after: Option<Start>, limit: i64) -> QueryBuilder<Postgres> {
@@ -166,29 +198,35 @@ fn query(wanted: &Wanted, sort: Sort, after: Option<Start>, limit: i64) -> Query
         Sort::Place => "c.place::text",
         Sort::Name => "p.sort_name",
         Sort::Newest => "NULL",
+        Sort::LowestPrice | Sort::HighestPrice => "s.micros::text",
     });
     sql.push(" AS sorted_by");
-    wanted.add_products(&mut sql);
+    let has_price = sort.is_by_price() || wanted.filters.has_price();
+    wanted.add_products(&mut sql, has_price);
+    wanted.add_price_limits(&mut sql);
     for filter in &wanted.filters.for_product {
         sql.push(" AND ");
         add_filter(&mut sql, "p", filter);
     }
     wanted.add_variant_filters(&mut sql);
     if let Some(after) = after {
-        add_after(&mut sql, after);
+        add_after(&mut sql, after, sort);
     }
     sql.push(match sort {
         // Products without a place come last.
         Sort::Place => " ORDER BY c.place, p.product_id",
         Sort::Name => " ORDER BY p.sort_name, p.product_id",
         Sort::Newest => " ORDER BY p.product_id DESC",
+        // As in the indexes of PostgreSQL. Products without a price come last in both.
+        Sort::LowestPrice => " ORDER BY s.micros, s.product_id",
+        Sort::HighestPrice => " ORDER BY s.micros DESC NULLS LAST, s.product_id",
     });
     sql.push(" LIMIT ").push_bind(limit);
     sql
 }
 
 /// Only what comes after this product in the list.
-fn add_after(sql: &mut QueryBuilder<Postgres>, after: Start) {
+fn add_after(sql: &mut QueryBuilder<Postgres>, after: Start, sort: Sort) {
     match after {
         Start::Newest(After { id, .. }) => {
             sql.push(" AND p.product_id < ").push_bind(id);
@@ -200,6 +238,25 @@ fn add_after(sql: &mut QueryBuilder<Postgres>, after: Start) {
                 .push_bind(id)
                 .push(")");
         }
+        Start::Price(After { id, value }) => match value {
+            Some(micros) => {
+                let is_after = match sort {
+                    Sort::HighestPrice => " AND (s.micros < ",
+                    _ => " AND (s.micros > ",
+                };
+                sql.push(is_after)
+                    .push_bind(micros)
+                    .push(" OR s.micros = ")
+                    .push_bind(micros)
+                    .push(" AND s.product_id > ")
+                    .push_bind(id)
+                    .push(" OR s.micros IS NULL)");
+            }
+            None => {
+                sql.push(" AND s.micros IS NULL AND s.product_id > ")
+                    .push_bind(id);
+            }
+        },
         Start::Place(After { id, value }) => match value {
             Some(place) => {
                 sql.push(" AND ((c.place, p.product_id) > (")

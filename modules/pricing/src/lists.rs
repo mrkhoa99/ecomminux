@@ -146,6 +146,9 @@ impl Command for EditPriceList {
         };
         store::lists::save(tx.db(), &new).await?;
         tx.record(PRICE_LIST, new.id, "edited");
+        if !is_same_period {
+            tx.record(PRICE_LIST, new.id, "period_changed");
+        }
         Ok(SavedPriceList {
             id: new.id,
             version,
