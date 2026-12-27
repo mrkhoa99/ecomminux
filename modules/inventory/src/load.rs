@@ -8,7 +8,7 @@ use serde::Deserialize;
 
 use crate::api::EDIT;
 use crate::check::Found;
-use crate::levels::save;
+use crate::levels::{Why, save};
 use crate::store::{self, Place};
 
 /// Sets the levels of one variant, from a line of a file. Locations that it does not name stay as they are.
@@ -55,7 +55,11 @@ impl Command for LoadStock {
                 changes.push(old.to(*place, quantity));
             }
         }
-        save(tx, &changes, "loaded", None).await?;
+        let why = Why {
+            reason: "loaded",
+            ..Why::default()
+        };
+        save(tx, &changes, why).await?;
         let result = match (changes.is_empty(), is_known) {
             (true, _) => LoadResult::Unchanged,
             (false, true) => LoadResult::Changed,

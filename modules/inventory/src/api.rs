@@ -7,6 +7,11 @@ pub use crate::levels::{
 };
 pub use crate::load::LoadStock;
 pub use crate::locations::{AddLocation, EditLocation, SavedLocation};
+pub use crate::markets::{SavedMarketLocations, SetMarketLocations};
+pub use crate::reservations::{
+    AvailableStock, ReleaseStock, ReserveStock, ShipStock, StockLine, available_stock,
+};
+pub use crate::store::reservations::{ReservedStock, of_order as reserved_stock};
 pub use crate::store::{
     LocationInfo, StockLevel, all_locations as locations, of_variants as stock_levels,
 };
@@ -22,8 +27,11 @@ pub const EDIT: Permission = Permission::new("inventory.edit", "Count and correc
 pub const MANAGE_LOCATIONS: Permission =
     Permission::new("inventory.manage_locations", "Add and change locations");
 
-/// The kind in the change log for a variant with another level. The ID is the one of the variant.
+/// The kind in the change log for a variant with another level or other reservations. The ID is the one of the variant.
 pub const VARIANT: &str = "inventory.variant";
 
 /// The kind in the change log for a location.
 pub const LOCATION: &str = "inventory.location";
+
+/// The kind in the change log for a market with other locations. The ID is the one of the market.
+pub const MARKET: &str = "inventory.market";

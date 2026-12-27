@@ -7,7 +7,8 @@ use serde::{Deserialize, Serialize};
 
 use crate::check::time;
 use crate::levels::number;
-use crate::store;
+use crate::markets::check_market;
+use crate::store::{self, reservations};
 
 #[derive(Deserialize)]
 pub(crate) struct Nothing {}
@@ -56,6 +57,8 @@ struct VariantLevels {
 struct LocationLevel {
     location: i64,
     quantity: i32,
+    /// What orders hold of it.
+    reserved: i32,
     version: Version,
 }
 
@@ -74,6 +77,7 @@ pub(crate) async fn levels_of_product(read: Read<One>) -> Result<ProductLevels, 
         place.push(LocationLevel {
             location: level.location,
             quantity: number(level.quantity),
+            reserved: number(level.reserved),
             version: level.version,
         });
     }
@@ -92,6 +96,8 @@ pub(crate) struct ListedLevel {
     product: i64,
     sku: String,
     quantity: i32,
+    /// What orders hold of it.
+    reserved: i32,
     version: Version,
 }
 
@@ -116,6 +122,7 @@ pub(crate) async fn list_levels(
             product: variant.product_id,
             sku: variant.sku,
             quantity: number(level.quantity),
+            reserved: number(level.reserved),
             version: level.version,
         })
     });
@@ -137,6 +144,8 @@ pub(crate) struct ListedChange {
     quantity: i32,
     reason: String,
     note: Option<String>,
+    /// Of a parcel.
+    order: Option<i64>,
     at: Time,
 }
 
@@ -158,7 +167,68 @@ pub(crate) async fn list_changes(
         quantity: number(one.quantity),
         reason: one.reason,
         note: one.note,
+        order: one.order,
         at: time(one.at),
     });
     Ok(Page::new(found.collect(), &page, |one| one.id))
+}
+
+#[derive(Deserialize)]
+pub(crate) struct OneMarket {
+    market: i64,
+}
+
+#[derive(Serialize)]
+pub(crate) struct LocationsOfMarket {
+    /// `None` if nobody has set them.
+    version: Option<Version>,
+    locations: Vec<i64>,
+}
+
+pub(crate) async fn market_locations(
+    read: Read<OneMarket>,
+) -> Result<LocationsOfMarket, CommandError> {
+    let (db, market) = (read.database.read(), read.input.market);
+    check_market(db, market).await?;
+    let own = reservations::market(db, market).await?;
+    Ok(LocationsOfMarket {
+        version: own.as_ref().map(|own| own.version),
+        locations: own.map(|own| own.locations).unwrap_or_default(),
+    })
+}
+
+#[derive(Deserialize)]
+pub(crate) struct OnePlace {
+    id: i64,
+    variant: i64,
+}
+
+#[derive(Serialize)]
+pub(crate) struct ListedReservation {
+    order: i64,
+    quantity: i32,
+}
+
+/// The orders that hold a variant at a location.
+pub(crate) async fn list_reservations(
+    read: Read<OnePlace>,
+    page: PageRequest,
+) -> Result<Page<ListedReservation>, CommandError> {
+    let (db, OnePlace { id, variant }) = (read.database.read(), read.input);
+    if !store::location_exists(db, id).await? {
+        return Err(CommandError::NotFound("location"));
+    }
+    let kinds = delivery_kinds(read.database.hooks())?;
+    if variants(db, &kinds, &[variant]).await?.is_empty() {
+        return Err(CommandError::NotFound("variant"));
+    }
+    let (after, limit) = (page.after()?, page.one_more());
+    let found = reservations::holders(db, (variant, id), after, limit).await?;
+    let found = found
+        .into_iter()
+        .map(|(order, quantity)| ListedReservation {
+            order,
+            quantity: number(quantity),
+        });
+    Ok(Page::new(found.collect(), &page, |one| one.order))
 }
