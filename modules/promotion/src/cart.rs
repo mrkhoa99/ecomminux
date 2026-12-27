@@ -11,7 +11,12 @@ use serde::Serialize;
 
 use crate::calculate::{Line, NotUsed, calculate};
 use crate::check::moment;
+use crate::coupons::normal;
 use crate::store;
+use crate::store::coupons::KnownCode;
+
+/// In a cart.
+const MOST_CODES: usize = 10;
 
 /// A cart with its discounts. The buyer pays `total` less `discount`.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
@@ -25,7 +30,10 @@ pub struct Discounts {
     /// In the order in which they were taken off.
     pub discounts: Vec<Discount>,
     /// The other promotions that are running, in the order of their IDs.
+    /// Promotions that need a code are left out if the cart does not have it.
     pub others: Vec<OtherPromotion>,
+    /// In the order of the cart.
+    pub codes: Vec<CodeResult>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
@@ -45,6 +53,8 @@ pub struct DiscountedLine {
 pub struct Discount {
     pub promotion: i64,
     pub name: String,
+    /// The coupon whose code was entered. `None` for a promotion that is for everybody.
+    pub coupon: Option<i64>,
     pub amount: Amount,
     /// They add up to `amount`. Lines without a part are left out.
     pub lines: Vec<DiscountPart>,
@@ -68,6 +78,93 @@ pub struct OtherPromotion {
     pub reason: NotUsed,
 }
 
+/// What became of a coupon code.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[non_exhaustive]
+pub struct CodeResult {
+    /// In large letters.
+    pub code: String,
+    /// `None` if there is no such code. The same for the promotion.
+    pub coupon: Option<i64>,
+    pub promotion: Option<i64>,
+    /// `None` if it counts.
+    pub reason: Option<CodeNotUsed>,
+}
+
+/// Why a code does not count.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+#[non_exhaustive]
+pub enum CodeNotUsed {
+    Unknown,
+    Stopped,
+    UsedUp,
+    /// Its promotion is a draft, has not started or is over.
+    NotRunning,
+    /// A code before it has the same promotion.
+    SamePromotion,
+    /// Its promotion does not count.
+    #[serde(untagged)]
+    Promotion(NotUsed),
+}
+
+/// The codes as they are saved.
+fn read_codes(codes: &[&str]) -> Result<Vec<String>, CommandError> {
+    let codes: Vec<_> = codes.iter().map(|code| normal(code)).collect();
+    let different: HashSet<_> = codes.iter().collect();
+    let mut problems = Problems::default();
+    if codes.len() > MOST_CODES {
+        problems.add("codes", "too_many", "Enter at most 10 codes");
+    } else if codes.iter().any(String::is_empty) {
+        problems.add("codes", "invalid", "Enter codes with commas between them");
+    } else if different.len() < codes.len() {
+        problems.add("codes", "repeated", "Enter each code once");
+    }
+    problems.into_result()?;
+    Ok(codes)
+}
+
+/// Finds the codes of a cart. A reason is there if a code cannot count, whatever is in the cart.
+async fn find_codes(
+    database: &Database,
+    market: i64,
+    codes: Vec<String>,
+) -> Result<Vec<CodeResult>, CommandError> {
+    if codes.is_empty() {
+        return Ok(Vec::new());
+    }
+    let known = store::coupons::known(database.read(), market, &codes).await?;
+    let known = known.into_iter().map(|one| (one.code.clone(), one));
+    let known: HashMap<String, KnownCode> = known.collect();
+    let mut promotions = HashSet::new();
+    let results = codes.into_iter().map(|code| {
+        let Some(one) = known.get(&code) else {
+            return CodeResult {
+                code,
+                coupon: None,
+                promotion: None,
+                reason: Some(CodeNotUsed::Unknown),
+            };
+        };
+        let reason = if one.stopped {
+            Some(CodeNotUsed::Stopped)
+        } else if one.used_up {
+            Some(CodeNotUsed::UsedUp)
+        } else if !promotions.insert(one.promotion_id) {
+            Some(CodeNotUsed::SamePromotion)
+        } else {
+            None
+        };
+        CodeResult {
+            code,
+            coupon: Some(one.id),
+            promotion: Some(one.promotion_id),
+            reason,
+        }
+    });
+    Ok(results.collect())
+}
+
 pub(crate) fn too_large() -> CommandError {
     let mut problems = Problems::default();
     problems.add("lines", "too_large", "The total of the cart is too large");
@@ -78,8 +175,10 @@ pub(crate) async fn find(
     database: &Database,
     market: i64,
     asked: &[(i64, u32)],
+    codes: &[&str],
     at: Option<SystemTime>,
 ) -> Result<Discounts, CommandError> {
+    let codes = read_codes(codes)?;
     let db = database.read();
     let all = markets(db).await?;
     let currency = all.iter().find(|known| known.id == market);
@@ -103,7 +202,13 @@ pub(crate) async fn find(
     let categories: HashSet<_> = inside.values().flatten().copied().collect();
     let categories: Vec<_> = categories.into_iter().collect();
     let at = at.and_then(moment);
-    let running = store::running(db, market, at, &products, &categories).await?;
+    let mut codes = find_codes(database, market, codes).await?;
+    // The coupon of each promotion that may count with a code.
+    let good = codes.iter().filter(|code| code.reason.is_none());
+    let good = good.filter_map(|code| code.promotion.zip(code.coupon));
+    let coupons: HashMap<i64, i64> = good.collect();
+    let with_code: Vec<_> = coupons.keys().copied().collect();
+    let running = store::running(db, market, at, &products, &categories, &with_code).await?;
 
     // The places in the cart of the lines that count.
     let mut places = Vec::new();
@@ -126,6 +231,16 @@ pub(crate) async fn find(
     let total = total.map_err(|_| too_large())?;
     let wrong = |error: MoneyError| CommandError::internal(error.to_string());
     let found = calculate(currency, &lines, &running).map_err(wrong)?;
+
+    for code in codes.iter_mut().filter(|code| code.reason.is_none()) {
+        let is_own = |id: i64| Some(id) == code.promotion;
+        let mut others = found.others.iter();
+        if let Some((_, reason)) = others.find(|(promotion, _)| is_own(promotion.id)) {
+            code.reason = Some(CodeNotUsed::Promotion(*reason));
+        } else if !running.iter().any(|promotion| is_own(promotion.id)) {
+            code.reason = Some(CodeNotUsed::NotRunning);
+        }
+    }
 
     let mut answer: Vec<_> = asked
         .iter()
@@ -153,6 +268,7 @@ pub(crate) async fn find(
         Discount {
             promotion: taken.promotion.id,
             name: taken.promotion.name.clone(),
+            coupon: coupons.get(&taken.promotion.id).copied(),
             amount: taken.amount,
             lines: parts.collect(),
         }
@@ -169,5 +285,6 @@ pub(crate) async fn find(
         discount: discount.map_err(wrong)?,
         discounts: discounts.collect(),
         others: others.collect(),
+        codes,
     })
 }

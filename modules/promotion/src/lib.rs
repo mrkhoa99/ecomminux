@@ -5,6 +5,7 @@ mod calculate;
 mod cart;
 mod check;
 mod commands;
+mod coupons;
 mod queries;
 mod store;
 
@@ -32,6 +33,9 @@ impl Module for Promotions {
             Endpoint::command::<api::EditPromotion>(Method::Put, "/promotions/{id}"),
             Endpoint::read("/promotions/{id}", view, queries::promotion),
             Endpoint::list("/promotions", view, queries::list_promotions),
+            Endpoint::command::<api::AddCoupons>(Method::Post, "/promotions/{id}/coupons"),
+            Endpoint::list("/promotions/{id}/coupons", view, queries::list_coupons),
+            Endpoint::command::<api::EditCoupon>(Method::Put, "/coupons/{id}"),
             Endpoint::read("/markets/{market}/discounts", view, queries::try_cart),
         ]
     }

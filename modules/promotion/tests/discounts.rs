@@ -26,9 +26,10 @@ async fn the_answer_is_as_in_the_contract(db: PgPool) {
         ],
         "total": euro("120.00"),
         "discount": euro("12.00"),
-        "discounts": [{"promotion": "1", "name": "Shirts", "amount": euro("12.00"),
+        "discounts": [{"promotion": "1", "name": "Shirts", "coupon": null, "amount": euro("12.00"),
             "lines": [{"variant": a, "amount": euro("12.00")}]}],
-        "others": [{"promotion": "2", "name": "Mugs", "reason": "no_products"}]
+        "others": [{"promotion": "2", "name": "Mugs", "reason": "no_products"}],
+        "codes": []
     });
     let cart = [(a.as_str(), 2), (b.as_str(), 1)];
     assert_eq!(shop.try_cart(&cart, "").await, expected);

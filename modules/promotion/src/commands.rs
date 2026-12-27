@@ -18,6 +18,9 @@ use crate::store;
 pub struct AddPromotion {
     /// It never changes.
     pub market: i64,
+    /// It counts only in a cart with one of its codes, see [`AddCoupons`](crate::api::AddCoupons). It never changes. Without it,
+    /// the promotion is for everybody.
+    pub needs_code: Option<bool>,
     pub name: String,
     /// Without it, the promotion is a draft.
     pub starts_at: Option<Time>,
@@ -41,7 +44,7 @@ pub struct AddPromotion {
     pub combines: Option<bool>,
 }
 
-/// Replaces everything except the market. What is missing is taken away. The fields are as in [`AddPromotion`].
+/// Replaces everything except the market and `needs_code`. What is missing is taken away. The fields are as in [`AddPromotion`].
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct EditPromotion {
     pub id: i64,
@@ -141,7 +144,9 @@ impl Command for AddPromotion {
         let mut problems = Problems::default();
         check_ids(tx, &terms, None, &mut problems).await?;
         problems.into_result()?;
-        let (id, version) = store::add(tx.db(), market.id, market.currency, &terms).await?;
+        let needs_code = self.needs_code.unwrap_or(false);
+        let (id, version) =
+            store::add(tx.db(), market.id, market.currency, needs_code, &terms).await?;
         tx.record(PROMOTION, id, "created");
         Ok(SavedPromotion { id, version })
     }

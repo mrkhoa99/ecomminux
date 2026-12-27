@@ -44,6 +44,27 @@ A promotion counts alone, unless it has `"combines": true`. The buyer gets which
 
 Together, free pieces come first, then percentages, then amounts. Each one sees what is left after those before it.
 
+## Coupon codes
+
+A promotion can count only for buyers who enter a **code**.
+
+**1. Add a promotion** with `"needs_code": true`. This never changes. The promotion does not count for anybody until it has a code.
+
+**2. Add codes.** This one is for the first 100 orders:
+
+```bash
+curl -X POST http://127.0.0.1:4000/v1/promotion/promotions/2/coupons \
+  -H "Authorization: Bearer $KEY" -H "Idempotency-Key: codes-1" -H "Content-Type: application/json" \
+  -d '{"codes": ["EARLY"], "uses": 100}'
+```
+
+For a code per person, send up to 1,000 codes with `"uses": 1`. Make them long and random, such as `K7QX-2MWP-9TRD`, so that nobody can guess them.
+
+**3. Try a cart** with `&codes=early`. `codes` in the answer says for each whether it counts, or why not.
+
+**4. See the uses** with `GET /v1/promotion/promotions/2/coupons`. To change the limit or stop a code, use `PUT /v1/promotion/coupons/{id}` with the `version`, `uses` and `stopped`.
+Without `uses`, the code has no limit any more.
+
 ## Good to know
 
 - Without `starts_at`, a promotion is a draft. To end one now, set `ends_at` to this moment.
@@ -54,10 +75,22 @@ Together, free pieces come first, then percentages, then amounts. Each one sees 
 ## In a module
 
 ```rust
-let cart = promotion::api::discounts(&database, market, &[(variant, 2)], None).await?;
+let cart = promotion::api::discounts(&database, market, &[(variant, 2)], &["early"], None).await?;
 let to_pay = cart.total.subtract(cart.discount)?;
 ```
 
 A line whose `total` is `None` has no price, and cannot be sold. Never treat it as free.
 
-All fields and errors are in the [contract](../../specs/035-promotion-rules/contracts/http.md).
+This does not use the code. Do that inside the command that saves the order:
+
+```rust
+let coupons = cart.discounts.iter().filter_map(|discount| discount.coupon).collect();
+tx.run(&UseCoupons { order, coupons }).await?;
+```
+
+- If a code is used up in the meantime, the whole order fails with 422. Calculate the cart again, and show the buyer the new total.
+- If the order is not saved, the code is not used.
+- Run it late in the command. Other orders with the same code wait until yours is saved.
+- When an order is cancelled, run `GiveBackCoupons { order }`.
+
+All fields and errors are in the contracts of [promotions](../../specs/035-promotion-rules/contracts/http.md) and [codes](../../specs/036-coupon-codes/contracts/http.md).
