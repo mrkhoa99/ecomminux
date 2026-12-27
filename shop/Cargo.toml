@@ -8,6 +8,7 @@ license.workspace = true
 publish.workspace = true
 
 [dependencies]
+cart.workspace = true
 catalog.workspace = true
 ecomminux-cli.workspace = true
 inventory.workspace = true

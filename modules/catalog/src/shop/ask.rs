@@ -28,6 +28,19 @@ pub struct OpenChannel {
     translation: Option<i64>,
 }
 
+/// The market of an open channel, for a command. The answer for a closed channel is the same as for one that does not exist.
+pub async fn open_market(db: impl PgExecutor<'_>, channel: i64) -> Result<i64, CommandError> {
+    let (market, _) = find_open(db, channel).await?;
+    Ok(market)
+}
+
+async fn find_open(db: impl PgExecutor<'_>, channel: i64) -> Result<(i64, Currency), CommandError> {
+    let sql = "SELECT m.id, m.currency FROM catalog.channel c
+               JOIN catalog.market m ON m.id = c.market_id WHERE c.id = $1 AND c.open AND m.open";
+    let found = sqlx::query_as(sql).bind(channel).fetch_optional(db).await?;
+    found.ok_or(CommandError::NotFound("channel"))
+}
+
 /// The answer for a closed channel is the same as for one that does not exist. Without a language, the
 /// reader gets the main one.
 pub async fn open_channel(
@@ -35,15 +48,7 @@ pub async fn open_channel(
     id: i64,
     language: Option<&str>,
 ) -> Result<OpenChannel, CommandError> {
-    let sql = "SELECT c.open AND m.open, m.id, m.currency FROM catalog.channel c
-               JOIN catalog.market m ON m.id = c.market_id WHERE c.id = $1";
-    let found: Option<(bool, i64, Currency)> = sqlx::query_as(sql)
-        .bind(id)
-        .fetch_optional(db.read())
-        .await?;
-    let Some((true, market, currency)) = found else {
-        return Err(CommandError::NotFound("channel"));
-    };
+    let (market, currency) = find_open(db.read(), id).await?;
     let languages = language::store::all(db.read()).await?;
     let mut found = Found::default();
     let other = languages.other_than_main(language, "language", &mut found);

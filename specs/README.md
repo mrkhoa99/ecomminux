@@ -88,7 +88,7 @@ The folders are described in [Project structure](../docs/guides/project-structur
 
 | Code | Spec | Done when | Needs | Status |
 |---|---|---|---|---|
-| A1 | Cart lines | A guest can add, change and remove products | P3, I1, F9, F11 | planned |
+| A1 | [Cart lines](039-cart-lines/spec.md) | A guest can add, change and remove products | P3, I1, F9, F11 | done |
 | A2 | Guest cart after sign-in | Guest and customer carts join in a predictable way | A1, U1 | planned |
 | M1 | [Promotion rules](035-promotion-rules/spec.md) | A discount applies with a reason and never passes its limit | P3 | done |
 | M2 | [Coupon codes](036-coupon-codes/spec.md) | A code with 100 uses cannot be used 101 times | M1 | done |

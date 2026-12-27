@@ -19,7 +19,7 @@ use crate::special::{ForReader, SpecialValues};
 pub(crate) use ask::find_main_images;
 pub use ask::{
     FilterAttribute, MainImage, OpenChannel, PublicAttribute, filter_attributes, main_images,
-    open_channel, option_names, public_attributes,
+    open_channel, open_market, option_names, public_attributes,
 };
 pub use changes::{ShopChanges, shop_changes};
 pub use store::{next_active_products, shop_products};
