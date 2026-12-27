@@ -27,6 +27,7 @@ async fn a_promotion_is_saved_as_it_was_sent(db: PgPool) {
     for (field, value) in [("id", json!("1")), ("version", json!("1"))] {
         promotion[field] = value;
     }
+    promotion["needs_code"] = json!(false);
     for field in ["amount", "buy", "free"] {
         promotion[field] = Value::Null;
     }
@@ -45,7 +46,7 @@ async fn a_promotion_is_saved_as_it_was_sent(db: PgPool) {
     let expected = json!({
         "id": "1", "version": "2", "market": "1", "name": "Three", "starts_at": null, "ends_at": null,
         "percent": null, "amount": null, "buy": 2, "free": 1, "products": [], "categories": [],
-        "minimum": null, "most": null, "combines": false
+        "minimum": null, "most": null, "combines": false, "needs_code": false
     });
     assert_eq!(shop.get("/promotions/1").await, (200, expected));
     // The same again is no change.

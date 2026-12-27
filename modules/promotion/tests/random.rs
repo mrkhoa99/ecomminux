@@ -1,4 +1,4 @@
-//! SC-001: random carts are compared with a slow and simple program. It looks at each piece, and tries every choice.
+//! SC-001 of M1 and SC-003 of M2: random carts with codes are compared with a slow and simple program. It looks at each piece, and tries every choice.
 //! Needs PostgreSQL, see `DATABASE_URL`.
 
 #![allow(clippy::unwrap_used, reason = "a failed unwrap is a failed test")]
@@ -59,6 +59,8 @@ struct Promotion {
     minimum: i128,
     most: Option<i128>,
     combines: bool,
+    /// It counts only with this.
+    code: Option<String>,
 }
 
 /// Cents for some pieces with a price in millionths.
@@ -329,9 +331,18 @@ async fn random_promotion(
             json["ends_at"] = json!(Time(hour(now, end)));
         }
     }
+    let needs_code = dice.roll(3) == 0;
+    json["needs_code"] = json!(needs_code);
     let (status, answer) = shop.post(&json).await;
     assert_eq!(status, 200, "{json} {answer}");
-    one.id = answer["id"].as_str().unwrap().parse().unwrap();
+    let id = answer["id"].as_str().unwrap();
+    one.id = id.parse().unwrap();
+    if needs_code {
+        let code = format!("CODE-{id}");
+        let (status, _) = shop.coupons(id, json!({"codes": [code]})).await;
+        assert_eq!(status, 200);
+        one.code = Some(code);
+    }
     one
 }
 
@@ -374,8 +385,8 @@ async fn compare(db: &PgPool, seed: u64) {
     }
     let mut seen = std::collections::BTreeMap::new();
     for _ in 0..25 {
-        let clear = sqlx::query("DELETE FROM promotion.promotion");
-        clear.execute(db).await.unwrap();
+        let clear = "DELETE FROM promotion.coupon; DELETE FROM promotion.promotion";
+        sqlx::raw_sql(clear).execute(db).await.unwrap();
         let mut promotions = Vec::new();
         for _ in 0..dice.roll(9) {
             let one = random_promotion(&shop, &mut dice, now, &ids, &categories);
@@ -396,7 +407,10 @@ async fn compare(db: &PgPool, seed: u64) {
                 .iter()
                 .map(|(product, pieces)| (ids[*product].1.parse().unwrap(), *pieces))
                 .collect();
-            let answer = discounts(&shop.database, 1, &asked, at).await.unwrap();
+            let codes = promotions.iter().filter_map(|one| one.code.as_deref());
+            let codes: Vec<_> = codes.filter(|_| dice.roll(3) > 0).collect();
+            let answer = discounts(&shop.database, 1, &asked, &codes, at);
+            let answer = answer.await.unwrap();
 
             let (mut places, mut lines) = (Vec::new(), Vec::new());
             for (place, (product, pieces)) in cart.iter().enumerate() {
@@ -416,7 +430,13 @@ async fn compare(db: &PgPool, seed: u64) {
                     paid,
                 });
             }
-            let running = promotions.iter().filter(|one| one.runs(later));
+            let has_code = |one: &Promotion| {
+                let code = one.code.as_deref();
+                code.is_none_or(|code| codes.contains(&code))
+            };
+            let running = promotions
+                .iter()
+                .filter(|one| one.runs(later) && has_code(one));
             let running: Vec<_> = running.collect();
             let expected = simple(&running, &lines, &products);
             assert_eq!(
@@ -424,6 +444,37 @@ async fn compare(db: &PgPool, seed: u64) {
                 expected,
                 "{cart:?} {later} {running:?}"
             );
+
+            // Each code has the result of its promotion.
+            for (code, result) in codes.iter().zip(&answer.codes) {
+                let own = promotions
+                    .iter()
+                    .find(|one| one.code.as_deref() == Some(code));
+                let own = own.unwrap();
+                assert_eq!(
+                    (result.code.as_str(), result.promotion),
+                    (*code, Some(own.id))
+                );
+                let reason = expected.1.iter().find(|(id, _)| *id == own.id);
+                let reason = reason.map(|(_, reason)| *reason);
+                let reason = if own.runs(later) {
+                    reason
+                } else {
+                    Some("not_running")
+                };
+                assert_eq!(serde_json::to_value(result.reason).unwrap(), json!(reason));
+                let counts = answer.discounts.iter().find(|one| one.promotion == own.id);
+                assert_eq!(
+                    counts.and_then(|one| one.coupon),
+                    result.coupon.filter(|_| reason.is_none())
+                );
+                let what = if reason.is_none() {
+                    "code counts"
+                } else {
+                    "code does not count"
+                };
+                *seen.entry(what.to_owned()).or_insert(0) += 1;
+            }
 
             // The limits, without the simple program.
             let minor = |amount: ecomminux_kernel::money::Amount| i128::from(amount.minor());
@@ -458,6 +509,7 @@ async fn compare(db: &PgPool, seed: u64) {
         "too_few_pieces",
         "nothing_left",
         "another_is_better",
+        "code counts",
     ] {
         assert!(
             seen.get(what).is_some_and(|times| *times > 5),

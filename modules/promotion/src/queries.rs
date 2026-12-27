@@ -26,6 +26,7 @@ pub(crate) struct ListedPromotion {
     minimum: Option<Amount>,
     most: Option<Amount>,
     combines: bool,
+    needs_code: bool,
 }
 
 #[derive(Serialize)]
@@ -60,6 +61,7 @@ impl From<Promotion> for WholePromotion {
                 minimum: terms.minimum,
                 most: terms.most,
                 combines: terms.combines,
+                needs_code: promotion.needs_code,
             },
             products: terms.products,
             categories: terms.categories,
@@ -94,6 +96,38 @@ pub(crate) async fn list_promotions(
     Ok(Page::new(found.collect(), &page, |promotion| promotion.id))
 }
 
+#[derive(Serialize)]
+pub(crate) struct ListedCoupon {
+    id: i64,
+    version: Version,
+    code: String,
+    uses: Option<u32>,
+    used: u32,
+    stopped: bool,
+}
+
+pub(crate) async fn list_coupons(
+    read: Read<OnePromotion>,
+    page: PageRequest,
+) -> Result<Page<ListedCoupon>, CommandError> {
+    let (db, id) = (read.database.read(), read.input.id);
+    let promotion = store::coupons::promotion(db, id).await?;
+    promotion.ok_or(CommandError::NotFound("promotion"))?;
+    let (after, limit) = (page.after()?, page.one_more());
+    let found = store::coupons::of_promotion(db, id, after, limit).await?;
+    // Numbers of this size are numbers in JSON, and IDs are text.
+    let number = |uses: i64| u32::try_from(uses).unwrap_or(u32::MAX);
+    let found = found.into_iter().map(|coupon| ListedCoupon {
+        id: coupon.id,
+        version: coupon.version,
+        code: coupon.code,
+        uses: coupon.uses.map(number),
+        used: number(coupon.used),
+        stopped: coupon.stopped,
+    });
+    Ok(Page::new(found.collect(), &page, |coupon| coupon.id))
+}
+
 /// The largest cart that staff can try.
 const MOST_LINES: usize = 100;
 
@@ -102,6 +136,8 @@ pub(crate) struct TryCart {
     market: i64,
     /// Such as `11:2,12:1`.
     lines: Option<String>,
+    /// With commas between them.
+    codes: Option<String>,
     at: Option<Time>,
 }
 
@@ -149,5 +185,7 @@ pub(crate) async fn try_cart(read: Read<TryCart>) -> Result<Discounts, CommandEr
     }
     problems.into_result()?;
     let at = input.at.map(|at| at.0);
-    cart::find(&read.database, input.market, &lines, at).await
+    let codes = input.codes.iter().flat_map(|codes| codes.split(','));
+    let codes: Vec<_> = codes.collect();
+    cart::find(&read.database, input.market, &lines, &codes, at).await
 }

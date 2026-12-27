@@ -185,6 +185,17 @@ impl Shop {
         self.send(&self.key, "PUT", &address, Some(promotion)).await
     }
 
+    /// Adds codes to a promotion.
+    pub(crate) async fn coupons(&self, promotion: &str, codes: Value) -> (u16, Value) {
+        let address = format!("/promotions/{promotion}/coupons");
+        self.send(&self.key, "POST", &address, Some(&codes)).await
+    }
+
+    pub(crate) async fn edit_coupon(&self, id: &str, coupon: &Value) -> (u16, Value) {
+        let address = format!("/coupons/{id}");
+        self.send(&self.key, "PUT", &address, Some(coupon)).await
+    }
+
     /// A promotion in Europe that runs since an hour, if `more` says nothing else. Gives its ID.
     pub(crate) async fn add(&self, name: &str, more: Value) -> String {
         let mut promotion = json!({"market": "1", "name": name, "starts_at": in_hours(-1)});

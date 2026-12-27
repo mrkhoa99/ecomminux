@@ -1,5 +1,7 @@
 //! The only place with SQL. Moments are microseconds since 1970, and amounts are in the smallest unit of the currency.
 
+pub(crate) mod coupons;
+
 use ecomminux_kernel::command::{CommandError, Version};
 use ecomminux_kernel::money::{Amount, Currency, Rate};
 use sqlx::AssertSqlSafe;
@@ -14,6 +16,8 @@ pub(crate) struct Promotion {
     pub(crate) version: Version,
     pub(crate) market: i64,
     pub(crate) currency: Currency,
+    /// It counts only in a cart with one of its codes. It never changes.
+    pub(crate) needs_code: bool,
     pub(crate) terms: Terms,
 }
 
@@ -33,6 +37,7 @@ struct Row {
     minimum: Option<i64>,
     most: Option<i64>,
     combines: bool,
+    needs_code: bool,
     products: Vec<i64>,
     categories: Vec<i64>,
     for_all: bool,
@@ -42,7 +47,7 @@ struct Row {
 const COLUMNS: &str = "id, version, market_id, currency, name,
      (extract(epoch FROM starts_at) * 1000000)::bigint AS starts_at,
      (extract(epoch FROM ends_at) * 1000000)::bigint AS ends_at,
-     percent, amount, buy::bigint, free::bigint, minimum, most, combines,
+     percent, amount, buy::bigint, free::bigint, minimum, most, combines, needs_code,
      products = '{}' AND categories = '{}' AS for_all";
 
 impl Row {
@@ -71,6 +76,7 @@ impl Row {
             version: self.version,
             market: self.market_id,
             currency: self.currency,
+            needs_code: self.needs_code,
             terms: Terms {
                 kind,
                 minimum: self.minimum.map(money),
@@ -123,14 +129,20 @@ pub(crate) async fn add(
     db: &mut PgConnection,
     market: i64,
     currency: Currency,
+    needs_code: bool,
     terms: &Terms,
 ) -> Result<(i64, Version), CommandError> {
     let sql = format!(
-        "INSERT INTO promotion.promotion ({TERM_COLUMNS}, market_id, currency)
-         VALUES ({TERMS}, $13, $14) RETURNING id, version"
+        "INSERT INTO promotion.promotion ({TERM_COLUMNS}, market_id, currency, needs_code)
+         VALUES ({TERMS}, $13, $14, $15) RETURNING id, version"
     );
     let row = bind_terms!(sqlx::query_as(AssertSqlSafe(sql)), terms);
-    Ok(row.bind(market).bind(currency).fetch_one(db).await?)
+    Ok(row
+        .bind(market)
+        .bind(currency)
+        .bind(needs_code)
+        .fetch_one(db)
+        .await?)
 }
 
 /// Nobody else can change the promotion until the end of the command.
@@ -190,13 +202,14 @@ pub(crate) async fn all(
     rows.into_iter().map(Row::into_promotion).collect()
 }
 
-/// Those that count at a moment, or now. They have only those of their products and categories that are asked for.
+/// Those that count at a moment, or now, for everybody or with a code. `with_code` has the promotions of the codes in the cart. They have only those of their products and categories that are asked for.
 pub(crate) async fn running(
     db: impl PgExecutor<'_>,
     market: i64,
     at: Option<i64>,
     products: &[i64],
     categories: &[i64],
+    with_code: &[i64],
 ) -> Result<Vec<Running>, CommandError> {
     let sql = format!(
         "SELECT {COLUMNS},
@@ -204,10 +217,16 @@ pub(crate) async fn running(
              ARRAY(SELECT unnest(categories) INTERSECT SELECT unnest($4::bigint[])) AS categories
          FROM promotion.promotion,
              coalesce(timestamptz 'epoch' + interval '1 microsecond' * $2, now()) AS t (at)
-         WHERE market_id = $1 AND starts_at <= t.at AND (ends_at IS NULL OR ends_at > t.at)"
+         WHERE market_id = $1 AND starts_at <= t.at AND (ends_at IS NULL OR ends_at > t.at)
+             AND (NOT needs_code OR id = ANY($5))"
     );
     let rows = sqlx::query_as::<_, Row>(AssertSqlSafe(sql));
-    let rows = rows.bind(market).bind(at).bind(products).bind(categories);
+    let rows = rows
+        .bind(market)
+        .bind(at)
+        .bind(products)
+        .bind(categories)
+        .bind(with_code);
     let rows = rows.fetch_all(db).await?;
     let running = rows.into_iter().map(|row| {
         let for_all = row.for_all;
