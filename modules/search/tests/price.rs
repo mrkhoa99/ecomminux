@@ -7,9 +7,13 @@ mod support;
 use std::time::{Duration, SystemTime};
 
 use catalog::api::{AddChannel, AddMarket, EditProduct};
+use ecomminux_kernel::Module;
+use ecomminux_kernel::hook::Hook;
+use ecomminux_kernel::money::UnitPrice;
+use pricing::api::UNIT_PRICE;
 use serde_json::{Value, json};
 use sqlx::postgres::PgPool;
-use support::{Shop, active, category, open_shop, product, ready, work};
+use support::{Shop, active, category, open_shop, open_shop_with, product, ready, work};
 
 const NOTHING: [&str; 0] = [];
 
@@ -292,4 +296,41 @@ async fn an_index_without_prices_is_not_read(db: PgPool) {
             .await;
         assert_eq!(status, 503, "{answer}");
     }
+}
+
+/// Rounds up to whole units.
+struct Whole;
+
+impl Module for Whole {
+    fn name(&self) -> &'static str {
+        "whole"
+    }
+    fn needs(&self) -> &'static [&'static str] {
+        &["pricing"]
+    }
+    fn hooks(&self) -> Vec<Hook> {
+        vec![Hook::adjust(&UNIT_PRICE, |context, price| {
+            let micros = (price.price().micros() + 999_999) / 1_000_000 * 1_000_000;
+            let whole = UnitPrice::from_micros(micros, context.currency);
+            Ok(price.change(whole, "whole.up"))
+        })]
+    }
+}
+
+/// Spec 034, story 2: a rule of another module also counts in lists.
+#[sqlx::test]
+async fn lists_have_the_prices_after_the_rules(db: PgPool) {
+    let shop = open_shop_with(&db, vec![Box::new(Whole)]).await;
+    sizes(&shop, "Shirt", &[("S", Some("9.2")), ("L", Some("9.8"))]).await;
+    sizes(&shop, "Cap", &[("S", Some("9.9")), ("L", Some("10.1"))]).await;
+    let _indexer = ready(&shop).await;
+    let sorted = list(&shop, "channel=1&sort=highest_price").await;
+    // The variants of the shirt cost the same now. Both products do, so the order of the IDs counts.
+    let mut both = sorted.clone();
+    both.sort();
+    assert_eq!(both, ["Cap 10.00 EUR+", "Shirt 10.00 EUR"]);
+    assert_eq!(list(&shop, "channel=1&price=10").await.len(), 2);
+    assert_eq!(list(&shop, "channel=1&price=..9.99").await, NOTHING);
+    assert_eq!(list(&shop, "channel=1&price=11").await, ["Cap 10.00 EUR+"]);
+    assert_eq!(range(&shop, "channel=1").await, "2 from 10.00 to 11.00");
 }

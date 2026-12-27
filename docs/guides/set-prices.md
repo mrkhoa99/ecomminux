@@ -79,7 +79,7 @@ curl -H "Authorization: Bearer $KEY" \
   "http://127.0.0.1:4000/v1/pricing/markets/1/variants/11/price?quantity=1&at=2027-01-09T12:00:00Z"
 ```
 
-The answer has the `price`, the `list` that it comes from, and the `former` price.
+The answer has the `price` of one piece, the `total`, the `list` that it comes from, the `former` price, and the `reasons` for the price, in order.
 
 **The former price** is the lowest price for one piece in the 30 days before the sale. Shops in the European Union must show this one when they announce a reduction. If it is
 `null`, do not show a reduction. The shop knows only prices that were set here, and only since it has price lists. This is not legal advice, so ask a lawyer about your country.
@@ -88,7 +88,7 @@ The answer has the `price`, the `list` that it comes from, and the `former` pric
 - **A running list cannot start at another time in the past.** That would change what buyers have seen.
 - **A new price in a running sale begins a new reduction** for this variant. The first sale price is then its former price.
 
-All requests and errors are in the [contract](../../specs/032-price-lists/contracts/http.md).
+All requests and errors are in the [contract](../../specs/032-price-lists/contracts/http.md), and `total` and `reasons` in [this one](../../specs/034-price-calculation/contracts/http.md).
 
 ## Good to know
 
@@ -97,7 +97,8 @@ All requests and errors are in the [contract](../../specs/032-price-lists/contra
 - **The file wins over staff** for the prices that it contains. Markets that it does not name stay as they are.
 - **Nothing is converted.** Each market needs its own prices.
 - **Shoppers see them in the [lists](find-products.md)** within two seconds. A sale begins and ends there at its time, also if no worker is running.
-  The former price comes with the spec P3.
+  For a product page, see [Show prices](find-products.md#show-prices-on-a-product-page).
+- **Your own rules**, such as rounding to 5 cents, are in [Change prices with a rule](change-prices.md).
 
 ## For developers of modules
 
@@ -112,11 +113,12 @@ To sell something, use `current_prices`, which also knows the price lists. It ta
 ```rust
 use pricing::api::current_prices;
 
-let prices = current_prices(database.read(), market, &[(variant, 10)], None).await?;
+let prices = current_prices(&database, market, &[(variant, 10)], None).await?;
 ```
 
 - `None` means that there is no price. Refuse to sell the variant.
-- `UnitPrice::total` gives the price of a quantity, rounded once.
+- `total` is the price for the quantity, rounded once. Do not multiply `price` yourself.
+- `reasons` say how the price came about. Keep them with an order, but do not show them to shoppers.
 - To keep a copy, [follow](follow-changes.md) the kind `pricing.variant`. Its ID is the one of the variant. Also follow `pricing.price_list`.
-  `price_changes` finds the variants of both, and `price_periods` gives their prices from now on with the time of each, because nothing is
-  written when a sale begins. The module `search` is an example.
+  `price_changes` finds the variants of both. `price_offers` reads their prices, and its `periods` gives them from now on with the time of each, because
+  nothing is written when a sale begins. The module `search` is an example.

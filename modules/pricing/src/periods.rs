@@ -5,10 +5,12 @@ use std::time::SystemTime;
 
 use ecomminux_kernel::change::Change;
 use ecomminux_kernel::command::CommandError;
+use ecomminux_kernel::hook::Hooks;
 use ecomminux_kernel::money::UnitPrice;
 use sqlx::postgres::{PgExecutor, PgPool};
 
 use crate::api::{PRICE_LIST, VARIANT};
+use crate::calculate::{PriceContext, with_rules};
 use crate::check::time;
 use crate::store;
 
@@ -31,22 +33,48 @@ pub(crate) struct Offer {
     pub(crate) until: Option<i64>,
 }
 
-/// What one piece costs from now on, by the variant and the market. Those that have no price now or later are left
-/// out. It is the same as asking [`current_prices`](crate::api::current_prices) at every moment.
-///
-/// Future prices are a secret of staff. Do not show them to shoppers.
-pub async fn price_periods(
+/// The prices for one piece of some variants that count now or later. It only gives them together with the rules.
+#[derive(Clone, Debug, Default)]
+pub struct PriceOffers(HashMap<(i64, i64), Vec<Offer>>);
+
+/// Reads what [`PriceOffers::periods`] needs.
+pub async fn price_offers(
     db: impl PgExecutor<'_>,
     variants: &[i64],
-) -> Result<HashMap<(i64, i64), Vec<PricePeriod>>, CommandError> {
-    let mut offers: HashMap<_, Vec<Offer>> = HashMap::new();
+) -> Result<PriceOffers, CommandError> {
+    let mut offers = PriceOffers::default();
     for (own, offer) in store::current::offers(db, variants).await? {
-        offers.entry(own).or_default().push(offer);
+        offers.0.entry(own).or_default().push(offer);
     }
-    let offers = offers.into_iter();
-    Ok(offers
-        .map(|(own, offers)| (own, periods(&offers)))
-        .collect())
+    Ok(offers)
+}
+
+impl PriceOffers {
+    /// What one piece costs from now on, by the variant and the market. Those that have no price now or later are left
+    /// out. It is the same as asking [`current_prices`](crate::api::current_prices) at every moment.
+    ///
+    /// It has the rules of this program at [`UNIT_PRICE`](crate::api::UNIT_PRICE). The change log does not say when another
+    /// program has other rules.
+    ///
+    /// Future prices are a secret of staff. Do not show them to shoppers.
+    pub fn periods(
+        &self,
+        hooks: &Hooks,
+    ) -> Result<HashMap<(i64, i64), Vec<PricePeriod>>, CommandError> {
+        let own = |(own, offers): (&(i64, i64), &Vec<Offer>)| {
+            let with_rules = |price: UnitPrice| {
+                let context = PriceContext {
+                    market: own.1,
+                    currency: price.currency(),
+                    variant: own.0,
+                    quantity: 1,
+                };
+                with_rules(hooks, &context, price)
+            };
+            Ok((*own, periods(offers, with_rules)?))
+        };
+        self.0.iter().map(own).collect()
+    }
 }
 
 /// The variants whose prices for one piece may be others after these changes, now or later. First those that were
@@ -66,7 +94,10 @@ pub async fn price_changes(db: &PgPool, changes: &[Change]) -> Result<Vec<i64>, 
     Ok(variants)
 }
 
-fn periods(offers: &[Offer]) -> Vec<PricePeriod> {
+fn periods(
+    offers: &[Offer],
+    with_rules: impl Fn(UnitPrice) -> Result<UnitPrice, CommandError>,
+) -> Result<Vec<PricePeriod>, CommandError> {
     let moments = offers.iter().flat_map(|offer| [offer.from, offer.until]);
     let mut moments: Vec<_> = moments.flatten().collect();
     moments.sort_unstable();
@@ -80,6 +111,7 @@ fn periods(offers: &[Offer]) -> Vec<PricePeriod> {
         let price = counting
             .map(|offer| offer.price)
             .min_by_key(|price| price.micros());
+        let price = price.map(&with_rules).transpose()?;
         let until = end.map(|end| time(end).0);
         match periods.last_mut() {
             Some(last) if last.price == price => last.until = until,
@@ -87,7 +119,7 @@ fn periods(offers: &[Offer]) -> Vec<PricePeriod> {
         }
         from = end.unwrap_or(from);
     }
-    periods
+    Ok(periods)
 }
 
 #[cfg(test)]
@@ -114,7 +146,7 @@ mod tests {
             }
             text
         };
-        let periods: Vec<_> = periods(&offers).iter().map(period).collect();
+        let periods: Vec<_> = periods(&offers, Ok).unwrap().iter().map(period).collect();
         periods.join(", ")
     }
 

@@ -10,7 +10,7 @@ use std::time::{Duration, Instant};
 use pricing::api::{base_prices, current_prices};
 use serde_json::json;
 use sqlx::postgres::PgPool;
-use support::{euro, in_hours, shop, yen};
+use support::{FIVE_CENTS, TEN_PERCENT, euro, in_hours, shop, shop_with, yen};
 
 const VARIANTS: i64 = 100_000;
 
@@ -84,7 +84,8 @@ async fn many_prices(db: PgPool) {
 #[sqlx::test]
 #[ignore = "a measurement"]
 async fn many_lists(db: PgPool) {
-    let shop = shop(&db).await;
+    // Spec 034: also with two rules.
+    let shop = shop_with(&db, vec![TEN_PERCENT, FIVE_CENTS]).await;
     add_variants(&db).await;
     for _ in 0..20 {
         shop.list(Some(&in_hours(-1)), None).await;
@@ -109,10 +110,10 @@ async fn many_lists(db: PgPool) {
     sqlx::raw_sql("ANALYZE").execute(&db).await.unwrap();
     let mut times = Vec::new();
     for round in 0..1000 {
-        let ids = (0..100).map(|n| ((round * 7919 + n * 997) % VARIANTS + 1, 1));
+        let ids = (0..100).map(|n| ((round * 7919 + n * 997) % VARIANTS + 1, 10));
         let ids: Vec<_> = ids.collect();
         let begin = Instant::now();
-        let prices = current_prices(shop.database.read(), 1, &ids, None).await;
+        let prices = current_prices(&shop.database, 1, &ids, None).await;
         times.push(begin.elapsed());
         assert!(
             prices

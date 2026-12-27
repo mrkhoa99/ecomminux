@@ -36,6 +36,7 @@ This is without the price filter itself, but with all others. It is `null` if no
 
 ```rust
 /// What each variant costs in each market from now on, for one piece.
+// Since P3 this is `price_offers(db, variants)`, and `periods(hooks)` of its result.
 pub async fn price_periods(db, variants: &[i64]) -> HashMap<(i64, i64), Vec<PricePeriod>>;
 
 /// The variants whose price may be another one after these changes.

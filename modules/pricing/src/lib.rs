@@ -1,6 +1,7 @@
 //! Prices: what a variant costs in each market. Other modules use only [`api`].
 
 pub mod api;
+mod calculate;
 mod check;
 mod commands;
 mod current;
@@ -12,6 +13,7 @@ mod store;
 
 use ecomminux_kernel::access::{Access, Permission};
 use ecomminux_kernel::api::{Endpoint, Method};
+use ecomminux_kernel::hook::Place;
 use ecomminux_kernel::{Migrator, Module};
 
 /// The module, for the list in `main`.
@@ -26,6 +28,9 @@ impl Module for Pricing {
     }
     fn permissions(&self) -> &'static [Permission] {
         &[api::VIEW, api::EDIT]
+    }
+    fn places(&self) -> Vec<Place> {
+        vec![api::UNIT_PRICE.into()]
     }
     fn endpoints(&self) -> Vec<Endpoint> {
         let view = Access::Needs(&api::VIEW);
@@ -51,6 +56,11 @@ impl Module for Pricing {
                 "/markets/{market}/variants/{variant}/price",
                 view,
                 queries::current_price,
+            ),
+            Endpoint::read(
+                "/channels/{channel}/prices",
+                Access::Public,
+                queries::prices_for_shoppers,
             ),
         ]
     }

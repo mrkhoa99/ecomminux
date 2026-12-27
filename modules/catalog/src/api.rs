@@ -33,7 +33,8 @@ pub use crate::shop::{
 };
 pub use crate::special::SpecialValues;
 pub use crate::variant::{
-    VariantInfo, variants, variants_by_sku, variants_of_market, variants_of_product,
+    VariantInfo, variants, variants_by_sku, variants_of_channel, variants_of_market,
+    variants_of_product,
 };
 
 /// What kept answers with data of the catalog depend on.

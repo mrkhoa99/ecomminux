@@ -13,8 +13,11 @@ use ecomminux_http::Api;
 use ecomminux_kernel::access::{AddApp, AddRole, Caller, CreateKey, GiveRole};
 use ecomminux_kernel::api::{Input, Time};
 use ecomminux_kernel::command::{Command, CommandError, Database};
-use ecomminux_kernel::{Registry, Status, set_up};
+use ecomminux_kernel::hook::Hook;
+use ecomminux_kernel::money::UnitPrice;
+use ecomminux_kernel::{Module, Registry, Status, set_up};
 use pricing::Pricing;
+use pricing::api::{Calculated, PriceContext, UNIT_PRICE};
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
 use sqlx::AssertSqlSafe;
@@ -32,7 +35,16 @@ pub(crate) struct Shop {
 }
 
 pub(crate) async fn empty_shop(db: &PgPool) -> Shop {
-    let registry = Registry::new(vec![Box::new(Pricing), Box::new(Catalog)]).unwrap();
+    empty_shop_with(db, Vec::new()).await
+}
+
+/// With more modules, in this order.
+async fn empty_shop_with(db: &PgPool, rules: Vec<Rule>) -> Shop {
+    let mut modules: Vec<Box<dyn Module>> = vec![Box::new(Pricing), Box::new(Catalog)];
+    for rule in rules {
+        modules.push(Box::new(rule));
+    }
+    let registry = Registry::new(modules).unwrap();
     let options = db.connect_options();
     set_up(&registry, &options, &Status::new(&registry))
         .await
@@ -51,7 +63,12 @@ pub(crate) async fn empty_shop(db: &PgPool) -> Shop {
 
 /// Europe is the market 1 with the euro, and Japan is 2 with the yen. Each has a channel. Nothing is open.
 pub(crate) async fn shop(db: &PgPool) -> Shop {
-    let shop = empty_shop(db).await;
+    shop_with(db, Vec::new()).await
+}
+
+/// The same with rules for prices.
+pub(crate) async fn shop_with(db: &PgPool, rules: Vec<Rule>) -> Shop {
+    let shop = empty_shop_with(db, rules).await;
     for (code, currency, country) in [("eu", "EUR", "FR"), ("jp", "JPY", "JP")] {
         let market =
             json!({"code": code, "name": code, "currency": currency, "countries": [country]});
@@ -61,6 +78,43 @@ pub(crate) async fn shop(db: &PgPool) -> Shop {
     }
     shop
 }
+
+type Change = fn(&PriceContext, Calculated) -> Result<Calculated, CommandError>;
+
+/// A module with one rule for prices.
+#[derive(Clone, Copy)]
+pub(crate) struct Rule(pub(crate) &'static str, pub(crate) Change);
+
+impl Module for Rule {
+    fn name(&self) -> &'static str {
+        self.0
+    }
+    fn needs(&self) -> &'static [&'static str] {
+        &["pricing"]
+    }
+    fn hooks(&self) -> Vec<Hook> {
+        vec![Hook::adjust(&UNIT_PRICE, self.1)]
+    }
+}
+
+/// Rounds euros to 5 cents.
+pub(crate) const FIVE_CENTS: Rule = Rule("swiss", |context, price| {
+    if context.currency.code() != "EUR" {
+        return Ok(price);
+    }
+    let micros = (price.price().micros() + 25_000) / 50_000 * 50_000;
+    let rounded = UnitPrice::from_micros(micros, context.currency);
+    Ok(price.change(rounded, "swiss.five_cents"))
+});
+
+/// 10% less from 10 pieces on.
+pub(crate) const TEN_PERCENT: Rule = Rule("wholesale", |context, price| {
+    if context.quantity < 10 {
+        return Ok(price);
+    }
+    let less = UnitPrice::from_micros(price.price().micros() / 10 * 9, context.currency);
+    Ok(price.change(less, "wholesale.ten_percent"))
+});
 
 impl Shop {
     /// Runs a command with the same JSON as over HTTP.

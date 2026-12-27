@@ -10,7 +10,7 @@ use ecomminux_kernel::access::Access;
 use ecomminux_kernel::change::Change;
 use ecomminux_kernel::command::{Command, CommandError, Database, Tx};
 use ecomminux_kernel::index::{Index, Slot};
-use pricing::api::{price_changes, price_periods};
+use pricing::api::{price_changes, price_offers};
 use serde_json::{Value, json};
 
 use crate::INDEX;
@@ -111,7 +111,8 @@ impl Command for WriteProducts {
         let public = public_attributes(&mut *tx.db()).await?;
         let ids = products.iter().flat_map(|product| &product.variants);
         let ids: Vec<_> = ids.map(|variant| variant.id).collect();
-        let periods = price_periods(&mut *tx.db(), &ids).await?;
+        let offers = price_offers(&mut *tx.db(), &ids).await?;
+        let periods = offers.periods(tx.hooks())?;
         let (mut looks, mut variants, mut categories) = (Vec::new(), Vec::new(), Vec::new());
         let (mut prices, mut variant_prices) = (Vec::new(), Vec::new());
         // Most looks of a product have the same name. Its words are found only once.
