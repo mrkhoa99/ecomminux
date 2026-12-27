@@ -64,6 +64,7 @@ try it.
 - A class without a rate in a country has the standard rate there.
 - The tax is rounded once for each rate, not for each line. So a line can have one cent more or less than you expect, but the sum is right.
 - If prices include tax, every buyer in the market pays the same price, and the tax in it depends on the country.
+- Guests see it in the [totals](show-totals.md) of their cart.
 - There is one rate for a whole country. For states and cities, such as in the USA, you need a tax company.
 
 ## Ask a tax company

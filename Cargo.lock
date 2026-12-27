@@ -288,6 +288,28 @@ dependencies = [
 ]
 
 [[package]]
+name = "checkout"
+version = "0.1.0"
+dependencies = [
+ "axum",
+ "cart",
+ "catalog",
+ "ecomminux-http",
+ "ecomminux-kernel",
+ "inventory",
+ "pricing",
+ "promotion",
+ "serde",
+ "serde_json",
+ "shipping",
+ "sqlx",
+ "tax",
+ "tokio",
+ "tower",
+ "tracing",
+]
+
+[[package]]
 name = "chrono"
 version = "0.4.46"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -511,6 +533,7 @@ version = "0.1.0"
 dependencies = [
  "cart",
  "catalog",
+ "checkout",
  "ecomminux-cli",
  "inventory",
  "pricing",

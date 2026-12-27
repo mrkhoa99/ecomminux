@@ -59,6 +59,7 @@ Use two methods. Postcodes in Corsica begin with 20:
 - A missing weight never counts as zero. A sofa would otherwise travel for the price of a letter.
 - An edit replaces everything. Read the method first, and send all fields again with its `version`.
 - Methods are not deleted. Send an edit without `active`.
+- Guests see it in the [totals](show-totals.md) of their cart.
 - The size of a parcel does not count.
 
 ## Ask a shipping company

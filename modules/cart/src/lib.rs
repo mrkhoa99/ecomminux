@@ -2,6 +2,7 @@
 
 pub mod api;
 mod commands;
+mod look;
 mod queries;
 mod store;
 

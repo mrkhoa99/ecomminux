@@ -53,7 +53,7 @@ All requests and errors are in the [contract](../../specs/039-cart-lines/contrac
 
 - **A website with its own server** sends the header `Visitor` of each guest, and no access key. With a key, the cart is the one of the app, and all guests would share it.
 - **A cart reserves nothing.** Two guests can have the last piece in their carts. The first order gets it.
-- There are no discounts, shipping costs or taxes yet, and no sum of the cart.
+- Discounts, shipping, tax and the sum are in the [totals](show-totals.md).
 - A cart that nobody has changed for 90 days is deleted.
 
 ## Add a rule

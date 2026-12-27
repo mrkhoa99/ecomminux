@@ -109,7 +109,7 @@ pub enum CodeNotUsed {
 }
 
 /// The codes as they are saved.
-fn read_codes(codes: &[&str]) -> Result<Vec<String>, CommandError> {
+pub(crate) fn read_codes(codes: &[&str]) -> Result<Vec<String>, CommandError> {
     let codes: Vec<_> = codes.iter().map(|code| normal(code)).collect();
     let different: HashSet<_> = codes.iter().collect();
     let mut problems = Problems::default();

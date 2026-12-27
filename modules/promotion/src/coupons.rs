@@ -30,6 +30,20 @@ fn is_valid(code: &str) -> bool {
     (SHORTEST_CODE..=LONGEST_CODE).contains(&code.len()) && code.bytes().all(is_known)
 }
 
+/// The codes of a buyer as they are saved, for a module that keeps them. There are at most 10, each once. It does not say whether
+/// they exist.
+pub fn read_codes(codes: &[&str]) -> Result<Vec<String>, CommandError> {
+    let codes = crate::cart::read_codes(codes)?;
+    let mut problems = Problems::default();
+    for (place, code) in codes.iter().enumerate() {
+        let message = "Enter 3 to 50 letters, digits, hyphens or underscores";
+        let field = format!("codes[{place}]");
+        problems.check(is_valid(code), &field, "invalid", message);
+    }
+    problems.into_result()?;
+    Ok(codes)
+}
+
 fn check_uses(uses: Option<u32>, problems: &mut Problems) {
     let is_valid = uses.is_none_or(|uses| (1..=MOST_USES).contains(&uses));
     let message = "Enter 1 to 1000000000, or nothing for no limit";
