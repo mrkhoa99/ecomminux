@@ -14,6 +14,7 @@ mod module;
 pub mod money;
 mod panic;
 mod registry;
+pub mod service;
 mod setup;
 mod status;
 
