@@ -30,7 +30,7 @@ pub use crate::product::{OptionValue, Product, ProductOption, State, Variant};
 pub use crate::shop::{
     FilterAttribute, Look, MainImage, OpenChannel, PublicAttribute, ShopCategory, ShopChanges,
     ShopProduct, ShopVariant, filter_attributes, main_images, next_active_products, open_channel,
-    option_names, public_attributes, shop_changes, shop_products,
+    open_market, option_names, public_attributes, shop_changes, shop_products,
 };
 pub use crate::special::SpecialValues;
 pub use crate::variant::{
