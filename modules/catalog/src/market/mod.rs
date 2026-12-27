@@ -35,6 +35,8 @@ pub struct MarketInfo {
     pub id: i64,
     pub code: String,
     pub currency: Currency,
+    /// Where it sells now, in the order of the alphabet.
+    pub countries: Vec<String>,
 }
 
 /// One way to sell in a market, such as a website.
