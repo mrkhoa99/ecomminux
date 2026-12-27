@@ -7,6 +7,7 @@ use crate::file::Accept;
 use crate::hook::{Hook, Place};
 use crate::index::IndexKind;
 use crate::job::JobKind;
+use crate::service::{Offer, Replacement};
 
 /// A named part of the platform with its own storage.
 pub trait Module: Send + Sync + 'static {
@@ -38,6 +39,18 @@ pub trait Module: Send + Sync + 'static {
     /// What this module adds at the places of other modules. All hooks run in the order of the modules
     /// in the project, but a module always comes after those that it needs.
     fn hooks(&self) -> Vec<Hook> {
+        Vec::new()
+    }
+
+    /// What another module can replace as a whole, each with the implementation of this module.
+    fn services(&self) -> Vec<Offer> {
+        Vec::new()
+    }
+
+    /// Implementations that this module brings for services of other modules. Two for one service stop
+    /// the start. This is called once, also for commands that only print something, so it must not
+    /// connect to anything.
+    fn replacements(&self) -> Vec<Replacement> {
         Vec::new()
     }
 

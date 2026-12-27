@@ -6,6 +6,7 @@ use sqlx::{Postgres, Transaction};
 use super::{Command, CommandError, Problems};
 use crate::access::Caller;
 use crate::hook::Hooks;
+use crate::service::Services;
 
 /// The open transaction of a command. Only [`Database::execute`](super::Database::execute) can make
 /// one, and only it can save.
@@ -13,6 +14,7 @@ pub struct Tx {
     caller: Caller,
     transaction: Transaction<'static, Postgres>,
     hooks: Arc<Hooks>,
+    services: Arc<Services>,
     job_kinds: Arc<[&'static str]>,
     /// A nested command or a place has failed, so nothing can be saved.
     failed: bool,
@@ -36,12 +38,14 @@ impl Tx {
         caller: Caller,
         transaction: Transaction<'static, Postgres>,
         hooks: Arc<Hooks>,
+        services: Arc<Services>,
         job_kinds: Arc<[&'static str]>,
     ) -> Self {
         Self {
             caller,
             transaction,
             hooks,
+            services,
             job_kinds,
             failed: false,
             entries: Vec::new(),
@@ -64,6 +68,11 @@ impl Tx {
     /// The hooks of the project, for [`AdjustPlace::run`](crate::hook::AdjustPlace::run).
     pub fn hooks(&self) -> &Hooks {
         &self.hooks
+    }
+
+    /// The services of the project, for [`Service::get`](crate::service::Service::get).
+    pub fn services(&self) -> &Services {
+        &self.services
     }
 
     /// The names of all kinds of jobs in the project.

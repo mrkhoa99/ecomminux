@@ -3,6 +3,7 @@
 //! it is killed.
 
 use std::process::ExitCode;
+use std::sync::Arc;
 use std::time::Duration;
 
 use ecomminux_kernel::access::{Access, AddStaff, Caller, MANAGE_ACCESS, Permission};
@@ -13,6 +14,7 @@ use ecomminux_kernel::command::{Command, CommandError, Database, RetryKey, Tx};
 use ecomminux_kernel::file::{Accept, FileKind, FileType, MB};
 use ecomminux_kernel::hook::{CheckPlace, Checking, Hook, Place};
 use ecomminux_kernel::job::{Job, JobKind, Work};
+use ecomminux_kernel::service::{Offer, Replacement, Service};
 use ecomminux_kernel::{Migrator, Module, Registry};
 use sqlx::migrate::{Migration, MigrationType};
 use sqlx::postgres::PgConnectOptions;
@@ -66,6 +68,48 @@ impl Module for Sample {
         let sql = AssertSqlSafe(self.sql).into_sql_str();
         let change = Migration::new(1, "test".into(), MigrationType::Simple, sql, false);
         Some(Migrator::with_migrations(vec![change]))
+    }
+}
+
+trait Greeter: Send + Sync {}
+
+struct Greeting;
+
+impl Greeter for Greeting {}
+
+const GREETER: Service<dyn Greeter> = Service::new("words.greeter", "Greets a customer");
+const SECOND: Service<dyn Greeter> = Service::new("words.second", "Greets again");
+const OLD_GREETER: Service<dyn Greeter> =
+    Service::new("words.old", "Greets as before").replaced_by("words.greeter");
+
+/// Offers services.
+struct Words;
+
+impl Module for Words {
+    fn name(&self) -> &'static str {
+        "words"
+    }
+    fn services(&self) -> Vec<Offer> {
+        let services = [OLD_GREETER, GREETER, SECOND];
+        services.map(|one| one.offer(Arc::new(Greeting))).into()
+    }
+}
+
+/// Replaces services of the module `words`.
+struct Replaces {
+    name: &'static str,
+    services: &'static [Service<dyn Greeter>],
+}
+
+impl Module for Replaces {
+    fn name(&self) -> &'static str {
+        self.name
+    }
+    fn replacements(&self) -> Vec<Replacement> {
+        let services = self.services.iter();
+        services
+            .map(|one| one.replace(Arc::new(Greeting)))
+            .collect()
     }
 }
 
@@ -484,6 +528,14 @@ fn main() -> ExitCode {
                     hooks: || vec![Hook::check(&SAVE, allow)],
                 }),
             ];
+        }
+        Ok(project @ ("services" | "two replacements")) => {
+            let (name, services) = ("casual", &[GREETER, OLD_GREETER][..]);
+            modules = vec![Box::new(Replaces { name, services }), Box::new(Words)];
+            if project == "two replacements" {
+                let (name, services) = ("formal", &[GREETER][..]);
+                modules.push(Box::new(Replaces { name, services }));
+            }
         }
         Ok("files") => modules = vec![Box::new(Pictures)],
         Ok("board") => modules = vec![Box::new(Board)],

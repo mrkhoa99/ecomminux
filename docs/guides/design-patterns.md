@@ -16,7 +16,7 @@ problem that we have.
 | Use another module | Service contracts (PHP interfaces) | Module services, module links | The other module's `api.rs` | rule set, first used in C1 |
 | Save several things safely | Transaction in a resource model | Workflow: undoes earlier steps | Command: one database transaction | built, F3 |
 | Add a check or adjust a result | Plugin (Interception) | Workflow hook, API middleware | Named hook, see [Add a hook](add-a-hook.md) | built, F11 |
-| Replace an implementation | Preference | Another module or provider | Replaceable service | planned, F12 |
+| Replace an implementation | Preference | Another module or provider | Service, see [Replace a service](replace-a-service.md) | built, F12 |
 | Avoid doing a request twice | Up to each API or module | Idempotency keys in workflows | Retry key: `execute_once` | built, F5 |
 | Decide who may do what | ACL (`acl.xml`), integrations | Users, API keys | Permission on each command: `ACCESS` | built, F6 |
 | React after a change | Event and observer | Event and subscriber | Change log | built, F4 |
@@ -120,6 +120,17 @@ vec![Hook::check(&BEFORE_ADD, is_short)]
 ```
 
 Code: `framework/kernel/src/hook/`. Guide: [Add a hook](add-a-hook.md).
+
+### Strategy
+
+A module offers a whole part of its work as a named service, such as a calculation. Another module can bring its own implementation, and
+everybody uses that one. Two replacements stop the start.
+
+```rust
+vec![GREETER.replace(Arc::new(Casual))]
+```
+
+Code: `framework/kernel/src/service.rs`. Guide: [Replace a service](replace-a-service.md).
 
 ## Patterns we do not use
 

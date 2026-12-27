@@ -34,6 +34,8 @@ pub(crate) enum Command {
     Indexes(IndexesCommand),
     /// Show every place where a module can join in, and what runs there. Needs no database
     Hooks,
+    /// Show every service that a module can replace, and which module does. Needs no database
+    Services,
 }
 
 #[derive(Args)]

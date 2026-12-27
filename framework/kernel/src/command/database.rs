@@ -14,6 +14,7 @@ use crate::cache::Cache;
 use crate::hook::Hooks;
 use crate::index::IndexKind;
 use crate::job::JobKind;
+use crate::service::Services;
 
 pub(super) const ATTEMPTS: u32 = 3;
 
@@ -35,6 +36,7 @@ pub struct Database {
     write: PgPool,
     read: PgPool,
     hooks: Arc<Hooks>,
+    services: Arc<Services>,
     job_kinds: Arc<[&'static str]>,
     index_names: Arc<[&'static str]>,
     load_limits: LoadLimits,
@@ -54,6 +56,7 @@ impl Database {
                 .acquire_timeout(READ_CONNECTION_WITHIN)
                 .connect_lazy_with(read_only),
             hooks: registry.shared_hooks(),
+            services: registry.shared_services(),
             job_kinds: registry.jobs().iter().map(JobKind::name).collect(),
             index_names: registry.indexes().iter().map(IndexKind::name).collect(),
             load_limits: LoadLimits::new(),
@@ -80,6 +83,11 @@ impl Database {
     /// The hooks of the project, for [`AdjustPlace::run`](crate::hook::AdjustPlace::run).
     pub fn hooks(&self) -> &Hooks {
         &self.hooks
+    }
+
+    /// The services of the project, for [`Service::get`](crate::service::Service::get).
+    pub fn services(&self) -> &Services {
+        &self.services
     }
 
     /// The names of all kinds of jobs in the project.
@@ -185,6 +193,7 @@ impl Database {
             caller.clone(),
             transaction,
             hooks,
+            Arc::clone(&self.services),
             Arc::clone(&self.job_kinds),
         );
         let change = async {

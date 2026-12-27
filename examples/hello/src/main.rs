@@ -1,8 +1,9 @@
-//! A sample project with three small modules. Copy it to start your own.
+//! A sample project with four small modules. Copy it to start your own.
 
 use std::process::ExitCode;
 
 use ecomminux_kernel::{Migrator, Module};
+use hello::casual_greeting::CasualGreeting;
 use hello::people::People;
 use hello::short_names::ShortNames;
 
@@ -27,5 +28,6 @@ fn main() -> ExitCode {
         Box::new(Greeting),
         Box::new(People),
         Box::new(ShortNames),
+        Box::new(CasualGreeting),
     ])
 }

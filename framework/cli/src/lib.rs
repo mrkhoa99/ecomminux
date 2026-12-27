@@ -6,6 +6,7 @@ mod hooks;
 mod indexes;
 mod jobs;
 mod ops;
+mod services;
 
 use std::future::Future;
 use std::io::{self, Write};
@@ -79,6 +80,13 @@ fn explain(error: &CommandError) -> String {
     }
 }
 
+fn printed(result: io::Result<()>) -> ExitCode {
+    match result {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(error) => fail(&error, 1),
+    }
+}
+
 /// Reads the settings, sets up the modules and runs until the process is told to stop.
 pub fn run(modules: Vec<Box<dyn Module>>) -> ExitCode {
     let command = Cli::parse().command;
@@ -93,11 +101,9 @@ pub fn run(modules: Vec<Box<dyn Module>>) -> ExitCode {
         Command::Files(command) => &command.common().database,
         Command::Jobs(command) => command.database(),
         Command::Indexes(command) => command.database(),
-        Command::Hooks => {
-            return match hooks::print(registry.hooks(), &mut io::stdout().lock()) {
-                Ok(()) => ExitCode::SUCCESS,
-                Err(error) => fail(&error, 1),
-            };
+        Command::Hooks => return printed(hooks::print(registry.hooks(), &mut io::stdout())),
+        Command::Services => {
+            return printed(services::print(registry.services(), &mut io::stdout()));
         }
     };
     let database = match database.options() {
@@ -138,7 +144,8 @@ pub fn run(modules: Vec<Box<dyn Module>>) -> ExitCode {
             Command::Indexes(command) => {
                 runtime.block_on(look_after_indexes(command, registry, database))
             }
-            Command::Hooks => Ok(()), // Done above, without a database.
+            // Done above, without a database.
+            Command::Hooks | Command::Services => Ok(()),
         });
     match result {
         Ok(()) => ExitCode::SUCCESS,
@@ -293,6 +300,7 @@ async fn start(
     tokio::pin!(stop_signal);
     let (stop, stopped) = watch::channel(false);
     hooks::warn(registry.hooks());
+    services::tell(registry.services());
     let mut servers = JoinSet::new();
 
     // Opened first, so an operator can see a start that is slow or waiting.

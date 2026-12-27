@@ -1,8 +1,11 @@
+use std::sync::Arc;
+
 use ecomminux_kernel::access::{Access, Permission};
 use ecomminux_kernel::api::{Endpoint, Method, Page, PageRequest, Read};
 use ecomminux_kernel::command::{Command, CommandError, Problems, Tx};
 use ecomminux_kernel::file::{Accept, File, FileKind, FileType, MB};
 use ecomminux_kernel::hook::{CheckPlace, Place};
+use ecomminux_kernel::service::{Offer, Service};
 use ecomminux_kernel::{Migrator, Module};
 use serde::{Deserialize, Serialize};
 
@@ -24,6 +27,23 @@ pub const CONTRACT: FileKind = FileKind::new("people.contract", &EDIT, &[FileTyp
 pub const BEFORE_ADD: CheckPlace<AddPerson> =
     CheckPlace::new("people.before_add_person", "Before a person is added");
 
+/// Decides how the shop greets people.
+pub trait Greeter: Send + Sync {
+    /// `name` is not empty. The answer is one line of text.
+    fn greet(&self, name: &str) -> String;
+}
+
+/// Other modules can replace how the shop greets people.
+pub const GREETER: Service<dyn Greeter> = Service::new("people.greeter", "Greets a person");
+
+struct Hello;
+
+impl Greeter for Hello {
+    fn greet(&self, name: &str) -> String {
+        format!("Hello {name}")
+    }
+}
+
 pub struct People;
 
 impl Module for People {
@@ -39,10 +59,14 @@ impl Module for People {
             Endpoint::command::<SetPhoto>(Method::Put, "/people/{id}/photo"),
             Endpoint::command::<SetContract>(Method::Put, "/people/{id}/contract"),
             Endpoint::list("/people", Access::Needs(&VIEW), list_people),
+            Endpoint::read("/people/{id}/greeting", Access::Needs(&VIEW), greeting),
         ]
     }
     fn places(&self) -> Vec<Place> {
         vec![BEFORE_ADD.into()]
+    }
+    fn services(&self) -> Vec<Offer> {
+        vec![GREETER.offer(Arc::new(Hello))]
     }
     fn file_kinds(&self) -> Vec<Accept> {
         vec![
@@ -158,6 +182,26 @@ async fn may_read_contract(read: Read<i64>) -> Result<bool, CommandError> {
 }
 
 #[derive(Deserialize)]
+struct OnePerson {
+    id: i64,
+}
+
+#[derive(Serialize)]
+struct Greeting {
+    text: String,
+}
+
+async fn greeting(read: Read<OnePerson>) -> Result<Greeting, CommandError> {
+    let name: Option<String> = sqlx::query_scalar("SELECT name FROM people.person WHERE id = $1")
+        .bind(read.input.id)
+        .fetch_optional(read.database.read())
+        .await?;
+    let name = name.ok_or(CommandError::NotFound("person"))?;
+    let text = GREETER.get(read.database.services())?.greet(&name);
+    Ok(Greeting { text })
+}
+
+#[derive(Deserialize)]
 struct ListPeople {
     /// Only people with exactly this name.
     name: Option<String>,
@@ -208,6 +252,7 @@ mod tests {
     use tower::ServiceExt;
 
     use super::*;
+    use crate::casual_greeting::CasualGreeting;
 
     const TEST: Caller = Caller::system("test");
 
@@ -371,5 +416,17 @@ mod tests {
         let expected = r#"{"items":[{"id":"1","name":"Anna","photo":null}],"next":null}"#;
         let answer = send(&database, list).await;
         assert_eq!(answer, (StatusCode::OK, expected.to_owned()));
+        // Another module can replace the greeting.
+        let casual = Registry::new(vec![Box::new(People), Box::new(CasualGreeting)]).unwrap();
+        let casual = Database::new((*db.connect_options()).clone(), &casual);
+        for (database, text) in [(&database, "Hello Anna"), (&casual, "Hi Anna!")] {
+            let greeting = Request::get("/v1/people/people/1/greeting")
+                .header("Authorization", &bearer)
+                .body(Body::empty())
+                .unwrap();
+            let answer = send(database, greeting).await;
+            let expected = format!(r#"{{"text":"{text}"}}"#);
+            assert_eq!(answer, (StatusCode::OK, expected));
+        }
     }
 }

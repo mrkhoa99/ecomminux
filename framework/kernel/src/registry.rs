@@ -1,4 +1,4 @@
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 use crate::Module;
@@ -9,6 +9,7 @@ use crate::file::{Accept, LARGEST_FILE};
 use crate::hook::{Hooks, Place};
 use crate::index::IndexKind;
 use crate::job::JobKind;
+use crate::service::{Offer, Replacement, Services};
 
 const MAX_NAME_LENGTH: usize = 40;
 
@@ -94,6 +95,26 @@ pub enum RegistryError {
         module: &'static str,
         place: &'static str,
     },
+    #[error("module \"{module}\", service {service:?}: {problem}")]
+    WrongService {
+        module: &'static str,
+        service: &'static str,
+        problem: &'static str,
+    },
+    #[error("module \"{module}\", replacement of {service:?}: {problem}")]
+    WrongReplacement {
+        module: &'static str,
+        service: &'static str,
+        problem: &'static str,
+    },
+    #[error(
+        "the service \"{service}\" is replaced by more than one module: {}. Keep one of them",
+        .modules.join(", ")
+    )]
+    ReplacedTwice {
+        service: &'static str,
+        modules: Vec<&'static str>,
+    },
     #[error("module \"{module}\", kind of file {kind:?}: {problem}")]
     WrongFileKind {
         module: &'static str,
@@ -128,6 +149,7 @@ const TWICE: &str = "it is listed twice";
 pub struct Registry {
     modules: Vec<Box<dyn Module>>,
     hooks: Arc<Hooks>,
+    services: Arc<Services>,
     file_kinds: Vec<Accept>,
     jobs: Vec<JobKind>,
     followers: Vec<Follower>,
@@ -142,6 +164,7 @@ impl Registry {
         check_permissions(&modules)?;
         let modules = sort(modules)?;
         let hooks = Arc::new(collect_hooks(&modules)?);
+        let services = Arc::new(collect_services(&modules)?);
         let file_kinds = collect_file_kinds(&modules)?;
         let jobs = collect_jobs(&modules)?;
         let followers = collect_followers(&modules)?;
@@ -149,6 +172,7 @@ impl Registry {
         Ok(Self {
             modules,
             hooks,
+            services,
             file_kinds,
             jobs,
             followers,
@@ -175,6 +199,11 @@ impl Registry {
         &self.hooks
     }
 
+    /// Every service in the project, with the implementation that is used.
+    pub fn services(&self) -> &Services {
+        &self.services
+    }
+
     /// The kinds of files of every module.
     pub fn file_kinds(&self) -> &[Accept] {
         &self.file_kinds
@@ -197,6 +226,10 @@ impl Registry {
 
     pub(crate) fn shared_hooks(&self) -> Arc<Hooks> {
         Arc::clone(&self.hooks)
+    }
+
+    pub(crate) fn shared_services(&self) -> Arc<Services> {
+        Arc::clone(&self.services)
     }
 }
 
@@ -345,6 +378,77 @@ fn check_places(module: &'static str, places: &[Place]) -> Result<(), RegistryEr
         }
     }
     Ok(())
+}
+
+/// Checks the services and their replacements.
+fn collect_services(modules: &[Box<dyn Module>]) -> Result<Services, RegistryError> {
+    let mut offers = Vec::new();
+    for module in modules {
+        let own = module.services();
+        if let Some((service, problem)) = wrong_offer(module.name(), &own) {
+            return Err(RegistryError::WrongService {
+                module: module.name(),
+                service,
+                problem,
+            });
+        }
+        offers.extend(own);
+    }
+    let mut found: HashMap<_, Vec<(&'static str, Replacement)>> = HashMap::new();
+    for module in modules {
+        let name = module.name();
+        for replacement in module.replacements() {
+            let service = replacement.service();
+            let others = found.entry(service).or_default();
+            let problem = match offers.iter().find(|offer| offer.name() == service) {
+                None => "no module in the list offers this service",
+                Some(offer) if !replacement.fits(offer) => {
+                    "it is for another trait. Use the constant of the module that offers the service"
+                }
+                Some(_) if others.iter().any(|(other, _)| *other == name) => TWICE,
+                Some(_) => {
+                    others.push((name, replacement));
+                    continue;
+                }
+            };
+            return Err(RegistryError::WrongReplacement {
+                module: name,
+                service,
+                problem,
+            });
+        }
+    }
+    // In the order of the services, so that the message is the same at every start.
+    let names = offers.iter().map(Offer::name);
+    let several = |name: &&'static str| found.get(name).is_some_and(|all| all.len() > 1);
+    if let Some(service) = names.into_iter().find(several) {
+        let modules = found[service].iter().map(|(module, _)| *module).collect();
+        return Err(RegistryError::ReplacedTwice { service, modules });
+    }
+    let only = |(service, mut all): (_, Vec<_>)| Some((service, all.pop()?));
+    let replacements = found.into_iter().filter_map(only).collect();
+    Ok(Services::new(offers, replacements))
+}
+
+/// The first service with a mistake, and what is wrong.
+fn wrong_offer(module: &str, offers: &[Offer]) -> Option<(&'static str, &'static str)> {
+    let mut seen = HashSet::new();
+    offers.iter().find_map(|offer| {
+        let name = offer.name();
+        let is_other = |by| by != name && offers.iter().any(|other| other.name() == by);
+        let problem = if !is_name_of(module, name) {
+            WRONG_NAME
+        } else if !seen.insert(name) {
+            TWICE
+        } else if offer.description().trim().is_empty() {
+            "the description is empty"
+        } else if !offer.replaced_by().is_none_or(is_other) {
+            "it will end, but this module has no other service with the name of the new one"
+        } else {
+            return None;
+        };
+        Some((name, problem))
+    })
 }
 
 fn collect_file_kinds(modules: &[Box<dyn Module>]) -> Result<Vec<Accept>, RegistryError> {
@@ -909,6 +1013,123 @@ mod tests {
             let message = check(indexes);
             assert!(message.contains(expected), "{message}");
         }
+    }
+
+    #[test]
+    fn a_wrong_service_or_replacement_is_named() {
+        use crate::service::{Offer, Replacement, Service};
+
+        trait Tax: Send + Sync {}
+        trait Other: Send + Sync {}
+        struct Own;
+        impl Tax for Own {}
+        impl Other for Own {}
+        type Offers = fn() -> Vec<Offer>;
+        type Replacements = fn() -> Vec<Replacement>;
+        struct Shop(&'static str, Offers, Replacements);
+        impl Module for Shop {
+            fn name(&self) -> &'static str {
+                self.0
+            }
+            fn services(&self) -> Vec<Offer> {
+                (self.1)()
+            }
+            fn replacements(&self) -> Vec<Replacement> {
+                (self.2)()
+            }
+        }
+        const TAX: Service<dyn Tax> = Service::new("shop.tax", "Tax");
+        const NEW: Service<dyn Tax> = Service::new("shop.new", "New tax");
+        const fn named(name: &'static str) -> Service<dyn Tax> {
+            Service::new(name, "Tax")
+        }
+        let check = |offers: Offers, replacements: &[Replacements]| {
+            let mut modules: Vec<Box<dyn Module>> = vec![Box::new(Shop("shop", offers, Vec::new))];
+            for (name, own) in ["one", "two", "three"].into_iter().zip(replacements) {
+                modules.push(Box::new(Shop(name, Vec::new, *own)));
+            }
+            match Registry::new(modules) {
+                Ok(registry) => format!("{:?}", registry.services()),
+                Err(error) => error.to_string(),
+            }
+        };
+        let good: Offers = || vec![TAX.offer(Arc::new(Own)), NEW.offer(Arc::new(Own))];
+        let replaces: Replacements = || vec![TAX.replace(Arc::new(Own))];
+        let both: Replacements = || vec![NEW.replace(Arc::new(Own)), TAX.replace(Arc::new(Own))];
+        assert_eq!(check(good, &[]), "{\"shop.tax\": None, \"shop.new\": None}");
+        assert_eq!(
+            check(good, &[both]),
+            "{\"shop.tax\": Some(\"one\"), \"shop.new\": Some(\"one\")}"
+        );
+
+        // All of them are named, in a line that says what to do.
+        assert_eq!(
+            check(good, &[replaces, both, replaces]),
+            "the service \"shop.tax\" is replaced by more than one module: one, two, three. \
+             Keep one of them"
+        );
+        let twice: Replacements = || vec![TAX.replace(Arc::new(Own)), TAX.replace(Arc::new(Own))];
+        let message = check(good, &[twice]);
+        assert!(
+            message.contains("\"one\", replacement of \"shop.tax\": it is listed twice"),
+            "{message}"
+        );
+
+        let offers: [(Offers, &str); 8] = [
+            (
+                || vec![named("tax").offer(Arc::new(Own))],
+                "\"tax\": the name must be",
+            ),
+            (
+                || vec![named("one.tax").offer(Arc::new(Own))],
+                "\"one.tax\": the name must be",
+            ),
+            (
+                || vec![named("shop.Tax").offer(Arc::new(Own))],
+                "the name must be",
+            ),
+            (
+                || vec![TAX.offer(Arc::new(Own)), TAX.offer(Arc::new(Own))],
+                "\"shop.tax\": it is listed twice",
+            ),
+            (
+                || vec![Service::<dyn Tax>::new("shop.tax", " ").offer(Arc::new(Own))],
+                "description is empty",
+            ),
+            (
+                || vec![TAX.replaced_by("shop.new").offer(Arc::new(Own))],
+                "no other service",
+            ),
+            (
+                || vec![TAX.replaced_by("shop.tax").offer(Arc::new(Own))],
+                "no other service",
+            ),
+            (
+                || {
+                    vec![
+                        TAX.replaced_by("shop.new").offer(Arc::new(Own)),
+                        NEW.offer(Arc::new(Own)),
+                    ]
+                },
+                "{\"shop.tax\": None",
+            ),
+        ];
+        for (offers, expected) in offers {
+            let message = check(offers, &[]);
+            assert!(message.contains(expected), "{message}");
+        }
+        let message = check(Vec::new, &[replaces]);
+        assert!(
+            message.contains("\"one\", replacement of \"shop.tax\": no module in the list offers"),
+            "{message}"
+        );
+        let wrong: Replacements =
+            || vec![Service::<dyn Other>::new("shop.tax", "Tax").replace(Arc::new(Own))];
+        let message = check(good, &[wrong]);
+        assert!(
+            message.contains("\"one\", replacement of \"shop.tax\": it is for another trait"),
+            "{message}"
+        );
     }
 
     #[test]
