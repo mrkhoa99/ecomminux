@@ -94,7 +94,7 @@ The folders are described in [Project structure](../docs/guides/project-structur
 | M2 | [Coupon codes](036-coupon-codes/spec.md) | A code with 100 uses cannot be used 101 times | M1 | done |
 | S1 | [Shipping rates](041-shipping-rates/spec.md) | A cart and address give the available methods and prices | F2, C4, F12 | done |
 | T1 | [Tax calculation](042-tax-calculation/spec.md) | Tax is correct for prices with and without tax included | F2, C4, F12 | done |
-| A3 | Cart totals | Subtotal, discount, shipping and tax always add up | A1, M1, S1, T1 | planned |
+| A3 | [Cart totals](043-cart-totals/spec.md) | Subtotal, discount, shipping and tax always add up | A1, M1, S1, T1 | done |
 
 ## Stage 5: payment and orders
 

@@ -4,6 +4,7 @@ use std::process::ExitCode;
 
 use cart::Carts;
 use catalog::Catalog;
+use checkout::Checkout;
 use inventory::Inventory;
 use pricing::Pricing;
 use promotion::Promotions;
@@ -21,5 +22,6 @@ fn main() -> ExitCode {
         Box::new(Carts),
         Box::new(Shipping),
         Box::new(Taxes),
+        Box::new(Checkout),
     ])
 }

@@ -18,6 +18,7 @@ ecomminux-worker = { path = "framework/worker" }
 
 cart = { path = "modules/cart" }
 catalog = { path = "modules/catalog" }
+checkout = { path = "modules/checkout" }
 inventory = { path = "modules/inventory" }
 pricing = { path = "modules/pricing" }
 promotion = { path = "modules/promotion" }

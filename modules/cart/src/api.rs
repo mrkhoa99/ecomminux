@@ -3,6 +3,7 @@
 use ecomminux_kernel::hook::CheckPlace;
 
 pub use crate::commands::{AddLine, ChangedCart, EmptyCart, LineChange, RemoveLine, SetLine};
+pub use crate::look::{CartNow, LineNow, LineProblem, look};
 pub use crate::store::{CartLine, LockedCart, lock_cart};
 
 /// The kind in the change log for a cart.

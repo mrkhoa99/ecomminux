@@ -12,6 +12,7 @@ pub use crate::cart::{
 pub use crate::commands::{AddPromotion, EditPromotion, SavedPromotion};
 pub use crate::coupons::{
     AddCoupons, EditCoupon, GiveBackCoupons, NewCoupon, SavedCoupon, SavedCoupons, UseCoupons,
+    read_codes,
 };
 
 pub const VIEW: Permission = Permission::new(

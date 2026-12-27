@@ -3,7 +3,7 @@
 use ecomminux_kernel::access::Permission;
 use ecomminux_kernel::command::{CommandError, Database};
 
-pub use crate::check::WeightPrice;
+pub use crate::check::{WeightPrice, is_code as is_method_code, is_postcode};
 pub use crate::commands::{
     AddMethod, EditMethod, NewWeight, SavedMethod, SavedWeights, SetWeights,
 };

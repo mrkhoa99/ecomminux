@@ -155,7 +155,13 @@ pub(crate) fn postcode(text: &str) -> Option<String> {
     is_valid.then_some(postcode)
 }
 
-pub(crate) fn is_code(text: &str) -> bool {
+/// Can this be a postcode? Spaces and hyphens do not matter.
+pub fn is_postcode(text: &str) -> bool {
+    postcode(text).is_some()
+}
+
+/// Can this be the code of a method: 1 to 40 lowercase letters, digits or underscores?
+pub fn is_code(text: &str) -> bool {
     let is_allowed = |c: char| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_';
     (1..=LONGEST_CODE).contains(&text.len()) && text.chars().all(is_allowed)
 }
