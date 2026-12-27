@@ -21,9 +21,15 @@ jobs:
       - uses: actions/checkout@v7
       - run: rustup toolchain install 1.94 --profile minimal
       - run: cargo +1.94 check --workspace --all-targets --locked
+  # Two parts, because all tests together take about 30 minutes. A new module is found by itself.
   test:
+    name: test (${{ matrix.part }})
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [framework, modules]
     services:
       postgres:
         image: postgres:18-alpine
@@ -51,4 +57,9 @@ jobs:
           --aws-sigv4 "aws:amz:us-east-1:s3" --user "$AWS_ACCESS_KEY_ID:$AWS_SECRET_ACCESS_KEY"
           "$ECOMMINUX_TEST_S3/test"
       - run: rustup toolchain install stable --profile minimal && rustup default stable
-      - run: cargo test --workspace --locked
+      - name: Test the modules
+        if: matrix.part == 'modules'
+        run: cargo test --locked $(ls modules | sed 's/^/--package /')
+      - name: Test everything else
+        if: matrix.part == 'framework'
+        run: cargo test --workspace --locked $(ls modules | sed 's/^/--exclude /')
