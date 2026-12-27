@@ -47,6 +47,18 @@ curl -H "Authorization: Bearer $KEY" http://127.0.0.1:4000/v1/inventory/variants
 
 Who did it is in the [audit record](read-the-audit-record.md).
 
+## Sell from a location
+
+Nothing can be sold before a market has locations. The first choice is first:
+
+```bash
+curl -X PUT http://127.0.0.1:4000/v1/inventory/markets/1/locations \
+  -H "Authorization: Bearer $KEY" -H "Idempotency-Key: market-1" -H "Content-Type: application/json" \
+  -d '{"locations": ["1", "2"]}'
+```
+
+To change them later, `GET` the same address first, and send its `version`.
+
 ## Load a file
 
 If another program has your stock, send all levels, by SKU and the code of the location. Do it again whenever something has changed:
@@ -67,7 +79,8 @@ The answer has a result for each line, as in [Load products](load-products.md). 
 - **Count or correct?** Correct what you know: "two are broken". Count when you have looked at the whole shelf.
 - **No level is not zero.** It means that nobody has counted the variant there.
 - **The file wins over staff.** It has no versions.
-- A level is what is on the shelf. Pieces that buyers have ordered are not taken off yet.
+- **A level is what is on the shelf**, with the pieces that orders have reserved. Count and send those too. `reserved` says how many they are.
+- **You can count less than is reserved.** Then nothing more is sold, and `GET /v1/inventory/locations/1/variants/11/reservations` has the orders that wait for the pieces.
 - Shoppers do not see levels.
 
 ## For developers of modules
@@ -77,7 +90,7 @@ let levels = inventory::api::stock_levels(tx.db(), &[variant]).await?;
 ```
 
 - A level that is not in the answer was never entered. Do not treat it as zero or as endless.
-- The answer is true at this moment only. Never decide with it whether somebody can buy the last piece.
+- The answer is true at this moment only. Never decide with it whether somebody can buy the last piece. For orders, see [Reserve stock](reserve-stock.md).
 - To keep a copy, [follow](follow-changes.md) the kind `inventory.variant`. Its ID is the one of the variant.
 
 All requests and errors are in the [contract](../../specs/037-stock-levels/contracts/http.md).

@@ -1,9 +1,13 @@
 //! The only place with SQL. Moments are microseconds since 1970.
 
+pub(crate) mod reservations;
+
 use std::collections::HashMap;
 
 use ecomminux_kernel::command::{CommandError, Version};
 use sqlx::postgres::{PgConnection, PgExecutor};
+
+use crate::levels::Why;
 
 /// A variant and a location.
 pub(crate) type Place = (i64, i64);
@@ -31,8 +35,10 @@ pub(crate) struct Location {
 pub struct StockLevel {
     pub variant: i64,
     pub location: i64,
-    /// Never below zero.
+    /// What is on the shelf. Never below zero.
     pub quantity: i64,
+    /// What orders hold of it. It can be more than there is, if staff have counted less.
+    pub reserved: i64,
     pub(crate) version: Version,
 }
 
@@ -164,8 +170,7 @@ pub(crate) async fn lock(
 pub(crate) async fn save(
     db: &mut PgConnection,
     changes: &[NewLevel],
-    reason: &str,
-    note: Option<&str>,
+    why: Why<'_>,
 ) -> Result<(), CommandError> {
     let (variants, locations) = apart(changes.iter().map(|new| new.place));
     let change: Vec<_> = changes.iter().map(|new| new.change).collect();
@@ -175,13 +180,14 @@ pub(crate) async fn save(
                  AS n (variant_id, location_id, change, quantity)
          ), history AS (
              INSERT INTO inventory.stock_change
-                 (variant_id, location_id, change, quantity, reason, note)
-             SELECT variant_id, location_id, change, quantity, $5, $6 FROM new
+                 (variant_id, location_id, change, quantity, reason, note, order_id)
+             SELECT variant_id, location_id, change, quantity, $5, $6, $7 FROM new
          )
          UPDATE inventory.level l SET quantity = new.quantity, version = l.version + 1
          FROM new WHERE l.variant_id = new.variant_id AND l.location_id = new.location_id";
     let save = sqlx::query(sql).bind(variants).bind(locations);
-    let save = save.bind(change).bind(quantity).bind(reason).bind(note);
+    let save = save.bind(change).bind(quantity);
+    let save = save.bind(why.reason).bind(why.note).bind(why.order);
     save.execute(db).await?;
     Ok(())
 }
@@ -192,7 +198,7 @@ pub async fn of_variants(
     db: impl PgExecutor<'_>,
     variants: &[i64],
 ) -> Result<Vec<StockLevel>, CommandError> {
-    let sql = "SELECT variant_id AS variant, location_id AS location, quantity, version
+    let sql = "SELECT variant_id AS variant, location_id AS location, quantity, reserved, version
          FROM inventory.level WHERE variant_id = ANY($1) ORDER BY variant_id, location_id";
     Ok(sqlx::query_as(sql).bind(variants).fetch_all(db).await?)
 }
@@ -203,7 +209,7 @@ pub(crate) async fn at_location(
     after: Option<i64>,
     limit: i64,
 ) -> Result<Vec<StockLevel>, CommandError> {
-    let sql = "SELECT variant_id AS variant, location_id AS location, quantity, version
+    let sql = "SELECT variant_id AS variant, location_id AS location, quantity, reserved, version
          FROM inventory.level WHERE location_id = $1 AND variant_id > coalesce($2, 0)
          ORDER BY variant_id LIMIT $3";
     let rows = sqlx::query_as(sql).bind(location).bind(after).bind(limit);
@@ -218,6 +224,7 @@ pub(crate) struct Change {
     pub(crate) quantity: i64,
     pub(crate) reason: String,
     pub(crate) note: Option<String>,
+    pub(crate) order: Option<i64>,
     pub(crate) at: i64,
 }
 
@@ -229,12 +236,12 @@ pub(crate) async fn history(
     before: Option<i64>,
     limit: i64,
 ) -> Result<Vec<Change>, CommandError> {
-    let sql = "SELECT id, location_id AS location, change, quantity, reason, note,
-             (extract(epoch FROM changed_at) * 1000000)::bigint AS at
+    let sql = r#"SELECT id, location_id AS location, change, quantity, reason, note,
+             order_id AS "order", (extract(epoch FROM changed_at) * 1000000)::bigint AS at
          FROM inventory.stock_change
          WHERE variant_id = $1 AND ($2::bigint IS NULL OR location_id = $2)
              AND ($3::bigint IS NULL OR id < $3)
-         ORDER BY id DESC LIMIT $4";
+         ORDER BY id DESC LIMIT $4"#;
     let rows = sqlx::query_as(sql).bind(variant).bind(location);
     Ok(rows.bind(before).bind(limit).fetch_all(db).await?)
 }

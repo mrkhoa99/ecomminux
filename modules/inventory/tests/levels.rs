@@ -224,7 +224,7 @@ async fn mistakes_change_nothing(db: PgPool) {
         assert_eq!(status, 422, "{expected:?} {answer}");
         assert_eq!(mistakes(&answer), expected);
     }
-    for reason in ["counted", "loaded", "sold"] {
+    for reason in ["counted", "loaded", "shipped"] {
         assert_eq!(
             shop.correct("1", reason, &[(s, 1)]).await.0,
             422,
@@ -291,7 +291,7 @@ async fn notes_and_pages_of_the_history(db: PgPool) {
     let mut last = page["items"][0].clone();
     let at = last.as_object_mut().unwrap().remove("at").unwrap();
     assert!(at.as_str().unwrap().starts_with("20"), "{at}");
-    let expected = json!({"id": "1", "location": "1", "change": 5, "quantity": 5, "reason": "counted",
+    let expected = json!({"id": "1", "location": "1", "change": 5, "quantity": 5, "reason": "counted", "order": null,
         "note": "Inventory 2027"});
     assert_eq!(page["items"].as_array().unwrap().len(), 1);
     assert_eq!(last, expected);
@@ -312,8 +312,7 @@ async fn levels_of_a_location(db: PgPool) {
     // The goods are still there.
     assert_eq!(shop.levels(&product).await.len(), 4);
     let (_, page) = shop.get("/locations/2/levels?limit=2").await;
-    let first =
-        json!({"variant": ids[0], "product": product, "sku": "S", "quantity": 4, "version": "1"});
+    let first = json!({"variant": ids[0], "product": product, "sku": "S", "quantity": 4, "reserved": 0, "version": "1"});
     assert_eq!(page["items"][0], first);
     let next = page["next"].as_str().unwrap();
     let (_, page) = shop

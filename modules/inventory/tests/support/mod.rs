@@ -4,17 +4,22 @@
 #![allow(clippy::unwrap_used, reason = "a failed unwrap is a failed test")]
 
 use std::sync::atomic::{AtomicU64, Ordering};
+use std::time::Duration;
 
 use axum::body::Body;
 use axum::http::Request;
 use catalog::Catalog;
-use catalog::api::{CreateProduct, SetProductState};
+use catalog::api::{
+    AddMarket, CreateProduct, DeliveryKind, SetProductState, Shipped, add_delivery_kind,
+};
 use ecomminux_http::Api;
 use ecomminux_kernel::access::{AddApp, AddRole, Caller, CreateKey, GiveRole};
 use ecomminux_kernel::api::Input;
 use ecomminux_kernel::command::{Command, CommandError, Database};
-use ecomminux_kernel::{Registry, Status, set_up};
+use ecomminux_kernel::hook::Hook;
+use ecomminux_kernel::{Module, Registry, Status, set_up};
 use inventory::Inventory;
+use inventory::api::{ReleaseStock, ReserveStock, ShipStock, StockLine};
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
 use sqlx::AssertSqlSafe;
@@ -42,8 +47,62 @@ pub(crate) async fn shop(db: &PgPool) -> Shop {
     shop
 }
 
+struct GiftCards;
+
+impl Module for GiftCards {
+    fn name(&self) -> &'static str {
+        "gift_cards"
+    }
+    fn hooks(&self) -> Vec<Hook> {
+        let kind = DeliveryKind::new("gift_card", "A code, sent by email", Shipped::No);
+        vec![add_delivery_kind(kind)]
+    }
+}
+
+/// Also has Tokyo as the location 3, and two markets. Europe is 1 and sells from Paris and then Lyon. Japan is 2 and sells from Tokyo.
+pub(crate) async fn selling_shop(db: &PgPool) -> Shop {
+    let shop = shop(db).await;
+    let tokyo = json!({"code": "tokyo", "name": "Tokyo"});
+    shop.send("POST", "/locations", &tokyo).await;
+    for (code, currency, country) in [("eu", "EUR", "FR"), ("jp", "JPY", "JP")] {
+        let market =
+            json!({"code": code, "name": code, "currency": currency, "countries": [country]});
+        shop.run::<AddMarket>(market).await.unwrap();
+    }
+    for (market, locations) in [("1", json!(["1", "2"])), ("2", json!(["3"]))] {
+        let (address, body) = (
+            format!("/markets/{market}/locations"),
+            json!({"locations": locations}),
+        );
+        let (status, answer) = shop.send("PUT", &address, &body).await;
+        assert_eq!(status, 200, "{answer}");
+    }
+    shop
+}
+
+pub(crate) fn lines(lines: &[(&str, i32)]) -> Vec<StockLine> {
+    let lines = lines.iter().map(|(variant, quantity)| StockLine {
+        variant: variant.parse().unwrap(),
+        quantity: *quantity,
+    });
+    lines.collect()
+}
+
+/// The field and code of each problem of a command.
+pub(crate) fn problems<T: std::fmt::Debug>(result: Result<T, CommandError>) -> Vec<String> {
+    let Err(CommandError::Invalid(problems)) = result else {
+        panic!("{result:?}")
+    };
+    let problems = problems.iter();
+    problems
+        .map(|one| format!("{} {}", one.field, one.code))
+        .collect()
+}
+
 pub(crate) async fn empty_shop(db: &PgPool) -> Shop {
-    let registry = Registry::new(vec![Box::new(Inventory), Box::new(Catalog)]).unwrap();
+    let modules: Vec<Box<dyn Module>> =
+        vec![Box::new(Inventory), Box::new(Catalog), Box::new(GiftCards)];
+    let registry = Registry::new(modules).unwrap();
     let options = db.connect_options();
     let status = Status::new(&registry);
     set_up(&registry, &options, &status).await.unwrap();
@@ -242,7 +301,59 @@ impl Shop {
         items.collect()
     }
 
-    /// FR-007: every level is the sum of its history, and its last entry has it.
+    pub(crate) async fn reserve(
+        &self,
+        order: i64,
+        market: i64,
+        wanted: &[(&str, i32)],
+    ) -> Result<(), CommandError> {
+        let lines = lines(wanted);
+        let command = ReserveStock {
+            order,
+            market,
+            lines,
+        };
+        self.database.execute(&TEST, &command).await
+    }
+
+    pub(crate) async fn release(&self, order: i64) -> Result<(), CommandError> {
+        self.database.execute(&TEST, &ReleaseStock { order }).await
+    }
+
+    pub(crate) async fn ship(
+        &self,
+        order: i64,
+        location: i64,
+        parcel: &[(&str, i32)],
+    ) -> Result<(), CommandError> {
+        let lines = lines(parcel);
+        let command = ShipStock {
+            order,
+            location,
+            lines,
+        };
+        self.database.execute(&TEST, &command).await
+    }
+
+    /// The reservations of all orders, such as `7: 12 1 3` for the order, the variant, the location and the quantity.
+    pub(crate) async fn reservations(&self) -> Vec<String> {
+        let sql = "SELECT format('%s: %s %s %s', order_id, variant_id, location_id, quantity)
+             FROM inventory.reservation ORDER BY order_id, variant_id, location_id";
+        self.texts(sql).await
+    }
+
+    /// SC-001: the reserved pieces of each level are those of the orders.
+    pub(crate) async fn check_reservations(&self) {
+        let sql = "SELECT count(*) FROM (SELECT * FROM inventory.level WHERE reserved <> 0) l
+             FULL JOIN (
+                 SELECT variant_id, location_id, sum(quantity) AS sum
+                 FROM inventory.reservation GROUP BY variant_id, location_id
+             ) r USING (variant_id, location_id)
+             WHERE l.reserved IS DISTINCT FROM r.sum";
+        assert_eq!(self.number(sql).await, 0);
+    }
+
+    /// FR-007 of the stock levels: every level is the sum of its history, and its last entry has it.
     pub(crate) async fn check_history(&self) {
         let sql = "SELECT count(*) FROM inventory.level l FULL JOIN (
                  SELECT variant_id, location_id, sum(change) AS sum, count(*) AS changes,
@@ -263,4 +374,41 @@ pub(crate) fn mistakes(answer: &Value) -> Vec<String> {
     let problems = problems.iter();
     let problems = problems.map(|one| format!("{} {}", text(&one["field"]), text(&one["code"])));
     problems.collect()
+}
+
+/// The callers never waited for each other in a circle. Their answers do not show it, because such a command runs again.
+pub(crate) async fn no_deadlocks(shop: &Shop) {
+    // Always the same connection, because it ends all others.
+    let mut own = shop.db.acquire().await.unwrap();
+    // A connection may count its deadlocks much later, but always before it ends.
+    let end = "SELECT count(pg_terminate_backend(pid)) FROM pg_stat_activity
+         WHERE datname = current_database() AND pid <> pg_backend_pid()
+             AND backend_type = 'client backend'";
+    let all_ended = async {
+        while sqlx::query_scalar::<_, i64>(end)
+            .fetch_one(&mut *own)
+            .await
+            .unwrap()
+            > 0
+        {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    };
+    let limit = Duration::from_secs(20);
+    tokio::time::timeout(limit, all_ended).await.unwrap();
+    let sql = "SELECT deadlocks FROM pg_stat_database WHERE datname = current_database()";
+    let deadlocks: i64 = sqlx::query_scalar(sql).fetch_one(&mut *own).await.unwrap();
+    assert_eq!(deadlocks, 0);
+}
+
+pub(crate) struct Dice(pub(crate) u64);
+
+impl Dice {
+    /// From 0 to `sides` - 1.
+    pub(crate) fn roll(&mut self, sides: usize) -> usize {
+        self.0 ^= self.0 << 13;
+        self.0 ^= self.0 >> 7;
+        self.0 ^= self.0 << 17;
+        usize::try_from(self.0 % u64::try_from(sides).unwrap()).unwrap()
+    }
 }

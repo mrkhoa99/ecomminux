@@ -1,11 +1,14 @@
 //! Stock: how many pieces of a variant are at each location. Other modules use only [`api`].
 
+mod allocate;
 pub mod api;
 mod check;
 mod levels;
 mod load;
 mod locations;
+mod markets;
 mod queries;
+mod reservations;
 mod store;
 
 use ecomminux_kernel::access::{Access, Permission};
@@ -34,6 +37,20 @@ impl Module for Inventory {
             Endpoint::command::<api::CountStock>(Method::Put, "/locations/{id}/levels"),
             Endpoint::command::<api::CorrectStock>(Method::Post, "/locations/{id}/changes"),
             Endpoint::list("/locations/{id}/levels", view, queries::list_levels),
+            Endpoint::command::<api::SetMarketLocations>(
+                Method::Put,
+                "/markets/{market}/locations",
+            ),
+            Endpoint::read(
+                "/markets/{market}/locations",
+                view,
+                queries::market_locations,
+            ),
+            Endpoint::list(
+                "/locations/{id}/variants/{variant}/reservations",
+                view,
+                queries::list_reservations,
+            ),
             Endpoint::read("/products/{id}/levels", view, queries::levels_of_product),
             Endpoint::list("/variants/{variant}/changes", view, queries::list_changes),
             Endpoint::file::<api::LoadStock>(Method::Post, "/levels"),

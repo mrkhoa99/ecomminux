@@ -143,18 +143,26 @@ async fn check_location(tx: &mut Tx, id: i64) -> Result<(), CommandError> {
     }
 }
 
+/// What the history says about a change.
+#[derive(Clone, Copy, Debug, Default)]
+pub(crate) struct Why<'a> {
+    pub(crate) reason: &'static str,
+    pub(crate) note: Option<&'a str>,
+    /// Of a parcel.
+    pub(crate) order: Option<i64>,
+}
+
 /// Saves new levels of locked rows with their history, and tells other modules. This is the only way to change a level.
 pub(crate) async fn save(
     tx: &mut Tx,
     changes: &[NewLevel],
-    reason: &'static str,
-    note: Option<&str>,
+    why: Why<'_>,
 ) -> Result<(), CommandError> {
     if changes.is_empty() {
         tx.nothing_to_record();
         return Ok(());
     }
-    store::save(tx.db(), changes, reason, note).await?;
+    store::save(tx.db(), changes, why).await?;
     let changed: BTreeSet<_> = changes.iter().map(|new| new.place.0).collect();
     for variant in changed {
         tx.record(VARIANT, variant, "stock_changed");
@@ -205,7 +213,12 @@ impl Command for CountStock {
                 version: Version::new(version),
             });
         }
-        save(tx, &changes, "counted", note).await?;
+        let why = Why {
+            reason: "counted",
+            note,
+            order: None,
+        };
+        save(tx, &changes, why).await?;
         Ok(SavedLevels { levels })
     }
 }
@@ -257,7 +270,12 @@ impl Command for CorrectStock {
             });
         }
         found.into_problems().into_result()?;
-        save(tx, &changes, self.reason.name(), note).await?;
+        let why = Why {
+            reason: self.reason.name(),
+            note,
+            order: None,
+        };
+        save(tx, &changes, why).await?;
         Ok(SavedLevels { levels })
     }
 }

@@ -9,32 +9,7 @@ use std::time::Duration;
 
 use serde_json::{Value, json};
 use sqlx::postgres::PgPool;
-use support::{Shop, mistakes, shop};
-
-/// The callers never waited for each other in a circle. Their answers do not show it, because such a command runs again.
-async fn no_deadlocks(shop: &Shop) {
-    // Always the same connection, because it ends all others.
-    let mut own = shop.db.acquire().await.unwrap();
-    // A connection may count its deadlocks much later, but always before it ends.
-    let end = "SELECT count(pg_terminate_backend(pid)) FROM pg_stat_activity
-         WHERE datname = current_database() AND pid <> pg_backend_pid()
-             AND backend_type = 'client backend'";
-    let all_ended = async {
-        while sqlx::query_scalar::<_, i64>(end)
-            .fetch_one(&mut *own)
-            .await
-            .unwrap()
-            > 0
-        {
-            tokio::time::sleep(Duration::from_millis(10)).await;
-        }
-    };
-    let limit = Duration::from_secs(20);
-    tokio::time::timeout(limit, all_ended).await.unwrap();
-    let sql = "SELECT deadlocks FROM pg_stat_database WHERE datname = current_database()";
-    let deadlocks: i64 = sqlx::query_scalar(sql).fetch_one(&mut *own).await.unwrap();
-    assert_eq!(deadlocks, 0);
-}
+use support::{Dice, mistakes, no_deadlocks, shop};
 
 /// 200 callers want one of 50 pieces.
 #[sqlx::test]
@@ -162,18 +137,6 @@ async fn no_accepted_name_of_a_location_is_lost(db: PgPool) {
     }
     let (_, list) = shop.get("/locations").await;
     assert_eq!(list["items"][0]["version"], "51");
-}
-
-struct Dice(u64);
-
-impl Dice {
-    /// From 0 to `sides` - 1.
-    fn roll(&mut self, sides: usize) -> usize {
-        self.0 ^= self.0 << 13;
-        self.0 ^= self.0 >> 7;
-        self.0 ^= self.0 << 17;
-        usize::try_from(self.0 % u64::try_from(sides).unwrap()).unwrap()
-    }
 }
 
 /// Counts, corrections and files at once. Gives how many corrections of a caller were accepted, added up.
