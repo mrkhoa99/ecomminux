@@ -4,16 +4,20 @@ use std::time::Duration;
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 use sha2::{Digest, Sha256};
+use tokio::time::timeout;
 
 use super::database::{ATTEMPTS, Record};
 use super::{Command, CommandError, Database, Problems, Temporary, Tx};
-use crate::access::{Access, Caller, MAINTAIN};
+use crate::access::{Access, CHECK_WITHIN, Caller, MAINTAIN, check};
 
 /// How long retry keys and answers are kept, unless a shop chooses another time.
 pub const KEEP_REQUESTS: Duration = Duration::from_secs(24 * 60 * 60);
 
 /// Removing more at once would hold locks for longer.
 const REMOVE_AT_ONCE: i64 = 10_000;
+
+/// For companies outside the shop. It is shorter than the time that browsers and servers wait for an answer.
+const PREPARE_WITHIN: Duration = Duration::from_secs(30);
 
 const CLEAN_UP: Caller = Caller::system("clean_up");
 
@@ -43,6 +47,19 @@ pub struct Answer<T> {
     pub repeated: bool,
 }
 
+/// What a client sends, if something must be looked up or asked before the transaction of the command, such as the price of a
+/// company for shipping.
+pub trait Prepare: Serialize + Send + Sync {
+    type Command: Command;
+
+    /// Gives the command. It can run more than once for one request, so it must not change anything. It has 30 seconds.
+    fn prepare(
+        &self,
+        database: &Database,
+        caller: &Caller,
+    ) -> impl Future<Output = Result<Self::Command, CommandError>> + Send;
+}
+
 impl Database {
     /// Runs a command, but only the first time that this caller sends this key. Later, the same
     /// request gets the first answer, and nothing changes. A failed request does not use up its key.
@@ -59,15 +76,95 @@ impl Database {
         C: Command + Serialize,
         C::Output: Serialize + DeserializeOwned,
     {
+        let fingerprint = fingerprint(C::NAME, command)?;
+        let mut record = Record::new(C::NAME, caller);
+        let run = self.run_once(caller, key, fingerprint, Some(command), &mut record);
+        let result = run.await;
+        self.finish(record, caller, ending(&result)).await;
+        result
+    }
+
+    /// Like [`execute_once`](Self::execute_once), for a command that must be prepared first. A repeat is not prepared. The input
+    /// says whether two requests are the same, not the command.
+    pub async fn prepare_once<P>(
+        &self,
+        caller: &Caller,
+        key: &RetryKey,
+        input: &P,
+    ) -> Result<Answer<<P::Command as Command>::Output>, CommandError>
+    where
+        P: Prepare,
+        <P::Command as Command>::Output: Serialize + DeserializeOwned,
+    {
+        let mut record = Record::new(P::Command::NAME, caller);
+        let run = self.prepare_and_run(caller, key, input, &mut record);
+        let result = run.await;
+        self.finish(record, caller, ending(&result)).await;
+        result
+    }
+
+    async fn prepare_and_run<P>(
+        &self,
+        caller: &Caller,
+        key: &RetryKey,
+        input: &P,
+        record: &mut Record,
+    ) -> Result<Answer<<P::Command as Command>::Output>, CommandError>
+    where
+        P: Prepare,
+        <P::Command as Command>::Output: Serialize + DeserializeOwned,
+    {
+        let name = P::Command::NAME;
+        let fingerprint = fingerprint(name, input)?;
+        // Nobody may ask companies, or learn something from an error, without the permission.
+        let access = P::Command::ACCESS;
+        check(self.read(), caller, access, name, CHECK_WITHIN).await?;
+        let command = if self.is_saved(caller, key).await? {
+            None
+        } else {
+            let prepared = timeout(PREPARE_WITHIN, input.prepare(self, caller)).await;
+            let late = Err(CommandError::Temporary(Temporary::TimeLimit));
+            match prepared.unwrap_or(late) {
+                Ok(command) => Some(command),
+                // Another copy of the request can be the reason, because it was faster.
+                Err(_) if self.is_saved(caller, key).await.unwrap_or(false) => None,
+                Err(error) => return Err(error),
+            }
+        };
+        self.run_once(caller, key, fingerprint, command.as_ref(), record)
+            .await
+    }
+
+    /// Not from [`read`](Self::read), which can be a little behind one day.
+    async fn is_saved(&self, caller: &Caller, key: &RetryKey) -> Result<bool, CommandError> {
+        let sql = "SELECT EXISTS (SELECT FROM kernel.request WHERE caller = $1 AND key = $2)";
+        let saved = sqlx::query_scalar(sql)
+            .bind(caller.to_string())
+            .bind(&key.0);
+        Ok(saved.fetch_one(self.write()).await?)
+    }
+
+    /// Without a command, it only gives the first answer.
+    async fn run_once<C>(
+        &self,
+        caller: &Caller,
+        key: &RetryKey,
+        fingerprint: Vec<u8>,
+        command: Option<&C>,
+        record: &mut Record,
+    ) -> Result<Answer<C::Output>, CommandError>
+    where
+        C: Command,
+        C::Output: Serialize + DeserializeOwned,
+    {
         let once = Once {
             caller: caller.to_string(),
             key,
             command,
-            fingerprint: fingerprint(command)?,
+            fingerprint,
             knows: AtomicBool::new(false),
         };
-        let mut record = Record::new(C::NAME, caller);
-        let mut result = self.try_execute(caller, &once, &mut record).await;
+        let mut result = self.try_execute(caller, &once, record).await;
         for _ in 1..ATTEMPTS {
             if !matches!(result, Err(CommandError::UnknownResult)) {
                 break;
@@ -75,18 +172,12 @@ impl Database {
             // Trying again finds the saved answer, or does the work if nothing was saved. If the
             // transaction is still open on the server, the key makes this attempt wait for it.
             once.knows.store(false, Ordering::Relaxed);
-            result = self.try_execute(caller, &once, &mut record).await;
+            result = self.try_execute(caller, &once, record).await;
             if result.is_err() && !once.knows.load(Ordering::Relaxed) {
                 // "Nothing was saved" would be a guess.
                 result = Err(CommandError::UnknownResult);
             }
         }
-        let ending = match &result {
-            Ok(answer) if answer.repeated => Ok("repeated"),
-            Ok(_) => Ok("saved"),
-            Err(error) => Err(error),
-        };
-        self.finish(record, caller, ending).await;
         result
     }
 
@@ -104,18 +195,27 @@ impl Database {
     }
 }
 
+/// The word for the log, or the error.
+fn ending<T>(result: &Result<Answer<T>, CommandError>) -> Result<&'static str, &CommandError> {
+    result.as_ref().map(|answer| match answer.repeated {
+        true => "repeated",
+        false => "saved",
+    })
+}
+
 /// `to_value` sorts the fields, so a `HashMap` gives the same text each time.
-fn fingerprint<C: Command + Serialize>(command: &C) -> Result<Vec<u8>, CommandError> {
-    let input = serde_json::to_value(command)
+fn fingerprint(name: &str, input: &impl Serialize) -> Result<Vec<u8>, CommandError> {
+    let input = serde_json::to_value(input)
         .map_err(|_| CommandError::internal("cannot turn the input into JSON"))?;
-    let text = serde_json::json!([C::NAME, input]).to_string();
+    let text = serde_json::json!([name, input]).to_string();
     Ok(Sha256::digest(text).to_vec())
 }
 
 struct Once<'a, C> {
     caller: String,
     key: &'a RetryKey,
-    command: &'a C,
+    /// `None` if an answer is there already.
+    command: Option<&'a C>,
     fingerprint: Vec<u8>,
     /// An attempt has seen whether an earlier one was saved.
     knows: AtomicBool,
@@ -123,7 +223,7 @@ struct Once<'a, C> {
 
 impl<C> Command for Once<'_, C>
 where
-    C: Command + Serialize,
+    C: Command,
     C::Output: Serialize + DeserializeOwned,
 {
     const NAME: &'static str = C::NAME;
@@ -132,7 +232,9 @@ where
     type Output = Answer<C::Output>;
 
     fn validate(&self, problems: &mut Problems) {
-        self.command.validate(problems);
+        if let Some(command) = self.command {
+            command.validate(problems);
+        }
     }
 
     async fn run(&self, tx: &mut Tx) -> Result<Self::Output, CommandError> {
@@ -157,7 +259,10 @@ where
         }
         self.knows.store(true, Ordering::Relaxed);
 
-        let output = tx.run(self.command).await?;
+        // The first answer was just removed, because it was old. The next request is prepared.
+        let command = self.command;
+        let command = command.ok_or(CommandError::Temporary(Temporary::Busy))?;
+        let output = tx.run(command).await?;
         let answer = serde_json::to_string(&output)
             .map_err(|_| CommandError::internal("cannot turn the answer into JSON"))?;
         sqlx::query("UPDATE kernel.request SET answer = $3::json WHERE caller = $1 AND key = $2")

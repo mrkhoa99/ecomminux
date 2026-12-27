@@ -454,3 +454,22 @@ async fn a_company_does_not_answer(db: PgPool) {
     let (status, _) = shop.send(ANNA, "GET", "cart/channels/1", Value::Null).await;
     assert_eq!(status, 200);
 }
+
+/// An order names what is missing with the same words.
+#[test]
+fn codes_of_what_is_missing() {
+    use checkout::api::Missing::{
+        Address, Lines, NoLines, NoShipping, Postcode, ShippingMethod, Tax,
+    };
+    for missing in [
+        NoLines,
+        Lines,
+        Address,
+        Postcode,
+        NoShipping,
+        ShippingMethod,
+        Tax,
+    ] {
+        assert_eq!(json!(missing), missing.code());
+    }
+}

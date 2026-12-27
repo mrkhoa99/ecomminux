@@ -7,7 +7,7 @@ use super::{Access, Caller, Permission};
 use crate::command::{CommandError, Database};
 
 /// The longest time for a check outside a command.
-pub(super) const CHECK_WITHIN: Duration = Duration::from_secs(5);
+pub(crate) const CHECK_WITHIN: Duration = Duration::from_secs(5);
 
 /// What the database says about a caller and a permission.
 struct Answer {

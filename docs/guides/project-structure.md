@@ -12,7 +12,7 @@ framework/
   files/        keeps files in a folder or in S3, and fetches them from the web
   http/         API rules: callers, errors, retry keys, versions. Later: sign-in
   worker/       runs jobs, followers and indexes in the background. Later: scheduled jobs
-modules/        cart, catalog, checkout, inventory, payment, pricing, promotion, search, shipping, tax. Later: order, customer
+modules/        cart, catalog, checkout, inventory, order, payment, pricing, promotion, search, shipping, tax. Later: customer
 shop/           the default project: the program `ecomminux` with all core modules
 examples/       sample projects
 tests/          tests that start a whole project

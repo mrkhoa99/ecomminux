@@ -14,7 +14,7 @@ use crate::access::Access;
 
 pub use database::Database;
 pub use error::{CommandError, Internal, Temporary};
-pub use once::{Answer, KEEP_REQUESTS, RetryKey};
+pub use once::{Answer, KEEP_REQUESTS, Prepare, RetryKey};
 pub use problems::{Problem, Problems};
 pub use tx::Tx;
 pub use version::Version;

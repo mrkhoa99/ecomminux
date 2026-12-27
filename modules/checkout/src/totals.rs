@@ -73,6 +73,9 @@ pub struct AppliedDiscount {
     pub name: String,
     /// `None` if it is for everybody.
     pub code: Option<String>,
+    /// The ID of the code, for an order. Buyers do not need it.
+    #[serde(skip)]
+    pub coupon: Option<i64>,
     pub amount: Amount,
 }
 
@@ -110,6 +113,21 @@ pub enum Missing {
     ShippingMethod,
     /// The shop has no tax rates for the country, or no settings. Only staff can change that.
     Tax,
+}
+
+impl Missing {
+    /// Such as `no_lines`, the same as in JSON.
+    pub const fn code(self) -> &'static str {
+        match self {
+            Self::NoLines => "no_lines",
+            Self::Lines => "lines",
+            Self::Address => "address",
+            Self::Postcode => "postcode",
+            Self::NoShipping => "no_shipping",
+            Self::ShippingMethod => "shipping_method",
+            Self::Tax => "tax",
+        }
+    }
 }
 
 /// A line that counts.
@@ -231,6 +249,7 @@ impl Totals {
             code: own
                 .coupon
                 .and_then(|id| by_coupon.get(&id).copied().cloned()),
+            coupon: own.coupon,
             amount: own.amount,
         });
         self.discounts = discounts.collect();

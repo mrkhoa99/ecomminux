@@ -9,7 +9,7 @@ mod manage;
 use crate::audit::READ_AUDIT;
 
 pub use caller::Caller;
-pub(crate) use check::check;
+pub(crate) use check::{CHECK_WITHIN, check};
 pub use key::AccessKey;
 pub use manage::{
     AddAgent, AddApp, AddOwner, AddRole, AddStaff, CancelKey, CreateKey, EditRole, GiveRole,

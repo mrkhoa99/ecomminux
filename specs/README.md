@@ -101,7 +101,7 @@ The folders are described in [Project structure](../docs/guides/project-structur
 | Code | Spec | Done when | Needs | Status |
 |---|---|---|---|---|
 | Y1 | [Payment provider contract](044-payment-providers/spec.md) | A test provider can approve, decline and time out | F2, F5, F12 | done |
-| O1 | Place an order | Stock and a pending order are saved together | A3, I2, Y1 | planned |
+| O1 | [Place an order](045-place-order/spec.md) | Stock and a pending order are saved together | A3, I2, Y1 | done |
 | O2 | Finish an order | A payment result confirms the order or releases stock, once | O1 | planned |
 | O3 | Recover stuck orders | A crash at any point ends in a correct order | O2, F8 | planned |
 | O4 | Calculation record | A past order can be calculated again with the same result | O2 | planned |

@@ -73,6 +73,29 @@ The input cannot have fields with the names `limit` and `after`.
 - Use `api::Time` for a time, and `Amount` for money.
 - Unknown fields are refused, and the client gets all wrong fields at once, up to 20.
 
+## Ask a company before a change
+
+A transaction must not wait for somebody outside the shop. If a change needs an answer of a company, or a slow look at other modules, give the
+endpoint an input that prepares the command:
+
+```rust
+impl Prepare for PlaceOrder {
+    type Command = SaveOrder;
+
+    async fn prepare(&self, database: &Database, caller: &Caller) -> Result<SaveOrder, CommandError> {
+        let totals = checkout::api::totals(database, caller, self.channel).await?;
+        Ok(SaveOrder { totals, /* ... */ })
+    }
+}
+
+Endpoint::prepared::<PlaceOrder>(Method::Post, "/channels/{channel}/orders"),
+```
+
+- `prepare` runs without a transaction and has 30 seconds. It must not change anything, because it can run twice.
+- The permission is the one of the command. It is checked first.
+- A repeat gets the first answer, and is not prepared again.
+- Anything can change between `prepare` and the command, so the command must check what matters, under a lock.
+
 ## An answer that must not be saved
 
 The answer of a command is saved for a day, so that a repeat gets it again. If it has a secret, use this, with a reason:
