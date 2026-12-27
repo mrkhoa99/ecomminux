@@ -3,7 +3,7 @@
 This guide is for people who set up a shop. It shows how to choose payment methods and how to try them.
 
 There is only a test provider now, which takes no money. A real one comes as a module, see
-[Add a payment provider](add-a-payment-provider.md). Orders come later too, so buyers cannot pay yet.
+[Add a payment provider](add-a-payment-provider.md). Buyers pay when they [place an order](place-an-order.md).
 
 You need a key with `payment.view` and `payment.edit`, and a market.
 

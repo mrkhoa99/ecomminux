@@ -2,8 +2,8 @@ use std::fmt;
 
 use sha2::{Digest, Sha256};
 
-use super::check::{CHECK_WITHIN, check};
 use super::{Access, Caller};
+use super::{CHECK_WITHIN, check};
 use crate::command::{CommandError, Database};
 
 /// Helps tools that search for leaked keys.

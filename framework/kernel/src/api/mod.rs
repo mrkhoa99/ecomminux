@@ -16,7 +16,7 @@ use serde::Serialize;
 use serde::de::DeserializeOwned;
 
 use crate::access::{Access, Caller};
-use crate::command::{Command, CommandError, Database, RetryKey};
+use crate::command::{Answer, Command, CommandError, Database, Prepare, RetryKey};
 
 pub(crate) use audit::kernel_endpoints;
 pub use input::Input;
@@ -119,20 +119,31 @@ impl Endpoint {
     {
         let run = |request: Request| async move {
             let command: C = request.input.read().map_err(CommandError::Invalid)?;
-            let key = request
-                .retry_key
-                .ok_or_else(|| CommandError::internal("a change without a retry key"))?;
+            let key = retry_key(request.retry_key)?;
             let database = request.database;
-            let answer = database
-                .execute_once(&request.caller, &key, &command)
-                .await?;
-            Ok(Reply {
-                body: output::write(&answer.output)?.into(),
-                repeated: answer.repeated,
-                shared: false,
-            })
+            let run = database.execute_once(&request.caller, &key, &command);
+            let answer = run.await?;
+            reply_once(&answer)
         };
         Self::new(method, address, C::ACCESS, Kind::Change, run)
+    }
+
+    /// Like [`command`](Self::command), but something is looked up or asked before the transaction. The caller needs the
+    /// [`Command::ACCESS`] of the command that comes from it.
+    pub fn prepared<P>(method: Method, address: &'static str) -> Self
+    where
+        P: Prepare + DeserializeOwned + 'static,
+        <P::Command as Command>::Output: Serialize + DeserializeOwned,
+    {
+        let run = |request: Request| async move {
+            let input: P = request.input.read().map_err(CommandError::Invalid)?;
+            let key = retry_key(request.retry_key)?;
+            let database = request.database;
+            let run = database.prepare_once(&request.caller, &key, &input);
+            let answer = run.await?;
+            reply_once(&answer)
+        };
+        Self::new(method, address, P::Command::ACCESS, Kind::Change, run)
     }
 
     /// A change whose answer must not be saved, such as one with a secret. If a client sends it
@@ -306,5 +317,16 @@ fn reply<T: Serialize>(output: &T) -> Result<Reply, CommandError> {
         body: output::write(output)?.into(),
         repeated: false,
         shared: false,
+    })
+}
+
+fn retry_key(key: Option<RetryKey>) -> Result<RetryKey, CommandError> {
+    key.ok_or_else(|| CommandError::internal("a change without a retry key"))
+}
+
+fn reply_once<T: Serialize>(answer: &Answer<T>) -> Result<Reply, CommandError> {
+    Ok(Reply {
+        repeated: answer.repeated,
+        ..reply(&answer.output)?
     })
 }

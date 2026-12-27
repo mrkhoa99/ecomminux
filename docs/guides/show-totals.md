@@ -77,6 +77,8 @@ All fields and errors are in the [contract](../../specs/043-cart-totals/contract
 - Nothing is reserved, and a code is not used yet. Both happen with the order.
 - Choices that nobody has changed for 90 days are deleted. `DELETE` on `/v1/checkout/channels/1` forgets them at once.
 
+The next step is to [place an order](place-an-order.md).
+
 ## For modules
 
 ```rust

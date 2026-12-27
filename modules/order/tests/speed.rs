@@ -1,0 +1,60 @@
+//! Measures SC-003. Run it with `cargo test --release -p order --test speed -- --ignored --nocapture`.
+
+#![allow(clippy::unwrap_used, reason = "a failed unwrap is a failed test")]
+
+mod support;
+
+use std::time::{Duration, Instant};
+
+use serde_json::json;
+use sqlx::postgres::PgPool;
+use support::{ANNA, body, place, saved, shop};
+
+/// 20 lines with two discounts, in a shop with 100,000 products and a million old orders.
+#[sqlx::test]
+#[ignore = "a measurement"]
+async fn a_large_order(db: PgPool) {
+    let shop = shop(&db).await;
+    shop.promotion("Spring", "10", &[], None).await;
+    shop.promotion("Early", "5", &["EARLY"], None).await;
+    sqlx::raw_sql(
+        "INSERT INTO catalog.product (name, description, state)
+         SELECT 'Product ' || n, '', 'active' FROM generate_series(1, 100000) n;
+         INSERT INTO catalog.variant (id, product_id, sku, sku_key, delivery, archived, value_ids)
+         SELECT n, n, 'SKU-' || n, 'sku-' || n, 'shipped', false, '{}' FROM generate_series(1, 100000) n;
+         INSERT INTO pricing.base_price (market_id, variant_id, micros, currency)
+         SELECT 1, n, 1000000 * (n % 90 + 1), 'EUR' FROM generate_series(1, 100000) n;
+         INSERT INTO inventory.level SELECT n, 1, 100000, 1, 0 FROM generate_series(1, 100000) n;
+         INSERT INTO \"order\".purchase (number, owner, channel_id, market_id, currency, goods, discount, tax, total,
+             prices_include_tax, email, name, street, city, country, discounts, taxes)
+         SELECT 'old ' || n, 'visitor ' || n, 1, 1, 'EUR', n, 0, 0, n, true, 'a@example.com', 'A', 'B', 'C', 'FR', '[]', '[]'
+         FROM generate_series(1, 1000000) n;
+         INSERT INTO \"order\".line (purchase_id, place, product_id, variant_id, sku, name, options, quantity, total, discount, tax)
+         SELECT n, 0, 1, 1, 'SKU-1', 'Product 1', '{}', 1, n, 0, 0 FROM generate_series(1, 1000000) n;",
+    )
+    .execute(&db)
+    .await
+    .unwrap();
+    // PostgreSQL does this by itself after a while.
+    sqlx::raw_sql("VACUUM ANALYZE").execute(&db).await.unwrap();
+    let mut times = Vec::new();
+    for round in 0..300 {
+        for line in 0..20 {
+            let variant = (round * 131 + line * 977) % 100_000 + 1;
+            shop.put_in(ANNA, &variant.to_string(), 1 + line % 3).await;
+        }
+        shop.to_paris(ANNA).await;
+        shop.choose(ANNA, "codes", json!({"codes": ["EARLY"]}))
+            .await;
+        let totals = shop.read(ANNA).await;
+        let body = body(totals["total"]["amount"].as_str().unwrap());
+        let begin = Instant::now();
+        let (status, answer) = place(&shop, ANNA, body).await;
+        times.push(begin.elapsed());
+        assert_eq!(status, 200, "{answer}");
+    }
+    assert_eq!(saved(&shop).await[2], 6000);
+    times.sort();
+    println!("order: middle {:?}, 99% {:?}", times[150], times[297]);
+    assert!(times[297] < Duration::from_millis(150), "SC-003");
+}
