@@ -220,6 +220,20 @@ impl<J: Job> Command for Add<J> {
     }
 }
 
+/// Adds a job that begins after this time.
+pub(crate) struct AddLater(pub(crate) Duration);
+
+impl Command for AddLater {
+    const NAME: &'static str = "shop.add_later";
+    const ACCESS: Access = Access::Public;
+    type Output = i64;
+    async fn run(&self, tx: &mut Tx) -> Result<i64, CommandError> {
+        tx.nothing_to_record();
+        let name = "later".to_owned();
+        tx.add_job_after(&Quick { name, wait_ms: 0 }, self.0).await
+    }
+}
+
 /// Keeps `shop.copy` equal to `shop.item`, in lower case.
 struct Names;
 
