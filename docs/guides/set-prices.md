@@ -50,6 +50,46 @@ The answer has a result for each line, as in [Load products](load-products.md). 
 
 All requests and errors are in the [contract](../../specs/031-base-prices/contracts/http.md).
 
+## Price lists
+
+A **price list** has other prices for one market, for some time or from a quantity on. **The lowest price counts**, so a list can make a variant cheaper,
+but never dearer.
+
+**1. Add a list** for a sale. Times are in UTC. Without `starts_at` it is a draft, and without `ends_at` it has no end:
+
+```bash
+curl -X POST http://127.0.0.1:4000/v1/pricing/price-lists \
+  -H "Authorization: Bearer $KEY" -H "Idempotency-Key: list-1" -H "Content-Type: application/json" \
+  -d '{"market": "1", "name": "Weekend", "starts_at": "2027-01-08T00:00:00Z", "ends_at": "2027-01-11T00:00:00Z"}'
+```
+
+**2. Set its prices**, up to 1,000 in one request. `quantity` says from how many pieces on a price counts. Without it, that is one:
+
+```bash
+curl -X PUT http://127.0.0.1:4000/v1/pricing/price-lists/1/prices \
+  -H "Authorization: Bearer $KEY" -H "Idempotency-Key: list-2" -H "Content-Type: application/json" \
+  -d '{"prices": [{"variant": "11", "price": {"amount": "15.90", "currency": "EUR"}},
+                  {"variant": "11", "price": {"amount": "12.90", "currency": "EUR"}, "quantity": 10}]}'
+```
+
+**3. See what a buyer will pay** during the sale. Leave `at` out for now:
+
+```bash
+curl -H "Authorization: Bearer $KEY" \
+  "http://127.0.0.1:4000/v1/pricing/markets/1/variants/11/price?quantity=1&at=2027-01-09T12:00:00Z"
+```
+
+The answer has the `price`, the `list` that it comes from, and the `former` price.
+
+**The former price** is the lowest price for one piece in the 30 days before the sale. Shops in the European Union must show this one when they announce a reduction. If it is
+`null`, do not show a reduction. The shop knows only prices that were set here, and only since it has price lists. This is not legal advice, so ask a lawyer about your country.
+
+- **To end a sale early,** send its `starts_at` again with an `ends_at` that is over.
+- **A running list cannot start at another time in the past.** That would change what buyers have seen.
+- **A new price in a running sale begins a new reduction** for this variant. The first sale price is then its former price.
+
+All requests and errors are in the [contract](../../specs/032-price-lists/contracts/http.md).
+
 ## Good to know
 
 - **No price is not zero.** `null` removes a price, and then nobody can buy the variant there. Zero means free.
@@ -66,6 +106,15 @@ use pricing::api::base_prices;
 let prices = base_prices(tx.db(), market, &[variant]).await?;
 ```
 
+To sell something, use `current_prices`, which also knows the price lists. It takes variants with quantities:
+
+```rust
+use pricing::api::current_prices;
+
+let prices = current_prices(database.read(), market, &[(variant, 10)], None).await?;
+```
+
 - `None` means that there is no price. Refuse to sell the variant.
 - `UnitPrice::total` gives the price of a quantity, rounded once.
-- To keep a copy, [follow](follow-changes.md) the kind `pricing.variant`. Its ID is the one of the variant.
+- To keep a copy, [follow](follow-changes.md) the kind `pricing.variant`. Its ID is the one of the variant. Also follow `pricing.price_list`,
+  and look at the start and end of each list, because nothing is written when they come.
