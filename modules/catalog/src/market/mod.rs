@@ -11,7 +11,7 @@ use serde::Serialize;
 
 use crate::product::Found;
 
-pub(crate) use country::is_country;
+pub use country::is_country;
 
 /// A group of countries with one currency.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, sqlx::FromRow)]

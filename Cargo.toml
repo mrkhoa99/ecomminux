@@ -23,6 +23,7 @@ pricing = { path = "modules/pricing" }
 promotion = { path = "modules/promotion" }
 search = { path = "modules/search" }
 shipping = { path = "modules/shipping" }
+tax = { path = "modules/tax" }
 
 axum = { version = "0.8.9", default-features = false, features = ["http1", "json", "tokio"] }
 bytes = "1"
