@@ -9,7 +9,7 @@ use std::time::Duration;
 use ecomminux_kernel::command::CommandError;
 use ecomminux_kernel::job::{Failure, JobStatus};
 use sqlx::postgres::PgPool;
-use support::{Add, Beat, Forgotten, How, Make, Quick, Running, Save, TEST, project};
+use support::{Add, AddLater, Beat, Forgotten, How, Make, Quick, Running, Save, TEST, project};
 use tokio::time::sleep;
 
 const JOBS: &str = "SELECT count(*) FROM kernel.job";
@@ -60,6 +60,20 @@ async fn a_job_is_saved_with_its_command(db: PgPool) {
     let audit = "SELECT count(*) FROM kernel.audit
         WHERE command = 'shop.save' AND caller = 'system shop.make'";
     assert_eq!(project.number(audit).await, 2);
+}
+
+#[sqlx::test]
+async fn a_job_can_begin_later(db: PgPool) {
+    let project = project(&db).await;
+    let worker = project.worker();
+    let later = AddLater(Duration::from_secs(90));
+    let id = project.database.execute(&TEST, &later).await.unwrap();
+    let pause = row(&db, id).await.pause;
+    assert!((85.0..=90.0).contains(&pause), "{pause}");
+    assert_eq!(worker.run_waiting_jobs().await, 0, "too early");
+    project.sql("UPDATE kernel.job SET next_at = now()").await;
+    assert_eq!(worker.run_waiting_jobs().await, 1);
+    assert_eq!(project.results().await, ["later"]);
 }
 
 #[sqlx::test]

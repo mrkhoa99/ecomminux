@@ -13,6 +13,7 @@ catalog.workspace = true
 checkout.workspace = true
 ecomminux-cli.workspace = true
 inventory.workspace = true
+payment.workspace = true
 pricing.workspace = true
 promotion.workspace = true
 search.workspace = true

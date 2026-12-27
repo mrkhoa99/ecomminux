@@ -222,6 +222,16 @@ impl Tx {
     /// Adds a job, and returns its ID. It is saved together with the command, and a worker runs it soon
     /// after.
     pub async fn add_job<J: Job>(&mut self, job: &J) -> Result<i64, CommandError> {
+        self.add_job_after(job, Duration::ZERO).await
+    }
+
+    /// The same, but no worker takes the job before `pause` is over. For work that is usually done by then, such as a check
+    /// that a payment has ended.
+    pub async fn add_job_after<J: Job>(
+        &mut self,
+        job: &J,
+        pause: Duration,
+    ) -> Result<i64, CommandError> {
         let wrong = |problem| CommandError::internal(format!("the job {}: {problem}", J::NAME));
         if !self.job_kinds().contains(&J::NAME) {
             // It would wait for ever.
@@ -231,10 +241,12 @@ impl Tx {
         if input.to_string().len() > LARGEST_INPUT {
             return Err(wrong("it is larger than 64 KB"));
         }
-        let sql = "INSERT INTO kernel.job (kind, input) VALUES ($1, $2) RETURNING id";
+        let sql = "INSERT INTO kernel.job (kind, input, next_at)
+             VALUES ($1, $2, now() + make_interval(secs => $3)) RETURNING id";
         let id = sqlx::query_scalar(sql)
             .bind(J::NAME)
             .bind(input)
+            .bind(pause.as_secs_f64())
             .fetch_one(self.db())
             .await?;
         Ok(id)

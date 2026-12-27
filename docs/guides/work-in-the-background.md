@@ -78,6 +78,9 @@ fn jobs(&self) -> Vec<JobKind> {
 tx.add_job(&MakeInitials { person: id }).await?;
 ```
 
+To begin later, use `tx.add_job_after(&job, Duration::from_secs(60))`. This is for work that is usually done by then, such as a check
+that a payment has ended.
+
 Start the project and add a person. The initials are there after about a second.
 
 ## What the platform does
