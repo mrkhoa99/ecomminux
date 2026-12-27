@@ -1,4 +1,10 @@
 //! The only place with SQL.
+//!
+//! Moments are microseconds since 1970. They come from the clock of the database, read after the locks, so that
+//! they have the same order as the changes, also with several servers.
+
+pub(crate) mod current;
+pub(crate) mod lists;
 
 use std::collections::HashMap;
 
@@ -72,6 +78,31 @@ pub(crate) async fn of_variants(
         .collect())
 }
 
+/// The present. Read it after the locks.
+pub(crate) async fn now(db: &mut PgConnection) -> Result<i64, CommandError> {
+    let sql = "SELECT (extract(epoch FROM clock_timestamp()) * 1000000)::bigint";
+    Ok(sqlx::query_scalar(sql).fetch_one(db).await?)
+}
+
+/// Keeps what these prices were until now, for former prices.
+async fn keep_past(
+    db: &mut PgConnection,
+    places: impl IntoIterator<Item = Place>,
+    now: i64,
+) -> Result<(), CommandError> {
+    let (variants, markets) = apart(places);
+    let sql = "INSERT INTO pricing.past_price
+             (variant_id, market_id, micros, currency, counted_from, counted_until)
+         SELECT p.variant_id, p.market_id, p.micros, p.currency, p.since, n.now
+         FROM pricing.base_price p,
+             (SELECT timestamptz 'epoch' + interval '1 microsecond' * $3 AS now) n
+         WHERE (p.variant_id, p.market_id) IN (SELECT * FROM unnest($1::bigint[], $2::bigint[]))
+             AND p.since < n.now";
+    let keep = sqlx::query(sql).bind(variants).bind(markets).bind(now);
+    keep.execute(db).await?;
+    Ok(())
+}
+
 /// Sets and removes prices that are locked, and adds new ones. Gives the new versions, or `None` if somebody
 /// else was faster to add one. Then nothing may be saved.
 pub(crate) async fn save(
@@ -79,6 +110,12 @@ pub(crate) async fn save(
     before: &HashMap<Place, BasePrice>,
     changes: &[(Place, Option<UnitPrice>)],
 ) -> Result<Option<HashMap<Place, Version>>, CommandError> {
+    let now = now(db).await?;
+    let places = changes.iter().map(|(place, _)| *place);
+    let old: Vec<_> = places.filter(|place| before.contains_key(place)).collect();
+    if !old.is_empty() {
+        keep_past(db, old, now).await?;
+    }
     let gone = changes.iter().filter(|(_, price)| price.is_none());
     let (variants, markets) = apart(gone.map(|(place, _)| *place));
     if !variants.is_empty() {
@@ -92,13 +129,15 @@ pub(crate) async fn save(
         .filter_map(|(place, price)| Some((*place, (*price)?)));
     let (known, new): (Vec<_>, Vec<_>) = set.partition(|(place, _)| before.contains_key(place));
     let update = "UPDATE pricing.base_price p
-         SET micros = n.micros, currency = n.currency, version = nextval('pricing.price_version')
+         SET micros = n.micros, currency = n.currency, version = nextval('pricing.price_version'),
+             since = timestamptz 'epoch' + interval '1 microsecond' * $5
          FROM unnest($1::bigint[], $2::bigint[], $3::bigint[], $4::text[])
              AS n (variant_id, market_id, micros, currency)
          WHERE p.variant_id = n.variant_id AND p.market_id = n.market_id
          RETURNING p.variant_id, p.market_id, p.version";
-    let insert = "INSERT INTO pricing.base_price (variant_id, market_id, micros, currency)
-         SELECT * FROM unnest($1::bigint[], $2::bigint[], $3::bigint[], $4::text[])
+    let insert = "INSERT INTO pricing.base_price (variant_id, market_id, micros, currency, since)
+         SELECT n.*, timestamptz 'epoch' + interval '1 microsecond' * $5
+         FROM unnest($1::bigint[], $2::bigint[], $3::bigint[], $4::text[])
              AS n (variant_id, market_id, micros, currency) ORDER BY variant_id, market_id
          ON CONFLICT DO NOTHING RETURNING variant_id, market_id, version";
     let mut versions = HashMap::new();
@@ -114,6 +153,7 @@ pub(crate) async fn save(
             .bind(markets)
             .bind(micros)
             .bind(currencies.collect::<Vec<_>>())
+            .bind(now)
             .fetch_all(&mut *db)
             .await?;
         if saved.len() != prices.len() {

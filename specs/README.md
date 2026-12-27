@@ -76,9 +76,10 @@ The folders are described in [Project structure](../docs/guides/project-structur
 | U2 | Customer groups | Staff can put customers in groups, such as wholesale | U1 | planned |
 | U3 | Customer addresses | A customer can save and choose addresses | U1 | planned |
 | P1 | [Base prices](031-base-prices/spec.md) | A variant has a price in each market | F2, C4 | done |
-| P2 | Price lists | A group, quantity or date can have its own price | P1, U2 | planned |
+| P2 | [Price lists](032-price-lists/spec.md) | A quantity or date can have its own price | P1 | done |
 | P3 | Price calculation | The same input always gives the same price and the reasons | P2, F11 | planned |
 | P4 | Prices in the index | Lists can be sorted and filtered by price | P1, X1 | planned |
+| P5 | Customer group prices | A customer group, such as wholesale, can have its own prices | P2, U2 | planned |
 | I1 | Stock levels | Staff can count and correct stock at each location | F4, C1 | planned |
 | I2 | Stock reservation | Many buyers cannot reserve more units than exist | I1 | planned |
 | C9 | Bundles | Several variants are sold together, with the right price and stock | C1, P3, I2 | planned |

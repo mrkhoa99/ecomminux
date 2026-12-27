@@ -3,13 +3,15 @@
 #![allow(dead_code, reason = "not every test file needs everything")]
 #![allow(clippy::unwrap_used, reason = "a failed unwrap is a failed test")]
 
+use std::time::{Duration, SystemTime};
+
 use axum::body::Body;
 use axum::http::Request;
 use catalog::Catalog;
 use catalog::api::{AddChannel, AddMarket, CreateProduct, SetProductState};
 use ecomminux_http::Api;
 use ecomminux_kernel::access::{AddApp, AddRole, Caller, CreateKey, GiveRole};
-use ecomminux_kernel::api::Input;
+use ecomminux_kernel::api::{Input, Time};
 use ecomminux_kernel::command::{Command, CommandError, Database};
 use ecomminux_kernel::{Registry, Status, set_up};
 use pricing::Pricing;
@@ -147,7 +149,8 @@ impl Shop {
         if method != "GET" {
             request = request.header("Content-Type", kind);
         }
-        if method == "PUT" {
+        // A load does not allow it.
+        if method != "GET" && kind == "application/json" {
             static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
             let next = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
             request = request.header("Idempotency-Key", format!("test-{next}"));
@@ -220,6 +223,134 @@ impl Shop {
             .map(|item| item["sku"].as_str().unwrap().to_owned())
             .collect()
     }
+
+    /// Sends JSON.
+    pub(crate) async fn change(&self, method: &str, address: &str, body: Value) -> (u16, Value) {
+        let kind = "application/json";
+        let answer = self.send(Some(&self.key), method, address, kind, body.to_string());
+        let (status, body) = answer.await;
+        (status, serde_json::from_str(&body).unwrap())
+    }
+
+    /// A new list in Europe. Gives its ID.
+    pub(crate) async fn list(&self, starts_at: Option<&str>, ends_at: Option<&str>) -> String {
+        let mut list = json!({"market": "1", "name": "List"});
+        for (field, time) in [("starts_at", starts_at), ("ends_at", ends_at)] {
+            if let Some(time) = time {
+                list[field] = json!(time);
+            }
+        }
+        let (status, answer) = self.change("POST", "/price-lists", list).await;
+        assert_eq!(status, 200, "{answer}");
+        answer["id"].as_str().unwrap().to_owned()
+    }
+
+    /// Changes the period of a list.
+    pub(crate) async fn plan(
+        &self,
+        list: &str,
+        starts_at: Option<&str>,
+        ends_at: Option<&str>,
+    ) -> (u16, Value) {
+        let version = format!("SELECT version FROM pricing.price_list WHERE id = {list}");
+        let version = self.number(&version).await.to_string();
+        let mut edit = json!({"version": version, "name": "List"});
+        for (field, time) in [("starts_at", starts_at), ("ends_at", ends_at)] {
+            if let Some(time) = time {
+                edit[field] = json!(time);
+            }
+        }
+        self.change("PUT", &format!("/price-lists/{list}"), edit)
+            .await
+    }
+
+    /// Sets one price of a list, or removes it, whatever was there before.
+    pub(crate) async fn in_list(&self, list: &str, variant: &str, quantity: u32, price: Value) {
+        let version = format!(
+            "SELECT coalesce(max(version), 0) FROM pricing.list_price
+             WHERE list_id = {list} AND variant_id = {variant} AND quantity = {quantity}"
+        );
+        let mut one = json!({"variant": variant, "quantity": quantity, "price": price});
+        let version = self.number(&version).await;
+        if version > 0 {
+            one["version"] = json!(version.to_string());
+        }
+        let address = format!("/price-lists/{list}/prices");
+        let (status, answer) = self.change("PUT", &address, json!({"prices": [one]})).await;
+        assert_eq!(status, 200, "{answer}");
+    }
+
+    /// Sets a base price in Europe, or removes it, whatever was there before.
+    pub(crate) async fn base(&self, variant: &str, price: Value) {
+        let version = format!(
+            "SELECT coalesce(max(version), 0) FROM pricing.base_price
+             WHERE market_id = 1 AND variant_id = {variant}"
+        );
+        let mut one = json!({"variant": variant, "price": price});
+        let version = self.number(&version).await;
+        if version > 0 {
+            one["version"] = json!(version.to_string());
+        }
+        let (status, answer) = self.set("1", json!([one])).await;
+        assert_eq!(status, 200, "{answer}");
+    }
+
+    /// The price in Europe as a short text, such as `7.00 list 3 former 9.00`. `more` is the rest of the address.
+    pub(crate) async fn price(&self, variant: &str, more: &str) -> String {
+        let address = format!("/markets/1/variants/{variant}/price?{more}");
+        let (status, answer) = self.get(&address).await;
+        assert_eq!(status, 200, "{answer}");
+        let Some(amount) = answer["price"]["amount"].as_str() else {
+            return "none".to_owned();
+        };
+        let mut text = amount.to_owned();
+        if let Some(list) = answer["list"].as_str() {
+            text += &format!(" list {list}");
+        }
+        if let Some(former) = answer["former"]["amount"].as_str() {
+            text += &format!(" former {former}");
+        }
+        text
+    }
+
+    /// The start of a list, as it must be sent to keep it.
+    pub(crate) async fn start_of(&self, list: &str) -> String {
+        let sql = format!(
+            "SELECT to_char(starts_at AT TIME ZONE 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS.US\"Z\"')
+             FROM pricing.price_list WHERE id = {list}"
+        );
+        self.texts(&sql).await.remove(0)
+    }
+
+    /// Moves everything into the past, as if this time had gone by.
+    pub(crate) async fn wait(&self, time: &str) {
+        let sql = format!(
+            "UPDATE pricing.base_price SET since = since - interval '{time}';
+             UPDATE pricing.price_list SET since = since - interval '{time}',
+                 starts_at = starts_at - interval '{time}', ends_at = ends_at - interval '{time}';
+             UPDATE pricing.list_price SET since = since - interval '{time}';
+             UPDATE pricing.past_price SET counted_from = counted_from - interval '{time}',
+                 counted_until = counted_until - interval '{time}'"
+        );
+        let sql = sqlx::raw_sql(AssertSqlSafe(sql));
+        sql.execute(&self.db).await.unwrap();
+    }
+}
+
+/// This many hours from now, as text.
+pub(crate) fn in_hours(hours: i64) -> String {
+    text(in_minutes(hours * 60))
+}
+
+pub(crate) fn in_minutes(minutes: i64) -> SystemTime {
+    let time = Duration::from_secs(minutes.unsigned_abs() * 60);
+    let now = SystemTime::now();
+    if minutes < 0 { now - time } else { now + time }
+}
+
+pub(crate) fn text(time: SystemTime) -> String {
+    let text = serde_json::to_value(Time(time)).unwrap();
+    text.as_str().unwrap().to_owned()
 }
 
 pub(crate) fn euro(amount: &str) -> Value {

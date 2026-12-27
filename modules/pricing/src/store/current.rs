@@ -1,0 +1,73 @@
+use ecomminux_kernel::command::CommandError;
+use ecomminux_kernel::money::{Currency, UnitPrice};
+use sqlx::postgres::PgExecutor;
+
+use crate::current::Candidate;
+
+/// Every price of these variants that counts at a moment, for up to this many pieces. Without a moment, now.
+pub(crate) async fn candidates(
+    db: impl PgExecutor<'_>,
+    market: i64,
+    variants: &[i64],
+    pieces: u32,
+    at: Option<i64>,
+) -> Result<Vec<Candidate>, CommandError> {
+    // `now()` could be before a price that this query already sees, and then the variant had no price.
+    // `clock_timestamp()` is read later than that. `greatest` leaves out a missing `at`.
+    let sql = "WITH clock AS MATERIALIZED (
+             SELECT greatest(clock_timestamp(),
+                 timestamptz 'epoch' + interval '1 microsecond' * $4) AS at
+         )
+         SELECT variant_id, micros, currency, NULL::bigint, 1::bigint, 0::bigint
+         FROM pricing.base_price WHERE market_id = $1 AND variant_id = ANY($2)
+         UNION ALL
+         SELECT p.variant_id, p.micros, p.currency, l.id, p.quantity::bigint,
+             (extract(epoch FROM greatest(p.since, l.since, l.starts_at)) * 1000000)::bigint
+         FROM clock, pricing.list_price p JOIN pricing.price_list l ON l.id = p.list_id
+         WHERE p.variant_id = ANY($2) AND p.quantity <= $3 AND l.market_id = $1
+             AND l.starts_at IS NOT NULL AND greatest(p.since, l.since, l.starts_at) <= clock.at
+             AND (l.ends_at IS NULL OR l.ends_at > clock.at)";
+    type Row = (i64, i64, Currency, Option<i64>, i64, i64);
+    let rows = sqlx::query_as(sql).bind(market).bind(variants);
+    let rows = rows.bind(i64::from(pieces)).bind(at);
+    let rows: Vec<Row> = rows.fetch_all(db).await?;
+    let candidate = |(variant, micros, currency, list, quantity, began): Row| Candidate {
+        variant,
+        price: UnitPrice::from_micros(micros, currency),
+        list,
+        quantity,
+        began,
+    };
+    Ok(rows.into_iter().map(candidate).collect())
+}
+
+/// The lowest price for one piece, in millionths, in the 30 days before a moment. In the order of the question.
+///
+/// This can be another query than the one before. The past never changes, so both see the same.
+pub(crate) async fn lowest_before(
+    db: impl PgExecutor<'_>,
+    market: i64,
+    asked: &[(i64, i64)],
+) -> Result<Vec<Option<i64>>, CommandError> {
+    let (variants, moments): (Vec<_>, Vec<_>) = asked.iter().copied().unzip();
+    // Not `30 days`, which can be an hour more or less when the clocks change. `least` leaves out what is missing.
+    let sql = "SELECT least(
+             (SELECT min(p.micros) FROM pricing.past_price p
+              WHERE p.variant_id = n.variant_id AND p.market_id = $1
+                  AND p.counted_from < n.began AND p.counted_until > n.began - interval '720 hours'),
+             (SELECT p.micros FROM pricing.base_price p
+              WHERE p.variant_id = n.variant_id AND p.market_id = $1 AND p.since < n.began),
+             (SELECT min(p.micros)
+              FROM pricing.list_price p JOIN pricing.price_list l ON l.id = p.list_id
+              WHERE p.variant_id = n.variant_id AND p.quantity = 1 AND l.market_id = $1
+                  AND l.starts_at IS NOT NULL
+                  AND greatest(p.since, l.since, l.starts_at) < least(n.began, l.ends_at)
+                  AND (l.ends_at IS NULL OR l.ends_at > n.began - interval '720 hours')))
+         FROM (SELECT a.variant_id, a.place,
+                 timestamptz 'epoch' + interval '1 microsecond' * a.moment AS began
+             FROM unnest($2::bigint[], $3::bigint[]) WITH ORDINALITY
+                 AS a (variant_id, moment, place)) n
+         ORDER BY n.place";
+    let lowest = sqlx::query_scalar(sql).bind(market).bind(variants);
+    Ok(lowest.bind(moments).fetch_all(db).await?)
+}

@@ -7,9 +7,10 @@ mod support;
 use std::collections::HashMap;
 use std::sync::Arc;
 
+use pricing::api::current_prices;
 use serde_json::{Value, json};
 use sqlx::postgres::PgPool;
-use support::{Shop, euro, shop, yen};
+use support::{Shop, euro, in_hours, shop, yen};
 
 /// The callers never waited for each other in a circle.
 async fn no_deadlocks(shop: &Shop) {
@@ -184,5 +185,79 @@ async fn new_prices_in_opposite_orders(db: PgPool) {
         let clear = sqlx::query("DELETE FROM pricing.base_price");
         clear.execute(&db).await.unwrap();
     }
+    no_deadlocks(&shop).await;
+}
+
+/// Eight callers change prices of a list, and two its period. Meanwhile, shoppers always find a price.
+#[sqlx::test]
+async fn ten_callers_change_the_same_list(db: PgPool) {
+    let shop = Arc::new(shop(&db).await);
+    let (_, ids) = shop.product(&["A", "B", "C"]).await;
+    let list = shop.list(Some(&in_hours(-1)), None).await;
+    for id in &ids {
+        shop.in_list(&list, id, 1, euro("0")).await;
+    }
+    let numbers: Vec<_> = ids.iter().map(|id| (id.parse().unwrap(), 1)).collect();
+    let callers = (0..8_usize).map(|caller| {
+        let (shop, ids) = (Arc::clone(&shop), ids.clone());
+        tokio::spawn(async move {
+            let mut saved = 0;
+            while saved < 15 {
+                let (_, now) = shop.get("/price-lists/1/prices").await;
+                let next = (0..2).map(|n| {
+                    let id = &ids[(caller + saved + n * (caller % 2 + 1)) % 3];
+                    let items = now["items"].as_array().unwrap();
+                    let old = items.iter().find(|one| one["variant"] == **id).unwrap();
+                    let amount = old["price"]["amount"].as_str().unwrap();
+                    let whole: i64 = amount.strip_suffix(".00").unwrap().parse().unwrap();
+                    let price = euro(&(whole + 1).to_string());
+                    json!({"variant": id, "price": price, "version": old["version"]})
+                });
+                let next = json!({"prices": next.collect::<Vec<_>>()});
+                match shop.change("PUT", "/price-lists/1/prices", next).await {
+                    (200, _) => saved += 1,
+                    (status, answer) => assert_eq!(status, 409, "{answer}"),
+                }
+            }
+        })
+    });
+    let editors = (0..2_i64).map(|caller| {
+        let shop = Arc::clone(&shop);
+        tokio::spawn(async move {
+            let start = shop.start_of("1").await;
+            let mut saved = 0;
+            while saved < 15 {
+                let end = in_hours(100 + saved * 2 + caller);
+                match shop.plan("1", Some(&start), Some(&end)).await {
+                    (200, _) => saved += 1,
+                    (status, answer) => assert_eq!(status, 409, "{answer}"),
+                }
+            }
+        })
+    });
+    let callers: Vec<_> = callers.chain(editors).collect();
+    let mut reads = 0;
+    while !callers.iter().all(tokio::task::JoinHandle::is_finished) {
+        let prices = current_prices(shop.database.read(), 1, &numbers, None).await;
+        assert!(prices.unwrap().iter().all(Option::is_some));
+        reads += 1;
+    }
+    for caller in callers {
+        caller.await.unwrap();
+    }
+    assert!(reads > 20, "{reads}");
+    let sum = "SELECT (sum(micros) / 1000000)::bigint FROM pricing.list_price";
+    assert_eq!(shop.number(sum).await, 8 * 15 * 2);
+    let versions = "SELECT version FROM pricing.price_list";
+    assert_eq!(shop.number(versions).await, 1 + 2 * 15);
+    // Each price ended exactly when the next one began, and none is missing.
+    let past = "SELECT count(*) FROM pricing.past_price";
+    assert_eq!(shop.number(past).await, 8 * 15 * 2);
+    let gaps = "SELECT count(*) FROM (
+             SELECT counted_until, micros, lead(counted_from) OVER w AS next,
+                 lead(micros) OVER w AS higher
+             FROM pricing.past_price WINDOW w AS (PARTITION BY variant_id ORDER BY counted_from)
+         ) p WHERE next <> counted_until OR higher <> micros + 1000000";
+    assert_eq!(shop.number(gaps).await, 0);
     no_deadlocks(&shop).await;
 }

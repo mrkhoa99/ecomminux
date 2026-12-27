@@ -10,7 +10,7 @@ use crate::api::{EDIT, VARIANT};
 use crate::check::Found;
 use crate::store;
 
-const MOST_PRICES: usize = 1000;
+pub(crate) const MOST_PRICES: usize = 1000;
 
 /// Sets or removes the prices of variants in one market. Either all are saved or none.
 #[derive(Clone, Debug, Serialize, Deserialize)]

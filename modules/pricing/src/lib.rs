@@ -3,6 +3,8 @@
 pub mod api;
 mod check;
 mod commands;
+mod current;
+mod lists;
 mod load;
 mod queries;
 mod store;
@@ -38,6 +40,16 @@ impl Module for Pricing {
                 "/markets/{market}/missing-prices",
                 view,
                 queries::list_missing_prices,
+            ),
+            Endpoint::command::<api::AddPriceList>(Method::Post, "/price-lists"),
+            Endpoint::command::<api::EditPriceList>(Method::Put, "/price-lists/{id}"),
+            Endpoint::list("/price-lists", view, queries::list_price_lists),
+            Endpoint::command::<api::SetListPrices>(Method::Put, "/price-lists/{id}/prices"),
+            Endpoint::list("/price-lists/{id}/prices", view, queries::list_list_prices),
+            Endpoint::read(
+                "/markets/{market}/variants/{variant}/price",
+                view,
+                queries::current_price,
             ),
         ]
     }

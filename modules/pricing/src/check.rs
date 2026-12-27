@@ -1,5 +1,8 @@
 //! The rules for a price. No database here.
 
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
+
+use ecomminux_kernel::api::Time;
 use ecomminux_kernel::command::Problems;
 use ecomminux_kernel::money::{Currency, UnitPrice};
 
@@ -7,6 +10,21 @@ use ecomminux_kernel::money::{Currency, UnitPrice};
 const MOST: i64 = 1_000_000_000_000_000_000;
 
 const MOST_PROBLEMS: usize = 20;
+
+const LONGEST_NAME: usize = 100;
+
+/// The year 2200. A later one is a typing mistake.
+const LAST_MOMENT: i64 = 7_258_118_400_000_000;
+
+/// Microseconds since 1970.
+pub(crate) fn moment(time: SystemTime) -> Option<i64> {
+    let since = time.duration_since(UNIX_EPOCH).ok()?;
+    i64::try_from(since.as_micros()).ok()
+}
+
+pub(crate) fn time(moment: i64) -> Time {
+    Time(UNIX_EPOCH + Duration::from_micros(moment.unsigned_abs()))
+}
 
 /// Collects problems, up to a limit.
 #[derive(Default)]
@@ -21,6 +39,42 @@ impl Found {
 
     pub(crate) fn into_problems(self) -> Problems {
         self.0
+    }
+
+    /// Gives the name as it is saved.
+    pub(crate) fn name<'a>(&mut self, name: &'a str) -> &'a str {
+        let name = name.trim();
+        if name.is_empty() {
+            self.add("name", "required", "Enter a name");
+        } else if name.chars().count() > LONGEST_NAME {
+            self.add("name", "too_long", "Enter at most 100 characters");
+        } else if name.chars().any(char::is_control) {
+            self.add("name", "invalid", "Enter one line of text");
+        }
+        name
+    }
+
+    /// Gives the two times as they are saved.
+    pub(crate) fn period(
+        &mut self,
+        starts_at: Option<Time>,
+        ends_at: Option<Time>,
+    ) -> (Option<i64>, Option<i64>) {
+        let mut check = |field, time: Option<Time>| {
+            let time = time?;
+            let known = moment(time.0).filter(|moment| *moment < LAST_MOMENT);
+            if known.is_none() {
+                self.add(field, "invalid", "Enter a time from 1970 to 2199");
+            }
+            known
+        };
+        let period = (check("starts_at", starts_at), check("ends_at", ends_at));
+        if let (Some(starts_at), Some(ends_at)) = period
+            && ends_at <= starts_at
+        {
+            self.add("ends_at", "invalid", "The end must be after the start");
+        }
+        period
     }
 
     pub(crate) fn price(&mut self, field: String, price: UnitPrice, currency: Currency) {
