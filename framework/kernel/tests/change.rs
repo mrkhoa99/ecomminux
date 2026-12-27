@@ -16,6 +16,9 @@ use tokio::sync::Notify;
 use tokio::task::JoinSet;
 use tokio::time::sleep;
 
+/// How often the reader must stop while others write.
+const KILLS: u32 = 50;
+
 static TEST: Caller = Caller::system("test");
 
 const ITEM: &str = "catalog.item";
@@ -426,9 +429,11 @@ async fn twenty_writers_and_a_killed_reader_lose_nothing(db: PgPool) {
     let database = prepare(&db).await;
     drop(follow(&database, "search").await);
 
+    let kills = Arc::new(AtomicU32::new(0));
+    let begin = Instant::now();
     let mut writers = JoinSet::new();
     for writer in 0..20_u64 {
-        let database = database.clone();
+        let (database, kills) = (database.clone(), Arc::clone(&kills));
         writers.spawn(async move {
             let mut random = writer + 1;
             let mut next = move |below: u64| {
@@ -437,7 +442,14 @@ async fn twenty_writers_and_a_killed_reader_lose_nothing(db: PgPool) {
                     .wrapping_add(1);
                 (random >> 33) % below
             };
-            for _ in 0..350 {
+            // On a slow computer the reader stops less often, so they go on until it was enough. If it never is, the
+            // test must still end.
+            let is_enough = || {
+                kills.load(Ordering::SeqCst) >= KILLS || begin.elapsed() > Duration::from_secs(120)
+            };
+            let mut round = 0;
+            while round < 350 || !is_enough() {
+                round += 1;
                 // Sorted, so that commands do not stop each other in a deadlock.
                 let ids: BTreeSet<_> = (0..=next(3)).map(|_| next(50) as i64 + 1).collect();
                 let edit = Edit {
@@ -470,7 +482,6 @@ async fn twenty_writers_and_a_killed_reader_lose_nothing(db: PgPool) {
             reader.finish_with(&batch, &work).await?;
         }
     };
-    let kills = Arc::new(AtomicU32::new(0));
     let killer = tokio::spawn({
         let (db, database) = (db.clone(), database.clone());
         let (writing, kills) = (Arc::clone(&writing), Arc::clone(&kills));
@@ -499,7 +510,7 @@ async fn twenty_writers_and_a_killed_reader_lose_nothing(db: PgPool) {
     killer.await.unwrap();
     read(writing, database).await.unwrap();
 
-    assert!(kills.load(Ordering::SeqCst) >= 50, "{kills:?}");
+    assert!(kills.load(Ordering::SeqCst) >= KILLS, "{kills:?}");
     let saved = number(&db, "SELECT count(*) FROM edit").await;
     assert!(saved >= 10_000, "{saved}");
     let received = "SELECT count(*) FROM received JOIN kernel.change USING (id, record_id)";
