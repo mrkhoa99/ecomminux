@@ -8,6 +8,7 @@ pub use crate::attribute::{
     AttributeKind, AttributeOwner, AttributeValue, AttributeValues, Choice,
 };
 pub use crate::category::Position;
+pub use crate::category::store::{categories_of_products, known_categories, known_products};
 pub use crate::commands::{
     AddAttribute, AddCategory, AddChannel, AddLanguage, AddMarket, AddProductType, ChangedCategory,
     ChangedOffers, CreateProduct, DeleteCategory, EditAttribute, EditCategory, EditChannel,

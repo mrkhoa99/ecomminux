@@ -4,8 +4,14 @@ use std::process::ExitCode;
 
 use catalog::Catalog;
 use pricing::Pricing;
+use promotion::Promotions;
 use search::Search;
 
 fn main() -> ExitCode {
-    ecomminux_cli::run(vec![Box::new(Catalog), Box::new(Pricing), Box::new(Search)])
+    ecomminux_cli::run(vec![
+        Box::new(Catalog),
+        Box::new(Pricing),
+        Box::new(Promotions),
+        Box::new(Search),
+    ])
 }

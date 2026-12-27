@@ -18,6 +18,7 @@ ecomminux-worker = { path = "framework/worker" }
 
 catalog = { path = "modules/catalog" }
 pricing = { path = "modules/pricing" }
+promotion = { path = "modules/promotion" }
 search = { path = "modules/search" }
 
 axum = { version = "0.8.9", default-features = false, features = ["http1", "json", "tokio"] }

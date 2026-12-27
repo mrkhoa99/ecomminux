@@ -1,3 +1,5 @@
+use std::collections::{HashMap, HashSet};
+
 use ecomminux_kernel::command::{CommandError, Version};
 use sqlx::postgres::{PgConnection, PgExecutor};
 
@@ -297,4 +299,44 @@ async fn set_product_places(
     .execute(db)
     .await?;
     Ok(())
+}
+
+/// Every category that each product is in, also those above it. A product without one is left out.
+pub async fn categories_of_products(
+    db: impl PgExecutor<'_>,
+    products: &[i64],
+) -> Result<HashMap<i64, HashSet<i64>>, CommandError> {
+    let sql = "WITH RECURSIVE found (product_id, category_id) AS (
+             SELECT product_id, category_id FROM catalog.category_product
+             WHERE product_id = ANY($1)
+             UNION
+             SELECT f.product_id, c.parent_id FROM found f
+             JOIN catalog.category c ON c.id = f.category_id WHERE c.parent_id IS NOT NULL)
+         SELECT product_id, category_id FROM found";
+    let rows: Vec<(i64, i64)> = sqlx::query_as(sql).bind(products).fetch_all(db).await?;
+    let mut found: HashMap<_, HashSet<_>> = HashMap::new();
+    for (product, category) in rows {
+        found.entry(product).or_default().insert(category);
+    }
+    Ok(found)
+}
+
+/// Those of these IDs that are categories.
+pub async fn known_categories(
+    db: impl PgExecutor<'_>,
+    ids: &[i64],
+) -> Result<HashSet<i64>, CommandError> {
+    let sql = "SELECT id FROM catalog.category WHERE id = ANY($1)";
+    let ids: Vec<i64> = sqlx::query_scalar(sql).bind(ids).fetch_all(db).await?;
+    Ok(ids.into_iter().collect())
+}
+
+/// Those of these IDs that are products, in any state.
+pub async fn known_products(
+    db: impl PgExecutor<'_>,
+    ids: &[i64],
+) -> Result<HashSet<i64>, CommandError> {
+    let sql = "SELECT id FROM catalog.product WHERE id = ANY($1)";
+    let ids: Vec<i64> = sqlx::query_scalar(sql).bind(ids).fetch_all(db).await?;
+    Ok(ids.into_iter().collect())
 }
