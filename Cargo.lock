@@ -517,6 +517,7 @@ dependencies = [
  "promotion",
  "search",
  "shipping",
+ "tax",
 ]
 
 [[package]]
@@ -2453,6 +2454,23 @@ dependencies = [
  "proc-macro2",
  "quote",
  "syn 3.0.10",
+]
+
+[[package]]
+name = "tax"
+version = "0.1.0"
+dependencies = [
+ "axum",
+ "catalog",
+ "ecomminux-http",
+ "ecomminux-kernel",
+ "pricing",
+ "serde",
+ "serde_json",
+ "sqlx",
+ "tokio",
+ "tower",
+ "tracing",
 ]
 
 [[package]]

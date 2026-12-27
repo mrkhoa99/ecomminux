@@ -84,6 +84,16 @@ impl Amount {
         Ok(Self { minor, ..self })
     }
 
+    /// The part of this amount that a percentage has added to it, rounded once. EUR 12.00 with 20% has EUR 2.00 inside.
+    pub fn percentage_inside(self, rate: Rate, rounding: Rounding) -> Result<Self, MoneyError> {
+        let rate = i128::from(rate.millionths());
+        if rate < 0 {
+            return Err(MoneyError::NegativeRate);
+        }
+        let minor = rounding.divide(i128::from(self.minor) * rate, Rate::ONE + rate)?;
+        Ok(Self { minor, ..self })
+    }
+
     /// Splits into equal parts. The first parts get the units that are left over.
     pub fn split_evenly(self, parts: usize) -> Result<Vec<Self>, MoneyError> {
         self.split_by(&vec![1; parts])

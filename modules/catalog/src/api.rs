@@ -25,7 +25,7 @@ pub use crate::delivery::{
 pub use crate::load::images::LoadImage;
 pub use crate::load::places::LoadSpecial;
 pub use crate::load::{LoadState, LoadVariant};
-pub use crate::market::{MarketInfo, store::all_markets as markets};
+pub use crate::market::{MarketInfo, is_country, store::all_markets as markets};
 pub use crate::product::{OptionValue, Product, ProductOption, State, Variant};
 pub use crate::shop::{
     FilterAttribute, Look, MainImage, OpenChannel, PublicAttribute, ShopCategory, ShopChanges,

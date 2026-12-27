@@ -36,6 +36,8 @@ pub enum MoneyError {
     TooManyDecimals { allowed: u8 },
     #[error("not a plain decimal number, such as 12.50")]
     InvalidNumber,
+    #[error("an amount can only include a percentage of zero or more")]
+    NegativeRate,
     #[error("a split needs at least one part with a weight above zero")]
     InvalidSplit,
 }

@@ -290,3 +290,31 @@ async fn postgresql_keeps_every_value(db: PgPool) {
     let unknown = sqlx::query_scalar::<_, Currency>("SELECT 'ABC'");
     assert!(unknown.fetch_one(&db).await.is_err());
 }
+
+#[test]
+fn a_percentage_inside_of_an_amount() {
+    let eur: Currency = "EUR".parse().unwrap();
+    let inside = |minor, percent: &str| {
+        let rate = Rate::percent(percent).unwrap();
+        let inside = Amount::from_minor(minor, eur).percentage_inside(rate, Rounding::default());
+        inside.map(Amount::minor)
+    };
+    for (minor, percent, expected) in [
+        (1200, "20", 200),
+        (10, "20", 2),
+        // Exactly half a cent.
+        (3, "20", 1),
+        (-3, "20", -1),
+        (2, "20", 0),
+        (1200, "0", 0),
+        (1200, "100", 600),
+        (10_888, "8.875", 888),
+        (i64::MAX, "100", i64::MAX / 2 + 1),
+    ] {
+        assert_eq!(inside(minor, percent), Ok(expected), "{minor} {percent}");
+    }
+    // Below zero, there is no such part.
+    for percent in ["-1", "-100", "-200"] {
+        assert_eq!(inside(1200, percent), Err(MoneyError::NegativeRate));
+    }
+}

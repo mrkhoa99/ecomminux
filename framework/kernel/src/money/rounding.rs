@@ -15,7 +15,7 @@ pub enum Rounding {
 
 impl Rounding {
     /// `number / divisor` as a whole number. This is the only place in the platform that rounds
-    /// money. `divisor` is a power of ten chosen by the caller, so it is never zero.
+    /// money. The caller makes sure that `divisor` is above zero.
     pub(super) fn divide(self, number: i128, divisor: i128) -> Result<i64, MoneyError> {
         let cut = number / divisor;
         let twice_rest = (number % divisor).unsigned_abs() * 2;

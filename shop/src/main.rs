@@ -9,6 +9,7 @@ use pricing::Pricing;
 use promotion::Promotions;
 use search::Search;
 use shipping::Shipping;
+use tax::Taxes;
 
 fn main() -> ExitCode {
     ecomminux_cli::run(vec![
@@ -19,5 +20,6 @@ fn main() -> ExitCode {
         Box::new(Search),
         Box::new(Carts),
         Box::new(Shipping),
+        Box::new(Taxes),
     ])
 }
