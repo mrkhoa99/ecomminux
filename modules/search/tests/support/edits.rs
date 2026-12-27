@@ -8,14 +8,17 @@ use catalog::api::{
     EditAttribute, EditCategory, EditMarket, EditProduct, MoveCategory, PlaceProducts,
     RemoveLanguage, SetOffers, SetProductState, SetSpecialValues,
 };
+use ecomminux_kernel::Module;
 use ecomminux_kernel::api::Time;
 use ecomminux_kernel::command::{Command, CommandError};
-use pricing::api::{AddPriceList, EditPriceList, SetBasePrices, SetListPrices};
+use ecomminux_kernel::hook::Hook;
+use ecomminux_kernel::money::UnitPrice;
+use pricing::api::{AddPriceList, EditPriceList, SetBasePrices, SetListPrices, UNIT_PRICE};
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
 use sqlx::postgres::PgPool;
 
-use super::{Random, Shop, TEST, shop};
+use super::{Random, Shop, TEST, shop_with};
 
 pub(crate) const PRODUCTS: u64 = 40;
 pub(crate) const CATEGORIES: u64 = 14;
@@ -243,8 +246,52 @@ async fn change_the_shop(shop: &Shop, random: &mut Random) -> bool {
     }
 }
 
+/// Every third variant costs 7% more, so that there is something to round.
+struct Surcharge;
+
+impl Module for Surcharge {
+    fn name(&self) -> &'static str {
+        "surcharge"
+    }
+    fn needs(&self) -> &'static [&'static str] {
+        &["pricing"]
+    }
+    fn hooks(&self) -> Vec<Hook> {
+        vec![Hook::adjust(&UNIT_PRICE, |context, price| {
+            if context.variant % 3 > 0 {
+                return Ok(price);
+            }
+            let more = price.price().micros() / 100 * 107;
+            let more = UnitPrice::from_micros(more, context.currency);
+            Ok(price.change(more, "surcharge.seven_percent"))
+        })]
+    }
+}
+
+/// Rounds to 5 cents in the market 1.
+struct FiveCents;
+
+impl Module for FiveCents {
+    fn name(&self) -> &'static str {
+        "five_cents"
+    }
+    fn needs(&self) -> &'static [&'static str] {
+        &["pricing"]
+    }
+    fn hooks(&self) -> Vec<Hook> {
+        vec![Hook::adjust(&UNIT_PRICE, |context, price| {
+            if context.market != 1 {
+                return Ok(price);
+            }
+            let micros = (price.price().micros() + 25_000) / 50_000 * 50_000;
+            let rounded = UnitPrice::from_micros(micros, context.currency);
+            Ok(price.change(rounded, "five_cents.round"))
+        })]
+    }
+}
+
 pub(crate) async fn start(db: &PgPool) -> Shop {
-    let shop = shop(db).await;
+    let shop = shop_with(db, vec![Box::new(Surcharge), Box::new(FiveCents)]).await;
     for (code, country) in [("eu", "FR"), ("us", "US")] {
         let market = json!({"code": code, "name": code, "currency": "EUR", "countries": [country]});
         shop.run::<AddMarket>(market).await.unwrap();

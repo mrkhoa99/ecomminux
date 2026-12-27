@@ -7,10 +7,11 @@ mod support;
 
 use std::collections::BTreeMap;
 
-use pricing::api::{current_prices, price_periods};
+use ecomminux_kernel::money::UnitPrice;
+use pricing::api::{CurrentPrice, Reason, current_prices, price_offers};
 use serde_json::Value;
 use sqlx::postgres::PgPool;
-use support::{Shop, euro, in_minutes, shop, text};
+use support::{FIVE_CENTS, Rule, Shop, euro, in_minutes, shop_with, text};
 
 /// In the time of the model. Each step takes one, so that later is always larger. Changes come at full hours, and
 /// lists start and end at half past, so that the real clock cannot make a difference.
@@ -75,8 +76,8 @@ impl Model {
         all
     }
 
-    /// As [`Shop::price`], without cents.
-    fn price(&self, moments: &[i64], variant: usize, quantity: u32, time: i64) -> String {
+    /// What the shop must say about a line, before any rule.
+    fn price(&self, moments: &[i64], variant: usize, quantity: u32, time: i64) -> Option<Line> {
         let began = |one: &(Source, i64)| {
             let before = moments.iter().rev().filter(|moment| **moment <= time);
             let same = before.take_while(|moment| self.counting(variant, **moment).contains(one));
@@ -89,14 +90,18 @@ impl Model {
             None => (one.1, 0, 0, 0),
             Some((list, from)) => (one.1, from, began(one), list),
         });
-        let Some(best) = best else {
-            return "none".to_owned();
+        let best = best?;
+        let base = self.counting(variant, time).into_iter();
+        let mut line = Line {
+            price: best.1,
+            base: base
+                .clone()
+                .find(|(source, _)| source.is_none())
+                .map(|(_, price)| price),
+            list: best.0,
+            former: None,
         };
-        let Some((list, from)) = best.0 else {
-            return best.1.to_string();
-        };
-        let mut text = format!("{} list {}", best.1, list + 1);
-        if from == 1 {
+        if let Some((_, 1)) = best.0 {
             let end = began(&best);
             let start = end - 720 * HOUR;
             let between = moments
@@ -106,13 +111,82 @@ impl Model {
                 let all = self.counting(variant, *moment).into_iter();
                 all.filter(|(source, _)| source.is_none_or(|(_, from)| from == 1))
             });
-            let lowest = single.map(|(_, price)| price).min();
-            if let Some(lowest) = lowest.filter(|lowest| *lowest > best.1) {
-                text += &format!(" former {lowest}");
-            }
+            line.former = single.map(|(_, price)| price).min();
         }
-        text
+        Some(line)
     }
+}
+
+/// In whole euros.
+struct Line {
+    price: i64,
+    base: Option<i64>,
+    /// And from how many pieces on it counts.
+    list: Source,
+    former: Option<i64>,
+}
+
+const SEVEN_PERCENT: Rule = Rule("wholesale", |context, price| {
+    if context.quantity < 4 {
+        return Ok(price);
+    }
+    let less = UnitPrice::from_micros(price.price().micros() / 100 * 93, context.currency);
+    Ok(price.change(less, "wholesale.seven_percent"))
+});
+
+impl Line {
+    /// As [`shown`], with a simple calculation in cents.
+    fn text(&self, quantity: u32, has_rules: bool) -> String {
+        let mut reasons = String::new();
+        if let Some(base) = self.base {
+            reasons += &format!(", base {}", base * 100);
+        }
+        if let Some((list, from)) = self.list {
+            reasons += &format!(", list {} from {from} {}", list + 1, self.price * 100);
+        }
+        let discount = if has_rules && quantity >= 4 { 7 } else { 0 };
+        let price = self.price * (100 - discount);
+        if discount > 0 {
+            reasons += &format!(", wholesale.seven_percent {price}");
+        }
+        let round = |cents: i64| match cents % 5 {
+            _ if !has_rules => cents,
+            rest @ 0..3 => cents - rest,
+            rest => cents - rest + 5,
+        };
+        if round(price) != price {
+            reasons += &format!(", swiss.five_cents {}", round(price));
+        }
+        let price = round(price);
+        let former = self.former.map(|former| round(former * (100 - discount)));
+        let former = former.filter(|former| *former > price);
+        let total = price * i64::from(quantity);
+        format!("{price}, total {total}, former {former:?}{reasons}")
+    }
+}
+
+/// In cents, such as `700, total 700, former Some(900), base 900, list 1 from 1 700`.
+fn shown(line: &CurrentPrice) -> String {
+    let cents = |price: UnitPrice| {
+        assert_eq!(price.micros() % 10_000, 0);
+        price.micros() / 10_000
+    };
+    let former = line.former.map(cents);
+    let (price, total) = (cents(line.price), line.total.minor());
+    let mut text = format!("{price}, total {total}, former {former:?}");
+    for reason in &line.reasons {
+        text += &match reason {
+            Reason::BasePrice { price } => format!(", base {}", cents(*price)),
+            Reason::PriceList {
+                list,
+                quantity,
+                price,
+            } => format!(", list {list} from {quantity} {}", cents(*price)),
+            Reason::Rule { code, price } => format!(", {code} {}", cents(*price)),
+            other => panic!("{other:?}"),
+        };
+    }
+    text
 }
 
 const VARIANTS: usize = 3;
@@ -158,8 +232,13 @@ async fn change_period(shop: &Shop, random: &mut Random, state: &mut State) {
     }
 }
 
-async fn compare(db: PgPool, seed: u64) {
-    let shop = shop(&db).await;
+async fn compare(db: PgPool, seed: u64, has_rules: bool) {
+    let rules = if has_rules {
+        vec![SEVEN_PERCENT, FIVE_CENTS]
+    } else {
+        Vec::new()
+    };
+    let shop = shop_with(&db, rules).await;
     let (_, ids) = shop.product(&["A", "B", "C"]).await;
     let numbers: Vec<i64> = ids.iter().map(|id| id.parse().unwrap()).collect();
     let mut state = State::default();
@@ -213,12 +292,13 @@ async fn compare(db: PgPool, seed: u64) {
             .flat_map(|id| quantities.map(|quantity| (*id, quantity)));
         let asked: Vec<_> = asked.collect();
         let later = random.below(900);
-        let periods = price_periods(shop.database.read(), &numbers).await.unwrap();
+        let offers = price_offers(shop.database.read(), &numbers).await.unwrap();
+        let periods = offers.periods(shop.database.hooks()).unwrap();
         for hours in [0, later, later / 9] {
             // Not now, because a list could begin between the two questions.
             let time = in_minutes(hours * 60 + 15);
             let asked: Vec<_> = numbers.iter().map(|id| (*id, 1)).collect();
-            let found = current_prices(shop.database.read(), 1, &asked, Some(time)).await;
+            let found = current_prices(&shop.database, 1, &asked, Some(time)).await;
             for (id, found) in numbers.iter().zip(found.unwrap()) {
                 let own = periods.get(&(*id, 1)).into_iter().flatten();
                 let period = own
@@ -235,27 +315,19 @@ async fn compare(db: PgPool, seed: u64) {
         }
         for at in [None, Some(later)] {
             let time = at.map(|hours| in_minutes(hours * 60 + 30));
-            let found = current_prices(shop.database.read(), 1, &asked, time).await;
+            let found = current_prices(&shop.database, 1, &asked, time).await;
             let time = state.time + 1 + at.map_or(0, |hours| hours * HOUR + HOUR / 2);
             for (place, found) in found.unwrap().into_iter().enumerate() {
-                let whole = |micros: i64| micros / 1_000_000;
-                let found = found.map_or("none".to_owned(), |one| {
-                    let mut text = whole(one.price.micros()).to_string();
-                    if let Some(list) = one.list {
-                        text += &format!(" list {list}");
-                    }
-                    if let Some(former) = one.former {
-                        text += &format!(" former {}", whole(former.micros()));
-                    }
-                    text
-                });
+                let found = found.as_ref().map_or("none".to_owned(), shown);
                 let (variant, quantity) = (place / quantities.len(), quantities[place % 3]);
                 let expected = model.price(&moments, variant, quantity, time);
+                let expected = expected.map(|line| line.text(quantity, has_rules));
+                let expected = expected.unwrap_or("none".to_owned());
                 let what = format!("seed {seed}, step {step}, {variant}, {quantity}, {at:?}");
                 assert_eq!(found, expected, "{what}");
                 compared += 1;
-                from_list += u32::from(found.contains("list"));
-                with_former += u32::from(found.contains("former"));
+                from_list += u32::from(found.contains(", list"));
+                with_former += u32::from(found.contains("former Some"));
             }
         }
     }
@@ -266,20 +338,30 @@ async fn compare(db: PgPool, seed: u64) {
 
 #[sqlx::test]
 async fn as_a_simple_model_1(db: PgPool) {
-    compare(db, 0x9E37).await;
+    compare(db, 0x9E37, false).await;
 }
 
 #[sqlx::test]
 async fn as_a_simple_model_2(db: PgPool) {
-    compare(db, 0xBEEF).await;
+    compare(db, 0xBEEF, false).await;
 }
 
 #[sqlx::test]
 async fn as_a_simple_model_3(db: PgPool) {
-    compare(db, 77).await;
+    compare(db, 77, false).await;
 }
 
 #[sqlx::test]
 async fn as_a_simple_model_4(db: PgPool) {
-    compare(db, 20_270_108).await;
+    compare(db, 20_270_108, false).await;
+}
+
+#[sqlx::test]
+async fn as_a_simple_model_with_rules_1(db: PgPool) {
+    compare(db, 31, true).await;
+}
+
+#[sqlx::test]
+async fn as_a_simple_model_with_rules_2(db: PgPool) {
+    compare(db, 4711, true).await;
 }

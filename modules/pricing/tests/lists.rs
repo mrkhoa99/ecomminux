@@ -53,7 +53,10 @@ async fn a_larger_quantity_is_cheaper(db: PgPool) {
     assert_eq!(shop.price(&ids[1], "quantity=5").await, "3.00 list 1");
     // Another market has its own.
     let (_, japan) = shop.get(&format!("/markets/2/variants/{mug}/price")).await;
-    assert_eq!(japan, json!({"price": null, "list": null, "former": null}));
+    assert_eq!(
+        japan,
+        json!({"price": null, "total": null, "list": null, "former": null, "reasons": []})
+    );
 }
 
 #[sqlx::test]
@@ -212,8 +215,8 @@ async fn a_sale_counts_from_its_start_until_its_end(db: PgPool) {
         (time(&ends) - step, Some(1)),
         (time(&ends), None),
     ] {
-        let price = current_prices(shop.database.read(), 1, &[(id, 1)], Some(at)).await;
-        assert_eq!(price.unwrap()[0].unwrap().list, list);
+        let price = current_prices(&shop.database, 1, &[(id, 1)], Some(at)).await;
+        assert_eq!(price.unwrap()[0].as_ref().unwrap().list, list);
     }
     assert_eq!(shop.price(mug, "").await, "9.00");
     assert_eq!(

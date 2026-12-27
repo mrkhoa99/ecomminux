@@ -1,12 +1,17 @@
+use std::collections::{HashMap, HashSet};
 use std::str::FromStr;
 use std::time::SystemTime;
 
-use catalog::api::{delivery_kinds, markets, variants, variants_of_market, variants_of_product};
+use catalog::api::{
+    delivery_kinds, markets, open_channel, variants, variants_of_channel, variants_of_market,
+    variants_of_product,
+};
 use ecomminux_kernel::api::{Page, PageRequest, Read, Time};
 use ecomminux_kernel::command::{CommandError, Version};
-use ecomminux_kernel::money::UnitPrice;
+use ecomminux_kernel::money::{Amount, UnitPrice};
 use serde::{Deserialize, Serialize};
 
+use crate::calculate::Reason;
 use crate::check::{Found, time};
 use crate::{current, store};
 
@@ -205,8 +210,10 @@ pub(crate) struct OnePrice {
 #[derive(Serialize)]
 pub(crate) struct Price {
     price: Option<UnitPrice>,
+    total: Option<Amount>,
     list: Option<i64>,
     former: Option<UnitPrice>,
+    reasons: Vec<Reason>,
 }
 
 pub(crate) async fn current_price(read: Read<OnePrice>) -> Result<Price, CommandError> {
@@ -218,9 +225,7 @@ pub(crate) async fn current_price(read: Read<OnePrice>) -> Result<Price, Command
         at,
     } = read.input;
     let mut found = Found::default();
-    if quantity == Some(0) {
-        found.add("quantity", "invalid", "Enter at least 1");
-    }
+    let quantity = found.quantity(quantity);
     if at.is_some_and(|at| at.0 < SystemTime::now()) {
         found.add("at", "past", "Enter a time in the future, or none for now");
     }
@@ -232,12 +237,90 @@ pub(crate) async fn current_price(read: Read<OnePrice>) -> Result<Price, Command
     if variants(db, &kinds, &[variant]).await?.is_empty() {
         return Err(CommandError::NotFound("variant"));
     }
-    let asked = [(variant, quantity.unwrap_or(1))];
-    let prices = current::find(db, market, &asked, at.map(|at| at.0)).await?;
+    let asked = [(variant, quantity)];
+    let prices = current::find(&read.database, market, &asked, at.map(|at| at.0)).await?;
     let price = prices.into_iter().next().flatten();
     Ok(Price {
-        price: price.map(|price| price.price),
-        list: price.and_then(|price| price.list),
-        former: price.and_then(|price| price.former),
+        price: price.as_ref().map(|price| price.price),
+        total: price.as_ref().map(|price| price.total),
+        list: price.as_ref().and_then(|price| price.list),
+        former: price.as_ref().and_then(|price| price.former),
+        reasons: price.map(|price| price.reasons).unwrap_or_default(),
     })
+}
+
+/// Enough for a product page or a cart.
+const MOST_VARIANTS: usize = 100;
+
+#[derive(Deserialize)]
+pub(crate) struct ManyPrices {
+    channel: i64,
+    /// IDs with commas between them.
+    variants: Option<String>,
+    quantity: Option<u32>,
+}
+
+#[derive(Serialize)]
+pub(crate) struct ShopperPrices {
+    prices: Vec<ShopperPrice>,
+}
+
+/// Says nothing about lists and reasons, which are for staff.
+#[derive(Serialize)]
+struct ShopperPrice {
+    variant: i64,
+    price: Option<UnitPrice>,
+    total: Option<Amount>,
+    former: Option<UnitPrice>,
+}
+
+fn variant_ids(text: &str, found: &mut Found) -> Vec<i64> {
+    let mut problem = |code, message| {
+        found.add("variants", code, message);
+        Vec::new()
+    };
+    if text.is_empty() {
+        return problem("required", "Enter the IDs of variants");
+    }
+    if text.split(',').count() > MOST_VARIANTS {
+        return problem("too_many", "Enter at most 100 variants");
+    }
+    let ids = text.split(',').map(str::parse);
+    let ids = ids.collect::<Result<Vec<i64>, _>>().ok();
+    let Some(ids) = ids.filter(|ids| ids.iter().all(|id| *id > 0)) else {
+        return problem("invalid", "Enter IDs with commas between them");
+    };
+    if ids.iter().collect::<HashSet<_>>().len() < ids.len() {
+        return problem("repeated", "Enter each variant once");
+    }
+    ids
+}
+
+/// A variant that is hidden or unknown looks like one without a price. Otherwise a visitor could find out what will come.
+pub(crate) async fn prices_for_shoppers(
+    read: Read<ManyPrices>,
+) -> Result<ShopperPrices, CommandError> {
+    let (database, input) = (&read.database, &read.input);
+    let mut found = Found::default();
+    let ids = variant_ids(input.variants.as_deref().unwrap_or_default(), &mut found);
+    let quantity = found.quantity(input.quantity);
+    found.into_problems().into_result()?;
+    let channel = open_channel(database, input.channel, None).await?;
+    let kinds = delivery_kinds(database.hooks())?;
+    let there = variants_of_channel(database.read(), &kinds, channel.id, &ids).await?;
+    let asked: Vec<_> = there.iter().map(|own| (own.id, quantity)).collect();
+    let prices = current::find(database, channel.market, &asked, None).await?;
+    let known = asked.iter().map(|(variant, _)| *variant).zip(prices);
+    let mut known: HashMap<_, _> = known.collect();
+    let price = |variant| {
+        let price = known.remove(&variant).flatten();
+        ShopperPrice {
+            variant,
+            price: price.as_ref().map(|price| price.price),
+            total: price.as_ref().map(|price| price.total),
+            former: price.and_then(|price| price.former),
+        }
+    };
+    let prices = ids.into_iter().map(price).collect();
+    Ok(ShopperPrices { prices })
 }

@@ -20,7 +20,7 @@ use ecomminux_kernel::api::{Input, Time};
 use ecomminux_kernel::cache::Cache;
 use ecomminux_kernel::command::{Command, CommandError, Database};
 use ecomminux_kernel::index::{Indexer, Taken};
-use ecomminux_kernel::{Registry, Status, set_up};
+use ecomminux_kernel::{Module, Registry, Status, set_up};
 use pricing::Pricing;
 use pricing::api::{AddPriceList, EditPriceList, SetBasePrices, SetListPrices};
 use search::Search;
@@ -40,8 +40,15 @@ pub(crate) struct Shop {
 }
 
 pub(crate) async fn shop(db: &PgPool) -> Shop {
-    let registry =
-        Registry::new(vec![Box::new(Search), Box::new(Pricing), Box::new(Catalog)]).unwrap();
+    shop_with(db, Vec::new()).await
+}
+
+/// With more modules, in this order.
+pub(crate) async fn shop_with(db: &PgPool, more: Vec<Box<dyn Module>>) -> Shop {
+    let mut modules: Vec<Box<dyn Module>> =
+        vec![Box::new(Search), Box::new(Pricing), Box::new(Catalog)];
+    modules.extend(more);
+    let registry = Registry::new(modules).unwrap();
     let options = db.connect_options();
     set_up(&registry, &options, &Status::new(&registry))
         .await
@@ -314,7 +321,12 @@ impl Random {
 
 /// An open market with an open channel, and attributes of all kinds. `margin` is private.
 pub(crate) async fn open_shop(db: &PgPool) -> Shop {
-    let shop = shop(db).await;
+    open_shop_with(db, Vec::new()).await
+}
+
+/// With more modules, in this order.
+pub(crate) async fn open_shop_with(db: &PgPool, more: Vec<Box<dyn Module>>) -> Shop {
+    let shop = shop_with(db, more).await;
     let market = json!({"code": "eu", "name": "EU", "currency": "EUR", "countries": ["FR"],
         "open": true});
     shop.run::<AddMarket>(market).await.unwrap();

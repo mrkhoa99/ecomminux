@@ -2,7 +2,7 @@ use ecomminux_kernel::command::CommandError;
 use ecomminux_kernel::money::{Currency, UnitPrice};
 use sqlx::postgres::PgExecutor;
 
-use crate::current::Candidate;
+use crate::calculate::Candidate;
 use crate::periods::Offer;
 
 /// Every price of these variants that counts at a moment, for up to this many pieces. Without a moment, now.

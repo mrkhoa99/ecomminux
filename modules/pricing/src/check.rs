@@ -26,6 +26,11 @@ pub(crate) fn time(moment: i64) -> Time {
     Time(UNIX_EPOCH + Duration::from_micros(moment.unsigned_abs()))
 }
 
+/// Could staff enter this price in a market with this currency?
+pub(crate) fn is_allowed(price: UnitPrice, currency: Currency) -> bool {
+    price.currency() == currency && (0..=MOST).contains(&price.micros())
+}
+
 /// Collects problems, up to a limit.
 #[derive(Default)]
 pub(crate) struct Found(Problems);
@@ -39,6 +44,14 @@ impl Found {
 
     pub(crate) fn into_problems(self) -> Problems {
         self.0
+    }
+
+    /// How many pieces, one if nobody has said it.
+    pub(crate) fn quantity(&mut self, quantity: Option<u32>) -> u32 {
+        if quantity == Some(0) {
+            self.add("quantity", "invalid", "Enter at least 1");
+        }
+        quantity.unwrap_or(1)
     }
 
     /// Gives the name as it is saved.

@@ -85,6 +85,28 @@ pub async fn variants_of_market(
     Ok(infos(rows, kinds))
 }
 
+/// Those of these variants that a buyer can get in a channel, open or not, in the order of the IDs. They are for sale, and the
+/// channel offers them.
+pub async fn variants_of_channel(
+    db: impl PgExecutor<'_>,
+    kinds: &DeliveryKinds,
+    channel: i64,
+    ids: &[i64],
+) -> Result<Vec<VariantInfo>, CommandError> {
+    let sql = "SELECT v.id, v.product_id, v.sku, v.delivery, true
+         FROM catalog.channel c JOIN catalog.market m ON m.id = c.market_id
+         JOIN catalog.variant v ON v.id = ANY($2) AND NOT v.archived
+         JOIN catalog.product p ON p.id = v.product_id AND p.state = 'active'
+         LEFT JOIN catalog.market_product mp ON mp.product_id = p.id AND mp.market_id = m.id
+         LEFT JOIN catalog.channel_product cp ON cp.product_id = p.id AND cp.channel_id = c.id
+         WHERE c.id = $1 AND coalesce(cp.offered, mp.offered, m.offers_all) ORDER BY v.id";
+    let rows = sqlx::query_as(sql).bind(channel).bind(ids);
+    let mut found = infos(rows.fetch_all(db).await?, kinds);
+    // Nobody can deliver the others.
+    found.retain(|variant| variant.for_sale);
+    Ok(found)
+}
+
 type Row = (i64, i64, String, String, bool);
 
 fn infos(rows: Vec<Row>, kinds: &DeliveryKinds) -> Vec<VariantInfo> {

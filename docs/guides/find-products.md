@@ -55,6 +55,18 @@ This finds products in leather **or** cotton, **and** up to 200 wide, which have
 All fields, limits and errors are in the contracts for [filters](../../specs/027-search-filters/contracts/http.md) and
 [prices](../../specs/033-prices-in-index/contracts/http.md).
 
+## Show prices on a product page
+
+Ask for up to 100 variants of a channel. Nobody has to sign in:
+
+```bash
+curl "http://127.0.0.1:4000/v1/pricing/channels/1/prices?variants=11,12&quantity=1"
+```
+
+- `price` is for one piece, and `total` for the quantity. Ask again when the shopper changes the quantity, because larger ones can be cheaper.
+- `former` is the price before a reduction. If it is `null`, do not show a reduction.
+- If `price` is `null`, nobody can buy the variant here.
+
 ## Show the filters beside a list
 
 Ask for the filters with the same fields as the list, but without `sort`, `after` and `limit`:
