@@ -48,7 +48,7 @@ pub(crate) async fn markets(
 
 /// All markets, open or not, in the order of their IDs. A shop has at most 250.
 pub async fn all_markets(db: impl PgExecutor<'_>) -> Result<Vec<MarketInfo>, CommandError> {
-    let sql = "SELECT id, code, currency FROM catalog.market ORDER BY id";
+    let sql = "SELECT id, code, currency, countries FROM catalog.market ORDER BY id";
     Ok(sqlx::query_as(sql).fetch_all(db).await?)
 }
 

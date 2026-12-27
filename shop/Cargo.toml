@@ -15,6 +15,7 @@ inventory.workspace = true
 pricing.workspace = true
 promotion.workspace = true
 search.workspace = true
+shipping.workspace = true
 
 [lints]
 workspace = true
