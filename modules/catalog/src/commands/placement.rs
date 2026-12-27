@@ -8,6 +8,7 @@ use super::PRODUCT;
 use super::category::{CATEGORY, ChangedCategory};
 use crate::api::EDIT;
 use crate::category::{Position, Target, store};
+use crate::market;
 use crate::product::Found;
 
 const MOST_PRODUCTS: usize = 1000;
@@ -88,6 +89,10 @@ impl Command for PlaceProducts {
             tx.nothing_to_record();
             return Ok(ChangedCategory { id });
         }
+        // The category comes first, and then the products in the order of their IDs, as in every command.
+        let changed: BTreeSet<_> = put.iter().chain(remove.iter()).copied().collect();
+        let changed: Vec<_> = changed.into_iter().collect();
+        market::store::lock_products(tx.db(), &changed).await?;
         // A product that moves is taken out first, so that its old place is free.
         remove.extend(put.iter().copied().filter(is_inside));
         store::remove_products(tx.db(), id, remove).await?;
@@ -96,8 +101,8 @@ impl Command for PlaceProducts {
             let target = target.unwrap_or(Target::Last);
             have_others_moved = store::add_products(tx.db(), id, put, target).await?;
         }
-        for product in put.iter().chain(remove.iter()).collect::<BTreeSet<_>>() {
-            tx.record(PRODUCT, *product, "categories_changed");
+        for product in changed {
+            tx.record(PRODUCT, product, "categories_changed");
         }
         tx.record(CATEGORY, id, "products_changed");
         if have_others_moved {
