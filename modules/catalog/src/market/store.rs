@@ -1,7 +1,7 @@
 use ecomminux_kernel::command::CommandError;
 use sqlx::postgres::{PgConnection, PgExecutor};
 
-use super::{Channel, Market};
+use super::{Channel, Market, MarketInfo};
 
 /// Waits until nobody else changes a market or channel, and keeps them out. Without it, two markets
 /// could get the same country at the same moment.
@@ -44,6 +44,12 @@ pub(crate) async fn markets(
     .bind(after)
     .bind(limit);
     Ok(list.fetch_all(db).await?)
+}
+
+/// All markets, open or not, in the order of their IDs. A shop has at most 250.
+pub async fn all_markets(db: impl PgExecutor<'_>) -> Result<Vec<MarketInfo>, CommandError> {
+    let sql = "SELECT id, code, currency FROM catalog.market ORDER BY id";
+    Ok(sqlx::query_as(sql).fetch_all(db).await?)
 }
 
 pub(crate) async fn channels(

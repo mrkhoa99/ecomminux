@@ -1,0 +1,247 @@
+//! A shop with the catalog and prices. The tests use it over HTTP, as clients do.
+
+#![allow(dead_code, reason = "not every test file needs everything")]
+#![allow(clippy::unwrap_used, reason = "a failed unwrap is a failed test")]
+
+use axum::body::Body;
+use axum::http::Request;
+use catalog::Catalog;
+use catalog::api::{AddChannel, AddMarket, CreateProduct, SetProductState};
+use ecomminux_http::Api;
+use ecomminux_kernel::access::{AddApp, AddRole, Caller, CreateKey, GiveRole};
+use ecomminux_kernel::api::Input;
+use ecomminux_kernel::command::{Command, CommandError, Database};
+use ecomminux_kernel::{Registry, Status, set_up};
+use pricing::Pricing;
+use serde::de::DeserializeOwned;
+use serde_json::{Value, json};
+use sqlx::AssertSqlSafe;
+use sqlx::postgres::PgPool;
+use tower::ServiceExt;
+
+pub(crate) static TEST: Caller = Caller::system("test");
+
+pub(crate) struct Shop {
+    pub(crate) db: PgPool,
+    pub(crate) database: Database,
+    pub(crate) router: axum::Router,
+    /// May do everything with prices.
+    pub(crate) key: String,
+}
+
+pub(crate) async fn empty_shop(db: &PgPool) -> Shop {
+    let registry = Registry::new(vec![Box::new(Pricing), Box::new(Catalog)]).unwrap();
+    let options = db.connect_options();
+    set_up(&registry, &options, &Status::new(&registry))
+        .await
+        .unwrap();
+    let database = Database::new((*options).clone(), &registry);
+    let router = Api::new(&registry).unwrap().router(database.clone());
+    let mut shop = Shop {
+        db: db.clone(),
+        database,
+        router,
+        key: String::new(),
+    };
+    shop.key = shop.app(&["pricing.view", "pricing.edit"]).await;
+    shop
+}
+
+/// Europe is the market 1 with the euro, and Japan is 2 with the yen. Each has a channel. Nothing is open.
+pub(crate) async fn shop(db: &PgPool) -> Shop {
+    let shop = empty_shop(db).await;
+    for (code, currency, country) in [("eu", "EUR", "FR"), ("jp", "JPY", "JP")] {
+        let market =
+            json!({"code": code, "name": code, "currency": currency, "countries": [country]});
+        let id = shop.run::<AddMarket>(market).await.unwrap().id.to_string();
+        let channel = json!({"market": id, "code": format!("{code}_web"), "name": "Web"});
+        shop.run::<AddChannel>(channel).await.unwrap();
+    }
+    shop
+}
+
+impl Shop {
+    /// Runs a command with the same JSON as over HTTP.
+    pub(crate) async fn run<C: Command + DeserializeOwned>(
+        &self,
+        json: Value,
+    ) -> Result<C::Output, CommandError> {
+        let Value::Object(body) = json else {
+            panic!("{json}")
+        };
+        let input = Input {
+            body,
+            ..Input::default()
+        };
+        let command: C = input.read().map_err(CommandError::Invalid)?;
+        self.database.execute(&TEST, &command).await
+    }
+
+    /// An active product with these SKUs. Gives the ID of the product, and those of the variants.
+    pub(crate) async fn product(&self, skus: &[&str]) -> (String, Vec<String>) {
+        let variants = skus
+            .iter()
+            .map(|sku| json!({"sku": sku, "values": {"No": sku}}));
+        let product = json!({"name": skus[0], "options": [{"name": "No", "values": skus}],
+            "variants": variants.collect::<Vec<_>>()});
+        let id = self
+            .run::<CreateProduct>(product)
+            .await
+            .unwrap()
+            .id
+            .to_string();
+        let active = json!({"id": id, "version": "1", "state": "active"});
+        self.run::<SetProductState>(active).await.unwrap();
+        let sql =
+            format!("SELECT id::text FROM catalog.variant WHERE product_id = {id} ORDER BY id");
+        (id, self.texts(&sql).await)
+    }
+
+    pub(crate) async fn number(&self, sql: &str) -> i64 {
+        let sql = AssertSqlSafe(sql.to_owned());
+        sqlx::query_scalar(sql).fetch_one(&self.db).await.unwrap()
+    }
+
+    /// The first texts of all rows.
+    pub(crate) async fn texts(&self, sql: &str) -> Vec<String> {
+        let sql = AssertSqlSafe(sql.to_owned());
+        sqlx::query_scalar(sql).fetch_all(&self.db).await.unwrap()
+    }
+
+    /// The variants in the change log of prices, in its order.
+    pub(crate) async fn changes(&self) -> Vec<String> {
+        let sql = "SELECT record_id::text || ' ' || action FROM kernel.change
+             WHERE kind = 'pricing.variant' ORDER BY id";
+        self.texts(sql).await
+    }
+
+    /// The key of a new app with these permissions.
+    pub(crate) async fn app(&self, permissions: &[&str]) -> String {
+        let name = format!("App {}", permissions.join(" "));
+        let add = AddApp { name: name.clone() };
+        let caller = self.database.execute(&TEST, &add).await.unwrap();
+        let permissions = permissions.iter().map(|one| (*one).to_owned()).collect();
+        let role = AddRole { name, permissions };
+        let role = self.database.execute(&TEST, &role).await.unwrap();
+        let give = GiveRole { caller, role };
+        self.database.execute(&TEST, &give).await.unwrap();
+        let create = CreateKey { caller, days: None };
+        let key = self.database.execute(&TEST, &create).await.unwrap();
+        key.reveal().to_owned()
+    }
+
+    pub(crate) async fn send(
+        &self,
+        key: Option<&str>,
+        method: &str,
+        address: &str,
+        kind: &str,
+        body: String,
+    ) -> (u16, String) {
+        let mut request = Request::builder()
+            .method(method)
+            .uri(format!("/v1/pricing{address}"));
+        if let Some(key) = key {
+            request = request.header("Authorization", format!("Bearer {key}"));
+        }
+        if method != "GET" {
+            request = request.header("Content-Type", kind);
+        }
+        if method == "PUT" {
+            static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+            let next = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+            request = request.header("Idempotency-Key", format!("test-{next}"));
+        }
+        let request = request.body(Body::from(body)).unwrap();
+        let answer = self.router.clone().oneshot(request).await.unwrap();
+        let status = answer.status().as_u16();
+        let body = axum::body::to_bytes(answer.into_body(), 1 << 28).await;
+        (status, String::from_utf8(body.unwrap().to_vec()).unwrap())
+    }
+
+    pub(crate) async fn get(&self, address: &str) -> (u16, Value) {
+        let kind = "application/json";
+        let answer = self.send(Some(&self.key), "GET", address, kind, String::new());
+        let (status, body) = answer.await;
+        (status, serde_json::from_str(&body).unwrap())
+    }
+
+    /// Sets prices in a market.
+    pub(crate) async fn set(&self, market: &str, prices: Value) -> (u16, Value) {
+        let (address, kind) = (format!("/markets/{market}/base-prices"), "application/json");
+        let body = json!({"prices": prices}).to_string();
+        let answer = self.send(Some(&self.key), "PUT", &address, kind, body);
+        let (status, body) = answer.await;
+        (status, serde_json::from_str(&body).unwrap())
+    }
+
+    /// Loads a file. Gives a short text for each line, and the totals.
+    pub(crate) async fn load(&self, lines: &[Value]) -> (Vec<Value>, Value) {
+        let lines: Vec<_> = lines.iter().map(Value::to_string).collect();
+        let kind = "application/jsonl";
+        let answer = self.send(
+            Some(&self.key),
+            "POST",
+            "/base-prices",
+            kind,
+            lines.join("\n"),
+        );
+        let (status, body) = answer.await;
+        assert_eq!(status, 200, "{body}");
+        let read = |line| serde_json::from_str(line).unwrap();
+        let mut answers: Vec<Value> = body.lines().map(read).collect();
+        let end = answers.pop().unwrap();
+        (answers, end["end"].clone())
+    }
+
+    /// The prices of a product as short texts, such as `A eu 19.90 EUR`.
+    pub(crate) async fn prices(&self, product: &str) -> Vec<String> {
+        let (status, answer) = self.get(&format!("/products/{product}/base-prices")).await;
+        assert_eq!(status, 200, "{answer}");
+        let mut all = Vec::new();
+        for variant in answer["variants"].as_array().unwrap() {
+            for price in variant["prices"].as_array().unwrap() {
+                let text = |value: &Value| value.as_str().unwrap().to_owned();
+                let amount = text(&price["price"]["amount"]);
+                let currency = text(&price["price"]["currency"]);
+                let (sku, market) = (text(&variant["sku"]), text(&price["market"]));
+                all.push(format!("{sku} {market} {amount} {currency}"));
+            }
+        }
+        all
+    }
+
+    /// The SKUs without a price.
+    pub(crate) async fn missing(&self, market: &str) -> Vec<String> {
+        let (status, answer) = self.get(&format!("/markets/{market}/missing-prices")).await;
+        assert_eq!(status, 200, "{answer}");
+        let items = answer["items"].as_array().unwrap().iter();
+        items
+            .map(|item| item["sku"].as_str().unwrap().to_owned())
+            .collect()
+    }
+}
+
+pub(crate) fn euro(amount: &str) -> Value {
+    json!({"amount": amount, "currency": "EUR"})
+}
+
+pub(crate) fn yen(amount: &str) -> Value {
+    json!({"amount": amount, "currency": "JPY"})
+}
+
+/// The field and code of each mistake.
+pub(crate) fn mistakes(answer: &Value) -> Vec<(String, String)> {
+    let Some(problems) = answer["problems"].as_array() else {
+        panic!("{answer}")
+    };
+    let text = |value: &Value| value.as_str().unwrap().to_owned();
+    problems
+        .iter()
+        .map(|problem| (text(&problem["field"]), text(&problem["code"])))
+        .collect()
+}
+
+pub(crate) fn mistake(field: &str, code: &str) -> (String, String) {
+    (field.to_owned(), code.to_owned())
+}

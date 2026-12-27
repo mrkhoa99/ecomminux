@@ -152,3 +152,37 @@ async fn there_is_a_limit(db: PgPool) {
         assert_eq!(shop.run::<AddChannel>(channel).await.is_ok(), allowed);
     }
 }
+
+#[sqlx::test]
+async fn other_modules_can_ask_about_markets_and_variants(db: PgPool) {
+    use catalog::api::{delivery_kinds, markets, variants_by_sku, variants_of_product};
+    let shop = shop(&db).await;
+    for (code, currency) in [("eu", "EUR"), ("jp", "JPY")] {
+        let market = json!({"code": code, "name": code, "currency": currency});
+        shop.run::<AddMarket>(market).await.unwrap();
+    }
+    let read = shop.database.read();
+    let all = markets(read).await.unwrap();
+    let all: Vec<_> = all
+        .iter()
+        .map(|market| (market.id, market.code.as_str(), market.currency.code()))
+        .collect();
+    assert_eq!(all, [(1, "eu", "EUR"), (2, "jp", "JPY")]);
+
+    let product = json!({"name": "Shirt", "options": [{"name": "Size", "values": ["S", "M"]}],
+        "variants": [{"sku": "TS-S", "values": {"Size": "S"}}, {"sku": "TS-M", "values": {"Size": "M"}}]});
+    let product = shop.create(product).await.unwrap().id;
+    let found = variants_by_sku(read, &[" ts-m", "NO", "TS-S", "TS-S"]).await;
+    let found = found.unwrap();
+    let kinds = delivery_kinds(shop.database.hooks()).unwrap();
+    let own = variants_of_product(read, &kinds, product).await.unwrap();
+    let own: Vec<_> = own
+        .iter()
+        .map(|variant| (variant.id, variant.sku.as_str(), variant.for_sale))
+        .collect();
+    let (small, medium) = (found[2].unwrap(), found[0].unwrap());
+    assert_eq!(found, [Some(medium), None, Some(small), Some(small)]);
+    assert_eq!(own, [(small, "TS-S", false), (medium, "TS-M", false)]);
+    let none = variants_of_product(read, &kinds, 99).await.unwrap();
+    assert!(none.is_empty());
+}

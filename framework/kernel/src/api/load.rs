@@ -32,6 +32,9 @@ const TRY_FOR: Duration = Duration::from_secs(30);
 /// It must be safe to run twice with the same input, because a client sends the whole file again after an
 /// interruption.
 pub trait Load: Command<Output = Loaded> + DeserializeOwned + 'static {
+    /// The field of a line that has its [`key`](Self::key). The answer names it, also if the line cannot be read.
+    const KEY_FIELD: &'static str = "key";
+
     /// Checks the fields of the address before the first line is read.
     fn check_address(_address: &BTreeMap<String, String>, _problems: &mut Problems) {}
 
@@ -331,7 +334,7 @@ impl Reader {
         let text = line.text.ok_or(Refusal::TooLarge)?;
         let body: Map<String, Value> =
             serde_json::from_slice(&text).map_err(|_| Refusal::Unreadable)?;
-        let own = body.get("key").and_then(Value::as_str);
+        let own = body.get(C::KEY_FIELD).and_then(Value::as_str);
         *key = own
             .filter(|own| own.chars().count() <= LONGEST_KEY)
             .map(str::to_owned);
