@@ -96,7 +96,8 @@ All requests and errors are in the [contract](../../specs/032-price-lists/contra
 - **A price can have 6 decimals,** such as USD 0.0125 for a screw. Only the total is rounded.
 - **The file wins over staff** for the prices that it contains. Markets that it does not name stay as they are.
 - **Nothing is converted.** Each market needs its own prices.
-- **Shoppers do not see these prices yet.** The specs P3 and P4 bring them to the shop.
+- **Shoppers see them in the [lists](find-products.md)** within two seconds. A sale begins and ends there at its time, also if no worker is running.
+  The former price comes with the spec P3.
 
 ## For developers of modules
 
@@ -116,5 +117,6 @@ let prices = current_prices(database.read(), market, &[(variant, 10)], None).awa
 
 - `None` means that there is no price. Refuse to sell the variant.
 - `UnitPrice::total` gives the price of a quantity, rounded once.
-- To keep a copy, [follow](follow-changes.md) the kind `pricing.variant`. Its ID is the one of the variant. Also follow `pricing.price_list`,
-  and look at the start and end of each list, because nothing is written when they come.
+- To keep a copy, [follow](follow-changes.md) the kind `pricing.variant`. Its ID is the one of the variant. Also follow `pricing.price_list`.
+  `price_changes` finds the variants of both, and `price_periods` gives their prices from now on with the time of each, because nothing is
+  written when a sale begins. The module `search` is an example.

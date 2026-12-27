@@ -6,6 +6,7 @@ mod store;
 
 use std::fmt;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::time::Duration;
 
 use serde::Serialize;
 
@@ -18,6 +19,9 @@ pub struct Answer {
     pub body: Vec<u8>,
     /// Everything that the answer was made from. Clearing one of them removes it.
     pub tags: Vec<String>,
+    /// For how long it is right, if time alone changes it, such as a price until midnight. It counts from the
+    /// moment when somebody began to make the answer.
+    pub good_for: Option<Duration>,
 }
 
 /// The answers of one copy of the program. Clones share them.
@@ -109,7 +113,7 @@ impl Cache {
         match result {
             Ok(answer) => {
                 let body: Arc<[u8]> = answer.body.into();
-                store.keep(name, &body, answer.tags, (began, before));
+                store.keep(name, &body, answer.tags, answer.good_for, (began, before));
                 *state = State::Made(began, Arc::clone(&body));
                 Ok(body)
             }

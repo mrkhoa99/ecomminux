@@ -155,6 +155,16 @@ pub(crate) async fn save_prices(
     Ok(saved.map(|price| (price.step, price.version)).collect())
 }
 
+/// The variants with a price for one piece in one of these lists.
+pub(crate) async fn variants(
+    db: impl PgExecutor<'_>,
+    lists: &[i64],
+) -> Result<Vec<i64>, CommandError> {
+    let sql = "SELECT DISTINCT variant_id FROM pricing.list_price
+         WHERE list_id = ANY($1) AND quantity = 1";
+    Ok(sqlx::query_scalar(sql).bind(lists).fetch_all(db).await?)
+}
+
 pub(crate) struct ListPrice {
     pub(crate) step: Step,
     pub(crate) price: UnitPrice,

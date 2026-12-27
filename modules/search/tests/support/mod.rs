@@ -5,7 +5,7 @@
 
 pub(crate) mod edits;
 
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime};
 
 use axum::body::Body;
 use axum::http::Request;
@@ -16,11 +16,13 @@ use catalog::api::{
 };
 use ecomminux_http::Api;
 use ecomminux_kernel::access::{AddApp, AddRole, Caller, CreateKey, GiveRole};
-use ecomminux_kernel::api::Input;
+use ecomminux_kernel::api::{Input, Time};
 use ecomminux_kernel::cache::Cache;
 use ecomminux_kernel::command::{Command, CommandError, Database};
 use ecomminux_kernel::index::{Indexer, Taken};
 use ecomminux_kernel::{Registry, Status, set_up};
+use pricing::Pricing;
+use pricing::api::{AddPriceList, EditPriceList, SetBasePrices, SetListPrices};
 use search::Search;
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
@@ -38,7 +40,8 @@ pub(crate) struct Shop {
 }
 
 pub(crate) async fn shop(db: &PgPool) -> Shop {
-    let registry = Registry::new(vec![Box::new(Search), Box::new(Catalog)]).unwrap();
+    let registry =
+        Registry::new(vec![Box::new(Search), Box::new(Pricing), Box::new(Catalog)]).unwrap();
     let options = db.connect_options();
     set_up(&registry, &options, &Status::new(&registry))
         .await
@@ -114,6 +117,15 @@ impl Shop {
             );
             all.extend(self.texts(&sql).await);
         }
+        // Only from now on, because a new place does not have what is over.
+        for table in ["price", "variant_price"] {
+            let sql = format!(
+                "SELECT '{table} ' || (to_jsonb(t) - 'slot' || jsonb_build_object(
+                     'starts_at', CASE WHEN starts_at > now() THEN starts_at END))::text
+                 FROM search.{table} t WHERE slot = {slot} AND ends_at > now() ORDER BY 1"
+            );
+            all.extend(self.texts(&sql).await);
+        }
         all
     }
 
@@ -153,6 +165,66 @@ impl Shop {
         Cached { cache, router }
     }
 
+    async fn variant(&self, sku: &str) -> String {
+        let sql = format!("SELECT id::text FROM catalog.variant WHERE sku = '{sku}'");
+        self.texts(&sql).await.remove(0)
+    }
+
+    /// Sets the base price of an SKU, or removes it, whatever was there before.
+    pub(crate) async fn price(&self, market: i64, sku: &str, amount: Option<&str>) {
+        let variant = self.variant(sku).await;
+        let sql = format!(
+            "SELECT version::text FROM pricing.base_price
+             WHERE market_id = {market} AND variant_id = {variant}"
+        );
+        let version = self.texts(&sql).await.pop();
+        let price = amount.map(|amount| money(market, amount));
+        let one = json!({"variant": variant, "price": price, "version": version});
+        let json = json!({"market": market.to_string(), "prices": [one]});
+        self.run::<SetBasePrices>(json).await.unwrap();
+    }
+
+    /// Adds a price list, which counts from and until these times. Gives its ID.
+    pub(crate) async fn price_list(
+        &self,
+        market: i64,
+        period: (Option<SystemTime>, Option<SystemTime>),
+    ) -> i64 {
+        let (starts_at, ends_at) = (period.0.map(Time), period.1.map(Time));
+        let json = json!({"market": market.to_string(), "name": "Sale", "starts_at": starts_at,
+            "ends_at": ends_at});
+        self.run::<AddPriceList>(json).await.unwrap().id
+    }
+
+    pub(crate) async fn edit_price_list(
+        &self,
+        id: i64,
+        name: &str,
+        period: (Option<SystemTime>, Option<SystemTime>),
+    ) {
+        let sql = format!("SELECT version::text FROM pricing.price_list WHERE id = {id}");
+        let version = self.texts(&sql).await.remove(0);
+        let (starts_at, ends_at) = (period.0.map(Time), period.1.map(Time));
+        let json = json!({"id": id.to_string(), "version": version, "name": name,
+            "starts_at": starts_at, "ends_at": ends_at});
+        self.run::<EditPriceList>(json).await.unwrap();
+    }
+
+    /// Sets the price of an SKU in a list of the market 1, or removes it, from this many pieces on.
+    pub(crate) async fn in_list(&self, list: i64, sku: &str, pieces: u32, amount: Option<&str>) {
+        let variant = self.variant(sku).await;
+        let sql = format!(
+            "SELECT version::text FROM pricing.list_price
+             WHERE list_id = {list} AND variant_id = {variant} AND quantity = {pieces}"
+        );
+        let version = self.texts(&sql).await.pop();
+        let price = amount.map(|amount| money(1, amount));
+        let one = json!({"variant": variant, "quantity": pieces, "price": price,
+            "version": version});
+        let json = json!({"id": list.to_string(), "prices": [one]});
+        self.run::<SetListPrices>(json).await.unwrap();
+    }
+
     /// Asks over HTTP.
     pub(crate) async fn get(&self, key: Option<&str>, address: &str) -> (u16, Value) {
         ask(&self.router, key, address).await
@@ -190,6 +262,11 @@ async fn ask(router: &axum::Router, key: Option<&str>, address: &str) -> (u16, V
         error.remove("request_id");
     }
     (status, body)
+}
+
+/// The market 1 has the euro in all tests, and the market 2 the yen in those about prices.
+pub(crate) fn money(market: i64, amount: &str) -> Value {
+    json!({"amount": amount, "currency": if market == 1 { "EUR" } else { "JPY" }})
 }
 
 /// Does everything that is to do now.

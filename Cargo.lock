@@ -1916,6 +1916,7 @@ dependencies = [
  "ecomminux-http",
  "ecomminux-kernel",
  "ecomminux-worker",
+ "pricing",
  "serde",
  "serde_json",
  "sqlx",

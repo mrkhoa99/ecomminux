@@ -177,7 +177,13 @@ async fn nobody_overwrites_a_list_that_they_have_not_seen(db: PgPool) {
     assert_eq!(saved["version"], "2");
     assert_eq!(shop.change("PUT", "/price-lists/9", edit("1")).await.0, 404);
     let sql = "SELECT action FROM kernel.change WHERE kind = 'pricing.price_list' ORDER BY id";
-    let actions = ["created", "prices_changed", "prices_changed", "edited"];
+    let actions = [
+        "created",
+        "prices_changed",
+        "prices_changed",
+        "edited",
+        "period_changed",
+    ];
     assert_eq!(shop.texts(sql).await, actions);
     let sql = "SELECT DISTINCT action FROM kernel.change WHERE kind = 'pricing.variant'";
     assert_eq!(shop.texts(sql).await, ["list_price_changed"]);

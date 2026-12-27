@@ -4,6 +4,7 @@ use std::collections::{HashMap, HashSet};
 
 use catalog::api::{AttributeKind, AttributeOwner, AttributeValue, PublicAttribute};
 use ecomminux_kernel::command::Problems;
+use ecomminux_kernel::money::{Currency, UnitPrice};
 
 const MOST_FILTERS: usize = 10;
 const MOST_VALUES: usize = 50;
@@ -48,9 +49,18 @@ pub(crate) enum Filter {
         is_date: bool,
         ranges: Vec<Range>,
     },
+    /// The variant has a price in this range now, in millionths. Both ends belong to it.
+    Price { from: Option<i64>, to: Option<i64> },
 }
 
+/// What the numbers of the filters have for prices. Attributes begin with `a`, and options with `o`.
+pub(crate) const PRICE: &str = "p";
+
 impl Filter {
+    pub(crate) fn is_price(&self) -> bool {
+        matches!(self, Self::Price { .. })
+    }
+
     /// How the short texts for the same attribute or option begin.
     pub(crate) fn own(&self) -> String {
         match self {
@@ -60,6 +70,7 @@ impl Filter {
                 format!("{name}{BETWEEN}")
             }
             Self::Within { code, .. } => format!("a{code}{BETWEEN}"),
+            Self::Price { .. } => format!("{PRICE}{BETWEEN}"),
         }
     }
 }
@@ -136,6 +147,40 @@ impl Filters {
             let values = values.iter().map(|value| of_option(&name, value));
             self.for_variant.push(Filter::OneOf(values.collect()));
         }
+    }
+}
+
+impl Filters {
+    /// Such as `10..20`, in the currency of the market.
+    pub(crate) fn add_price(&mut self, text: &str, currency: Currency, problems: &mut Problems) {
+        let text = text.trim();
+        if text.is_empty() {
+            return;
+        }
+        let end = |text: &str| match text {
+            "" => Ok(None),
+            text => UnitPrice::parse(text, currency).map(|price| Some(price.micros())),
+        };
+        let ends = match text.split_once("..") {
+            Some((from, to)) => end(from).and_then(|from| Ok((from, end(to)?))),
+            None => end(text).map(|price| (price, price)),
+        };
+        match ends {
+            Ok((from, to)) => self.for_variant.push(Filter::Price { from, to }),
+            Err(_) => {
+                let message = "Enter a price such as 10, 10..20, 10.. or ..20";
+                problems.add("price", "invalid", message);
+            }
+        }
+    }
+
+    pub(crate) fn has_price(&self) -> bool {
+        self.for_variant.iter().any(Filter::is_price)
+    }
+
+    /// Is there a filter for an attribute or option?
+    pub(crate) fn has_others(&self) -> bool {
+        !self.for_product.is_empty() || !self.for_variant.iter().all(Filter::is_price)
     }
 }
 

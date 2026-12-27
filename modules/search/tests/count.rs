@@ -193,7 +193,7 @@ async fn shoppers_learn_nothing_that_is_hidden(db: PgPool) {
     let answer = filters(&shop, &format!("&category={home}")).await;
     assert_eq!(
         answer,
-        json!({"products": 0, "attributes": [], "options": []})
+        json!({"price": null, "products": 0, "attributes": [], "options": []})
     );
 
     let json = json!({"id": "1", "version": "1", "open": false});

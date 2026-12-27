@@ -4,6 +4,7 @@ use std::collections::HashMap;
 
 use ecomminux_kernel::command::{CommandError, Database};
 use ecomminux_kernel::file::FileCopy;
+use ecomminux_kernel::money::Currency;
 use serde::Serialize;
 use sqlx::postgres::PgExecutor;
 
@@ -18,6 +19,9 @@ use crate::product::Found;
 #[non_exhaustive]
 pub struct OpenChannel {
     pub id: i64,
+    pub market: i64,
+    /// That of the market. It never changes.
+    pub currency: Currency,
     /// The code of the language. `None` if the shop has no languages.
     pub language: Option<String>,
     /// `None` for the main one.
@@ -31,21 +35,23 @@ pub async fn open_channel(
     id: i64,
     language: Option<&str>,
 ) -> Result<OpenChannel, CommandError> {
-    let sql = "SELECT c.open AND m.open FROM catalog.channel c
+    let sql = "SELECT c.open AND m.open, m.id, m.currency FROM catalog.channel c
                JOIN catalog.market m ON m.id = c.market_id WHERE c.id = $1";
-    let is_open: Option<bool> = sqlx::query_scalar(sql)
+    let found: Option<(bool, i64, Currency)> = sqlx::query_as(sql)
         .bind(id)
         .fetch_optional(db.read())
         .await?;
-    if is_open != Some(true) {
+    let Some((true, market, currency)) = found else {
         return Err(CommandError::NotFound("channel"));
-    }
+    };
     let languages = language::store::all(db.read()).await?;
     let mut found = Found::default();
     let other = languages.other_than_main(language, "language", &mut found);
     found.into_problems().into_result()?;
     Ok(OpenChannel {
         id,
+        market,
+        currency,
         language: other.or(languages.main()).map(|own| own.code.clone()),
         translation: other.map(|own| own.id),
     })

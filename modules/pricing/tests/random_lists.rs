@@ -7,7 +7,7 @@ mod support;
 
 use std::collections::BTreeMap;
 
-use pricing::api::current_prices;
+use pricing::api::{current_prices, price_periods};
 use serde_json::Value;
 use sqlx::postgres::PgPool;
 use support::{Shop, euro, in_minutes, shop, text};
@@ -169,7 +169,7 @@ async fn compare(db: PgPool, seed: u64) {
     }
     let mut model = Model(Vec::new());
     let mut random = Random(seed);
-    let (mut compared, mut from_list, mut with_former) = (0, 0, 0);
+    let (mut compared, mut from_list, mut with_former, mut changing) = (0, 0, 0, 0);
     let mut hours = 0;
     for step in 0..250 {
         if random.below(2) == 0 {
@@ -213,6 +213,26 @@ async fn compare(db: PgPool, seed: u64) {
             .flat_map(|id| quantities.map(|quantity| (*id, quantity)));
         let asked: Vec<_> = asked.collect();
         let later = random.below(900);
+        let periods = price_periods(shop.database.read(), &numbers).await.unwrap();
+        for hours in [0, later, later / 9] {
+            // Not now, because a list could begin between the two questions.
+            let time = in_minutes(hours * 60 + 15);
+            let asked: Vec<_> = numbers.iter().map(|id| (*id, 1)).collect();
+            let found = current_prices(shop.database.read(), 1, &asked, Some(time)).await;
+            for (id, found) in numbers.iter().zip(found.unwrap()) {
+                let own = periods.get(&(*id, 1)).into_iter().flatten();
+                let period = own
+                    .clone()
+                    .find(|own| own.until.is_none_or(|until| until > time));
+                let price = period.and_then(|period| period.price);
+                assert_eq!(
+                    price,
+                    found.map(|one| one.price),
+                    "seed {seed}, step {step}"
+                );
+                changing += u32::from(own.count() > 1);
+            }
+        }
         for at in [None, Some(later)] {
             let time = at.map(|hours| in_minutes(hours * 60 + 30));
             let found = current_prices(shop.database.read(), 1, &asked, time).await;
@@ -241,7 +261,7 @@ async fn compare(db: PgPool, seed: u64) {
     }
     assert_eq!(numbers.len(), VARIANTS);
     println!("{compared} compared, {from_list} from a list, {with_former} with a former price");
-    assert!(from_list > 800 && with_former > 100);
+    assert!(from_list > 800 && with_former > 100 && changing > 100);
 }
 
 #[sqlx::test]

@@ -289,6 +289,7 @@ async fn board_text(read: Read<NoInput>) -> Result<String, CommandError> {
         Ok(Answer {
             body: text.into_bytes(),
             tags: vec!["board.board:1".to_owned()],
+            good_for: None,
         })
     });
     Ok(String::from_utf8_lossy(&body.await?).into_owned())

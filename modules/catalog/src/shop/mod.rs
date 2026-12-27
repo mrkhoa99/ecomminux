@@ -42,6 +42,8 @@ pub struct ShopProduct {
 #[non_exhaustive]
 pub struct Look {
     pub channel: i64,
+    /// That of the channel.
+    pub market: i64,
     /// `None` if the shop has no languages.
     pub language: Option<String>,
     pub name: String,
@@ -161,6 +163,7 @@ impl Shared<'_> {
                 let (name, attributes) = values.choose(found.id, None, |_| false).into_values();
                 looks.push(Look {
                     channel: *channel,
+                    market: *market,
                     language: code.map(str::to_owned),
                     name,
                     attributes,

@@ -18,7 +18,9 @@ curl "http://127.0.0.1:4000/v1/search/products?channel=1&language=fr&category=5&
     {
       "id": "9",
       "name": "Canapé",
-      "image": {"address": "/files/4f...", "width": 1200, "height": 800, "copies": [], "text": "A red sofa"}
+      "image": {"address": "/files/4f...", "width": 1200, "height": 800, "copies": [], "text": "A red sofa"},
+      "price": {"amount": "499.00", "currency": "EUR"},
+      "price_varies": true
     }
   ],
   "next": "5b0e..."
@@ -29,7 +31,9 @@ For the next page, send the same request with `after` and the text in `next`. Al
 
 - **`category`** also finds the products of the categories inside it.
 - **`words`** finds the beginning of words in names and SKUs: `can rou` finds "Canapé rouge". All words must match.
-- **`sort`** is `place` (the order of staff in a category), `name` or `newest`.
+- **`sort`** is `place` (the order of staff in a category), `name`, `newest`, `lowest_price` or `highest_price`.
+- **`price`** in the answer is the lowest price for one piece among the variants for sale, in the market of the channel. If
+  `price_varies` is true, another variant costs more, so write "from EUR 499.00". If `price` is `null`, nobody can buy the product.
 
 ## Filters
 
@@ -44,9 +48,12 @@ This finds products in leather **or** cotton, **and** up to 200 wide, which have
 - Numbers and dates can be from one value to another: `10..200`, `10..`, `..200`. Both ends belong to it.
 - Yes or no is `foldable:true`.
 - Write `\` before `;`, `:`, `,` or `\` in a name or value: `Size:1\,5 l`.
+- **A price** has its own field: `price=10..20`, `price=..20` or `price=10..`, in the currency of the market. One variant must have this price
+  **and** the options. The price in the answer stays the lowest one of the product, also if that is another variant.
 - Only public attributes can be filters, and not those with free texts.
 
-All fields, limits and errors are in the [contract](../../specs/027-search-filters/contracts/http.md).
+All fields, limits and errors are in the contracts for [filters](../../specs/027-search-filters/contracts/http.md) and
+[prices](../../specs/033-prices-in-index/contracts/http.md).
 
 ## Show the filters beside a list
 
@@ -59,6 +66,7 @@ curl "http://127.0.0.1:4000/v1/search/filters?channel=1&language=fr&category=5&o
 ```json
 {
   "products": 12,
+  "price": {"products": 12, "from": {"amount": "199.00", "currency": "EUR"}, "to": {"amount": "1299.00", "currency": "EUR"}},
   "attributes": [
     {"code": "material", "name": "Matière", "kind": "choice", "unit": null,
       "values": [{"value": "leather", "name": "Cuir", "products": 9}]},
@@ -74,6 +82,7 @@ curl "http://127.0.0.1:4000/v1/search/filters?channel=1&language=fr&category=5&o
 - **Show `name`, and send `code`, `option` and `value`.** Those are the same in every language.
 - **A number says how long the list would be** with this value instead of the others chosen for the same attribute or option. So the
   shopper still sees 4 blue products after choosing red.
+- **`price` is the range to choose from.** It stays the same when the shopper chooses a part of it.
 - **Values without products are not there.** Your program knows which filters are chosen, and shows them anyway.
 - **Ask for the list and the filters at the same time,** and show the list first. Counting looks at every product of a list. With
   200,000 products in a shop, it takes about 0.1 seconds for a category with 5,000 of them, but 2 seconds for all.
@@ -111,6 +120,9 @@ the index has, as above. If the answer is `404`, check these in this order:
 
 If all of this is right, look at `readers` and `indexes` in `/status` on the operator address. Does `search.products` have
 changes that wait for long? Is a worker running?
+
+If a **price** is missing or wrong, ask for the price that counts, see [Set prices](set-prices.md#price-lists). Sales begin and end in the lists at the
+right second by themselves.
 
 If a **value** is missing, its attribute is not public or is archived. If a **category** is missing, it is hidden, or one above
 it is.

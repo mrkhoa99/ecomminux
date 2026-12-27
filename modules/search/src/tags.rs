@@ -23,15 +23,19 @@ pub(crate) enum Part {
     Names,
     /// Everything that can be a filter.
     Filters,
+    /// What products and their variants cost, now and later.
+    Prices,
 }
 
-/// Without a category, it is about the whole channel.
+/// Without a category, it is about the whole channel. For prices, `channel` is a market instead, because all its
+/// channels have the same.
 pub(crate) fn part(part: Part, channel: i64, category: Option<i64>) -> String {
     let part = match part {
         Part::Products => "products",
         Part::Places => "places",
         Part::Names => "names",
         Part::Filters => "filters",
+        Part::Prices => "prices",
     };
     match category {
         Some(category) => format!("search.{part}:{channel}:{category}"),
@@ -39,7 +43,7 @@ pub(crate) fn part(part: Part, channel: i64, category: Option<i64>) -> String {
     }
 }
 
-/// A page shows the name of this product.
+/// A page shows the name and price of this product.
 pub(crate) fn product(id: i64) -> String {
     format!("search.product:{id}")
 }
@@ -51,6 +55,15 @@ pub(crate) struct Short {
     of_variants: Marks,
     /// With the place in each.
     categories: BTreeMap<i64, Option<i64>>,
+    /// By the market.
+    prices: BTreeMap<i64, Prices>,
+}
+
+/// From now on.
+#[derive(Debug, Default, PartialEq, Eq)]
+struct Prices {
+    of_product: String,
+    of_variants: String,
 }
 
 #[derive(Debug, Default, PartialEq, Eq)]
@@ -91,6 +104,29 @@ pub(crate) async fn read_short(
     for (id, names, filters) in rows {
         found.entry(id).or_default().of_variants = Marks { names, filters };
     }
+    // A period that is over is no difference, and the one of this moment can have begun at any time.
+    let sql = "SELECT product_id, market_id,
+             md5(json_agg(json_build_array(ends_at, micros, highest > micros) ORDER BY ends_at)::text), ''
+         FROM search.price WHERE slot = $1 AND product_id = ANY ($2) AND ends_at > now()
+         GROUP BY product_id, market_id
+         UNION ALL
+         SELECT product_id, market_id, '',
+             md5(json_agg(json_build_array(variant_id, ends_at, micros)
+                 ORDER BY variant_id, ends_at)::text)
+         FROM search.variant_price WHERE slot = $1 AND product_id = ANY ($2) AND ends_at > now()
+         GROUP BY product_id, market_id";
+    let rows: Vec<(i64, i64, String, String)> = sqlx::query_as(sql)
+        .bind(slot.number())
+        .bind(ids)
+        .fetch_all(&mut *db)
+        .await?;
+    for (id, market, of_product, of_variants) in rows {
+        let prices = &mut found.entry(id).or_default().prices;
+        let prices = prices.entry(market).or_default();
+        // One of the two is empty.
+        prices.of_product += &of_product;
+        prices.of_variants += &of_variants;
+    }
     let sql = "SELECT product_id, category_id, place FROM search.product_category
          WHERE slot = $1 AND product_id = ANY ($2)";
     let rows: Vec<(i64, i64, Option<i64>)> = sqlx::query_as(sql)
@@ -124,6 +160,19 @@ pub(crate) fn changed(
 }
 
 fn compare(id: i64, old: &Short, new: &Short, tags: &mut BTreeSet<String>) {
+    for (market, old_prices) in &old.prices {
+        // If it came or went, that is in the tags of the channels.
+        let Some(new_prices) = new.prices.get(market).filter(|new| *new != old_prices) else {
+            continue;
+        };
+        if old_prices.of_product != new_prices.of_product {
+            tags.insert(product(id));
+        }
+        tags.insert(part(Part::Prices, *market, None));
+        for category in old.categories.keys().chain(new.categories.keys()) {
+            tags.insert(part(Part::Prices, *market, Some(*category)));
+        }
+    }
     let channels: BTreeSet<_> = old.channels.keys().chain(new.channels.keys()).collect();
     for &channel in channels {
         let (old_marks, new_marks) = match (old.channels.get(&channel), new.channels.get(&channel))

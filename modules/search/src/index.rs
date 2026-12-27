@@ -4,23 +4,24 @@ use std::collections::{BTreeSet, HashMap};
 
 use catalog::api::{
     AttributeValues, PublicAttribute, delivery_kinds, next_active_products, public_attributes,
-    shop_changes, shop_products,
+    shop_changes, shop_products, variants,
 };
 use ecomminux_kernel::access::Access;
 use ecomminux_kernel::change::Change;
 use ecomminux_kernel::command::{Command, CommandError, Database, Tx};
 use ecomminux_kernel::index::{Index, Slot};
+use pricing::api::{price_changes, price_periods};
 use serde_json::{Value, json};
 
 use crate::INDEX;
 use crate::filter::{has_short_texts, of_attribute, of_option};
-use crate::tags;
+use crate::{price, tags};
 
 pub(crate) struct Products;
 
 impl Index for Products {
     const NAME: &'static str = "search.products";
-    const VERSION: i32 = 2;
+    const VERSION: i32 = 3;
     const KINDS: &'static [&'static str] = &[
         "catalog.product",
         "catalog.category",
@@ -28,6 +29,8 @@ impl Index for Products {
         "catalog.market",
         "catalog.channel",
         "catalog.language",
+        "pricing.variant",
+        "pricing.price_list",
     ];
     type Write = WriteProducts;
     type Empty = EmptyIndex;
@@ -40,6 +43,15 @@ impl Index for Products {
             let ids = sqlx::query_scalar(sql).bind(found.deleted_categories);
             let ids: Vec<i64> = ids.fetch_all(database.read()).await?;
             found.products.extend(ids);
+        }
+        let priced = price_changes(database.read(), changes).await?;
+        if !priced.is_empty() {
+            let kinds = delivery_kinds(database.hooks())?;
+            let known = variants(database.read(), &kinds, &priced).await?;
+            let known: HashMap<_, _> = known.iter().map(|own| (own.id, own.product_id)).collect();
+            // In the order of the changes.
+            let products = priced.iter().filter_map(|variant| known.get(variant));
+            found.products.extend(products);
         }
         Ok(found.products)
     }
@@ -69,11 +81,15 @@ impl Index for Products {
                 "search.product_0",
                 "search.variant_0",
                 "search.product_category_0",
+                "search.price_0",
+                "search.variant_price_0",
             ],
             _ => &[
                 "search.product_1",
                 "search.variant_1",
                 "search.product_category_1",
+                "search.price_1",
+                "search.variant_price_1",
             ],
         }
     }
@@ -93,7 +109,11 @@ impl Command for WriteProducts {
         let kinds = delivery_kinds(tx.hooks())?;
         let products = shop_products(tx.db(), &kinds, &self.ids).await?;
         let public = public_attributes(&mut *tx.db()).await?;
+        let ids = products.iter().flat_map(|product| &product.variants);
+        let ids: Vec<_> = ids.map(|variant| variant.id).collect();
+        let periods = price_periods(&mut *tx.db(), &ids).await?;
         let (mut looks, mut variants, mut categories) = (Vec::new(), Vec::new(), Vec::new());
+        let (mut prices, mut variant_prices) = (Vec::new(), Vec::new());
         // Most looks of a product have the same name. Its words are found only once.
         let mut names = Vec::new();
         for product in &products {
@@ -126,6 +146,9 @@ impl Command for WriteProducts {
                     "filters": filters,
                 })
             }));
+            let (of_product, of_variants) = price::rows(product, &periods);
+            prices.extend(of_product);
+            variant_prices.extend(of_variants);
             categories.extend(product.categories.iter().map(|category| {
                 json!({
                     "product_id": product.id, "category_id": category.id, "place": category.place,
@@ -142,6 +165,8 @@ impl Command for WriteProducts {
             "DELETE FROM search.product WHERE slot = $1 AND product_id = ANY ($2)",
             "DELETE FROM search.variant WHERE slot = $1 AND product_id = ANY ($2)",
             "DELETE FROM search.product_category WHERE slot = $1 AND product_id = ANY ($2)",
+            "DELETE FROM search.price WHERE slot = $1 AND product_id = ANY ($2)",
+            "DELETE FROM search.variant_price WHERE slot = $1 AND product_id = ANY ($2)",
         ] {
             let delete = sqlx::query(sql).bind(self.slot.number()).bind(&self.ids);
             delete.execute(tx.db()).await?;
@@ -179,6 +204,24 @@ impl Command for WriteProducts {
                  FROM jsonb_to_recordset($2::text::jsonb) AS n (product_id bigint,
                      category_id bigint, place bigint)",
                 Value::Array(categories),
+            ),
+            (
+                "INSERT INTO search.price
+                     (slot, product_id, market_id, starts_at, ends_at, micros, highest)
+                 SELECT $1, product_id, market_id, starts_at, ends_at, micros, highest
+                 FROM jsonb_to_recordset($2::text::jsonb) AS n (product_id bigint,
+                     market_id bigint, starts_at timestamptz, ends_at timestamptz, micros bigint,
+                     highest bigint)",
+                Value::Array(prices),
+            ),
+            (
+                "INSERT INTO search.variant_price
+                     (slot, product_id, variant_id, market_id, starts_at, ends_at, micros)
+                 SELECT $1, product_id, variant_id, market_id, starts_at, ends_at, micros
+                 FROM jsonb_to_recordset($2::text::jsonb) AS n (product_id bigint,
+                     variant_id bigint, market_id bigint, starts_at timestamptz,
+                     ends_at timestamptz, micros bigint)",
+                Value::Array(variant_prices),
             ),
         ] {
             let insert = sqlx::query(sql).bind(self.slot.number());
@@ -220,8 +263,14 @@ impl Command for EmptyIndex {
 
     async fn run(&self, tx: &mut Tx) -> Result<(), CommandError> {
         let sql = match self.slot.number() {
-            0 => "TRUNCATE search.product_0, search.variant_0, search.product_category_0",
-            _ => "TRUNCATE search.product_1, search.variant_1, search.product_category_1",
+            0 => {
+                "TRUNCATE search.product_0, search.variant_0, search.product_category_0,
+                     search.price_0, search.variant_price_0"
+            }
+            _ => {
+                "TRUNCATE search.product_1, search.variant_1, search.product_category_1,
+                     search.price_1, search.variant_price_1"
+            }
         };
         sqlx::query(sql).execute(tx.db()).await?;
         tx.nothing_to_record();

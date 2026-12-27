@@ -8,12 +8,17 @@ use catalog::api::{
 };
 use ecomminux_kernel::api::SharedRead;
 use ecomminux_kernel::command::{CommandError, Database, Problems};
+use ecomminux_kernel::money::{Currency, UnitPrice};
 use serde::{Deserialize, Serialize};
 use sqlx::{Postgres, QueryBuilder};
 
-use crate::filter::{BETWEEN, Filter, of_option};
+use crate::filter::{BETWEEN, Filter, PRICE, of_option};
+use crate::price;
 use crate::tags::Part;
 use crate::wanted::{Fields, Wanted, add_filter, read_alone};
+
+/// The same as [`PRICE`] for the highest prices of products.
+const HIGHEST: &str = "h";
 
 const MOST_OPTIONS: usize = 50;
 /// For each option. The query reads one more.
@@ -28,13 +33,41 @@ pub(crate) struct ReadFilters {
     words: Option<String>,
     attributes: Option<String>,
     options: Option<String>,
+    price: Option<String>,
 }
 
 #[derive(Default, Serialize)]
 pub(crate) struct FiltersOfList {
     products: u32,
+    /// `None` if no product has a price.
+    price: Option<CountedPrice>,
     attributes: Vec<CountedAttribute>,
     options: Vec<CountedOption>,
+}
+
+#[derive(Serialize)]
+struct CountedPrice {
+    products: u32,
+    from: UnitPrice,
+    to: UnitPrice,
+}
+
+impl CountedPrice {
+    fn read(
+        products: u32,
+        (low, high): (&Option<String>, &Option<String>),
+        currency: Currency,
+    ) -> Option<Self> {
+        let end = |text: &Option<String>| {
+            let micros = text.as_ref()?.parse().ok()?;
+            Some(UnitPrice::from_micros(micros, currency))
+        };
+        Some(Self {
+            products,
+            from: end(low)?,
+            to: end(high)?,
+        })
+    }
 }
 
 #[derive(Serialize)]
@@ -107,9 +140,10 @@ pub(crate) async fn filters_of_list(
         words: input.words.clone(),
         attributes: input.attributes.clone(),
         options: input.options.clone(),
+        price: input.price.clone(),
     };
     let (wanted, known) = Wanted::read(database, fields, Problems::default()).await?;
-    for tag in wanted.tags(&[Part::Filters]) {
+    for tag in wanted.tags(&[Part::Filters, Part::Prices]) {
         read.depends_on(tag);
     }
     read.depends_on(catalog_tags::ATTRIBUTES);
@@ -120,23 +154,35 @@ pub(crate) async fn filters_of_list(
     let mut query = query(&wanted, &known);
     let mut db = database.read().begin().await?;
     read_alone(&mut db).await?;
+    // PostgreSQL expects far too few values, and would sort them on the disk to count them.
+    sqlx::query("SET LOCAL enable_sort = off")
+        .execute(&mut *db)
+        .await?;
     let rows: Vec<Row> = query
         .build_query_as()
         // PostgreSQL plans each request for its own values, as in a list.
         .persistent(false)
         .fetch_all(&mut *db)
         .await?;
+    if let Some(time) = price::next_change(&mut db, &wanted).await? {
+        read.good_for(time);
+    }
     db.commit().await?;
 
     let mut answer = FiltersOfList::default();
     let mut of_attributes: HashMap<&str, HashMap<&str, &Row>> = HashMap::new();
     let mut of_options: Vec<(&str, Vec<&Row>)> = Vec::new();
+    let (mut price, mut highest) = (None, None);
     for row in &rows {
         let Some((name, value)) = row.text.split_once(BETWEEN) else {
             answer.products = row.products();
             continue;
         };
-        if let Some(code) = name.strip_prefix('a') {
+        if name == PRICE {
+            price = Some(row);
+        } else if name == HIGHEST {
+            highest = Some(row);
+        } else if let Some(code) = name.strip_prefix('a') {
             of_attributes.entry(code).or_default().insert(value, row);
         } else if let Some((_, rows)) = of_options.iter_mut().find(|(own, _)| *own == name) {
             rows.push(row);
@@ -144,6 +190,10 @@ pub(crate) async fn filters_of_list(
             of_options.push((name, vec![row]));
         }
     }
+    answer.price = price.and_then(|row| {
+        let ends = (&row.low, &highest.unwrap_or(row).high);
+        CountedPrice::read(row.products(), ends, wanted.channel.currency)
+    });
     let codes: Vec<_> = of_attributes.keys().copied().collect();
     for attribute in filter_attributes(database, &codes, &wanted.channel).await? {
         if let Some(rows) = of_attributes.get(attribute.code.as_str()) {
@@ -279,25 +329,44 @@ fn query(wanted: &Wanted, known: &HashMap<String, PublicAttribute>) -> QueryBuil
     // With `OFFSET 0`, PostgreSQL finds `failed` only once. Otherwise it would do so at each place that uses
     // it.
     let mut sql = QueryBuilder::new(
-        "WITH p AS NOT MATERIALIZED (SELECT * FROM (
+        "WITH p AS MATERIALIZED (SELECT * FROM (
              SELECT p.product_id, p.filters, p.attributes, ",
     );
+    // Without filters for variants, the lowest and highest price of each product are enough.
+    let by_variant = !for_variant.is_empty();
+    if !by_variant {
+        sql.push("s.micros, s.highest, ");
+    }
     add_failed(&mut sql, "p", for_product, 1);
     sql.push(" AS failed");
-    wanted.add_products(&mut sql);
+    wanted.add_products(&mut sql, !by_variant);
     sql.push(
         " OFFSET 0) p WHERE cardinality(failed) < 2) SELECT text, products, example, low, high FROM (
          SELECT f.text, count(*) AS products, NULL::bigint AS example, 0::bigint AS place,
              coalesce(min(f.number)::text, min(f.date)) AS low,
              coalesce(max(f.number)::text, max(f.date)) AS high
-         FROM p, LATERAL (SELECT '' COLLATE \"C\" AS text, NULL::numeric AS number,
+         FROM (SELECT * FROM p WHERE true",
+    );
+    // Once for each product, and not for each of its values.
+    wanted.add_variant_filters(&mut sql);
+    sql.push(
+        " OFFSET 0) p, LATERAL (SELECT '' COLLATE \"C\" AS text, NULL::numeric AS number,
              NULL::text COLLATE \"C\" AS date UNION ALL ",
     );
     add_values(&mut sql, "p", &numbers, &dates);
+    if !by_variant {
+        for (name, end) in [(PRICE, "p.micros"), (HIGHEST, "p.highest")] {
+            sql.push(" UNION ALL SELECT ")
+                .push_bind(format!("{name}{BETWEEN}"));
+            sql.push("::text, ")
+                .push(end)
+                .push("::numeric, NULL WHERE ");
+            sql.push(end).push(" IS NOT NULL");
+        }
+    }
     sql.push(") f WHERE (p.failed = '{}' OR starts_with(f.text, (")
         .push_bind(own.clone())
         .push("::text[])[p.failed[1]]))");
-    wanted.add_variant_filters(&mut sql);
     sql.push(
         " GROUP BY f.text
          UNION ALL
@@ -308,14 +377,24 @@ fn query(wanted: &Wanted, known: &HashMap<String, PublicAttribute>) -> QueryBuil
          FROM (
              SELECT p.product_id, f.text, min(f.number) AS low, max(f.number) AS high,
                  min(f.date) AS first, max(f.date) AS last
-             FROM p JOIN search.variant v ON v.product_id = p.product_id AND v.slot = ",
+             FROM p JOIN ",
     )
-    .push_bind(wanted.slot)
-    .push(", LATERAL (SELECT p.failed || ");
+    .push(wanted.table("variant"))
+    .push(" v ON v.product_id = p.product_id AND v.slot = ")
+    .push_bind(wanted.slot);
+    if by_variant {
+        wanted.add_variant_price(&mut sql);
+    }
+    sql.push(", LATERAL (SELECT p.failed || ");
     let first = i32::try_from(for_product.len()).unwrap_or(i32::MAX) + 1;
     add_failed(&mut sql, "v", for_variant, first);
     sql.push(" AS failed OFFSET 0) a, LATERAL (");
     add_values(&mut sql, "v", &numbers, &dates);
+    if by_variant {
+        sql.push(" UNION ALL SELECT ")
+            .push_bind(format!("{PRICE}{BETWEEN}"))
+            .push("::text, r.micros::numeric, NULL WHERE r.micros IS NOT NULL");
+    }
     sql.push(") f WHERE cardinality(a.failed) < 2 AND (a.failed = '{}' OR starts_with(f.text, (")
         .push_bind(own)
         .push("::text[])[a.failed[1]]))")

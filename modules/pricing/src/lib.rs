@@ -6,6 +6,7 @@ mod commands;
 mod current;
 mod lists;
 mod load;
+mod periods;
 mod queries;
 mod store;
 

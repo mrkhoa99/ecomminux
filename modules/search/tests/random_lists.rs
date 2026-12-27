@@ -6,6 +6,7 @@
 mod support;
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::time::{Duration, SystemTime};
 
 use catalog::api::{
     AddAttribute, AddCategory, AddChannel, AddLanguage, AddMarket, CreateProduct, PlaceProducts,
@@ -55,6 +56,39 @@ struct KnownVariant {
     size: &'static str,
     colour: &'static str,
     weight: i64,
+    /// In cents: the base price, and those of the two sales.
+    base: Option<i64>,
+    in_sale: [Option<i64>; 2],
+}
+
+/// The hours in which each sale counts, from the beginning of the test.
+const SALES: [(i64, i64); 2] = [(10, 20), (15, 30)];
+/// Before, during and after them.
+const MOMENTS: [i64; 5] = [0, 12, 17, 25, 40];
+
+impl KnownVariant {
+    fn price(&self, hour: i64) -> Option<i64> {
+        let sales = SALES.iter().zip(self.in_sale);
+        let sales = sales.filter(|((start, end), _)| (*start..*end).contains(&hour));
+        sales.filter_map(|(_, price)| price).chain(self.base).min()
+    }
+}
+
+impl Known {
+    /// The lowest price, and whether another variant costs more.
+    fn price(&self, hour: i64) -> (Option<i64>, bool) {
+        let prices: Vec<_> = self
+            .variants
+            .iter()
+            .filter_map(|own| own.price(hour))
+            .collect();
+        let lowest = prices.iter().min().copied();
+        (lowest, prices.iter().max().copied() != lowest)
+    }
+}
+
+fn cents(number: i64) -> String {
+    format!("{}.{:02}", number / 100, number % 100)
 }
 
 fn pick<T: Copy>(random: &mut Random, all: &[T]) -> T {
@@ -140,10 +174,18 @@ fn random_product(random: &mut Random) -> Known {
         for colour in COLOURS {
             if random.chance(3) || (variants.is_empty() && size == "L" && colour == "Cẩm") {
                 let weight = i64::try_from(random.below(5)).unwrap();
+                let mut price = |one_in: u64| {
+                    let price = i64::try_from(random.below(12)).unwrap() * 125;
+                    random.chance(one_in).then_some(price)
+                };
+                let base = price(1).filter(|price| *price != 250);
+                let in_sale = [price(3), price(3)];
                 variants.push(KnownVariant {
                     size,
                     colour,
                     weight,
+                    base,
+                    in_sale,
                 });
             }
         }
@@ -195,6 +237,17 @@ async fn save(shop: &Shop, random: &mut Random, known: &mut Known, number: u64) 
     let id = known.id.to_string();
     let active = json!({"id": id, "version": "1", "state": "active"});
     shop.run::<SetProductState>(active).await.unwrap();
+    for (place, variant) in known.variants.iter().enumerate() {
+        let sku = format!("Q{number}X{place}");
+        if let Some(price) = variant.base {
+            shop.price(1, &sku, Some(&cents(price))).await;
+        }
+        for (list, price) in (1..).zip(variant.in_sale) {
+            if let Some(price) = price {
+                shop.in_list(list, &sku, 1, Some(&cents(price))).await;
+            }
+        }
+    }
     let french = json!({"id": id, "language": "fr", "name": name(&known.names[1])});
     shop.run::<SetSpecialValues>(french).await.unwrap();
     for (channel, is_offered) in known.is_offered.iter().enumerate() {
@@ -236,7 +289,7 @@ impl Asked {
     }
 
     /// The filters of the list, in short.
-    fn counted(&self, all: &[Known]) -> BTreeMap<String, String> {
+    fn counted(&self, all: &[Known], hour: i64) -> BTreeMap<String, String> {
         let mut counted = BTreeMap::new();
         let mut add = |name: &str, value: &str, products: usize| {
             if products > 0 {
@@ -311,6 +364,24 @@ impl Asked {
         let ends = weights.first().zip(weights.last());
         let ends = ends.map(|(from, to)| (from.to_string(), to.to_string()));
         add("weight", products, ends);
+        let mut prices = BTreeSet::new();
+        let mut products = 0;
+        for own in all {
+            let variants = own
+                .variants
+                .iter()
+                .filter_map(|variant| variant.price(hour));
+            let has = |price: &i64| self.finds(own, "price", |own| own.price(hour) == Some(*price));
+            let own: Vec<_> = variants.filter(has).collect();
+            products += usize::from(!own.is_empty());
+            prices.extend(own);
+        }
+        let ends = prices.first().zip(prices.last());
+        add(
+            "price",
+            products,
+            ends.map(|(from, to)| (cents(*from), cents(*to))),
+        );
         counted
     }
 }
@@ -320,6 +391,11 @@ fn short(answer: &Value) -> BTreeMap<String, String> {
     let mut all = BTreeMap::new();
     if answer["products"] != 0 {
         all.insert(":".to_owned(), answer["products"].to_string());
+    }
+    if let Some(price) = answer["price"].as_object() {
+        let ends = ["from", "to"].map(|end| price[end]["amount"].as_str().unwrap());
+        let text = format!("{} from {} to {}", price["products"], ends[0], ends[1]);
+        all.insert("price".to_owned(), text);
     }
     let parts = ["attributes", "options"].map(|key| answer[key].as_array().unwrap());
     for part in parts.into_iter().flatten() {
@@ -363,17 +439,20 @@ fn range(random: &mut Random, low: i64, high: i64, text: fn(i64) -> String) -> (
     }
 }
 
+/// The ID, the price, and whether it varies.
+type Shown = (i64, Option<String>, bool);
+
 /// A random request.
 struct Request {
     /// The fields of a list and of its filters.
     fields: String,
     sort: String,
-    /// The products that the simple program finds.
-    ids: Vec<i64>,
+    /// The products that the simple program finds, with their price and whether it varies.
+    products: Vec<Shown>,
     counted: BTreeMap<String, String>,
 }
 
-fn request(random: &mut Random, all: &[Known]) -> Request {
+fn request(random: &mut Random, all: &[Known], hour: i64) -> Request {
     let channel = usize::try_from(random.below(2)).unwrap();
     let language = usize::try_from(random.below(2)).unwrap();
     let mut address = format!("channel={}", channel + 1);
@@ -459,6 +538,15 @@ fn request(random: &mut Random, all: &[Known]) -> Request {
         options.push(format!("Colour:{}", text.to_uppercase()));
         of_variant.push(("Colour", Box::new(move |own| wanted.contains(&own.colour))));
     }
+    if random.chance(3) {
+        let (from, to, text) = range(random, 0, 1500, cents);
+        address += &format!("&price={text}");
+        let fits = move |own: &KnownVariant| {
+            own.price(hour)
+                .is_some_and(|price| (from..=to).contains(&price))
+        };
+        of_variant.push(("price", Box::new(fits)));
+    }
     for (field, filters) in [("attributes", attributes), ("options", options)] {
         if !filters.is_empty() {
             address += &format!("&{field}={}", encode(&filters.join(";")));
@@ -473,7 +561,17 @@ fn request(random: &mut Random, all: &[Known]) -> Request {
             category != 5 && own.categories.keys().any(|own| is_inside(*own, category))
         }));
     }
-    let sort = pick(random, &["", "name", "newest", "place"]);
+    let sort = pick(
+        random,
+        &[
+            "",
+            "name",
+            "newest",
+            "place",
+            "lowest_price",
+            "highest_price",
+        ],
+    );
     let sort = if sort == "place" && category.is_none() {
         ""
     } else {
@@ -487,6 +585,14 @@ fn request(random: &mut Random, all: &[Known]) -> Request {
     let found = all.iter().filter(|own| asked.finds(own, "", |_| true));
     let mut found: Vec<_> = found.collect();
     match (sort, category) {
+        ("lowest_price", _) => found.sort_by_key(|own| {
+            let price = own.price(hour).0;
+            (price.is_none(), price, own.id)
+        }),
+        ("highest_price", _) => found.sort_by_key(|own| {
+            let price = own.price(hour).0;
+            (price.is_none(), price.map(|price| -price), own.id)
+        }),
         ("name", _) => found.sort_by_key(|own| (plain(&own.names[language]), own.id)),
         ("", Some(category)) | ("place", Some(category)) => found.sort_by_key(|own| {
             let place = own.categories.get(&category);
@@ -501,8 +607,14 @@ fn request(random: &mut Random, all: &[Known]) -> Request {
         } else {
             format!("&sort={sort}")
         },
-        ids: found.iter().map(|own| own.id).collect(),
-        counted: asked.counted(all),
+        products: found
+            .iter()
+            .map(|own| {
+                let (price, varies) = own.price(hour);
+                (own.id, price.map(cents), varies)
+            })
+            .collect(),
+        counted: asked.counted(all, hour),
     }
 }
 
@@ -512,7 +624,7 @@ fn is_inside(own: usize, category: usize) -> bool {
 }
 
 /// All pages, with a random length.
-async fn all_pages(shop: &Shop, random: &mut Random, address: &str) -> Vec<i64> {
+async fn all_pages(shop: &Shop, random: &mut Random, address: &str) -> Vec<Shown> {
     let limit = pick(random, &[3, 7, 100]);
     let mut ids = Vec::new();
     let mut after = String::new();
@@ -521,7 +633,11 @@ async fn all_pages(shop: &Shop, random: &mut Random, address: &str) -> Vec<i64> 
         let (status, answer) = shop.get(None, &address).await;
         assert_eq!(status, 200, "{address}: {answer}");
         let items = answer["items"].as_array().unwrap().iter();
-        ids.extend(items.map(|item| item["id"].as_str().unwrap().parse::<i64>().unwrap()));
+        ids.extend(items.map(|item| {
+            let price = item["price"]["amount"].as_str().map(str::to_owned);
+            let id = item["id"].as_str().unwrap().parse().unwrap();
+            (id, price, item["price_varies"].as_bool().unwrap())
+        }));
         match &answer["next"] {
             Value::String(next) => after = format!("&after={next}"),
             _ => return ids,
@@ -533,6 +649,12 @@ async fn all_pages(shop: &Shop, random: &mut Random, address: &str) -> Vec<i64> 
 async fn random_requests_have_the_right_answer(db: PgPool) {
     let shop = shop(&db).await;
     prepare(&shop).await;
+    let begin = SystemTime::now() + Duration::from_secs(1800);
+    let at = |hour: i64| Some(begin + Duration::from_secs(hour.unsigned_abs() * 3600));
+    for (list, (start, end)) in (1..).zip(SALES) {
+        // Half an hour later, so that the real clock makes no difference.
+        assert_eq!(shop.price_list(1, (at(start - 1), at(end - 1))).await, list);
+    }
     let mut random = Random(42);
     let mut all = Vec::new();
     for number in 0..80 {
@@ -543,15 +665,29 @@ async fn random_requests_have_the_right_answer(db: PgPool) {
     let mut indexer = shop.indexer().await;
     work(&mut indexer).await;
     let (mut found, mut empty) = (0, 0);
-    for _ in 0..1000 {
-        let asked = request(&mut random, &all);
+    let mut hour = 0;
+    for number in 0..1000 {
+        let next = MOMENTS[number * MOMENTS.len() / 1000];
+        if next > hour {
+            // As if this time had gone by. Nobody writes the index again.
+            for table in ["price", "variant_price"] {
+                let hours = next - hour;
+                let sql = format!(
+                    "UPDATE search.{table} SET starts_at = starts_at - interval '{hours} hours',
+                         ends_at = ends_at - interval '{hours} hours'"
+                );
+                shop.sql(&sql).await;
+            }
+            hour = next;
+        }
+        let asked = request(&mut random, &all, hour);
         let address = format!("/search/products?{}{}", asked.fields, asked.sort);
         let ids = all_pages(&shop, &mut random, &address).await;
-        assert_eq!(ids, asked.ids, "{address}");
+        assert_eq!(ids, asked.products, "{hour}: {address}");
         let address = format!("/search/filters?{}", asked.fields);
         let (status, answer) = shop.get(None, &address).await;
         assert_eq!(status, 200, "{address}: {answer}");
-        assert_eq!(short(&answer), asked.counted, "{address}");
+        assert_eq!(short(&answer), asked.counted, "{hour}: {address}");
         found += usize::from(!ids.is_empty() && ids.len() < 50);
         empty += usize::from(ids.is_empty());
     }
