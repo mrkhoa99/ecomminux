@@ -402,6 +402,62 @@ async fn no_placed_product_is_lost(db: PgPool) {
     assert_eq!(saved.len(), 200);
 }
 
+/// It waits for the first product before it takes the second one, as every command does. Otherwise it could wait in a circle with one
+/// that changes the same products.
+#[sqlx::test]
+async fn placed_products_are_locked_in_the_order_of_their_ids(db: PgPool) {
+    let shop = Arc::new(shop(&db).await);
+    sqlx::raw_sql(
+        "INSERT INTO catalog.product (name, description, state)
+         SELECT 'P', '', 'active' FROM generate_series(1, 2)",
+    )
+    .execute(&db)
+    .await
+    .unwrap();
+    let id = shop
+        .run::<AddCategory>(json!({"name": "C"}))
+        .await
+        .unwrap()
+        .id;
+    let take = "SELECT FROM catalog.product WHERE id = $1 FOR UPDATE";
+    for field in ["put", "remove"] {
+        let mut other = db.begin().await.unwrap();
+        sqlx::query(take)
+            .bind(1_i64)
+            .execute(&mut *other)
+            .await
+            .unwrap();
+        let caller = {
+            let shop = Arc::clone(&shop);
+            // The last product is named first.
+            tokio::spawn(async move { put(&shop, id, json!({field: ["2", "1"]})).await })
+        };
+        let waiting = "SELECT count(*) FROM pg_stat_activity
+             WHERE datname = current_database() AND wait_event_type = 'Lock'";
+        let wait = async {
+            while sqlx::query_scalar::<_, i64>(waiting)
+                .fetch_one(&db)
+                .await
+                .unwrap()
+                == 0
+            {
+                tokio::time::sleep(Duration::from_millis(5)).await;
+            }
+        };
+        let limit = Duration::from_secs(5);
+        assert!(
+            tokio::time::timeout(limit, wait).await.is_ok(),
+            "{field} does not wait"
+        );
+        let short = sqlx::raw_sql("SET LOCAL lock_timeout = '300ms'");
+        short.execute(&mut *other).await.unwrap();
+        let second = sqlx::query(take).bind(2_i64).execute(&mut *other).await;
+        assert!(second.is_ok(), "{field}: {second:?}");
+        other.rollback().await.unwrap();
+        caller.await.unwrap();
+    }
+}
+
 #[sqlx::test]
 async fn nothing_points_to_a_deleted_category(db: PgPool) {
     let shop = Arc::new(shop(&db).await);
@@ -1643,4 +1699,5 @@ async fn loads_and_staff_do_not_block_each_other(db: PgPool) {
         assert_eq!(state(sql).await, *expected, "{sql}");
     }
     assert_eq!(shop.load("erp", &file).await.1, [0, 0, 20, 0]);
+    no_deadlocks(&db).await;
 }

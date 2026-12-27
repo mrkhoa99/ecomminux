@@ -26,6 +26,7 @@ Checked on 2026-12-25 with a throwaway database (PostgreSQL 18): 5,000 categorie
 ## 4. Two changes of the same category at the same moment
 
 - **Decision**: a change of its products locks the row of the category, and then reads the places. Other categories do not wait.
+- Then it locks its products in the order of their IDs, as every command does. Without this, adding products locked them in the order of the request, and could wait in a circle with a change of the offers of the same products.
 - Deleting or editing the category needs the same row, so it waits too. After a delete, the next caller gets "not found".
 
 ## 5. Lists of products
