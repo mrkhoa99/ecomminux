@@ -52,6 +52,7 @@ All requests are in the [contract](../../specs/013-markets-channels/contracts/ht
 - **The first setting that exists decides:** the one of the channel, then that of the market, then `offers_all` of the
   market.
 - **`offers_all: false`** is for a market with only a few products. New products then stay out until somebody chooses them.
+- **Each market has its own prices,** see [Set prices](set-prices.md). Look for missing ones before you open it.
 - **`offered` is not `for_sale`.** A product is for sale if it is also active, and the channel and its market are open.
 - **One request changes up to 1,000 products** of one market or channel.
 - **Follow three kinds of changes** if you keep a copy: `catalog.market`, `catalog.channel` and `catalog.product`, see

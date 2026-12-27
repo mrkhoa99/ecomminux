@@ -28,6 +28,15 @@ pub(crate) struct Market {
     pub(crate) open: bool,
 }
 
+/// What another module needs to know about a market. The code and the currency never change.
+#[derive(Clone, Debug, PartialEq, Eq, sqlx::FromRow)]
+#[non_exhaustive]
+pub struct MarketInfo {
+    pub id: i64,
+    pub code: String,
+    pub currency: Currency,
+}
+
 /// One way to sell in a market, such as a website.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, sqlx::FromRow)]
 pub(crate) struct Channel {

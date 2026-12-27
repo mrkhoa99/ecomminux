@@ -1,10 +1,8 @@
 //! What other modules can use.
 
 use ecomminux_kernel::access::Permission;
-use ecomminux_kernel::command::CommandError;
 use ecomminux_kernel::file::{FileKind, FileType, MB};
 use ecomminux_kernel::hook::CheckPlace;
-use sqlx::postgres::PgExecutor;
 
 pub use crate::attribute::{
     AttributeKind, AttributeOwner, AttributeValue, AttributeValues, Choice,
@@ -26,6 +24,7 @@ pub use crate::delivery::{
 pub use crate::load::images::LoadImage;
 pub use crate::load::places::LoadSpecial;
 pub use crate::load::{LoadState, LoadVariant};
+pub use crate::market::{MarketInfo, store::all_markets as markets};
 pub use crate::product::{OptionValue, Product, ProductOption, State, Variant};
 pub use crate::shop::{
     FilterAttribute, Look, MainImage, OpenChannel, PublicAttribute, ShopCategory, ShopChanges,
@@ -33,6 +32,9 @@ pub use crate::shop::{
     option_names, public_attributes, shop_changes, shop_products,
 };
 pub use crate::special::SpecialValues;
+pub use crate::variant::{
+    VariantInfo, variants, variants_by_sku, variants_of_market, variants_of_product,
+};
 
 /// What kept answers with data of the catalog depend on.
 pub mod tags {
@@ -93,45 +95,3 @@ pub const BEFORE_SAVE_SPECIAL_VALUES: CheckPlace<SpecialValues> = CheckPlace::ne
     "catalog.before_save_special_values",
     "Before the values of a product for a market, channel or language are changed",
 );
-
-/// What another module needs to know about a variant.
-#[derive(Clone, Debug, PartialEq, Eq)]
-#[non_exhaustive]
-pub struct VariantInfo {
-    pub id: i64,
-    pub product_id: i64,
-    pub sku: String,
-    /// The product is active, the variant is not archived, and its delivery kind is known.
-    pub for_sale: bool,
-    /// `None` if no module in the project offers its delivery kind.
-    pub delivery: Option<DeliveryKind>,
-}
-
-/// The variants with these IDs, in the order of the IDs. One that does not exist is left out.
-///
-/// The answer is true at this moment. It does not stop staff from archiving a product afterwards.
-pub async fn variants(
-    db: impl PgExecutor<'_>,
-    kinds: &DeliveryKinds,
-    ids: &[i64],
-) -> Result<Vec<VariantInfo>, CommandError> {
-    let rows: Vec<(i64, i64, String, String, bool)> = sqlx::query_as(
-        "SELECT v.id, v.product_id, v.sku, v.delivery, p.state = 'active' AND NOT v.archived
-         FROM catalog.variant v JOIN catalog.product p ON p.id = v.product_id
-         WHERE v.id = ANY($1) ORDER BY v.id",
-    )
-    .bind(ids)
-    .fetch_all(db)
-    .await?;
-    let info = |(id, product_id, sku, delivery, on_sale): (_, _, _, String, bool)| {
-        let delivery = kinds.find(&delivery).copied();
-        VariantInfo {
-            id,
-            product_id,
-            sku,
-            for_sale: on_sale && delivery.is_some(),
-            delivery,
-        }
-    };
-    Ok(rows.into_iter().map(info).collect())
-}

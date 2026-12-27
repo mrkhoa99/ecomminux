@@ -2,7 +2,7 @@
 An open-source commerce platform, built in Rust, for building, customizing, and running your business with AI agents.
 
 **Status:** early development. The catalog has products, variants, custom attributes, product types, categories, markets
-and channels, and translations, over an HTTP API. There is no price, stock or checkout yet.
+and channels, and translations, over an HTTP API. Variants have prices in each market, but shoppers do not see them yet. There is no stock or checkout.
 
 ## Try it with Docker
 
@@ -37,6 +37,7 @@ The tests also need an S3 server, see [Test with S3](docs/guides/store-files.md#
 - [Use product types](docs/guides/use-product-types.md): kinds of products with their own fields, such as "Shoes"
 - [Use categories](docs/guides/use-categories.md): build a tree and sort the products in it
 - [Sell in markets](docs/guides/sell-in-markets.md): decide which products are for sale where
+- [Set prices](docs/guides/set-prices.md): give variants a price in each market, also from a file
 - [Use special values](docs/guides/use-special-values.md): another name for a market, channel or language
 - [Translate labels](docs/guides/translate-labels.md): options, attributes and categories in other languages
 - [Load products from a file](docs/guides/load-products.md): from another program, again and again without duplicates

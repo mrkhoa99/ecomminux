@@ -494,6 +494,7 @@ version = "0.1.0"
 dependencies = [
  "catalog",
  "ecomminux-cli",
+ "pricing",
  "search",
 ]
 
@@ -1642,6 +1643,21 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "d83eb9bc6d8e5cf568e7a1101d60ee05e81ed50ea106026f3d18deeb046d7661"
 dependencies = [
  "zerovec",
+]
+
+[[package]]
+name = "pricing"
+version = "0.1.0"
+dependencies = [
+ "axum",
+ "catalog",
+ "ecomminux-http",
+ "ecomminux-kernel",
+ "serde",
+ "serde_json",
+ "sqlx",
+ "tokio",
+ "tower",
 ]
 
 [[package]]
