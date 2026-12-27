@@ -11,6 +11,7 @@ publish.workspace = true
 catalog.workspace = true
 ecomminux-cli.workspace = true
 pricing.workspace = true
+promotion.workspace = true
 search.workspace = true
 
 [lints]
