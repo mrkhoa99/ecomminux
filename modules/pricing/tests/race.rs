@@ -6,18 +6,36 @@ mod support;
 
 use std::collections::HashMap;
 use std::sync::Arc;
+use std::time::Duration;
 
 use pricing::api::current_prices;
 use serde_json::{Value, json};
 use sqlx::postgres::PgPool;
 use support::{Shop, euro, in_hours, shop, yen};
 
-/// The callers never waited for each other in a circle.
-async fn no_deadlocks(shop: &Shop) {
-    let flush = "SELECT 1::bigint FROM (SELECT pg_stat_force_next_flush()) f";
-    shop.number(flush).await;
+/// The callers never waited for each other in a circle. Their answers do not show it, because such a command runs again.
+async fn no_deadlocks(db: &PgPool) {
+    // Always the same connection, because it ends all others.
+    let mut own = db.acquire().await.unwrap();
+    // A connection may count its deadlocks much later, but always before it ends.
+    let end = "SELECT count(pg_terminate_backend(pid)) FROM pg_stat_activity
+         WHERE datname = current_database() AND pid <> pg_backend_pid()
+             AND backend_type = 'client backend'";
+    let all_ended = async {
+        while sqlx::query_scalar::<_, i64>(end)
+            .fetch_one(&mut *own)
+            .await
+            .unwrap()
+            > 0
+        {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    };
+    let limit = Duration::from_secs(20);
+    tokio::time::timeout(limit, all_ended).await.unwrap();
     let sql = "SELECT deadlocks FROM pg_stat_database WHERE datname = current_database()";
-    assert_eq!(shop.number(sql).await, 0);
+    let deadlocks: i64 = sqlx::query_scalar(sql).fetch_one(&mut *own).await.unwrap();
+    assert_eq!(deadlocks, 0);
 }
 
 /// The price and version of each variant in the market 1.
@@ -75,7 +93,7 @@ async fn no_accepted_price_is_lost(db: PgPool) {
         .map(|(price, _)| price)
         .sum();
     assert_eq!(sum, 10 * 20 * 3);
-    no_deadlocks(&shop).await;
+    no_deadlocks(&shop.db).await;
 }
 
 #[sqlx::test]
@@ -110,7 +128,7 @@ async fn one_of_ten_callers_sets_the_first_price(db: PgPool) {
         );
         assert_eq!(shop.number(&sql).await, 1);
     }
-    no_deadlocks(&shop).await;
+    no_deadlocks(&shop.db).await;
 }
 
 #[sqlx::test]
@@ -149,7 +167,7 @@ async fn files_and_staff_change_the_same_prices(db: PgPool) {
     // All yen come from files, and every line was saved as a whole.
     let sql = "SELECT count(*) FROM pricing.base_price WHERE market_id = 2";
     assert_eq!(shop.number(sql).await, 30);
-    no_deadlocks(&shop).await;
+    no_deadlocks(&shop.db).await;
 }
 
 /// Large requests, so that they surely run at the same time, and in opposite orders.
@@ -185,7 +203,7 @@ async fn new_prices_in_opposite_orders(db: PgPool) {
         let clear = sqlx::query("DELETE FROM pricing.base_price");
         clear.execute(&db).await.unwrap();
     }
-    no_deadlocks(&shop).await;
+    no_deadlocks(&shop.db).await;
 }
 
 /// Eight callers change prices of a list, and two its period. Meanwhile, shoppers always find a price.
@@ -259,5 +277,5 @@ async fn ten_callers_change_the_same_list(db: PgPool) {
              FROM pricing.past_price WINDOW w AS (PARTITION BY variant_id ORDER BY counted_from)
          ) p WHERE next <> counted_until OR higher <> micros + 1000000";
     assert_eq!(shop.number(gaps).await, 0);
-    no_deadlocks(&shop).await;
+    no_deadlocks(&shop.db).await;
 }

@@ -6,6 +6,7 @@ mod support;
 
 use std::collections::BTreeMap;
 use std::sync::Arc;
+use std::time::Duration;
 
 use ecomminux_kernel::access::{Access, Caller};
 use ecomminux_kernel::command::{Command, CommandError, Tx};
@@ -13,6 +14,31 @@ use promotion::api::{GiveBackCoupons, UseCoupons, discounts};
 use serde_json::json;
 use sqlx::postgres::PgPool;
 use support::{Shop, in_hours, shop};
+
+/// The callers never waited for each other in a circle. Their answers do not show it, because such a command runs again.
+async fn no_deadlocks(db: &PgPool) {
+    // Always the same connection, because it ends all others.
+    let mut own = db.acquire().await.unwrap();
+    // A connection may count its deadlocks much later, but always before it ends.
+    let end = "SELECT count(pg_terminate_backend(pid)) FROM pg_stat_activity
+         WHERE datname = current_database() AND pid <> pg_backend_pid()
+             AND backend_type = 'client backend'";
+    let all_ended = async {
+        while sqlx::query_scalar::<_, i64>(end)
+            .fetch_one(&mut *own)
+            .await
+            .unwrap()
+            > 0
+        {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    };
+    let limit = Duration::from_secs(20);
+    tokio::time::timeout(limit, all_ended).await.unwrap();
+    let sql = "SELECT deadlocks FROM pg_stat_database WHERE datname = current_database()";
+    let deadlocks: i64 = sqlx::query_scalar(sql).fetch_one(&mut *own).await.unwrap();
+    assert_eq!(deadlocks, 0);
+}
 
 /// Saves an order, as O1 will do it.
 struct PlaceOrder {
@@ -87,10 +113,7 @@ impl Shop {
         let wrong = "SELECT count(*) FROM promotion.coupon c WHERE used <>
              (SELECT count(*) FROM promotion.coupon_use u WHERE u.coupon_id = c.id)";
         assert_eq!(self.number(wrong).await, 0);
-        let flush = "SELECT 1::bigint FROM (SELECT pg_stat_force_next_flush()) f";
-        self.number(flush).await;
-        let sql = "SELECT deadlocks FROM pg_stat_database WHERE datname = current_database()";
-        assert_eq!(self.number(sql).await, 0);
+        no_deadlocks(&self.db).await;
     }
 }
 

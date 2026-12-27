@@ -7,6 +7,7 @@ mod support;
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicI64, Ordering};
+use std::time::Duration;
 
 use catalog::api::{
     AddCategory, AddLanguage, AddMarket, AddProductType, DeleteCategory, EditCategory,
@@ -18,6 +19,31 @@ use ecomminux_kernel::command::CommandError;
 use serde_json::{Value, json};
 use sqlx::postgres::PgPool;
 use support::{Shop, shop};
+
+/// The callers never waited for each other in a circle. Their answers do not show it, because such a command runs again.
+async fn no_deadlocks(db: &PgPool) {
+    // Always the same connection, because it ends all others.
+    let mut own = db.acquire().await.unwrap();
+    // A connection may count its deadlocks much later, but always before it ends.
+    let end = "SELECT count(pg_terminate_backend(pid)) FROM pg_stat_activity
+         WHERE datname = current_database() AND pid <> pg_backend_pid()
+             AND backend_type = 'client backend'";
+    let all_ended = async {
+        while sqlx::query_scalar::<_, i64>(end)
+            .fetch_one(&mut *own)
+            .await
+            .unwrap()
+            > 0
+        {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    };
+    let limit = Duration::from_secs(20);
+    tokio::time::timeout(limit, all_ended).await.unwrap();
+    let sql = "SELECT deadlocks FROM pg_stat_database WHERE datname = current_database()";
+    let deadlocks: i64 = sqlx::query_scalar(sql).fetch_one(&mut *own).await.unwrap();
+    assert_eq!(deadlocks, 0);
+}
 
 #[sqlx::test]
 async fn one_of_ten_products_gets_a_sku(db: PgPool) {
@@ -67,17 +93,7 @@ async fn one_of_ten_products_gets_a_sku(db: PgPool) {
     .unwrap();
     assert_eq!(parts, (100, 200, 100, 200));
     // Callers wait in turn, and never for each other.
-    sqlx::raw_sql("SELECT pg_stat_force_next_flush()")
-        .execute(&db)
-        .await
-        .unwrap();
-    let deadlocks: i64 = sqlx::query_scalar(
-        "SELECT deadlocks FROM pg_stat_database WHERE datname = current_database()",
-    )
-    .fetch_one(&db)
-    .await
-    .unwrap();
-    assert_eq!(deadlocks, 0);
+    no_deadlocks(&db).await;
 }
 
 /// Each edit adds a word to the description, and makes the barcode the new version.
@@ -497,9 +513,7 @@ async fn callers_with_the_same_offers_do_not_block_each_other(db: PgPool) {
     let recorded: i64 = sqlx::query_scalar(sql).fetch_one(&db).await.unwrap();
     assert_eq!(recorded, changed);
     // The command would try again, so a deadlock is only slow.
-    let sql = "SELECT deadlocks FROM pg_stat_database WHERE datname = current_database()";
-    let deadlocks: i64 = sqlx::query_scalar(sql).fetch_one(&db).await.unwrap();
-    assert_eq!(deadlocks, 0);
+    no_deadlocks(&db).await;
 }
 
 #[sqlx::test]
