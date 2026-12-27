@@ -132,6 +132,7 @@ impl Shop {
             input.address.insert(name.to_owned(), value.to_owned());
         }
         let request = Request {
+            address: endpoint.address().into(),
             database: self.database.clone(),
             caller: TEST.clone(),
             input,

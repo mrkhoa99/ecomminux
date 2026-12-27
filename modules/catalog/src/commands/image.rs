@@ -9,7 +9,7 @@ use crate::api::{EDIT, PRODUCT_IMAGE};
 use crate::image::store as images;
 use crate::image::{Image, Images};
 use crate::product::{Found, State};
-use crate::{language, store};
+use crate::{language, store, tags};
 
 /// Saves all images of a product. The product itself does not change, so staff can edit it at the same
 /// time.
@@ -136,6 +136,7 @@ impl Command for SetImages {
         };
         images::save(tx.db(), self.id, &before, &mut after, &languages).await?;
         tx.record(PRODUCT, self.id, "images_changed");
+        tx.clear(tags::images(self.id));
         Ok(SavedImages::of(self.id, &after))
     }
 }

@@ -9,7 +9,7 @@ use super::category::{CATEGORY, LONGEST_NAME, check_description};
 use crate::api::{EDIT, MANAGE_ATTRIBUTES, MANAGE_CATEGORIES};
 use crate::label::{AttributeLabel, CategoryLabel, Saved, store, word};
 use crate::product::Found;
-use crate::{attribute, category, language};
+use crate::{attribute, category, language, tags};
 
 /// The kind of the entries for words in the change log.
 const WORD: &str = "catalog.word";
@@ -166,6 +166,7 @@ impl Command for TranslateAttribute {
         };
         let version = store::save_attribute(tx.db(), id, language, &new).await?;
         tx.record(ATTRIBUTE, id, "translated");
+        tx.clear(tags::ATTRIBUTES);
         Ok(SavedTranslation { id, version })
     }
 }
@@ -285,6 +286,7 @@ impl Command for TranslateWords {
             .filter_map(|&place| words.texts[place].as_deref());
         let texts: Vec<_> = texts.collect();
         let new = word::save(tx.db(), language, &options, &values, &texts).await?;
+        tx.clear(tags::WORDS);
         for id in gone {
             tx.record(WORD, id, "removed");
         }

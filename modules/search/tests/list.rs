@@ -5,12 +5,12 @@
 mod support;
 
 use catalog::api::{
-    AddLanguage, CreateProduct, EditAttribute, EditCategory, EditChannel, EditMarket,
-    PRODUCT_IMAGE, SetImages, SetOffers, SetProductState, SetSpecialValues,
+    AddLanguage, CreateProduct, EditAttribute, EditCategory, EditChannel, EditMarket, SetImages,
+    SetOffers, SetProductState, SetSpecialValues,
 };
 use serde_json::{Value, json};
 use sqlx::postgres::PgPool;
-use support::{Shop, TEST, active, category, encode, open_shop, product, ready, work};
+use support::{Shop, active, category, encode, open_shop, photo, product, ready, work};
 
 const LIST: &str = "/search/products?channel=1";
 
@@ -49,10 +49,7 @@ async fn a_closed_channel_does_not_exist_for_shoppers(db: PgPool) {
     assert_eq!(names(&shop, "").await, ["Sofa"]);
     let (status, unknown) = shop.get(None, "/search/products?channel=99").await;
     assert_eq!((status, &unknown["code"]), (404, &json!("not_found")));
-    let same = |mut answer: Value| {
-        answer["request_id"] = unknown["request_id"].clone();
-        assert_eq!(answer, unknown);
-    };
+    let same = |answer: Value| assert_eq!(answer, unknown);
 
     // The index does not know it yet.
     let edit = |version: &str, open: bool| json!({"id": "1", "version": version, "open": open});
@@ -209,14 +206,6 @@ async fn a_visitor_gets_names_and_images(db: PgPool) {
     let wrong = mistake("language", "unknown");
     assert_eq!(mistakes(&shop, "&language=de").await, wrong);
     assert_eq!(mistakes(&shop, "&language=").await, wrong);
-}
-
-/// The ID of a new file.
-async fn photo(shop: &Shop) -> i64 {
-    let (db, kind) = (&shop.database, &PRODUCT_IMAGE);
-    let file = db.begin_file(&TEST, kind, "a.jpg").await.unwrap();
-    let done = db.finish_file(&TEST, file.id, "image/jpeg", 9, &[7; 32], Some((800, 600)));
-    done.await.unwrap().id
 }
 
 #[sqlx::test]

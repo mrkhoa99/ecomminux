@@ -4,13 +4,15 @@ use std::collections::{BTreeMap, HashMap};
 
 use catalog::api::{
     AttributeKind, FilterAttribute, PublicAttribute, filter_attributes, option_names,
+    tags as catalog_tags,
 };
-use ecomminux_kernel::api::Read;
+use ecomminux_kernel::api::SharedRead;
 use ecomminux_kernel::command::{CommandError, Database, Problems};
 use serde::{Deserialize, Serialize};
 use sqlx::{Postgres, QueryBuilder};
 
 use crate::filter::{BETWEEN, Filter, of_option};
+use crate::tags::Part;
 use crate::wanted::{Fields, Wanted, add_filter, read_alone};
 
 const MOST_OPTIONS: usize = 50;
@@ -95,18 +97,23 @@ impl Row {
 }
 
 pub(crate) async fn filters_of_list(
-    read: Read<ReadFilters>,
+    read: SharedRead<ReadFilters>,
 ) -> Result<FiltersOfList, CommandError> {
-    let (database, input) = (&read.database, read.input);
+    let (database, input) = (&read.database, &read.input);
     let fields = Fields {
         channel: input.channel,
-        language: input.language,
+        language: input.language.clone(),
         category: input.category,
-        words: input.words,
-        attributes: input.attributes,
-        options: input.options,
+        words: input.words.clone(),
+        attributes: input.attributes.clone(),
+        options: input.options.clone(),
     };
     let (wanted, known) = Wanted::read(database, fields, Problems::default()).await?;
+    for tag in wanted.tags(&[Part::Filters]) {
+        read.depends_on(tag);
+    }
+    read.depends_on(catalog_tags::ATTRIBUTES);
+    read.depends_on(catalog_tags::WORDS);
     if wanted.finds_nothing() {
         return Ok(FiltersOfList::default());
     }

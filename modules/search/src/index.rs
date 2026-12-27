@@ -14,6 +14,7 @@ use serde_json::{Value, json};
 
 use crate::INDEX;
 use crate::filter::{has_short_texts, of_attribute, of_option};
+use crate::tags;
 
 pub(crate) struct Products;
 
@@ -131,6 +132,12 @@ impl Command for WriteProducts {
                 })
             }));
         }
+        // While the place is being filled, nobody sees a difference.
+        let is_read = self.slot.is_read();
+        let before = match is_read {
+            true => tags::read_short(tx.db(), self.slot, &self.ids).await?,
+            false => HashMap::new(),
+        };
         for sql in [
             "DELETE FROM search.product WHERE slot = $1 AND product_id = ANY ($2)",
             "DELETE FROM search.variant WHERE slot = $1 AND product_id = ANY ($2)",
@@ -176,6 +183,12 @@ impl Command for WriteProducts {
         ] {
             let insert = sqlx::query(sql).bind(self.slot.number());
             insert.bind(rows.to_string()).execute(tx.db()).await?;
+        }
+        if is_read {
+            let after = tags::read_short(tx.db(), self.slot, &self.ids).await?;
+            for tag in tags::changed(&self.ids, &before, &after) {
+                tx.clear(tag);
+            }
         }
         // A copy of data that is already in the log.
         tx.nothing_to_record();

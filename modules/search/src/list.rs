@@ -3,12 +3,13 @@
 use std::fmt;
 use std::str::FromStr;
 
-use catalog::api::{MainImage, main_images};
-use ecomminux_kernel::api::{Page, PageRequest, Read};
+use catalog::api::{MainImage, main_images, tags as catalog_tags};
+use ecomminux_kernel::api::{Page, PageRequest, SharedRead};
 use ecomminux_kernel::command::{CommandError, Problems};
 use serde::{Deserialize, Serialize};
 use sqlx::{Postgres, QueryBuilder};
 
+use crate::tags::{self, Part};
 use crate::wanted::{Fields, Wanted, add_filter, read_alone};
 
 #[derive(Deserialize)]
@@ -79,10 +80,10 @@ impl<T: FromStr> FromStr for After<T> {
 }
 
 pub(crate) async fn list_products(
-    read: Read<ListProducts>,
+    read: SharedRead<ListProducts>,
     page: PageRequest,
 ) -> Result<Page<ListedProduct>, CommandError> {
-    let (database, input) = (&read.database, read.input);
+    let (database, input) = (&read.database, &read.input);
     let mut problems = Problems::default();
     let sort = match (input.sort, input.category) {
         (None, Some(_)) => Sort::Place,
@@ -102,13 +103,22 @@ pub(crate) async fn list_products(
     };
     let fields = Fields {
         channel: input.channel,
-        language: input.language,
+        language: input.language.clone(),
         category: input.category,
-        words: input.words,
-        attributes: input.attributes,
-        options: input.options,
+        words: input.words.clone(),
+        attributes: input.attributes.clone(),
+        options: input.options.clone(),
     };
     let (wanted, _) = Wanted::read(database, fields, problems).await?;
+    let mut parts = Vec::new();
+    match sort {
+        Sort::Place => parts.push(Part::Places),
+        Sort::Name => parts.push(Part::Names),
+        Sort::Newest => {}
+    }
+    for tag in wanted.tags(&parts) {
+        read.depends_on(tag);
+    }
     if wanted.finds_nothing() {
         return Ok(Page::new(Vec::new(), &page, |_| 0));
     }
@@ -127,6 +137,10 @@ pub(crate) async fn list_products(
         value: row.sorted_by.clone(),
     });
     let ids: Vec<_> = rows.items.iter().map(|row| row.product_id).collect();
+    for id in &ids {
+        read.depends_on(tags::product(*id));
+        read.depends_on(catalog_tags::images(*id));
+    }
     let mut images = main_images(database, &ids, &wanted.channel).await?;
     let product = |row: Row| ListedProduct {
         id: row.product_id,

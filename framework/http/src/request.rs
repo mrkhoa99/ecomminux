@@ -5,7 +5,7 @@ use std::time::{Duration, Instant};
 
 use axum::body::Bytes;
 use axum::extract::{FromRequest, FromRequestParts, Query, RawPathParams, Request};
-use axum::http::header::{ALLOW, CACHE_CONTROL, CONTENT_TYPE, LINK};
+use axum::http::header::{ALLOW, CACHE_CONTROL, CONTENT_TYPE, ETAG, IF_NONE_MATCH, LINK};
 use axum::http::{HeaderMap, HeaderName, HeaderValue, StatusCode, Uri};
 use axum::middleware::Next;
 use axum::response::{IntoResponse, Response};
@@ -14,6 +14,7 @@ use ecomminux_kernel::api::{self, Endpoint, Input, Kind};
 use ecomminux_kernel::command::{CommandError, Database, Problems, RetryKey, Temporary};
 use ecomminux_kernel::without_panic;
 use serde_json::{Map, Value};
+use sha2::{Digest, Sha256};
 use tokio::time::timeout;
 use tracing::Instrument;
 
@@ -182,6 +183,8 @@ impl Served {
             let answer = load::answer(&self.endpoint, database, caller, address, body);
             return answer.await.map_err(failed);
         }
+        let marks = parts.headers.get_all(IF_NONE_MATCH);
+        let marks: Vec<_> = marks.iter().cloned().collect();
         let body = if kind == Kind::Read {
             Map::new()
         } else {
@@ -189,6 +192,7 @@ impl Served {
         };
 
         let work = self.endpoint.answer(api::Request {
+            address: Arc::clone(&self.address),
             database,
             caller: who.into_caller(),
             input: Input { address, body },
@@ -206,7 +210,10 @@ impl Served {
             // The command has explained it in the log.
             _ => Failure::from_command(&error, is_visitor),
         })?;
-        let mut response = json(reply.body.into());
+        if reply.shared {
+            return Ok(shared(reply.body, &marks));
+        }
+        let mut response = json(Bytes::from_owner(reply.body));
         if kind == Kind::Change {
             let repeated = HeaderValue::from_static(if reply.repeated { "true" } else { "false" });
             response.headers_mut().insert(REPEATED, repeated);
@@ -226,6 +233,28 @@ pub(crate) fn json(body: Bytes) -> Response {
     let mut response = body.into_response();
     let json = HeaderValue::from_static("application/json");
     response.headers_mut().insert(CONTENT_TYPE, json);
+    response
+}
+
+/// An answer that is the same for everybody. It has a mark, so that a client that has it already does not load
+/// it again.
+fn shared(body: Arc<[u8]>, marks: &[HeaderValue]) -> Response {
+    let mark = format!("\"{}\"", hex(&Sha256::digest(&body)[..16]));
+    let known = marks.iter().filter_map(|value| value.to_str().ok());
+    let mut known = known.flat_map(|value| value.split(',')).map(str::trim);
+    // A proxy that packs the answer puts `W/` before the mark.
+    let is_known = known.any(|own| own == "*" || own.trim_start_matches("W/") == mark);
+    let mut response = match is_known {
+        true => StatusCode::NOT_MODIFIED.into_response(),
+        false => json(Bytes::from_owner(body)),
+    };
+    let headers = response.headers_mut();
+    if let Ok(mark) = HeaderValue::from_str(&mark) {
+        headers.insert(ETAG, mark);
+    }
+    // To be kept, but with a question before each use. Nobody could clear the copies of browsers.
+    let ask = HeaderValue::from_static("public, no-cache");
+    headers.insert(CACHE_CONTROL, ask);
     response
 }
 

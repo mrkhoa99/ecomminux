@@ -7,6 +7,7 @@ use crate::image::store as images;
 use crate::label;
 use crate::language::{store, usual_code};
 use crate::product::Found;
+use crate::tags;
 
 /// The kind of these entries in the change log.
 const LANGUAGE: &str = "catalog.language";
@@ -54,6 +55,7 @@ impl Command for AddLanguage {
         let is_first = languages.0.is_empty();
         let id = store::insert(tx.db(), &code, &name, is_first).await?;
         tx.record(LANGUAGE, id, "created");
+        tx.clear(tags::LANGUAGES);
         let version = Version::new(1);
         Ok(SavedLanguage { id, version })
     }
@@ -126,6 +128,7 @@ impl Command for EditLanguage {
         }
         store::update(tx.db(), &after, next).await?;
         tx.record(LANGUAGE, id, "edited");
+        tx.clear(tags::LANGUAGES);
         Ok(SavedLanguage { id, version: next })
     }
 }
@@ -176,6 +179,7 @@ impl Command for RemoveLanguage {
         found.into_problems().into_result()?;
         store::delete(tx.db(), id).await?;
         tx.record(LANGUAGE, id, "removed");
+        tx.clear(tags::LANGUAGES);
         Ok(RemovedLanguage { id })
     }
 }

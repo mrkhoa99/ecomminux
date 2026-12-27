@@ -6,6 +6,7 @@ use crate::api::MANAGE_ATTRIBUTES;
 use crate::attribute::{Attribute, AttributeKind, AttributeOwner, Choice, Rules, is_code, store};
 use crate::label;
 use crate::product::Found;
+use crate::tags;
 
 /// The kind of these entries in the change log.
 pub(super) const ATTRIBUTE: &str = "catalog.attribute";
@@ -185,6 +186,7 @@ impl Command for EditAttribute {
             label::store::forget_choices(tx.db(), id, &removed).await?;
         }
         tx.record(ATTRIBUTE, id, action);
+        tx.clear(tags::ATTRIBUTES);
         if after.public != before.public {
             tx.record(ATTRIBUTE, id, "visibility_changed");
         }

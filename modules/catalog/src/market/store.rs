@@ -64,6 +64,14 @@ pub(crate) async fn channels(
 }
 
 /// How many markets and channels there are, and whether a market and a channel have this code.
+pub(crate) async fn channels_of(
+    db: impl PgExecutor<'_>,
+    market: i64,
+) -> Result<Vec<i64>, CommandError> {
+    let list = sqlx::query_scalar("SELECT id FROM catalog.channel WHERE market_id = $1");
+    Ok(list.bind(market).fetch_all(db).await?)
+}
+
 pub(crate) async fn count(
     db: &mut PgConnection,
     code: &str,

@@ -6,6 +6,7 @@ mod filter;
 mod index;
 mod list;
 mod queries;
+mod tags;
 mod wanted;
 
 use ecomminux_kernel::access::{Access, Permission};
@@ -30,8 +31,8 @@ impl Module for Search {
     }
     fn endpoints(&self) -> Vec<Endpoint> {
         vec![
-            Endpoint::list("/products", Access::Public, list::list_products),
-            Endpoint::read("/filters", Access::Public, count::filters_of_list),
+            Endpoint::shared_list("/products", list::list_products),
+            Endpoint::shared_read("/filters", count::filters_of_list),
             Endpoint::read(
                 "/products/{id}",
                 Access::Needs(&catalog::api::VIEW),

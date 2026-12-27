@@ -34,6 +34,11 @@ pub use crate::shop::{
 };
 pub use crate::special::SpecialValues;
 
+/// What kept answers with data of the catalog depend on.
+pub mod tags {
+    pub use crate::tags::{ATTRIBUTES, LANGUAGES, WORDS, channel, images};
+}
+
 pub const VIEW: Permission = Permission::new("catalog.view", "See products, also drafts");
 pub const EDIT: Permission = Permission::new(
     "catalog.edit",

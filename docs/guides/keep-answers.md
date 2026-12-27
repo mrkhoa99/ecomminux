@@ -1,9 +1,49 @@
 # Keep answers
 
-Some answers take long to make and are asked for all the time. A module can keep them in memory. This guide keeps the number of
-people in the `people` module of `examples/hello`.
+Some answers take long to make and are asked for all the time. A module can keep them in memory, and make them once for everybody.
 
-**1. Keep the answer with its tags.** A tag names something that the answer was made from:
+## A public endpoint
+
+This is the usual way. Write `Endpoint::shared_read` instead of `Endpoint::read`, or `shared_list` instead of `list`:
+
+```rust
+Endpoint::shared_read("/count", count_people),
+```
+
+```rust
+async fn count_people(read: SharedRead<CountPeople>) -> Result<i64, CommandError> {
+    read.depends_on("people.people");
+    let sql = "SELECT count(*) FROM people.person";
+    Ok(sqlx::query_scalar(sql).fetch_one(read.database.read()).await?)
+}
+```
+
+`people.people` is a **tag**. It names something that the answer was made from. Clear it in every command that changes this, such as
+`AddPerson`:
+
+```rust
+tx.clear("people.people");
+```
+
+If the command is saved, the answer is gone on every copy of the program within one second. If it fails, nothing is cleared.
+
+- The endpoint is public, and the function does not get the caller, because everybody gets the same answer.
+- Each address with its fields has its own answer. Errors are not kept.
+- An answer without any tag is an error, because nobody could ever clear it.
+- Browsers may keep the answer too, but ask each time whether it is still right. The platform does this with an `ETag`.
+
+## Choose good tags
+
+A tag that is too wide clears too much, and one that is too narrow leaves old data. A list needs two kinds: one for each record that it
+shows, and one for the list itself, because a **new** record is not among those that it shows. `modules/search/src/tags.rs` is
+a full example. It compares a product before and after a write, and clears only what is different.
+
+The tags of the catalog, such as `channel(id)` and `ATTRIBUTES`, are in `catalog::api::tags`. If you read an
+[index](keep-an-index.md), its name is a tag that the platform clears when a rebuild is complete.
+
+## Anything else
+
+To keep something that is not the answer of an endpoint, use the cache itself. This keeps the number of people:
 
 ```rust
 use ecomminux_kernel::cache::Answer;
@@ -19,24 +59,19 @@ let body = read.database.cached("people.count", || async {
 }).await?;
 ```
 
-**2. Clear the tag** in every command that changes the data, such as `AddPerson`:
-
-```rust
-tx.clear("people.people");
-```
-
-If the command is saved, the answer is gone on every copy of the program within one second. If it fails, nothing is cleared.
+The first text is the name of the answer. It must have everything that the answer depends on, such as the language, the channel and the
+filters. If the answer depends on what the caller may see, that belongs in the name too. Otherwise somebody gets the answer of
+somebody else.
 
 ## Rules
 
 - **Never keep a cart, stock, or a price for the checkout.** An answer can be one second old.
-- The name must have everything that the answer depends on, such as the language, the channel and the filters. If the
-  answer depends on what the caller may see, that belongs in the name too. Otherwise somebody gets the answer of somebody else.
 - Load all data inside the function. Data from before it may be older than the platform knows.
 - Tags are for the whole project, so begin them with your module: `people.person:12`.
 - Clear the tag in the command that changes what the answer is made from. If the answer is read from an
   [index](keep-an-index.md), that is the command that writes the index, not the one that edits the product.
-- An answer that changes with time alone, such as a price until midnight, cannot be kept yet.
+- No answer is given for longer than 10 minutes, even if nobody clears it. So an answer that changes with time alone, such as a price until
+  midnight, cannot be kept yet.
 
 ## For operators
 

@@ -18,16 +18,32 @@ use steps::{Guard, Written};
 
 /// One of the two places of an index. One is read, while the other one may be filled.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Slot(i16);
+pub struct Slot {
+    number: i16,
+    is_read: bool,
+}
 
 impl Slot {
     /// 0 or 1, for a column of the module's table.
     pub fn number(self) -> i16 {
-        self.0
+        self.number
     }
 
-    fn other(self) -> Self {
-        Self(1 - self.0)
+    /// False while the place is being filled. Then nothing that readers see changes, so a write needs to
+    /// clear no kept answers. When the place is complete, the platform clears the tag with the name of the
+    /// index.
+    pub fn is_read(self) -> bool {
+        self.is_read
+    }
+
+    fn read(number: i16) -> Self {
+        let is_read = true;
+        Self { number, is_read }
+    }
+
+    fn filled(number: i16) -> Self {
+        let is_read = false;
+        Self { number, is_read }
     }
 }
 
@@ -158,6 +174,6 @@ impl Database {
             .fetch_optional(self.read())
             .await?;
         let not_ready = CommandError::Temporary(Temporary::Unavailable);
-        slot.flatten().map(Slot).ok_or(not_ready)
+        slot.flatten().map(Slot::read).ok_or(not_ready)
     }
 }

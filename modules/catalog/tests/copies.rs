@@ -266,6 +266,11 @@ async fn an_image_in_two_products_has_the_same_copies(db: PgPool) {
             changes.contains(&"image_copies_made".to_owned()),
             "{changes:?}"
         );
+        // Kept pages show the image when it is saved, and the copies when they are ready.
+        let sql = "SELECT count(*) FROM kernel.cache_clear WHERE $1 = ANY (tags)";
+        let clears = sqlx::query_scalar(sql).bind(catalog::api::tags::images(product));
+        let clears: i64 = clears.fetch_one(&db).await.unwrap();
+        assert_eq!(clears, 2);
     }
 }
 

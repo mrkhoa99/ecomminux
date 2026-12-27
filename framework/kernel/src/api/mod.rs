@@ -6,6 +6,7 @@ mod input;
 mod load;
 mod output;
 mod page;
+mod shared;
 mod time;
 
 use std::pin::Pin;
@@ -24,6 +25,7 @@ pub use load::{Line, Lines, Load, LoadRequest, LoadResult, Loaded, Loading};
 #[doc(hidden)]
 pub use output::write as write_json;
 pub use page::{Page, PageRequest};
+pub use shared::SharedRead;
 pub use time::Time;
 
 use page::List;
@@ -81,6 +83,8 @@ pub struct Until {
 
 /// A request that the server has checked.
 pub struct Request {
+    /// With the version, the module and the names of the fields, such as `/v1/catalog/products/{id}`.
+    pub address: Arc<str>,
     pub database: Database,
     pub caller: Caller,
     pub input: Input,
@@ -91,9 +95,11 @@ pub struct Request {
 /// A good answer.
 pub struct Reply {
     /// JSON.
-    pub body: Vec<u8>,
+    pub body: Arc<[u8]>,
     /// An earlier copy of the request did the work.
     pub repeated: bool,
+    /// Everybody who asks the same gets this answer.
+    pub shared: bool,
 }
 
 /// What a read gets. The permission has already been checked.
@@ -121,8 +127,9 @@ impl Endpoint {
                 .execute_once(&request.caller, &key, &command)
                 .await?;
             Ok(Reply {
-                body: output::write(&answer.output)?,
+                body: output::write(&answer.output)?.into(),
                 repeated: answer.repeated,
+                shared: false,
             })
         };
         Self::new(method, address, C::ACCESS, Kind::Change, run)
@@ -296,7 +303,8 @@ async fn allowed<I: DeserializeOwned>(
 
 fn reply<T: Serialize>(output: &T) -> Result<Reply, CommandError> {
     Ok(Reply {
-        body: output::write(output)?,
+        body: output::write(output)?.into(),
         repeated: false,
+        shared: false,
     })
 }
