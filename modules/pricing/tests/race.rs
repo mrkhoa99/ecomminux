@@ -150,3 +150,39 @@ async fn files_and_staff_change_the_same_prices(db: PgPool) {
     assert_eq!(shop.number(sql).await, 30);
     no_deadlocks(&shop).await;
 }
+
+/// Large requests, so that they surely run at the same time, and in opposite orders.
+#[sqlx::test]
+async fn new_prices_in_opposite_orders(db: PgPool) {
+    let shop = Arc::new(shop(&db).await);
+    let skus: Vec<_> = (0..600).map(|n| format!("V{n}")).collect();
+    let skus: Vec<_> = skus.iter().map(String::as_str).collect();
+    let mut ids = Vec::new();
+    // An option has at most 200 values.
+    for skus in skus.chunks(200) {
+        ids.extend(shop.product(skus).await.1);
+    }
+    for _ in 0..10 {
+        let callers = (0..4).map(|caller| {
+            let (shop, mut ids) = (Arc::clone(&shop), ids.clone());
+            tokio::spawn(async move {
+                if caller % 2 == 0 {
+                    ids.reverse();
+                }
+                let prices = ids
+                    .iter()
+                    .map(|id| json!({"variant": id, "price": euro("1")}));
+                shop.set("1", json!(prices.collect::<Vec<_>>())).await.0
+            })
+        });
+        let mut answers = Vec::new();
+        for caller in callers.collect::<Vec<_>>() {
+            answers.push(caller.await.unwrap());
+        }
+        answers.sort_unstable();
+        assert_eq!(answers, [200, 409, 409, 409]);
+        let clear = sqlx::query("DELETE FROM pricing.base_price");
+        clear.execute(&db).await.unwrap();
+    }
+    no_deadlocks(&shop).await;
+}

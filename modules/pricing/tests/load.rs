@@ -4,6 +4,8 @@
 
 mod support;
 
+use ecomminux_kernel::api::{Load, LoadResult};
+use pricing::api::LoadBasePrices;
 use serde_json::{Value, json};
 use sqlx::postgres::PgPool;
 use support::{euro, mistake, mistakes, shop, yen};
@@ -130,4 +132,40 @@ async fn the_last_line_for_a_variant_counts(db: PgPool) {
     assert_eq!(results(&answers), ["added", "changed", "refused"]);
     assert_eq!(answers[2]["code"], "repeated_key");
     assert_eq!(shop.prices(&product).await, ["S 1 2.00 EUR"]);
+}
+
+/// A load passes over lines that are already right. If somebody else saves the same price at that moment, the line
+/// runs, and must not change anything either.
+#[sqlx::test]
+async fn a_line_that_is_right_changes_nothing(db: PgPool) {
+    let shop = shop(&db).await;
+    let (_, ids) = shop.product(&["S"]).await;
+    let line = json!({"sku": "S", "prices": {"eu": euro("5"), "jp": null}});
+    let run = async || shop.run::<LoadBasePrices>(line.clone()).await.unwrap();
+    assert_eq!(run().await.result, LoadResult::Added);
+    let version = "SELECT max(version) FROM pricing.base_price";
+    let before = shop.number(version).await;
+    assert_eq!(run().await.result, LoadResult::Unchanged);
+    assert_eq!(shop.number(version).await, before);
+    assert_eq!(shop.changes().await.len(), 1);
+
+    let id: i64 = ids[0].parse().unwrap();
+    let cases = [
+        (json!({"eu": euro("5")}), Some(id)),
+        (json!({"eu": euro("5.00"), "jp": null}), Some(id)),
+        (json!({"eu": euro("6")}), None),
+        (json!({"eu": null}), None),
+        (json!({"jp": yen("5")}), None),
+        // Has a mistake, so the command must run and name it.
+        (json!({"eu": euro("5"), "mars": null}), None),
+    ];
+    let lines = cases
+        .iter()
+        .map(|(prices, _)| json!({"sku": "s", "prices": prices}));
+    let lines: Vec<LoadBasePrices> = lines
+        .map(|line| serde_json::from_value(line).unwrap())
+        .collect();
+    let passed = LoadBasePrices::unchanged(&shop.database, &lines).await;
+    let expected: Vec<_> = cases.iter().map(|(_, id)| *id).collect();
+    assert_eq!(passed.unwrap(), expected);
 }

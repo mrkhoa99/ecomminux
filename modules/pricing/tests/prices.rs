@@ -288,3 +288,18 @@ async fn missing_prices_come_in_pages(db: PgPool) {
         .collect();
     assert_eq!(found, expected);
 }
+
+/// The list compares 5,000 variants at once.
+#[sqlx::test]
+async fn the_only_missing_prices_are_far_apart(db: PgPool) {
+    let shop = shop(&db).await;
+    let sql = "INSERT INTO catalog.product (name, description, state) VALUES ('Many', '', 'active');
+         INSERT INTO catalog.variant (id, product_id, sku, sku_key, delivery, archived, value_ids)
+         SELECT n, 1, 'V' || n, 'v' || n, 'shipped', false, ARRAY[n] FROM generate_series(1, 10002) n;
+         INSERT INTO pricing.base_price (variant_id, market_id, micros, currency)
+         SELECT n, 1, 5000000, 'EUR' FROM generate_series(1, 10002) n
+         WHERE n NOT IN (1, 5000, 5001, 10001, 10002)";
+    sqlx::raw_sql(sql).execute(&db).await.unwrap();
+    let missing = ["V1", "V5000", "V5001", "V10001", "V10002"];
+    assert_eq!(shop.missing("1").await, missing);
+}

@@ -26,6 +26,7 @@ The answer has the new versions in the same order: `{"prices": [{"variant": "11"
 | 422 `prices[0].variant`: `unknown`, `repeated` | |
 | 422 `prices[0].price`: `wrong_currency`, `negative`, `too_large` | |
 | 422 `market`: `unknown` | |
+| 422 `prices`: `invalid` | none, or more than 1,000 |
 
 ## Read the prices of a product
 
