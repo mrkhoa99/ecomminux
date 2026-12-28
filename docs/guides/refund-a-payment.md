@@ -59,7 +59,7 @@ It is `done` at once.
 
 ## Take money that is held
 
-Some providers only hold the money when the buyer orders. The payment is `approved`, and `held` is above zero. The shop takes all of it before the first [parcel](send-parcels.md). To take it earlier, or only a part, the key needs
+Some providers only hold the money when the buyer orders. The payment is `approved`, and `held` is above zero. The shop takes all of it before the first [parcel](send-parcels.md) or [download](sell-downloads.md). To take it earlier, or only a part, the key needs
 `payment.capture`:
 
 ```bash

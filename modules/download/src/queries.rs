@@ -1,0 +1,139 @@
+use std::collections::HashMap;
+
+use ecomminux_kernel::api::{Read, Time};
+use ecomminux_kernel::command::{CommandError, Database, Version};
+use ecomminux_kernel::file::File;
+use sales::api::{Order, State, order as sales_order, own_order as sales_own_order};
+use serde::{Deserialize, Serialize};
+
+use crate::store;
+
+#[derive(Deserialize)]
+pub(crate) struct OneVariant {
+    variant: i64,
+}
+
+#[derive(Deserialize)]
+pub(crate) struct OneOrder {
+    order: i64,
+}
+
+#[derive(Deserialize)]
+pub(crate) struct OwnOrder {
+    number: String,
+}
+
+#[derive(Serialize)]
+pub(crate) struct VariantFiles {
+    version: Version,
+    files: Vec<File>,
+    downloads: Option<i32>,
+    days: Option<i32>,
+}
+
+/// A file that belongs to an order. Its address comes only when a download is started.
+#[derive(Serialize)]
+struct FileInfo {
+    file: i64,
+    variant: i64,
+    /// As the buyer has ordered it.
+    sku: String,
+    product_name: String,
+    name: String,
+    #[serde(rename = "type")]
+    media_type: String,
+    size: i64,
+    /// How many downloads can still be started. `None` means no limit.
+    left: Option<u32>,
+    /// `None` means no limit.
+    ends_at: Option<Time>,
+    /// Of a download that can be continued without counting again.
+    open_until: Option<Time>,
+}
+
+#[derive(Serialize)]
+pub(crate) struct Files {
+    files: Vec<FileInfo>,
+}
+
+#[derive(Serialize)]
+pub(crate) struct FilesForStaff {
+    files: Vec<FileInfo>,
+    /// Also of files that were removed since, the oldest first.
+    started: Vec<Started>,
+}
+
+#[derive(Serialize)]
+struct Started {
+    file: i64,
+    at: Time,
+}
+
+pub(crate) async fn variant(read: Read<OneVariant>) -> Result<VariantFiles, CommandError> {
+    let id = read.input.variant;
+    let version = store::version(read.database.read(), id).await?;
+    let version = version.ok_or(CommandError::NotFound("files of the variant"))?;
+    let mut db = read.database.read().acquire().await?;
+    let files = store::files(&mut db, id).await?;
+    let limits = store::limits(&mut db, id).await?;
+    drop(db);
+    Ok(VariantFiles {
+        version,
+        files: read.database.files(&files).await?,
+        downloads: limits.and_then(|limits| limits.downloads),
+        days: limits.and_then(|limits| limits.days),
+    })
+}
+
+/// Empty unless the order is confirmed.
+async fn files(database: &Database, order: &Order) -> Result<Vec<FileInfo>, CommandError> {
+    if order.summary.state != State::Confirmed {
+        return Ok(Vec::new());
+    }
+    let mut db = database.read().acquire().await?;
+    let found = store::of_order(&mut db, order).await?;
+    drop(db);
+    let ids: Vec<_> = found.iter().map(|one| one.file).collect();
+    let known = database.files(&ids).await?.into_iter();
+    let mut known: HashMap<_, _> = known.map(|file| (file.id, file)).collect();
+    let infos = found.into_iter().filter_map(|one| {
+        let file = known.remove(&one.file)?;
+        let line = order
+            .lines
+            .iter()
+            .find(|line| line.variant == one.variant)?;
+        Some(FileInfo {
+            file: one.file,
+            variant: one.variant,
+            sku: line.sku.clone(),
+            product_name: line.name.clone(),
+            name: file.name,
+            media_type: file.media_type,
+            size: file.size,
+            left: one.left(),
+            ends_at: one.ends_at,
+            open_until: one.open_until,
+        })
+    });
+    Ok(infos.collect())
+}
+
+pub(crate) async fn order(read: Read<OneOrder>) -> Result<FilesForStaff, CommandError> {
+    let order = sales_order(&read.database, read.input.order).await?;
+    let started = store::starts(read.database.read(), order.summary.id).await?;
+    let started = started.into_iter().map(|one| Started {
+        file: one.file,
+        at: one.started_at,
+    });
+    Ok(FilesForStaff {
+        files: files(&read.database, &order).await?,
+        started: started.collect(),
+    })
+}
+
+pub(crate) async fn own_order(read: Read<OwnOrder>) -> Result<Files, CommandError> {
+    let order = sales_own_order(&read.database, &read.caller, &read.input.number).await?;
+    Ok(Files {
+        files: files(&read.database, &order).await?,
+    })
+}

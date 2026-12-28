@@ -528,6 +528,32 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "1aaf95b3e5c8f23aa320147307562d361db0ae0d51242340f558153b4eb2439b"
 
 [[package]]
+name = "download"
+version = "0.1.0"
+dependencies = [
+ "axum",
+ "cart",
+ "catalog",
+ "checkout",
+ "ecomminux-files",
+ "ecomminux-http",
+ "ecomminux-kernel",
+ "ecomminux-worker",
+ "inventory",
+ "payment",
+ "pricing",
+ "promotion",
+ "sales",
+ "serde",
+ "serde_json",
+ "shipping",
+ "sqlx",
+ "tax",
+ "tokio",
+ "tower",
+]
+
+[[package]]
 name = "ecomminux"
 version = "0.1.0"
 dependencies = [
@@ -535,6 +561,7 @@ dependencies = [
  "cart",
  "catalog",
  "checkout",
+ "download",
  "ecomminux-cli",
  "ecomminux-http",
  "ecomminux-kernel",
