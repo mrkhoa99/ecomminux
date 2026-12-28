@@ -91,7 +91,7 @@ impl Prepare for PlaceOrder {
 Endpoint::prepared::<PlaceOrder>(Method::Post, "/channels/{channel}/orders"),
 ```
 
-- `prepare` runs without a transaction and has 30 seconds. It must not change anything, because it can run twice.
+- `prepare` runs without a transaction and has 30 seconds. It can run twice, so it must be safe to repeat.
 - The permission is the one of the command. It is checked first.
 - A repeat gets the first answer, and is not prepared again.
 - Anything can change between `prepare` and the command, so the command must check what matters, under a lock.

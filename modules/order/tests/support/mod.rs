@@ -11,6 +11,8 @@ use std::time::Duration;
 
 use ecomminux_kernel::Module;
 use ecomminux_kernel::access::{AddApp, AddRole, CreateKey, GiveRole};
+use ecomminux_kernel::change::ReaderError;
+use ecomminux_worker::Worker;
 use order::Orders;
 use payment::Payments;
 use payment::api::SetMethods;
@@ -143,4 +145,58 @@ pub(crate) async fn place_while(
     sqlx::raw_sql(sql).execute(&mut *other).await.unwrap();
     other.commit().await.unwrap();
     order.await.unwrap()
+}
+
+/// Asks for the payment, as the page of the buyer does.
+pub(crate) async fn pay(shop: &Shop, guest: &str, number: &str) -> (u16, Value) {
+    let address = format!("order/orders/{number}/payment");
+    shop.send(guest, "POST", &address, json!({})).await
+}
+
+/// A worker reads the change log up to its end, as it does all the time in a shop.
+pub(crate) async fn follow(shop: &Shop) {
+    for follower in shop.registry.followers() {
+        let (name, kinds) = (follower.name(), follower.kinds());
+        let reader = shop.database.reader(name, kinds).await.unwrap();
+        let mut reader = reader.unwrap();
+        loop {
+            match reader.next(500).await {
+                Ok(batch) if batch.is_empty() => break,
+                Ok(batch) => follower.update(&mut reader, &batch).await.unwrap(),
+                Err(ReaderError::MustRebuild) => {
+                    reader.begin_rebuild().await.unwrap();
+                    follower.build(&shop.database).await.unwrap();
+                    reader.finish_rebuild().await.unwrap();
+                }
+                Err(error) => panic!("{error}"),
+            }
+        }
+    }
+}
+
+/// A worker does what is waiting, as if all pauses were over.
+pub(crate) async fn work(shop: &Shop) {
+    let now = "UPDATE kernel.job SET next_at = now();
+         UPDATE payment.payment SET busy_until = NULL WHERE busy_until IS NOT NULL";
+    sqlx::raw_sql(now).execute(&shop.db).await.unwrap();
+    let worker = Worker::new(shop.database.clone(), &shop.registry);
+    worker.run_waiting_jobs().await;
+}
+
+/// The state of an order with the reason, and what it holds: pieces and used codes.
+pub(crate) async fn state(shop: &Shop, id: i64) -> String {
+    let sql = format!(
+        "SELECT concat_ws(' ', state, cancel_reason,
+             (SELECT coalesce(sum(quantity), 0) FROM inventory.reservation WHERE order_id = p.id),
+             (SELECT count(*) FROM promotion.coupon_use WHERE order_id = p.id))
+         FROM \"order\".purchase p WHERE id = {id}"
+    );
+    shop.texts(&sql).await.remove(0)
+}
+
+/// The change log of orders, such as `1 confirmed`.
+pub(crate) async fn log(shop: &Shop) -> Vec<String> {
+    let sql = "SELECT concat_ws(' ', record_id, action) FROM kernel.change
+         WHERE kind = 'order.order' ORDER BY id";
+    shop.texts(sql).await
 }

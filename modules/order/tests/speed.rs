@@ -1,4 +1,4 @@
-//! Measures SC-003. Run it with `cargo test --release -p order --test speed -- --ignored --nocapture`.
+//! Measures SC-003 of placing and of finishing an order. Run it with `cargo test --release -p order --test speed -- --ignored --nocapture`.
 
 #![allow(clippy::unwrap_used, reason = "a failed unwrap is a failed test")]
 
@@ -6,9 +6,10 @@ mod support;
 
 use std::time::{Duration, Instant};
 
+use payment::api::settle;
 use serde_json::json;
 use sqlx::postgres::PgPool;
-use support::{ANNA, body, place, saved, shop};
+use support::{ANNA, body, pay, place, saved, shop, with};
 
 /// 20 lines with two discounts, in a shop with 100,000 products and a million old orders.
 #[sqlx::test]
@@ -37,7 +38,7 @@ async fn a_large_order(db: PgPool) {
     .unwrap();
     // PostgreSQL does this by itself after a while.
     sqlx::raw_sql("VACUUM ANALYZE").execute(&db).await.unwrap();
-    let mut times = Vec::new();
+    let (mut times, mut ends) = (Vec::new(), Vec::new());
     for round in 0..300 {
         for line in 0..20 {
             let variant = (round * 131 + line * 977) % 100_000 + 1;
@@ -47,13 +48,26 @@ async fn a_large_order(db: PgPool) {
         shop.choose(ANNA, "codes", json!({"codes": ["EARLY"]}))
             .await;
         let totals = shop.read(ANNA).await;
-        let body = body(totals["total"]["amount"].as_str().unwrap());
+        let token = if round % 2 == 0 { "approve" } else { "decline" };
+        let payment = json!({"payment": {"provider": "test", "token": token}});
+        let body = with(body(totals["total"]["amount"].as_str().unwrap()), payment);
         let begin = Instant::now();
         let (status, answer) = place(&shop, ANNA, body).await;
         times.push(begin.elapsed());
         assert_eq!(status, 200, "{answer}");
+        // The provider is not a part of the time.
+        settle(&shop.database, round + 1).await.unwrap();
+        let begin = Instant::now();
+        let (status, answer) = pay(&shop, ANNA, answer["number"].as_str().unwrap()).await;
+        ends.push(begin.elapsed());
+        assert_eq!(status, 200, "{answer}");
+        assert_ne!(answer["state"], "pending");
     }
-    assert_eq!(saved(&shop).await[2], 6000);
+    // The declined half holds nothing.
+    assert_eq!(saved(&shop).await[2], 3000);
+    ends.sort();
+    println!("finish: middle {:?}, 99% {:?}", ends[150], ends[297]);
+    assert!(ends[297] < Duration::from_millis(50), "SC-003 of finishing");
     times.sort();
     println!("order: middle {:?}, 99% {:?}", times[150], times[297]);
     assert!(times[297] < Duration::from_millis(150), "SC-003");

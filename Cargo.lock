@@ -1648,6 +1648,7 @@ dependencies = [
  "checkout",
  "ecomminux-http",
  "ecomminux-kernel",
+ "ecomminux-worker",
  "getrandom 0.4.4",
  "inventory",
  "payment",
