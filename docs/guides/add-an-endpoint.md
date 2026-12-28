@@ -106,6 +106,21 @@ Endpoint::command_without_retry_key::<MakeSecret>(Method::Post, "/secrets", "the
 
 If the client sends such a request twice, it is done twice.
 
+## Messages of a company
+
+A company that sends something by itself has its own form, and does not know our headers. Use this for it:
+
+```rust
+Endpoint::message("/notices/{provider}", take),
+
+async fn take(received: Received<OneProvider>) -> Result<(), CommandError> { /* ... */ }
+```
+
+- `received.message` has the headers and the exact bytes. There is no JSON, no retry key and no caller.
+- **Everybody can call it.** Check the signature before anything else.
+- The company can send the same again, so it must be safe to repeat. Save a [job](work-in-the-background.md), and do the work there.
+- The answer is an empty object. An error makes most companies send the message again.
+
 ## Change an endpoint
 
 Adding a field to the answer, or an `Option` to the input, is safe. Anything else can break clients. Then keep the old

@@ -250,6 +250,8 @@ enum Begun {
         state: State,
         /// With this question. It proves who has marked the payment.
         tries: i32,
+        /// How many notices have come before this question.
+        notices: i64,
     },
 }
 
@@ -291,6 +293,7 @@ impl Command for Begin {
             },
             state,
             tries: known.tries + 1,
+            notices: known.notices,
         })
     }
 }
@@ -311,6 +314,8 @@ async fn end_time(tx: &mut Tx, old: Payment) -> Result<Payment, CommandError> {
 struct SaveAnswer {
     payment: i64,
     tries: i32,
+    /// Before the question. A notice that has come later may know more than the answer.
+    notices: i64,
     /// `None` without an answer.
     answer: Option<Answer>,
 }
@@ -364,6 +369,7 @@ impl Command for SaveAnswer {
             return Ok(payment);
         }
         store::save_state(tx.db(), &new).await?;
+        store::end_notice(tx.db(), payment.id, self.notices).await?;
         if new.state != payment.state {
             let action = match new.state {
                 State::Approved => "approved",
@@ -448,14 +454,15 @@ async fn ask_provider(
 
 pub(crate) async fn settle(database: &Database, id: i64) -> Result<Payment, CommandError> {
     let begun = database.execute(&CALLER, &Begin { payment: id }).await?;
-    let (provider, ask, state, tries) = match begun {
+    let (provider, ask, state, tries, notices) = match begun {
         Begun::Nothing(payment) => return Ok(payment),
         Begun::Question {
             provider,
             ask,
             state,
             tries,
-        } => (provider, ask, state, tries),
+            notices,
+        } => (provider, ask, state, tries, notices),
     };
     let asked = tokio::time::timeout(WITHIN, ask_provider(database, &*provider, &ask, state));
     let asked = asked.await;
@@ -467,6 +474,7 @@ pub(crate) async fn settle(database: &Database, id: i64) -> Result<Payment, Comm
     let save = SaveAnswer {
         payment: id,
         tries,
+        notices,
         answer: answer.ok(),
     };
     database.execute(&CALLER, &save).await

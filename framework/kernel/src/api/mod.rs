@@ -4,6 +4,7 @@
 mod audit;
 mod input;
 mod load;
+mod message;
 mod output;
 mod page;
 mod shared;
@@ -22,6 +23,7 @@ pub(crate) use audit::kernel_endpoints;
 pub use input::Input;
 pub(crate) use load::LoadLimits;
 pub use load::{Line, Lines, Load, LoadRequest, LoadResult, Loaded, Loading};
+pub use message::{Message, Received};
 #[doc(hidden)]
 pub use output::write as write_json;
 pub use page::{Page, PageRequest};
@@ -71,6 +73,8 @@ pub enum Kind {
     ChangeOnce(&'static str),
     /// Gets a file with one input on each line. It is safe to repeat without a retry key.
     Load,
+    /// Gets a message of a company in its own form. There is no caller and no retry key.
+    Message,
 }
 
 /// The last version that has an endpoint.
@@ -90,6 +94,8 @@ pub struct Request {
     pub input: Input,
     /// Only for [`Kind::Change`].
     pub retry_key: Option<RetryKey>,
+    /// Only for [`Kind::Message`].
+    pub message: Option<Message>,
 }
 
 /// A good answer.

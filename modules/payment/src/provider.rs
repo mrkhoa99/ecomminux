@@ -4,12 +4,14 @@ use std::fmt;
 use std::pin::Pin;
 use std::sync::Arc;
 
+use ecomminux_kernel::api::Message;
 use ecomminux_kernel::command::{CommandError, Database};
 use ecomminux_kernel::hook::{AdjustPlace, Hook, Hooks};
 use ecomminux_kernel::money::Amount;
 use serde::{Deserialize, Serialize};
 
 use crate::later::{Later, OFFLINE};
+use crate::notice::Notice;
 use crate::test_provider::TestProvider;
 
 /// Is private, so that [`add_provider`] is the only way in.
@@ -115,6 +117,14 @@ pub trait Provider: Send + Sync {
     /// What became of the payment with this [`key`](Ask::key). `None` only if the provider has never heard of it: then
     /// the shop sends it again.
     fn find<'a>(&'a self, database: &'a Database, ask: &'a Ask) -> Answering<'a, Option<Answer>>;
+
+    /// Reads a message that the company has sent to `/v1/payment/notices/{code}`. Check its
+    /// signature first, with the exact bytes, and in a time that does not depend on where it
+    /// differs. Then name the payments. What the message says about them does not count: the shop
+    /// calls [`find`](Self::find) a moment later. Do not ask anybody here.
+    fn notice(&self, _: &Message) -> Notice {
+        Notice::NotSupported
+    }
 }
 
 /// All providers of the project.

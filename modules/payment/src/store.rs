@@ -78,6 +78,7 @@ pub(crate) struct Known {
     pub(crate) key: String,
     pub(crate) token: Option<Token>,
     pub(crate) tries: i32,
+    pub(crate) notices: i64,
     pub(crate) is_busy: bool,
     /// A transfer that is still open, but its time is over.
     pub(crate) is_over: bool,
@@ -99,6 +100,7 @@ struct Row {
     reason: Option<Reason>,
     url: Option<String>,
     tries: i32,
+    notices: i64,
     is_busy: bool,
     is_over: bool,
     later: Option<Later>,
@@ -109,7 +111,7 @@ struct Row {
 }
 
 const COLUMNS: &str = "id, key::text AS key, purpose, market_id, provider, test, minor, currency, token, state, reference,
-    reason, url, tries, coalesce(busy_until > clock_timestamp(), false) AS is_busy,
+    reason, url, tries, notices, coalesce(busy_until > clock_timestamp(), false) AS is_busy,
     (state = 'waiting' AND coalesce(due_at <= clock_timestamp(), false)) AS is_over, later, instructions,
     (extract(epoch FROM due_at) * 1000000)::bigint AS due,
     (extract(epoch FROM created_at) * 1000000)::bigint AS created,
@@ -146,6 +148,7 @@ impl TryFrom<Row> for Known {
             key: row.key,
             token: row.token.map(Token::new),
             tries: row.tries,
+            notices: row.notices,
             is_busy: row.is_busy,
             is_over: row.is_over,
         })
@@ -288,6 +291,48 @@ pub(crate) async fn save_state(
     let row = row.bind(&payment.url).bind(payment.state.is_final());
     row.execute(db).await?;
     Ok(())
+}
+
+/// Counts a notice for each of these payments that is still open, and gives those that need a new
+/// job. If a notice waits already, its job is enough. After two days, this job was given up.
+pub(crate) async fn mark_noticed(
+    db: &mut PgConnection,
+    provider: &str,
+    keys: &[&str],
+    references: &[&str],
+) -> Result<Vec<i64>, CommandError> {
+    let sql = "WITH own AS (
+             SELECT id, coalesce(noticed_at < clock_timestamp() - interval '2 days', true) AS is_new FROM payment.payment
+             WHERE provider = $1 AND (key = ANY ($2::text[]::uuid[]) OR reference = ANY ($3))
+                 AND state NOT IN ('approved', 'declined') AND later IS NULL
+             ORDER BY id FOR UPDATE
+         ), marked AS (
+             UPDATE payment.payment p SET notices = p.notices + 1,
+                 noticed_at = CASE WHEN own.is_new THEN clock_timestamp() ELSE p.noticed_at END
+             FROM own WHERE p.id = own.id
+         )
+         SELECT id FROM own WHERE is_new ORDER BY id";
+    let rows = sqlx::query_scalar(sql).bind(provider).bind(keys);
+    Ok(rows.bind(references).fetch_all(db).await?)
+}
+
+/// The provider has answered. This is enough, unless there are more notices than before the question.
+pub(crate) async fn end_notice(
+    db: &mut PgConnection,
+    id: i64,
+    notices: i64,
+) -> Result<(), CommandError> {
+    let sql = "UPDATE payment.payment SET noticed_at = NULL
+         WHERE id = $1 AND notices = $2 AND noticed_at IS NOT NULL";
+    sqlx::query(sql).bind(id).bind(notices).execute(db).await?;
+    Ok(())
+}
+
+/// Does a notice wait for a question?
+pub(crate) async fn is_noticed(db: impl PgExecutor<'_>, id: i64) -> Result<bool, CommandError> {
+    let sql =
+        "SELECT EXISTS (SELECT FROM payment.payment WHERE id = $1 AND noticed_at IS NOT NULL)";
+    Ok(sqlx::query_scalar(sql).bind(id).fetch_one(db).await?)
 }
 
 pub(crate) async fn has_other(

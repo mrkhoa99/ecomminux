@@ -5,6 +5,7 @@ use ecomminux_kernel::command::{CommandError, Database, Tx};
 
 pub use crate::later::{Later, ReceivePayment, Received};
 pub use crate::methods::{NewMethod, SavedMethods, SetMethods};
+pub use crate::notice::{About, Notice};
 pub use crate::provider::{
     Answer, Answering, Ask, Provider, Providers, Reason, Token, add_provider, providers,
 };

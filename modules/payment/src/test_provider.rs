@@ -3,9 +3,12 @@
 use std::time::Duration;
 
 use ecomminux_kernel::access::{Access, Caller};
+use ecomminux_kernel::api::Message;
 use ecomminux_kernel::command::{Command, CommandError, Database, Temporary, Tx};
+use serde::Deserialize;
 
 use crate::api::EDIT;
+use crate::notice::{About, Notice};
 use crate::provider::{Answer, Answering, Ask, Provider, Reason};
 use crate::store;
 
@@ -15,6 +18,12 @@ const CALLER: Caller = Caller::system("test_provider");
 const NEVER: Duration = Duration::from_secs(60);
 
 pub(crate) struct TestProvider;
+
+/// Such as `{"reference": "test_..."}`.
+#[derive(Deserialize)]
+struct TestNotice {
+    reference: String,
+}
 
 /// Remembers a payment, as the computer of a real provider does.
 struct Remember<'a>(&'a Ask);
@@ -82,5 +91,13 @@ impl Provider for TestProvider {
             let is_known = store::is_known_test(database.read(), &ask.key).await?;
             Ok(is_known.then(|| answer(ask)))
         })
+    }
+
+    /// Without a signature, because it takes no money. A real provider must check one.
+    fn notice(&self, message: &Message) -> Notice {
+        match serde_json::from_slice(message.body()) {
+            Ok(TestNotice { reference }) => Notice::About(vec![About::Reference(reference)]),
+            Err(_) => Notice::NotGenuine,
+        }
     }
 }

@@ -1,4 +1,4 @@
-//! Measures SC-003. Run it with `cargo test --release -p payment --test speed -- --ignored --nocapture`.
+//! Measures SC-003 of payments and of notices. Run it with `cargo test --release -p payment --test speed -- --ignored --nocapture`.
 
 #![allow(clippy::unwrap_used, reason = "a failed unwrap is a failed test")]
 
@@ -6,6 +6,7 @@ mod support;
 
 use std::time::{Duration, Instant};
 
+use serde_json::json;
 use sqlx::postgres::PgPool;
 use support::{new, shop};
 
@@ -24,6 +25,7 @@ async fn the_time_of_the_shop(db: PgPool) {
     )
     .await;
     let (mut starts, mut times) = (Vec::new(), Vec::new());
+    let mut notices = Vec::new();
     for round in 0..1000 {
         let begin = Instant::now();
         let id = shop.buy(new(&format!("a/{round}"), "ok")).await.unwrap();
@@ -32,6 +34,24 @@ async fn the_time_of_the_shop(db: PgPool) {
         assert_eq!(shop.state(id).await, "approved");
         times.push(begin.elapsed());
     }
+    for round in 0..1000 {
+        let id = shop.buy(new(&format!("b/{round}"), "wait")).await.unwrap();
+        shop.settle(id).await;
+        let key = shop.key_of(id).await;
+        let body = match round % 2 {
+            0 => json!({"key": key}),
+            _ => json!({"reference": format!("b-{key}")}),
+        };
+        let begin = Instant::now();
+        assert_eq!(shop.notice(&body).await.0, 200);
+        notices.push(begin.elapsed());
+    }
+    notices.sort();
+    println!("notice: middle {:?}, 99% {:?}", notices[500], notices[990]);
+    assert!(
+        notices[990] < Duration::from_millis(25),
+        "SC-003 of notices"
+    );
     starts.sort();
     times.sort();
     println!("start: middle {:?}, 99% {:?}", starts[500], starts[990]);
