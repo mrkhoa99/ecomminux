@@ -10,6 +10,7 @@ publish.workspace = true
 [dependencies]
 getrandom.workspace = true
 humantime.workspace = true
+ring.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 sha2.workspace = true

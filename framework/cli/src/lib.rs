@@ -22,6 +22,7 @@ use ecomminux_http::Api;
 use ecomminux_kernel::access::{AddOwner, Caller};
 use ecomminux_kernel::cache::Cache;
 use ecomminux_kernel::command::{CommandError, Database, Problem};
+use ecomminux_kernel::encryption::new_key;
 use ecomminux_kernel::{Module, Registry, SetupError, Status, set_up};
 use ecomminux_worker::Worker;
 use sqlx::postgres::{PgConnectOptions, PgConnection};
@@ -90,6 +91,13 @@ fn printed(result: io::Result<()>) -> ExitCode {
 /// Reads the settings, sets up the modules and runs until the process is told to stop.
 pub fn run(modules: Vec<Box<dyn Module>>) -> ExitCode {
     let command = Cli::parse().command;
+    // Before the registry, because that refuses wrong keys, and this is how to get a right one.
+    if matches!(command, Command::NewKey) {
+        return match new_key() {
+            Ok(key) => printed(writeln!(io::stdout(), "{key}")),
+            Err(error) => fail(&error, 1),
+        };
+    }
     let registry = match Registry::new(modules) {
         Ok(registry) => registry,
         Err(error) => return fail(&error, MISTAKE),
@@ -101,6 +109,8 @@ pub fn run(modules: Vec<Box<dyn Module>>) -> ExitCode {
         Command::Files(command) => &command.common().database,
         Command::Jobs(command) => command.database(),
         Command::Indexes(command) => command.database(),
+        // Done above.
+        Command::NewKey => return ExitCode::SUCCESS,
         Command::Hooks => return printed(hooks::print(registry.hooks(), &mut io::stdout())),
         Command::Services => {
             return printed(services::print(registry.services(), &mut io::stdout()));
@@ -145,7 +155,7 @@ pub fn run(modules: Vec<Box<dyn Module>>) -> ExitCode {
                 runtime.block_on(look_after_indexes(command, registry, database))
             }
             // Done above, without a database.
-            Command::Hooks | Command::Services => Ok(()),
+            Command::Hooks | Command::Services | Command::NewKey => Ok(()),
         });
     match result {
         Ok(()) => ExitCode::SUCCESS,

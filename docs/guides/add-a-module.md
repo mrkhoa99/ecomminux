@@ -55,6 +55,7 @@ The table is `visits.visit`. Each module has its own PostgreSQL schema.
 - If your module needs another one, name it in `needs()`. It is then set up first. Otherwise the order of
   the list counts, also for [hooks](add-a-hook.md).
 - List the module's permissions in `permissions()`, see [Control access](control-access.md).
+- For values that staff can change, see [Add a setting](add-a-setting.md).
 - To add a rule to another module, use a [hook](add-a-hook.md).
 - Never edit a storage change after a release. Add `0002_...sql` instead.
 - Do not write `BEGIN`, `COMMIT` or `-- no-transaction` in a storage change.

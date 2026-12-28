@@ -32,6 +32,8 @@ pub(crate) enum Command {
     /// Look after the indexes of the modules
     #[command(subcommand)]
     Indexes(IndexesCommand),
+    /// Print a new key for ECOMMINUX_ENCRYPTION_KEYS. Needs no database
+    NewKey,
     /// Show every place where a module can join in, and what runs there. Needs no database
     Hooks,
     /// Show every service that a module can replace, and which module does. Needs no database

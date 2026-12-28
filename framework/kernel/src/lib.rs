@@ -6,6 +6,7 @@ pub mod audit;
 pub mod cache;
 pub mod change;
 pub mod command;
+pub mod encryption;
 pub mod file;
 pub mod hook;
 pub mod index;

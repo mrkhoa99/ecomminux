@@ -628,6 +628,7 @@ dependencies = [
  "search",
  "serde",
  "serde_json",
+ "setting",
  "shipping",
  "sqlx",
  "tax",
@@ -710,6 +711,7 @@ version = "0.1.0"
 dependencies = [
  "getrandom 0.4.4",
  "humantime",
+ "ring",
  "serde",
  "serde_json",
  "sha2",
@@ -2299,6 +2301,22 @@ dependencies = [
  "itoa",
  "ryu",
  "serde",
+]
+
+[[package]]
+name = "setting"
+version = "0.1.0"
+dependencies = [
+ "axum",
+ "ecomminux-http",
+ "ecomminux-kernel",
+ "serde",
+ "serde_json",
+ "sqlx",
+ "tokio",
+ "tower",
+ "tracing",
+ "tracing-subscriber",
 ]
 
 [[package]]

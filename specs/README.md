@@ -36,7 +36,7 @@ The folders are described in [Project structure](../docs/guides/project-structur
 | F10 | Dry run | A command reports its exact changes without saving them | F4 | planned |
 | F11 | [Hooks](009-hooks/spec.md) | A module adds a check or adjustment at a named place, in a clear order | F3 | done |
 | F12 | [Replaceable services](040-replaceable-services/spec.md) | A module replaces a named service, and two replacements stop the start | F1 | done |
-| F13 | Settings | A module declares a setting with a type and default, and staff can change it | F3, F6 | planned |
+| F13 | [Settings](057-settings/spec.md), in their own module `setting` | A module declares a setting with a type and default, and staff can change it | F3, F6 | done |
 | F14 | Scheduled jobs | A job runs on time, once, however many workers there are | F8 | planned |
 | F15 | [Tagged cache](029-tagged-cache/spec.md) | Clearing a tag removes every answer that used it, on every copy | F8 | done |
 | F16 | [Indexing engine](024-indexing-engine/spec.md) | An index follows the change log, and can be rebuilt while it is read | F4, F8 | done |
@@ -45,7 +45,7 @@ The folders are described in [Project structure](../docs/guides/project-structur
 | F19 | Staff sign-in | A staff member can sign in, sign out and reset a password | F6, F9 | planned |
 | F20 | Request limits | One caller that sends too much does not slow down the others | F9 | planned |
 | F21 | API description | A program can read which endpoints exist, and a client library is made from it | F9 | planned |
-| F22 | Send emails | Messages of the shop reach a customer through the mail server of the merchant | F8, F12 | planned |
+| F22 | Send emails | Messages of the shop reach a customer through the mail server of the merchant | F8, F12, F13 | planned |
 
 ## Stage 2: catalog and search
 
