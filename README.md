@@ -31,6 +31,8 @@ The tests also need an S3 server, see [Test with S3](docs/guides/store-files.md#
 - [Write a command](docs/guides/write-a-command.md)
 - [Add an endpoint](docs/guides/add-an-endpoint.md)
 - [Add a hook](docs/guides/add-a-hook.md)
+- [Add a setting](docs/guides/add-a-setting.md): a value that staff can change, or a password that nobody can read
+- [Encrypt a secret](docs/guides/encrypt-a-secret.md): set the key, and replace it
 - [Store files](docs/guides/store-files.md): accept images and documents, in a folder or in S3
 - [Add a delivery kind](docs/guides/add-a-delivery-kind.md): sell something that is not shipped
 - [Use attributes](docs/guides/use-attributes.md): fields that staff add, such as "material"

@@ -5,6 +5,7 @@ use sqlx::{Postgres, Transaction};
 
 use super::{Command, CommandError, Problems};
 use crate::access::Caller;
+use crate::encryption::Encryption;
 use crate::hook::Hooks;
 use crate::service::Services;
 
@@ -15,6 +16,7 @@ pub struct Tx {
     transaction: Transaction<'static, Postgres>,
     hooks: Arc<Hooks>,
     services: Arc<Services>,
+    encryption: Arc<Encryption>,
     job_kinds: Arc<[&'static str]>,
     /// A nested command or a place has failed, so nothing can be saved.
     failed: bool,
@@ -39,6 +41,7 @@ impl Tx {
         transaction: Transaction<'static, Postgres>,
         hooks: Arc<Hooks>,
         services: Arc<Services>,
+        encryption: Arc<Encryption>,
         job_kinds: Arc<[&'static str]>,
     ) -> Self {
         Self {
@@ -46,6 +49,7 @@ impl Tx {
             transaction,
             hooks,
             services,
+            encryption,
             job_kinds,
             failed: false,
             entries: Vec::new(),
@@ -73,6 +77,11 @@ impl Tx {
     /// The services of the project, for [`Service::get`](crate::service::Service::get).
     pub fn services(&self) -> &Services {
         &self.services
+    }
+
+    /// Encrypts what nobody may read in the database.
+    pub fn encryption(&self) -> &Encryption {
+        &self.encryption
     }
 
     /// The names of all kinds of jobs in the project.

@@ -15,11 +15,13 @@ use pricing::Pricing;
 use promotion::Promotions;
 use sales::Sales;
 use search::Search;
+use setting::Settings;
 use shipping::Shipping;
 use tax::Taxes;
 
 fn main() -> ExitCode {
     ecomminux_cli::run(vec![
+        Box::new(Settings),
         Box::new(Catalog),
         Box::new(Inventory),
         Box::new(Pricing),

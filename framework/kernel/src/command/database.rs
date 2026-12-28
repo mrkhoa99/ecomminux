@@ -11,6 +11,7 @@ use crate::access::{Caller, check};
 use crate::api::LoadLimits;
 use crate::audit::save_failure;
 use crate::cache::Cache;
+use crate::encryption::Encryption;
 use crate::hook::Hooks;
 use crate::index::IndexKind;
 use crate::job::JobKind;
@@ -37,6 +38,7 @@ pub struct Database {
     read: PgPool,
     hooks: Arc<Hooks>,
     services: Arc<Services>,
+    encryption: Arc<Encryption>,
     job_kinds: Arc<[&'static str]>,
     index_names: Arc<[&'static str]>,
     load_limits: LoadLimits,
@@ -57,6 +59,7 @@ impl Database {
                 .connect_lazy_with(read_only),
             hooks: registry.shared_hooks(),
             services: registry.shared_services(),
+            encryption: registry.shared_encryption(),
             job_kinds: registry.jobs().iter().map(JobKind::name).collect(),
             index_names: registry.indexes().iter().map(IndexKind::name).collect(),
             load_limits: LoadLimits::new(),
@@ -88,6 +91,11 @@ impl Database {
     /// The services of the project, for [`Service::get`](crate::service::Service::get).
     pub fn services(&self) -> &Services {
         &self.services
+    }
+
+    /// Encrypts what nobody may read in the database.
+    pub fn encryption(&self) -> &Encryption {
+        &self.encryption
     }
 
     /// The names of all kinds of jobs in the project.
@@ -194,6 +202,7 @@ impl Database {
             transaction,
             hooks,
             Arc::clone(&self.services),
+            Arc::clone(&self.encryption),
             Arc::clone(&self.job_kinds),
         );
         let change = async {

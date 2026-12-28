@@ -29,6 +29,7 @@ payment = { path = "modules/payment" }
 pricing = { path = "modules/pricing" }
 promotion = { path = "modules/promotion" }
 search = { path = "modules/search" }
+setting = { path = "modules/setting" }
 shipping = { path = "modules/shipping" }
 tax = { path = "modules/tax" }
 
@@ -51,6 +52,8 @@ moxcms = "0.8"
 object_store = { version = "0.14.2", default-features = false, features = ["aws-base", "reqwest", "ring"] }
 percent-encoding = "2"
 reqwest = { version = "0.13", default-features = false, features = ["rustls-no-provider", "stream"] }
+# Encrypts passwords in the database. It is the library that `rustls` already uses.
+ring = "0.17"
 rustls = { version = "0.23", default-features = false, features = ["ring"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"

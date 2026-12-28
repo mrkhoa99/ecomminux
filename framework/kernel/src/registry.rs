@@ -5,6 +5,7 @@ use crate::Module;
 use crate::access::KERNEL_PERMISSIONS;
 use crate::api::{Endpoint, kernel_endpoints};
 use crate::change::Follower;
+use crate::encryption::{Encryption, InvalidKeys, KEYS_VARIABLE};
 use crate::file::{Accept, LARGEST_FILE};
 use crate::hook::{Hooks, Place};
 use crate::index::IndexKind;
@@ -133,6 +134,8 @@ pub enum RegistryError {
         follower: &'static str,
         problem: &'static str,
     },
+    #[error("{InvalidKeys}")]
+    InvalidEncryptionKeys,
     #[error("module \"{module}\", index {index:?}: {problem}")]
     WrongIndex {
         module: &'static str,
@@ -150,6 +153,7 @@ pub struct Registry {
     modules: Vec<Box<dyn Module>>,
     hooks: Arc<Hooks>,
     services: Arc<Services>,
+    encryption: Arc<Encryption>,
     file_kinds: Vec<Accept>,
     jobs: Vec<JobKind>,
     followers: Vec<Follower>,
@@ -165,6 +169,7 @@ impl Registry {
         let modules = sort(modules)?;
         let hooks = Arc::new(collect_hooks(&modules)?);
         let services = Arc::new(collect_services(&modules)?);
+        let encryption = read_keys(&std::env::var(KEYS_VARIABLE).unwrap_or_default())?;
         let file_kinds = collect_file_kinds(&modules)?;
         let jobs = collect_jobs(&modules)?;
         let followers = collect_followers(&modules)?;
@@ -173,6 +178,7 @@ impl Registry {
             modules,
             hooks,
             services,
+            encryption,
             file_kinds,
             jobs,
             followers,
@@ -228,9 +234,26 @@ impl Registry {
         Arc::clone(&self.hooks)
     }
 
+    /// For tests: the keys, instead of those in the environment. Use it before
+    /// [`Database::new`](crate::command::Database::new).
+    pub fn with_encryption_keys(mut self, keys: &str) -> Result<Self, RegistryError> {
+        self.encryption = read_keys(keys)?;
+        Ok(self)
+    }
+
+    pub(crate) fn shared_encryption(&self) -> Arc<Encryption> {
+        Arc::clone(&self.encryption)
+    }
+
     pub(crate) fn shared_services(&self) -> Arc<Services> {
         Arc::clone(&self.services)
     }
+}
+
+fn read_keys(keys: &str) -> Result<Arc<Encryption>, RegistryError> {
+    let keys = Encryption::read(keys);
+    keys.map(Arc::new)
+        .map_err(|InvalidKeys| RegistryError::InvalidEncryptionKeys)
 }
 
 fn check_names(modules: &[Box<dyn Module>]) -> Result<(), RegistryError> {
