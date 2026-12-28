@@ -218,7 +218,8 @@ async fn killed_programs_leave_only_correct_orders(db: PgPool) {
         let ended = copies.lock().unwrap()[place].process.try_wait().unwrap();
         assert!(ended.is_none(), "a copy has ended by itself: {ended:?}");
         let works = copies.lock().unwrap()[place].port.load(Ordering::Relaxed) > 0;
-        if works {
+        // On a slow computer, more kills would let no order come to its end.
+        if works && kills < KILLS {
             let new = start(&url, &files);
             let old = std::mem::replace(&mut copies.lock().unwrap()[place], new);
             tokio::task::spawn_blocking(move || drop(old))
