@@ -1,0 +1,35 @@
+[package]
+name = "download"
+description = "Files that buyers download"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+catalog.workspace = true
+ecomminux-kernel.workspace = true
+payment.workspace = true
+sales.workspace = true
+serde.workspace = true
+sqlx.workspace = true
+
+[dev-dependencies]
+cart.workspace = true
+checkout.workspace = true
+promotion.workspace = true
+serde_json.workspace = true
+axum.workspace = true
+ecomminux-files.workspace = true
+ecomminux-http.workspace = true
+ecomminux-worker.workspace = true
+inventory.workspace = true
+pricing.workspace = true
+shipping.workspace = true
+tax.workspace = true
+tokio = { workspace = true, features = ["macros", "rt-multi-thread", "sync", "time"] }
+tower.workspace = true
+
+[lints]
+workspace = true

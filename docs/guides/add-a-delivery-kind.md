@@ -1,6 +1,7 @@
 # Add a delivery kind
 
 Each variant of a product has a **delivery kind**, which says how the buyer gets it. `shipped` and `virtual` are built in.
+The module `download` adds `download`, see [Sell downloads](sell-downloads.md).
 This guide adds "gift card" to the default project, without a change to the catalog. You need Rust 1.94 or newer.
 
 **1. Write the module** in `shop/src/gift_cards.rs`:
