@@ -539,6 +539,7 @@ dependencies = [
  "ecomminux-http",
  "ecomminux-kernel",
  "ecomminux-worker",
+ "fulfilment",
  "inventory",
  "payment",
  "pricing",
@@ -766,6 +767,31 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "afa489199eaffb1211795df1c6236ce1ad0d41a6fa45250add73e3b02420f06e"
 dependencies = [
  "percent-encoding",
+]
+
+[[package]]
+name = "fulfilment"
+version = "0.1.0"
+dependencies = [
+ "axum",
+ "cart",
+ "catalog",
+ "checkout",
+ "ecomminux-http",
+ "ecomminux-kernel",
+ "ecomminux-worker",
+ "inventory",
+ "payment",
+ "pricing",
+ "promotion",
+ "sales",
+ "serde",
+ "serde_json",
+ "shipping",
+ "sqlx",
+ "tax",
+ "tokio",
+ "tower",
 ]
 
 [[package]]

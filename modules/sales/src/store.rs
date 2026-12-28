@@ -307,6 +307,18 @@ pub(crate) async fn open(db: &PgPool, after: i64) -> Result<Vec<i64>, CommandErr
     Ok(sqlx::query_scalar(sql).bind(after).fetch_all(db).await?)
 }
 
+/// Some confirmed orders, above the ID `after`.
+pub(crate) async fn confirmed(
+    db: &PgPool,
+    after: i64,
+    limit: i64,
+) -> Result<Vec<i64>, CommandError> {
+    let sql = r#"SELECT id FROM sales.purchase WHERE state = 'confirmed' AND id > $1
+         ORDER BY id LIMIT $2"#;
+    let rows = sqlx::query_scalar(sql).bind(after).bind(limit);
+    Ok(rows.fetch_all(db).await?)
+}
+
 /// Some payments of pending orders, above the ID `after`.
 pub(crate) async fn pending(db: &PgPool, after: i64) -> Result<Vec<i64>, CommandError> {
     let sql = r#"SELECT payment_id FROM sales.purchase WHERE state = 'pending' AND payment_id > $1

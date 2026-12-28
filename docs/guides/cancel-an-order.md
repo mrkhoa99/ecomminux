@@ -6,7 +6,7 @@ This guide is for staff who cancel orders, and for people who build a storefront
 
 ## As staff
 
-**1. Look whether the parcel has left.** The shop does not know it yet. If it has left, wait until it is back.
+**1. Look whether somebody is packing it.** If a parcel has left, the shop refuses. Wait until it is back, and [mark it](send-parcels.md#a-parcel-comes-back).
 
 **2. Cancel.** The key needs `sales.cancel`:
 
@@ -79,9 +79,12 @@ A `confirmed` order gives a 409, because the parcel may be on its way. Show the 
 |---|---|
 | 409 `this order is cancelled already` | Somebody was faster. Nothing has changed |
 | 409 `this order is confirmed already, so ask the shop to cancel it` | Only staff can cancel it |
+| 422 `order` `parcel_away` | A parcel has left. [Mark it as back](send-parcels.md#a-parcel-comes-back) first |
 | 404 | There is no such order, or it belongs to another guest |
 
 ## For modules
+
+To refuse in some cases, add a [check](add-a-hook.md) at `sales::api::BEFORE_CANCEL`.
 
 Follow `sales.order` in the change log. `cancelled` can come after `confirmed`, and is always the last.
 

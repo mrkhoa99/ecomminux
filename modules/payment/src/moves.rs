@@ -6,7 +6,7 @@ use std::time::Duration;
 
 use ecomminux_kernel::access::{Access, Caller};
 use ecomminux_kernel::api::{Read, Time};
-use ecomminux_kernel::command::{Command, CommandError, Problems, Temporary, Tx};
+use ecomminux_kernel::command::{Command, CommandError, Database, Problems, Temporary, Tx};
 use ecomminux_kernel::job::{Job, Work};
 use ecomminux_kernel::money::Amount;
 use serde::{Deserialize, Serialize};
@@ -113,7 +113,7 @@ pub struct CapturePayment {
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(crate) struct Sums {
     pub(crate) held: i64,
-    taken: i64,
+    pub(crate) taken: i64,
     /// Without a result. The money may be gone.
     refunding: i64,
     refunded: i64,
@@ -470,12 +470,11 @@ impl Command for SaveAnswer {
 /// `find_move` comes first if the provider may know the move. One that it did know is never sent
 /// again.
 async fn ask_provider(
-    work: &Work,
+    database: &Database,
     provider: &dyn Provider,
     ask: &MoveAsk,
     state: MoveState,
 ) -> Result<MoveAnswer, CommandError> {
-    let database = work.database();
     if state != MoveState::New {
         if let Some(answer) = provider.find_move(database, ask).await? {
             return Ok(answer);
@@ -504,37 +503,47 @@ impl Job for FinishMove {
     const AT_ONCE: u32 = 16;
 
     async fn run(&self, work: &Work) -> Result<(), CommandError> {
-        let database = work.database();
-        let begun = database.execute(&CALLER, &Begin { id: self.id }).await?;
-        let Some(question) = begun else {
-            // Somebody else may crash with its question, so only a result ends the job.
-            let state = api::move_state(database, self.id).await?;
-            return match state.is_final() {
-                true => Ok(()),
-                false => Err(CommandError::Temporary(Temporary::Outside)),
-            };
-        };
-        let provider = &*question.provider;
-        let asked = ask_provider(work, provider, &question.ask, question.state);
-        let asked = tokio::time::timeout(WITHIN, asked).await;
-        let answer = asked.unwrap_or(Err(CommandError::Temporary(Temporary::TimeLimit)));
-        let answer = answer.inspect_err(|error| {
-            let provider = provider.code();
-            tracing::warn!(
-                id = self.id,
-                provider,
-                ?error,
-                "no result of a move of money yet"
-            );
-        });
-        let save = SaveAnswer {
-            id: self.id,
-            tries: question.tries,
-            answer: answer.ok(),
-        };
-        match database.execute(&CALLER, &save).await? {
-            true => Ok(()),
-            false => Err(CommandError::Temporary(Temporary::Outside)),
+        match ask_once(work.database(), self.id).await? {
+            Step::Finished => Ok(()),
+            Step::Open | Step::Busy => Err(CommandError::Temporary(Temporary::Outside)),
         }
     }
+}
+
+/// How far a move is after a question.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Step {
+    Finished,
+    Open,
+    /// Somebody else asks the provider at this moment, and may crash with its question.
+    Busy,
+}
+
+/// Asks the provider about a move. Never call it inside a transaction.
+pub(crate) async fn ask_once(database: &Database, id: i64) -> Result<Step, CommandError> {
+    let begun = database.execute(&CALLER, &Begin { id }).await?;
+    let Some(question) = begun else {
+        let state = api::move_state(database, id).await?;
+        return Ok(match state.is_final() {
+            true => Step::Finished,
+            false => Step::Busy,
+        });
+    };
+    let provider = &*question.provider;
+    let asked = ask_provider(database, provider, &question.ask, question.state);
+    let asked = tokio::time::timeout(WITHIN, asked).await;
+    let answer = asked.unwrap_or(Err(CommandError::Temporary(Temporary::TimeLimit)));
+    let answer = answer.inspect_err(|error| {
+        let provider = provider.code();
+        tracing::warn!(id, provider, ?error, "no result of a move of money yet");
+    });
+    let save = SaveAnswer {
+        id,
+        tries: question.tries,
+        answer: answer.ok(),
+    };
+    Ok(match database.execute(&CALLER, &save).await? {
+        true => Step::Finished,
+        false => Step::Open,
+    })
 }

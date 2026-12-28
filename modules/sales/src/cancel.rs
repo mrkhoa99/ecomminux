@@ -2,6 +2,7 @@
 
 use ecomminux_kernel::access::Access;
 use ecomminux_kernel::command::{Command, CommandError, Tx};
+use ecomminux_kernel::hook::CheckPlace;
 use inventory::api::ReleaseStock;
 use payment::api::MoneyBack;
 use promotion::api::GiveBackCoupons;
@@ -35,7 +36,20 @@ impl CancelReason {
     }
 }
 
-/// Cancels an order that is pending or confirmed. The shop does not know yet what was shipped, so staff look first.
+/// An order that staff or its buyer want to cancel.
+#[derive(Clone, Copy, Debug)]
+#[non_exhaustive]
+pub struct Cancelling {
+    pub order: i64,
+}
+
+/// Another module can refuse here, for example because a parcel has left. The order is locked.
+pub const BEFORE_CANCEL: CheckPlace<Cancelling> = CheckPlace::new(
+    "sales.before_cancel",
+    "Before staff or a buyer cancel an order",
+);
+
+/// Cancels an order that is pending or confirmed.
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct CancelOrder {
     pub order: i64,
@@ -81,6 +95,7 @@ async fn cancel(
     old: Locked,
     reason: CancelReason,
 ) -> Result<CancelledOrder, CommandError> {
+    BEFORE_CANCEL.run(tx, &Cancelling { order }).await?;
     let_go(tx, order).await?;
     let money = match old.payment {
         Some(payment) => payment::api::cancel(tx, payment).await?,

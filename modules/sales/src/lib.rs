@@ -14,6 +14,7 @@ mod unpaid;
 use ecomminux_kernel::access::{Access, Permission};
 use ecomminux_kernel::api::{Endpoint, Method};
 use ecomminux_kernel::change::Follower;
+use ecomminux_kernel::hook::Place;
 use ecomminux_kernel::job::JobKind;
 use ecomminux_kernel::{Migrator, Module};
 
@@ -36,6 +37,9 @@ impl Module for Sales {
     }
     fn permissions(&self) -> &'static [Permission] {
         &[api::VIEW, api::EDIT, api::CANCEL]
+    }
+    fn places(&self) -> Vec<Place> {
+        vec![cancel::BEFORE_CANCEL.into()]
     }
     fn endpoints(&self) -> Vec<Endpoint> {
         const ORDERS: &str = "/channels/{channel}/orders";
