@@ -159,7 +159,9 @@ async fn who_can_read(db: PgPool) {
         let who = Some(("Authorization", key.as_str()));
         shop.request(who, "GET", address, None, &Value::Null).await
     };
-    let (_, own) = read_own(&shop, BEN, &numbers[1]).await;
+    let (_, mut own) = read_own(&shop, BEN, &numbers[1]).await;
+    let to_pay = own.as_object_mut().unwrap().remove("to_pay");
+    assert_eq!(to_pay, Some(Value::Null), "only for the buyer");
     assert_eq!(staff("sales/orders/2").await, (200, own));
     assert_eq!(staff("sales/orders/9").await.0, 404);
     let (status, list) = staff("sales/orders?limit=2").await;

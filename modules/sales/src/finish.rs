@@ -12,6 +12,7 @@ use serde::{Deserialize, Serialize};
 use crate::api::ORDER;
 use crate::number;
 use crate::store::{self, State};
+use crate::unpaid::ToPay;
 
 const CALLER: Caller = Caller::system("finish_orders");
 
@@ -34,6 +35,8 @@ pub struct PaidOrder {
     pub reason: Option<Reason>,
     /// Where the buyer must confirm the payment.
     pub url: Option<String>,
+    /// How the buyer pays without a company.
+    pub to_pay: Option<ToPay>,
 }
 
 /// Finishes an order with what is known about its payment. It comes only from this file, and only after the caller was checked.
@@ -83,7 +86,7 @@ impl Command for FinishOrder {
         let payment = self.payment.as_ref();
         let result = payment.map(|payment| payment.state);
         let new = match (old, result) {
-            (State::Pending, Some(Paid::Approved)) => State::Confirmed,
+            (State::Pending, Some(result)) if result.lets_ship() => State::Confirmed,
             (State::Pending, Some(Paid::Declined)) => State::Cancelled,
             _ => old,
         };
@@ -104,6 +107,7 @@ impl Command for FinishOrder {
             state: new,
             reason: payment.and_then(|payment| payment.reason),
             url: payment.and_then(|payment| payment.url.clone()),
+            to_pay: payment.and_then(ToPay::of),
         })
     }
 }
@@ -117,7 +121,8 @@ impl Follow for FollowPayments {
     type Update = AddJobs;
 
     fn update(changes: &[Change]) -> AddJobs {
-        let is_result = |change: &&Change| matches!(&*change.action, "approved" | "declined");
+        let is_result =
+            |change: &&Change| matches!(&*change.action, "approved" | "declined" | "received");
         let payments = changes.iter().filter(is_result);
         AddJobs {
             payments: payments.map(|change| change.record_id).collect(),

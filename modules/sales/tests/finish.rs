@@ -40,7 +40,7 @@ async fn order(shop: &Shop, guest: &str, shirt: &str, provider: &str, token: &st
 }
 
 fn result(id: &str, number: &str, state: &str, reason: Value) -> (u16, Value) {
-    let answer = json!({"id": id, "number": number, "state": state, "reason": reason, "url": null});
+    let answer = json!({"id": id, "number": number, "state": state, "reason": reason, "url": null, "to_pay": null});
     (200, answer)
 }
 

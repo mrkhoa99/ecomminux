@@ -44,7 +44,7 @@ async fn the_token_says_what_the_test_provider_does(db: PgPool) {
         let expected = json!({
             "id": id, "purpose": null, "market": "1", "provider": "test", "test": true,
             "amount": money("12.00", "EUR"), "state": expected[0], "reference": reference,
-            "reason": expected[1], "url": null,
+            "reason": expected[1], "url": null, "later": null, "instructions": null, "until": null,
             "created_at": before["created_at"], "changed_at": answer["changed_at"],
         });
         assert_eq!(answer, expected);
@@ -284,7 +284,7 @@ async fn what_an_order_cannot_do(db: PgPool) {
         ),
         (
             NewPayment {
-                token: Token::new("4242424242424242"),
+                token: Some(Token::new("4242424242424242")),
                 ..base()
             },
             "token card_number",
@@ -318,7 +318,7 @@ async fn a_token_goes_after_the_result(db: PgPool) {
     let token = "SELECT token FROM payment.payment ORDER BY id DESC LIMIT 1";
     for (place, last) in ["ok", "no", "wait"].into_iter().enumerate() {
         let new = new(&format!("sales.order/{place}"), last);
-        assert_eq!(format!("{:?}", new.token), "Token(hidden)");
+        assert_eq!(format!("{:?}", new.token), "Some(Token(hidden))");
         assert!(!format!("{new:?}").contains(&format!("\"{last}\"")));
         let id = shop.buy(new).await.unwrap();
         assert_eq!(shop.text(token).await.as_deref(), Some(last));

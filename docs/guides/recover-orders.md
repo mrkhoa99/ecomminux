@@ -1,6 +1,7 @@
 # Recover stuck orders
 
-This guide is for operators and staff. An order is **stuck** if it is still `pending` one hour after it was placed.
+This guide is for operators and staff. An order is **stuck** if it is still `pending` one hour after it was placed, or one
+hour after the last day of its [bank transfer](pay-later.md).
 
 Most of them need nothing. The shop looks at each pending order after an hour, and then about every hour for 40 days. As soon as the provider gives a
 result, the order is confirmed or cancelled. This needs a program with the role `worker` or `all`.
@@ -38,6 +39,6 @@ To try all of them again: `ecomminux jobs retry --kind sales.watch` starts those
 
 ## Good to know
 
-- **The shop never cancels an order because it is old.** The buyer may have paid, and only the provider knows it.
+- **The shop never cancels an order with a card because it is old.** The buyer may have paid, and only the provider knows it. A bank transfer has a last day.
 - The goods of a pending order stay reserved.
 - Trying again is always safe. Nobody pays twice, and an order is finished only once.

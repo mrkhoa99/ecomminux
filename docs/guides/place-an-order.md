@@ -10,6 +10,8 @@ Send the same header `Visitor` as for the cart.
 **1. Get a token for the payment.** The page of the provider gives it, so card numbers never reach the shop. The test provider takes the text
 `approve`.
 
+For [cash on delivery or a bank transfer](pay-later.md), there is no token.
+
 **2. Order**, with the total that the guest has seen:
 
 ```bash
@@ -37,7 +39,7 @@ curl -X POST http://127.0.0.1:4000/v1/sales/my-orders/K7M-2QX-94T/payment \
 ```
 
 ```json
-{"id": "1", "number": "K7M-2QX-94T", "state": "confirmed", "reason": null, "url": null}
+{"id": "1", "number": "K7M-2QX-94T", "state": "confirmed", "reason": null, "url": null, "to_pay": null}
 ```
 
 | `state` | What to do |
@@ -45,7 +47,8 @@ curl -X POST http://127.0.0.1:4000/v1/sales/my-orders/K7M-2QX-94T/payment \
 | `confirmed` | Thank the guest |
 | `cancelled` | Say why, see `reason`. The goods are free again. The guest fills the cart and orders again |
 | `pending` with a `url` | Send the guest there to confirm the payment. Ask again when the guest is back |
-| `pending` without a `url` | Ask again after some seconds |
+| `pending` with `to_pay` | Show the bank account, the amount and the last day |
+| `pending` without both | Ask again after some seconds |
 
 Use a new key each time, because the same key gives the same answer. You can ask as often as you want: the guest never pays twice.
 

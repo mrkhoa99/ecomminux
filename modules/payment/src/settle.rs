@@ -11,7 +11,8 @@ use ecomminux_kernel::money::Amount;
 use serde::{Deserialize, Serialize};
 
 use crate::api::{EDIT, PAYMENT};
-use crate::provider::{Answer, Ask, Provider, Token, providers};
+use crate::later::Later;
+use crate::provider::{Answer, Ask, Provider, Reason, Token, providers};
 use crate::store::{self, Known, NewRow, Payment, State};
 
 const CALLER: Caller = Caller::system("payment");
@@ -24,6 +25,8 @@ const BUSY: Duration = Duration::from_secs(30);
 
 /// Who has started the payment usually finishes it before this.
 const JOB_AFTER: Duration = Duration::from_secs(60);
+
+const DAY: Duration = Duration::from_secs(24 * 60 * 60);
 
 const LONGEST_PURPOSE: usize = 200;
 const LONGEST_TOKEN: usize = 500;
@@ -38,9 +41,12 @@ pub struct NewPayment {
     pub market: i64,
     /// A provider that the market offers.
     pub provider: String,
-    pub token: Token,
+    /// Not needed if the money comes later.
+    pub token: Option<Token>,
     /// Above zero, in the currency of the market.
     pub amount: Amount,
+    /// Is everything brought to the door? Otherwise nobody can collect the money there.
+    pub is_shipped: bool,
 }
 
 /// Tries a payment without an order. It works only with a provider that takes no money. A worker asks the provider a moment later.
@@ -62,6 +68,10 @@ pub struct Trial {
 #[derive(Debug, Serialize, Deserialize)]
 pub(crate) struct FinishPayment {
     pub(crate) payment: i64,
+}
+
+pub(crate) fn is_reference(text: &str) -> bool {
+    (1..=LONGEST_REFERENCE).contains(&text.chars().count()) && !text.contains(char::is_control)
 }
 
 /// Real card numbers must never reach the shop. A client that sends one has a mistake.
@@ -111,19 +121,26 @@ async fn check_amount(
     Ok(())
 }
 
-/// Saves a payment, and the job that finishes it if nobody else does.
-async fn save_new(tx: &mut Tx, new: &NewRow<'_>, pause: Duration) -> Result<i64, CommandError> {
+/// Saves a payment, and the job that finishes it after this pause if nobody else does.
+async fn save_new(
+    tx: &mut Tx,
+    new: &NewRow<'_>,
+    pause: Option<Duration>,
+) -> Result<Payment, CommandError> {
     let added = store::add(tx.db(), new).await?;
     let id = added.ok_or(CommandError::Conflict(
         "there is a payment for this already",
     ))?;
     tx.record(PAYMENT, id, "created");
-    tx.add_job_after(&FinishPayment { payment: id }, pause)
-        .await?;
-    Ok(id)
+    if let Some(pause) = pause {
+        tx.add_job_after(&FinishPayment { payment: id }, pause)
+            .await?;
+    }
+    let saved = store::lock(tx.db(), id).await?;
+    Ok(saved.ok_or(CommandError::NotFound("payment"))?.payment)
 }
 
-pub(crate) async fn start(tx: &mut Tx, new: &NewPayment) -> Result<i64, CommandError> {
+pub(crate) async fn start(tx: &mut Tx, new: &NewPayment) -> Result<Payment, CommandError> {
     if !(1..=LONGEST_PURPOSE).contains(&new.purpose.chars().count()) {
         let text = "the purpose of a payment has 1 to 200 characters";
         return Err(CommandError::internal(text));
@@ -132,25 +149,52 @@ pub(crate) async fn start(tx: &mut Tx, new: &NewPayment) -> Result<i64, CommandE
     let known = providers(tx.hooks())?;
     let provider = known.find(&new.provider);
     let offered = store::market(tx.db(), new.market).await?;
-    let is_offered = offered.is_some_and(|(_, methods)| {
-        let mut methods = methods.iter();
-        methods.any(|(provider, _)| *provider == new.provider)
-    });
-    let provider = provider.filter(|_| is_offered);
+    let mut offered = offered.into_iter().flat_map(|(_, methods)| methods);
+    let method = offered.find(|method| method.provider == new.provider);
+    let provider = provider.filter(|_| method.is_some());
+    let later = provider.and_then(|provider| provider.later());
     let message = "This payment method is not offered";
     problems.check(provider.is_some(), "provider", "not_offered", message);
     check_amount(tx, new.market, new.amount, &mut problems).await?;
-    check_token(&new.token, &mut problems);
+    let is_possible = later != Some(Later::OnDelivery) || new.is_shipped;
+    let message = "Not everything here is brought to the door, so it cannot be paid there";
+    problems.check(is_possible, "provider", "not_shipped", message);
+    // A token that nobody needs is not saved.
+    let token = new.token.as_ref().filter(|_| later.is_none());
+    match token {
+        Some(token) => check_token(token, &mut problems),
+        None if provider.is_some() && later.is_none() => {
+            problems.add("token", "required", "This payment method needs a token");
+        }
+        None => {}
+    }
     problems.into_result()?;
+    let method = method.filter(|_| later.is_some());
+    let days = method.as_ref().and_then(|method| method.days);
+    // Nobody can be asked for cash. For a transfer, somebody has to look at the end of its time.
+    let pause = match later {
+        None => Some(JOB_AFTER),
+        Some(Later::OnDelivery) => None,
+        Some(Later::Transfer) => {
+            let days = days.and_then(|days| u32::try_from(days).ok());
+            let days = days.ok_or_else(|| CommandError::internal("a transfer without days"))?;
+            Some(DAY * days + JOB_AFTER)
+        }
+    };
     let row = NewRow {
         purpose: Some(&new.purpose),
         market: new.market,
         provider: &new.provider,
         test: provider.is_some_and(|provider| provider.is_test()),
         amount: new.amount,
-        token: &new.token,
+        token,
+        later,
+        instructions: method
+            .as_ref()
+            .and_then(|method| method.instructions.as_deref()),
+        days,
     };
-    save_new(tx, &row, JOB_AFTER).await
+    save_new(tx, &row, pause).await
 }
 
 impl Command for TryPayment {
@@ -181,10 +225,13 @@ impl Command for TryPayment {
             provider: &self.provider,
             test: true,
             amount: self.amount,
-            token: &self.token,
+            token: Some(&self.token),
+            later: None,
+            instructions: None,
+            days: None,
         };
-        let id = save_new(tx, &row, Duration::ZERO).await?;
-        Ok(Trial { id })
+        let payment = save_new(tx, &row, Some(Duration::ZERO)).await?;
+        Ok(Trial { id: payment.id })
     }
 }
 
@@ -216,6 +263,10 @@ impl Command for Begin {
         let found = store::lock(tx.db(), self.payment).await?;
         let known = found.ok_or(CommandError::NotFound("payment"))?;
         let state = known.payment.state;
+        if known.is_over {
+            return end_time(tx, known.payment).await.map(Begun::Nothing);
+        }
+        // A payment that comes later has none.
         let Some(token) = known.token.filter(|_| !known.is_busy) else {
             return Ok(Begun::Nothing(known.payment));
         };
@@ -242,6 +293,18 @@ impl Command for Begin {
             tries: known.tries + 1,
         })
     }
+}
+
+/// A transfer did not come in time. Staff need the same lock, so either they or this gives the result.
+async fn end_time(tx: &mut Tx, old: Payment) -> Result<Payment, CommandError> {
+    let new = Payment {
+        state: State::Declined,
+        reason: Some(Reason::NotPaid),
+        ..old
+    };
+    store::save_state(tx.db(), &new).await?;
+    tx.record(PAYMENT, new.id, "declined");
+    Ok(new)
 }
 
 /// Saves what the provider has said.
@@ -305,7 +368,7 @@ impl Command for SaveAnswer {
             let action = match new.state {
                 State::Approved => "approved",
                 State::Declined => "declined",
-                State::New | State::Sent | State::Waiting => "waiting",
+                _ => "waiting",
             };
             tx.record(PAYMENT, payment.id, action);
         }
@@ -346,16 +409,13 @@ fn mistake(answer: &Answer, payment: &Payment) -> Option<&'static str> {
         Answer::Declined { reference, .. } => (reference.as_ref(), None, None),
         Answer::Waiting { reference, url } => (Some(reference), url.as_ref(), None),
     };
-    let is_reference = |text: &String| {
-        (1..=LONGEST_REFERENCE).contains(&text.chars().count()) && !text.contains(char::is_control)
-    };
     let is_url = |text: &String| {
         let is_plain = !text.contains(|c: char| c.is_control() || c.is_whitespace());
         text.starts_with("https://") && text.len() <= LONGEST_URL && is_plain
     };
     if amount.is_some_and(|amount| *amount != payment.amount) {
         Some("another amount")
-    } else if !reference.is_none_or(is_reference) {
+    } else if !reference.is_none_or(|text| is_reference(text)) {
         Some("a reference that is empty, too long or not plain text")
     } else if !url.is_none_or(is_url) {
         Some("an address for the buyer that is not https or too long")

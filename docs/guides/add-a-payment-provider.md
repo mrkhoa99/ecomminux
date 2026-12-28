@@ -80,6 +80,18 @@ ecomminux-kernel.workspace = true
 - **Never show a suspicion of fraud.** Use the reason `Declined` for it, because everything else helps the thief.
 - **Never write the token or the answer of the company to a log.**
 
+## Payments that come later
+
+If no company takes the money, such as for a check, add this to your `Provider`. Staff then mark it as received, see [Pay later](pay-later.md):
+
+```rust
+    fn later(&self) -> Option<Later> {
+        Some(Later::Transfer)
+    }
+```
+
+`Later::Transfer` waits for the money and has a last day. With `Later::OnDelivery`, the shop sends the goods first. Nobody calls `pay` and `find` then.
+
 ## Good to know
 
 - After 20 seconds, the shop stops waiting. It asks again later.

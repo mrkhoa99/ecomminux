@@ -9,7 +9,7 @@ use sqlx::postgres::PgPool;
 use support::{WithBank, mistakes, shop_with};
 
 fn method(provider: &str, name: &str) -> Value {
-    json!({"provider": provider, "name": name})
+    json!({"provider": provider, "name": name, "instructions": null, "days": null})
 }
 
 #[sqlx::test]
@@ -20,6 +20,8 @@ async fn buyers_see_what_staff_have_chosen(db: PgPool) {
     assert_eq!(shop.get("/markets/1").await.0, 404);
     let known = json!({"providers": [
         {"provider": "test", "description": "Takes no money. For trying the shop", "test": true},
+        {"provider": "cash_on_delivery", "description": "The buyer pays at the door. Staff mark the money as received", "test": false},
+        {"provider": "bank_transfer", "description": "The buyer sends the money to a bank account. Staff mark it as received", "test": false},
         {"provider": "bank", "description": "A bank that fails on purpose", "test": false},
     ]});
     assert_eq!(shop.get("/providers").await, (200, known));
@@ -30,8 +32,8 @@ async fn buyers_see_what_staff_have_chosen(db: PgPool) {
     let expected = json!({"market": "1", "version": "1", "methods": methods});
     assert_eq!(shop.get("/markets/1").await, (200, expected));
     let offered = json!([
-        {"provider": "test", "name": "Test card", "test": true},
-        {"provider": "bank", "name": "Bank card", "test": false},
+        {"provider": "test", "name": "Test card", "test": true, "later": null},
+        {"provider": "bank", "name": "Bank card", "test": false, "later": null},
     ]);
     assert_eq!(shop.offered(1).await, offered);
     assert_eq!(shop.offered(2).await, json!([]));
@@ -123,7 +125,7 @@ async fn a_provider_that_is_gone(db: PgPool) {
     let offered = without.offered(1).await;
     assert_eq!(
         offered,
-        json!([{"provider": "test", "name": "Test", "test": true}])
+        json!([{"provider": "test", "name": "Test", "test": true, "later": null}])
     );
     let renamed =
         json!({"version": "1", "methods": [method("bank", "Card"), method("test", "Try")]});

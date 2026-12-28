@@ -3,6 +3,7 @@ use ecomminux_kernel::command::CommandError;
 use serde::Deserialize;
 
 use crate::store::{self, Order, OrderSummary};
+use crate::unpaid::{WithToPay, with_to_pay};
 use crate::{api, number};
 
 #[derive(Deserialize)]
@@ -11,11 +12,12 @@ pub(crate) struct OwnOrder {
 }
 
 /// The number is on parcels, so it alone opens nothing.
-pub(crate) async fn own_order(read: Read<OwnOrder>) -> Result<Order, CommandError> {
+pub(crate) async fn own_order(read: Read<OwnOrder>) -> Result<WithToPay, CommandError> {
     let number = number::read(&read.input.number);
     let owner = read.caller.to_string();
     let found = store::by_number(read.database.read(), &number, &owner).await?;
-    found.ok_or(CommandError::NotFound("order"))
+    let order = found.ok_or(CommandError::NotFound("order"))?;
+    with_to_pay(&read.database, order).await
 }
 
 #[derive(Deserialize)]

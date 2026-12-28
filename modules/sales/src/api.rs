@@ -8,6 +8,7 @@ pub use crate::finish::{FinishOrder, PaidOrder, PayOrder};
 pub use crate::place::{PaymentChoice, PlaceOrder, PlacedOrder, SaveOrder};
 pub use crate::recover::{RecoverNow, RecoverOrder};
 pub use crate::store::{Address, Order, OrderLine, OrderSummary, State};
+pub use crate::unpaid::ToPay;
 
 /// Is not needed for the own orders of a buyer.
 pub const VIEW: Permission = Permission::new("sales.view", "See orders, with names and addresses");

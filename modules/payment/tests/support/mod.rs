@@ -210,7 +210,7 @@ impl Command for Buy {
     type Output = i64;
 
     async fn run(&self, tx: &mut Tx) -> Result<i64, CommandError> {
-        let id = start(tx, &self.new).await?;
+        let id = start(tx, &self.new).await?.id;
         if self.fail {
             return Err(CommandError::Conflict("on purpose"));
         }
@@ -241,8 +241,9 @@ pub(crate) fn new(purpose: &str, token: &str) -> NewPayment {
         purpose: purpose.to_owned(),
         market: 1,
         provider: "bank".to_owned(),
-        token: Token::new(token),
+        token: Some(Token::new(token)),
         amount: euro(1200),
+        is_shipped: true,
     }
 }
 
@@ -278,7 +279,9 @@ pub(crate) async fn shop_with(
         bank,
         key: String::new(),
     };
-    shop.key = shop.app(&["payment.view", "payment.edit"]).await;
+    shop.key = shop
+        .app(&["payment.view", "payment.edit", "payment.receive"])
+        .await;
     let known = shop.number("SELECT count(*) FROM catalog.market").await;
     for (place, (code, currency, country)) in [("eu", "EUR", "FR"), ("jp", "JPY", "JP")]
         .into_iter()

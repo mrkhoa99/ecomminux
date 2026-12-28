@@ -4,6 +4,7 @@ use ecomminux_kernel::command::{CommandError, Version};
 use serde::{Deserialize, Serialize};
 
 use crate::api;
+use crate::later::Later;
 use crate::methods::NewMethod;
 use crate::provider::providers;
 use crate::store::{self, Payment};
@@ -23,6 +24,8 @@ struct OfferedMethod {
     provider: String,
     name: String,
     test: bool,
+    /// If there is a value, no token is needed.
+    later: Option<Later>,
 }
 
 /// What a buyer can choose.
@@ -33,12 +36,13 @@ pub(crate) async fn channel(read: Read<OneChannel>) -> Result<ChannelMethods, Co
     let all = providers(read.database.hooks())?;
     let methods = found.map(|(_, methods)| methods).unwrap_or_default();
     // The module of a provider can be gone.
-    let offered = methods.into_iter().filter_map(|(provider, name)| {
-        let test = all.find(&provider)?.is_test();
+    let offered = methods.into_iter().filter_map(|method| {
+        let provider = all.find(&method.provider)?;
         Some(OfferedMethod {
-            provider,
-            name,
-            test,
+            test: provider.is_test(),
+            later: provider.later(),
+            provider: method.provider,
+            name: method.name,
         })
     });
     let methods = offered.collect();
@@ -87,12 +91,10 @@ pub(crate) async fn market(read: Read<OneMarket>) -> Result<MarketMethods, Comma
     let market = read.input.market;
     let found = store::market(read.database.read(), market).await?;
     let (version, methods) = found.ok_or(CommandError::NotFound("payment methods"))?;
-    let methods = methods.into_iter();
-    let methods = methods.map(|(provider, name)| NewMethod { provider, name });
     Ok(MarketMethods {
         market,
         version,
-        methods: methods.collect(),
+        methods,
     })
 }
 
