@@ -11,6 +11,7 @@ publish.workspace = true
 cart.workspace = true
 catalog.workspace = true
 checkout.workspace = true
+customer.workspace = true
 download.workspace = true
 ecomminux-cli.workspace = true
 fulfilment.workspace = true

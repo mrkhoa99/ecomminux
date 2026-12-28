@@ -1,0 +1,144 @@
+use std::time::Duration;
+
+use ecomminux_kernel::access::{Access, Caller};
+use ecomminux_kernel::api::Time;
+use ecomminux_kernel::command::{Command, CommandError, Database, Prepare, Problems, Tx};
+use serde::{Deserialize, Serialize};
+
+use crate::register::read_email;
+use crate::{password, store};
+
+/// How long a customer stays signed in on a device.
+const KEEP: Duration = Duration::from_secs(90 * 24 * 60 * 60);
+
+/// The answer to a customer who is signed in now. It has a secret, so it cannot be read back, and no endpoint can save it.
+#[derive(Serialize)]
+pub(crate) struct SignedIn {
+    customer: i64,
+    session: String,
+    expires_at: Time,
+}
+
+/// Signs a customer in. The command must hold the lock of the account.
+pub(crate) async fn start(tx: &mut Tx, customer: i64) -> Result<SignedIn, CommandError> {
+    let session = tx.start_session(customer, KEEP).await?;
+    Ok(SignedIn {
+        customer,
+        session: session.reveal().to_owned(),
+        expires_at: Time(session.expires_at()),
+    })
+}
+
+/// Not `Debug`, because it has a password.
+#[derive(Deserialize)]
+pub(crate) struct SignIn {
+    email: String,
+    password: String,
+}
+
+/// Somebody has entered the password that belongs to this hash.
+pub(crate) struct StartSession {
+    account: i64,
+    hash: String,
+}
+
+struct CountWrong {
+    account: i64,
+}
+
+fn wrong() -> CommandError {
+    let mut problems = Problems::default();
+    let message = "The address or the password is wrong";
+    problems.add("password", "wrong", message);
+    CommandError::Invalid(problems)
+}
+
+fn blocked() -> CommandError {
+    let mut problems = Problems::default();
+    let message = "Too many wrong passwords. Wait 15 minutes, or choose a new password";
+    problems.add("password", "blocked", message);
+    CommandError::Invalid(problems)
+}
+
+impl Prepare for SignIn {
+    type Command = StartSession;
+
+    async fn prepare(
+        &self,
+        database: &Database,
+        caller: &Caller,
+    ) -> Result<StartSession, CommandError> {
+        // An address with a mistake has no account, so the answer is the same.
+        let email = read_email(&self.email, &mut Problems::default());
+        let found = store::by_email(database.read(), &email).await?;
+        if found.as_ref().is_some_and(|account| account.blocked) {
+            return Err(blocked());
+        }
+        let hash = found.as_ref().map(|account| account.password.clone());
+        let fits = password::fits(self.password.clone(), hash).await?;
+        let Some(account) = found else {
+            return Err(wrong());
+        };
+        if !fits {
+            // A command of its own, because one that fails saves nothing.
+            let count = CountWrong {
+                account: account.id,
+            };
+            return Err(match database.execute(caller, &count).await? {
+                true => wrong(),
+                false => blocked(),
+            });
+        }
+        Ok(StartSession {
+            account: account.id,
+            hash: account.password,
+        })
+    }
+}
+
+impl Command for CountWrong {
+    const NAME: &'static str = "customer.count_wrong_password";
+    const ACCESS: Access = Access::Public;
+    /// False if the account was blocked already.
+    type Output = bool;
+
+    async fn run(&self, tx: &mut Tx) -> Result<bool, CommandError> {
+        tx.nothing_to_record();
+        store::count_failure(tx.db(), self.account).await
+    }
+}
+
+impl Command for StartSession {
+    const NAME: &'static str = "customer.sign_in";
+    const ACCESS: Access = Access::Public;
+    type Output = SignedIn;
+
+    async fn run(&self, tx: &mut Tx) -> Result<SignedIn, CommandError> {
+        tx.nothing_to_record();
+        let account = store::lock(tx.db(), self.account).await?;
+        // Both can have changed while the password was checked.
+        if account.blocked {
+            return Err(blocked());
+        }
+        if account.password != self.hash {
+            return Err(wrong());
+        }
+        store::forget_failures(tx.db(), self.account).await?;
+        start(tx, self.account).await
+    }
+}
+
+/// Ends the session of the request. A guest has none, so nothing happens.
+#[derive(Deserialize)]
+pub(crate) struct SignOut {}
+
+impl Command for SignOut {
+    const NAME: &'static str = "customer.sign_out";
+    const ACCESS: Access = Access::Public;
+    type Output = ();
+
+    async fn run(&self, tx: &mut Tx) -> Result<(), CommandError> {
+        tx.nothing_to_record();
+        tx.end_session().await
+    }
+}

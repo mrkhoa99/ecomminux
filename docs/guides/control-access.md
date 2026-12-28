@@ -1,6 +1,6 @@
 # Control access
 
-Each request has a **caller**: a staff member, an app, an AI agent, a visitor, or the platform itself. Each
+Each request has a **caller**: a staff member, an app, an AI agent, a customer, a visitor, or the platform itself. Each
 command names the **permission** that it needs. The platform compares them before the command runs.
 
 This guide is for developers. The first part shows what to write in a module, and the second how a shop gives
@@ -50,6 +50,7 @@ let people = sqlx::query("SELECT ...").fetch_all(database.read()).await?;
 | App or agent | `database.caller_of(key).await?` |
 | Staff member | `Caller::staff(id)`. Only for sign-in code, the command line and tests |
 | The platform itself | `Caller::system("clean_up")`. It may do everything |
+| Customer | `database.caller_of(session).await?`, see [Sign in customers](sign-in-customers.md). Never has a permission |
 | Visitor | `Caller::visitor(id)`, with a random ID that is different for each visitor |
 
 Two errors are possible:

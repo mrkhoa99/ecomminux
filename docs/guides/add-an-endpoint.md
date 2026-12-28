@@ -104,7 +104,7 @@ The answer of a command is saved for a day, so that a repeat gets it again. If i
 Endpoint::command_without_retry_key::<MakeSecret>(Method::Post, "/secrets", "the answer is a secret"),
 ```
 
-If the client sends such a request twice, it is done twice.
+If the client sends such a request twice, it is done twice. `Endpoint::prepared_without_retry_key` does the same for a command that must be prepared.
 
 ## Messages of a company
 

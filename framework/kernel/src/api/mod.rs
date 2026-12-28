@@ -138,7 +138,7 @@ impl Endpoint {
     /// [`Command::ACCESS`] of the command that comes from it.
     pub fn prepared<P>(method: Method, address: &'static str) -> Self
     where
-        P: Prepare + DeserializeOwned + 'static,
+        P: Prepare + Serialize + DeserializeOwned + 'static,
         <P::Command as Command>::Output: Serialize + DeserializeOwned,
     {
         let run = |request: Request| async move {
@@ -169,6 +169,27 @@ impl Endpoint {
             reply(&output)
         };
         Self::new(method, address, C::ACCESS, Kind::ChangeOnce(reason), run)
+    }
+
+    /// Like [`prepared`](Self::prepared), for an answer that must not be saved. If a client sends it twice, it is done twice.
+    /// `reason` is for the next developer.
+    pub fn prepared_without_retry_key<P>(
+        method: Method,
+        address: &'static str,
+        reason: &'static str,
+    ) -> Self
+    where
+        P: Prepare + DeserializeOwned + 'static,
+        <P::Command as Command>::Output: Serialize,
+    {
+        let run = |request: Request| async move {
+            let input: P = request.input.read().map_err(CommandError::Invalid)?;
+            let database = request.database;
+            let output = database.prepare_and_execute(&request.caller, &input);
+            reply(&output.await?)
+        };
+        let kind = Kind::ChangeOnce(reason);
+        Self::new(method, address, P::Command::ACCESS, kind, run)
     }
 
     /// One record, or anything else that is not a list. `access` has no default on purpose, so a read

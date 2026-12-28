@@ -5,6 +5,7 @@ mod caller;
 mod check;
 mod key;
 mod manage;
+mod session;
 
 use crate::audit::READ_AUDIT;
 
@@ -15,6 +16,7 @@ pub use manage::{
     AddAgent, AddApp, AddOwner, AddRole, AddStaff, CancelKey, CreateKey, EditRole, GiveRole,
     RemoveRole, RenewAgent, SwitchOff, SwitchOn, TakeRole,
 };
+pub use session::Session;
 
 /// Create staff, apps, agents, roles and access keys.
 pub const MANAGE_ACCESS: Permission = Permission::new(

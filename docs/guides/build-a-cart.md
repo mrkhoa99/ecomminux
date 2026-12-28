@@ -51,6 +51,7 @@ All requests and errors are in the [contract](../../specs/039-cart-lines/contrac
 
 ## Good to know
 
+- **A customer who is signed in** sends a session instead of `Visitor`, and has the same cart on each device. See [Sign in customers](sign-in-customers.md).
 - **A website with its own server** sends the header `Visitor` of each guest, and no access key. With a key, the cart is the one of the app, and all guests would share it.
 - **A cart reserves nothing.** Two guests can have the last piece in their carts. The first order gets it.
 - Discounts, shipping, tax and the sum are in the [totals](show-totals.md).
