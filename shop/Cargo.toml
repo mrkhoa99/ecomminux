@@ -14,6 +14,7 @@ checkout.workspace = true
 customer.workspace = true
 download.workspace = true
 ecomminux-cli.workspace = true
+email.workspace = true
 fulfilment.workspace = true
 invoicing.workspace = true
 inventory.workspace = true

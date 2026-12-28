@@ -1,0 +1,65 @@
+# Send emails
+
+The shop sends messages, such as the link for a new password, through your mail server. Every company for emails gives you a server, a user and a password for
+this (SMTP).
+
+## Set it up
+
+You need a key with `setting.edit`, and `ECOMMINUX_ENCRYPTION_KEYS` for the password, see [Encrypt a secret](encrypt-a-secret.md).
+
+```bash
+set_it() {
+  curl -X PUT "http://127.0.0.1:4000/v1/setting/settings/$1" -H "Authorization: Bearer $KEY" \
+    -H "Idempotency-Key: $(uuidgen)" -H "Content-Type: application/json" -d "{\"value\": \"$2\"}"
+}
+set_it email.server smtp.example.com
+set_it email.user shop@example.com
+set_it email.sender shop@example.com
+set_it email.sender_name "My shop"
+set_it email.reset_link "https://example.com/password#{code}"
+
+curl -X PUT http://127.0.0.1:4000/v1/setting/secrets/email.password \
+  -H "Authorization: Bearer $KEY" -H "Content-Type: application/json" -d '{"value": "..."}'
+```
+
+| Encryption | `email.encryption` | `email.port` |
+|---|---|---|
+| The usual one | `starttls` (default) | 587 (default) |
+| From the beginning | `tls` | 465 |
+| Only for a server in your own network, such as Mailpit | `none` | often 25 or 1025 |
+
+With the first two, nothing is sent without encryption, and the certificate must be valid.
+
+The link is the page of your website where a customer chooses a new password, with `{code}` for the code. After a `#`, the code does not get into the log of your
+website. `email.reset_subject` and `email.reset_text` change the words. The text needs `{link}`.
+
+## Try it
+
+With a key that has `email.send_trial`:
+
+```bash
+curl -X POST http://127.0.0.1:4000/v1/email/trials -H "Authorization: Bearer $KEY" \
+  -H "Idempotency-Key: trial-1" -H "Content-Type: application/json" -d '{}'
+```
+
+An email goes to the address of the sender. If something is wrong, the answer says what, such as "The mail server refused the user name or the password (535)".
+Use a new `Idempotency-Key` for each try. Without a mail server, use [Mailpit](https://mailpit.axllent.org) on your computer.
+
+## Another market or channel
+
+Each setting can have another value there: add `"place": "catalog.channel:2"` or `"catalog.market:1"`. So a French website has a French text, its own sender and
+its own link. **If a channel has its own server, also set its user, password, port and encryption.** Otherwise the password of the shop goes to the other server.
+Try it with `{"channel": "2"}`.
+
+## If an email is not sent
+
+- The shop tries again for about 1.5 hours if the server does not answer, or refuses the password. So you can repair the settings meanwhile.
+- If the server refuses the address of the customer for good, it stops.
+- `ecomminux jobs list` shows what was given up, and the log says why. Neither has an address of a customer.
+
+## Good to know
+
+- **Whoever can change `email.reset_link` or `email.server` can take over accounts of customers.** Give `setting.edit` only to people whom you trust.
+- Emails are plain text.
+- The email does not have the name of the customer, because anybody can register an address that is not theirs with any name.
+- Ask your company for emails how to set SPF, DKIM and DMARC for your domain. Without them, many emails become spam.
