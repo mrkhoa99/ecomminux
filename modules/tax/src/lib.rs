@@ -4,6 +4,7 @@ pub mod api;
 mod calculate;
 mod commands;
 mod queries;
+mod record;
 mod store;
 mod taxes;
 

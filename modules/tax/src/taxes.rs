@@ -12,6 +12,7 @@ use ecomminux_kernel::service::Service;
 use serde::{Serialize, Serializer};
 
 use crate::calculate::{Part, STANDARD, Taxable, TaxableLine, Taxed, calculate};
+use crate::record::TaxRecord;
 use crate::store;
 
 /// How long a replacement may take. A buyer does not wait longer.
@@ -123,6 +124,9 @@ pub struct OrderTax {
     pub rates: Vec<RateTax>,
     #[serde(flatten)]
     pub sums: Sums,
+    /// The facts, for an order.
+    #[serde(skip)]
+    pub record: TaxRecord,
 }
 
 /// Without the sign, such as `5.5`.
@@ -159,7 +163,9 @@ pub(crate) async fn find(database: &Database, order: &Order) -> Result<OrderTax,
         );
         return Err(CommandError::internal("the tax is wrong"));
     }
-    add_up(&asked, &taxed).map_err(|_| too_large())
+    let is_own = CALCULATION.replacement(database.services())?.is_none();
+    let record = TaxRecord::new(&asked, &taxed, is_own);
+    add_up(&asked, &taxed, record).map_err(|_| too_large())
 }
 
 /// Checks the question, and finds the classes.
@@ -248,7 +254,11 @@ fn mistake(taxed: &Taxed, asked: &Taxable) -> Option<&'static str> {
     (!is_shipping).then_some("another value of the shipping")
 }
 
-fn add_up(asked: &Taxable, taxed: &Taxed) -> Result<OrderTax, MoneyError> {
+pub(crate) fn add_up(
+    asked: &Taxable,
+    taxed: &Taxed,
+    record: TaxRecord,
+) -> Result<OrderTax, MoneyError> {
     let sums = |parts: &[&Part]| sums(asked.currency, asked.prices_include_tax, parts);
     let mut lines = Vec::new();
     for (line, part) in asked.lines.iter().zip(&taxed.lines) {
@@ -276,6 +286,7 @@ fn add_up(asked: &Taxable, taxed: &Taxed) -> Result<OrderTax, MoneyError> {
         shipping,
         rates,
         sums: sums(&all)?,
+        record,
     })
 }
 

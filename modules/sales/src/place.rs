@@ -235,6 +235,9 @@ impl Command for SaveOrder {
         }
         let (id, number) = self.add(tx).await?;
         store::add_lines(tx.db(), id, &self.lines).await?;
+        let facts = self.totals.calculation.as_ref();
+        let facts = facts.ok_or_else(|| CommandError::internal("a total without its facts"))?;
+        store::add_calculation(tx.db(), id, facts).await?;
 
         let reserve = ReserveStock {
             order: id,

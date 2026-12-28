@@ -1,9 +1,11 @@
 //! What a buyer pays for a line, and why. No database and no clock here, so the same input always gives the same price.
 
+use std::borrow::Cow;
+
 use ecomminux_kernel::command::{CommandError, Problems};
 use ecomminux_kernel::hook::{AdjustPlace, Hooks};
 use ecomminux_kernel::money::{Amount, Currency, Rounding, UnitPrice};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 use crate::check::is_allowed;
 
@@ -47,7 +49,7 @@ impl Calculated {
     pub fn change(mut self, price: UnitPrice, reason: &'static str) -> Self {
         if price != self.price {
             self.price = price;
-            let code = reason;
+            let code = Cow::Borrowed(reason);
             self.reasons.push(Reason::Rule { code, price });
         }
         self
@@ -55,7 +57,7 @@ impl Calculated {
 }
 
 /// A step of the calculation, with the price after it.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 #[non_exhaustive]
 pub enum Reason {
@@ -71,7 +73,7 @@ pub enum Reason {
     },
     /// What another module has changed.
     Rule {
-        code: &'static str,
+        code: Cow<'static, str>,
         price: UnitPrice,
     },
 }

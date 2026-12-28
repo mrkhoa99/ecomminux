@@ -7,6 +7,7 @@ pub use crate::calculate::{Part, STANDARD, Taxable, TaxableLine, Taxed};
 pub use crate::commands::{
     ChangedClasses, NewTaxRate, SavedTax, SetProductTaxClass, SetTaxRates, SetTaxSettings,
 };
+pub use crate::record::TaxRecord;
 pub use crate::taxes::{
     Address, Answering, CALCULATION, LineTax, Order, OrderTax, OwnTax, RateTax, Sums,
     TaxCalculation, TaxLine,

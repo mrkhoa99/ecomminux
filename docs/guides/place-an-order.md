@@ -94,6 +94,7 @@ curl -H "Authorization: Bearer $KEY" http://127.0.0.1:4000/v1/sales/orders
 - If there is no result for an hour, staff can see the order, see [Recover stuck orders](recover-orders.md).
 - A finished order does not change here any more. Try a declined payment with the token `decline`.
 - An order keeps its names and prices, whatever happens to the products.
+- It also keeps the facts of its total, see [Explain what an order cost](explain-an-order.md).
 - Only the guest who has ordered can read an order by its number. The number alone opens nothing.
 
 ## For modules

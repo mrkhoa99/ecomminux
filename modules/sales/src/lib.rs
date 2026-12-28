@@ -1,6 +1,7 @@
 //! What buyers have ordered. Other modules use only [`api`].
 
 pub mod api;
+mod calculation;
 mod finish;
 mod number;
 mod place;
@@ -42,6 +43,11 @@ impl Module for Sales {
             Endpoint::prepared::<api::PayOrder>(Method::Post, "/my-orders/{number}/payment"),
             Endpoint::read("/my-orders/{number}", Access::Public, queries::own_order),
             Endpoint::read("/orders/{order}", view, queries::order),
+            Endpoint::read(
+                "/orders/{order}/calculation",
+                view,
+                calculation::calculation,
+            ),
             Endpoint::list("/orders", view, queries::list_orders),
             Endpoint::list("/stuck-orders", view, recover::list_stuck),
             Endpoint::prepared::<api::RecoverOrder>(Method::Post, "/orders/{order}/recover"),

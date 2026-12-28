@@ -104,11 +104,12 @@ The folders are described in [Project structure](../docs/guides/project-structur
 | O1 | [Place an order](045-place-order/spec.md) | Stock and a pending order are saved together | A3, I2, Y1 | done |
 | O2 | [Finish an order](046-finish-order/spec.md) | A payment result confirms the order or releases stock, once | O1 | done |
 | O3 | [Recover stuck orders](047-recover-orders/spec.md) | A crash at any point ends in a correct order | O2, F8 | done |
-| O4 | Calculation record | A past order can be calculated again with the same result | O2 | planned |
+| O4 | [Calculation record](048-calculation-record/spec.md) | A past order can be calculated again with the same result | O2 | done |
 | Y2 | Provider notices | Late, repeated and out-of-order notices are safe | O2, F9 | planned |
 | Y3 | Capture and refund | Staff can refund part of a payment, never more than was paid | Y1, O2 | planned |
 | O5 | Cancel an order | Cancelling returns stock and money correctly | Y3 | planned |
-| O6 | Fulfil an order | Staff can ship an order in several parcels | O2 | planned |
+| O6 | Fulfil an order, in its own module `fulfilment` | Staff can ship an order in several parcels | O2 | planned |
+| N1 | Invoices and credit notes, in their own module `invoicing` | An invoice never changes, and its numbers have no gaps | O4, Y3 | planned |
 | C8 | Downloadable products | A buyer can download a file after payment, within its limits | C1, F17, O2 | planned |
 
 O4 must be done before the first real order. An order saved without its inputs can never be replayed.

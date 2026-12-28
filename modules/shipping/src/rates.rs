@@ -11,6 +11,7 @@ use ecomminux_kernel::service::Service;
 use serde::Serialize;
 
 use crate::check::{Terms, is_code, postcode};
+use crate::record::ShippingRecord;
 use crate::store;
 
 /// How long a replacement may take. A buyer does not wait longer.
@@ -37,7 +38,7 @@ pub struct Goods {
 }
 
 /// What must be sent. Only goods that are shipped are in it.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 #[non_exhaustive]
 pub struct Parcel {
     pub market: i64,
@@ -49,9 +50,11 @@ pub struct Parcel {
     value: Amount,
 }
 
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[non_exhaustive]
 pub struct ParcelGoods {
+    /// The place in the question.
+    pub(crate) line: usize,
     pub variant: i64,
     pub quantity: u32,
     /// Of one piece. `None` if nobody has set the weight. It is never zero.
@@ -81,13 +84,21 @@ pub struct Rate {
     /// For buyers.
     pub name: String,
     pub price: Amount,
+    /// Only for the methods of the shop.
+    #[serde(skip)]
+    pub(crate) terms: Option<Terms>,
 }
 
 impl Rate {
     /// `code` is 1 to 40 lowercase letters, digits or underscores.
     pub fn new(code: impl Into<String>, name: impl Into<String>, price: Amount) -> Self {
         let (code, name) = (code.into(), name.into());
-        Self { code, name, price }
+        Self {
+            code,
+            name,
+            price,
+            terms: None,
+        }
     }
 }
 
@@ -144,7 +155,10 @@ impl ShippingRates for OwnRates {
             for method in store::active(database.read(), parcel.market).await? {
                 let (code, name) = (method.code, method.terms.name.clone());
                 match price(&method.terms, parcel) {
-                    Ok(price) => rates.methods.push(Rate::new(code, name, price)),
+                    Ok(price) => rates.methods.push(Rate {
+                        terms: Some(method.terms),
+                        ..Rate::new(code, name, price)
+                    }),
                     Err(reason) => rates.others.push(NotOffered::new(code, name, reason)),
                 }
             }
@@ -154,7 +168,7 @@ impl ShippingRates for OwnRates {
 }
 
 /// What a method costs, or why it does not fit.
-fn price(method: &Terms, parcel: &Parcel) -> Result<Amount, &'static str> {
+pub(crate) fn price(method: &Terms, parcel: &Parcel) -> Result<Amount, &'static str> {
     if !method.countries.is_empty() && !method.countries.contains(&parcel.address.country) {
         return Err("country");
     }
@@ -195,6 +209,17 @@ pub struct Offer {
     pub methods: Vec<Rate>,
     /// By code.
     pub others: Vec<NotOffered>,
+    /// `None` if nothing is shipped.
+    #[serde(skip)]
+    parcel: Option<Parcel>,
+}
+
+impl Offer {
+    /// The facts behind the price of one of the methods, for an order. Never for buyers.
+    pub fn record(&self, method: &str) -> Option<ShippingRecord> {
+        let rate = self.methods.iter().find(|rate| rate.code == method)?;
+        Some(ShippingRecord::new(self.parcel.as_ref()?, rate))
+    }
 }
 
 pub(crate) fn wrong(field: &str, code: &'static str, message: &str) -> CommandError {
@@ -220,6 +245,7 @@ pub(crate) async fn find(
             grams: Some(0),
             methods: Vec::new(),
             others: Vec::new(),
+            parcel: None,
         });
     }
     let service = RATES.get(database.services())?;
@@ -236,6 +262,10 @@ pub(crate) async fn find(
         mut methods,
         mut others,
     } = rates;
+    if RATES.replacement(database.services())?.is_some() {
+        // It may use a method of the shop with another price.
+        methods.iter_mut().for_each(|rate| rate.terms = None);
+    }
     methods.sort_by(|a, b| (a.price.minor(), &a.code).cmp(&(b.price.minor(), &b.code)));
     others.sort_by(|a, b| a.code.cmp(&b.code));
     let grams = |grams| u32::try_from(grams).unwrap_or(u32::MAX);
@@ -244,6 +274,7 @@ pub(crate) async fn find(
         grams: parcel.grams.map(grams),
         methods,
         others,
+        parcel: Some(parcel),
     })
 }
 
@@ -308,8 +339,10 @@ async fn pack(
     let shipped: Vec<_> = shipped.map(|variant| variant.id).collect();
     let weights: HashMap<_, _> = store::weights(db, &shipped).await?.into_iter().collect();
     let shipped: HashSet<_> = shipped.into_iter().collect();
-    let goods = goods.iter().filter(|line| shipped.contains(&line.variant));
-    let goods = goods.map(|line| ParcelGoods {
+    let goods = goods.iter().enumerate();
+    let goods = goods.filter(|(_, line)| shipped.contains(&line.variant));
+    let goods = goods.map(|(place, line)| ParcelGoods {
+        line: place,
         variant: line.variant,
         quantity: line.quantity,
         grams: weights.get(&line.variant).copied(),
@@ -320,6 +353,17 @@ async fn pack(
         let text = "a value is not in the currency of the market";
         return Err(CommandError::internal(text));
     }
+    let country = address.country.clone();
+    weigh(market, currency, Address { country, postcode }, goods)
+}
+
+/// Adds up the weight and the value.
+pub(crate) fn weigh(
+    market: i64,
+    currency: Currency,
+    address: Address,
+    goods: Vec<ParcelGoods>,
+) -> Result<Parcel, CommandError> {
     let value = Amount::sum(currency, goods.iter().map(|line| line.value));
     let value = value.map_err(|_| too_large())?;
     // Many lines with the highest weight and quantity do not fit. Too heavy is too heavy.
@@ -327,11 +371,10 @@ async fn pack(
         let line = u64::from(line.quantity) * u64::from(line.grams?);
         Some(sum.saturating_add(line))
     });
-    let country = address.country.clone();
     Ok(Parcel {
         market,
         currency,
-        address: Address { country, postcode },
+        address,
         goods,
         grams,
         value,

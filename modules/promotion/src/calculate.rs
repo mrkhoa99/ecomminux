@@ -3,10 +3,10 @@
 use std::collections::HashSet;
 
 use ecomminux_kernel::money::{Amount, Currency, MoneyError, Rate, Rounding, UnitPrice};
-use serde::Serialize;
+use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
 /// A line of the cart that has a price.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub(crate) struct Line {
     pub(crate) product: i64,
     /// Also those above.
@@ -18,15 +18,26 @@ pub(crate) struct Line {
 }
 
 /// What a promotion takes off. The order is the one in which they count.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub(crate) enum Kind {
     /// Of each `buy` + `free` pieces, `free` cost nothing.
     Pieces {
         buy: u32,
         free: u32,
     },
+    /// Saved in millionths, so 100,000 is 10%.
+    #[serde(serialize_with = "to_millionths", deserialize_with = "from_millionths")]
     Percent(Rate),
     Amount(Amount),
+}
+
+fn to_millionths<S: Serializer>(rate: &Rate, to: S) -> Result<S::Ok, S::Error> {
+    to.serialize_i64(rate.millionths())
+}
+
+fn from_millionths<'de, D: Deserializer<'de>>(from: D) -> Result<Rate, D::Error> {
+    i64::deserialize(from).map(Rate::from_millionths)
 }
 
 impl Kind {
@@ -40,7 +51,7 @@ impl Kind {
 }
 
 /// A promotion that is running.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub(crate) struct Running {
     pub(crate) id: i64,
     pub(crate) name: String,

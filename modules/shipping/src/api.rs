@@ -11,6 +11,7 @@ pub use crate::rates::{
     Address, Answering, Goods, NotOffered, Offer, OwnRates, Parcel, ParcelGoods, RATES, Rate,
     Rates, ShippingRates,
 };
+pub use crate::record::ShippingRecord;
 
 pub const VIEW: Permission = Permission::new(
     "shipping.view",

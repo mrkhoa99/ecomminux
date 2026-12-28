@@ -7,6 +7,7 @@ mod check;
 mod commands;
 mod coupons;
 mod queries;
+mod record;
 mod store;
 
 use ecomminux_kernel::access::{Access, Permission};
