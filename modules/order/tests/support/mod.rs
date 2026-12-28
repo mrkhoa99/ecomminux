@@ -89,12 +89,17 @@ pub(crate) async fn read_own(shop: &Shop, guest: &str, number: &str) -> (u16, Va
 
 /// The key of an app that may see orders.
 pub(crate) async fn viewer(shop: &Shop) -> String {
+    key(shop, &["order.view"]).await
+}
+
+/// The key of an app with these permissions. One for each shop.
+pub(crate) async fn key(shop: &Shop, permissions: &[&str]) -> String {
     let database = &shop.database;
     let name = "viewer".to_owned();
     let caller = database.execute(&TEST, &AddApp { name }).await.unwrap();
     let role = AddRole {
         name: "viewer".to_owned(),
-        permissions: vec!["order.view".to_owned()],
+        permissions: permissions.iter().map(|&one| one.to_owned()).collect(),
     };
     let role = database.execute(&TEST, &role).await.unwrap();
     let give = GiveRole { caller, role };
@@ -176,9 +181,19 @@ pub(crate) async fn follow(shop: &Shop) {
 
 /// A worker does what is waiting, as if all pauses were over.
 pub(crate) async fn work(shop: &Shop) {
-    let now = "UPDATE kernel.job SET next_at = now();
+    // Not the job that looks at old orders. It would hide mistakes of the others, see `look`.
+    let now = "UPDATE kernel.job SET next_at = CASE kind WHEN 'order.watch' THEN 'infinity' ELSE now() END;
          UPDATE payment.payment SET busy_until = NULL WHERE busy_until IS NOT NULL";
     sqlx::raw_sql(now).execute(&shop.db).await.unwrap();
+    let worker = Worker::new(shop.database.clone(), &shop.registry);
+    worker.run_waiting_jobs().await;
+}
+
+/// An hour later, with only the job that looks at old orders.
+pub(crate) async fn look(shop: &Shop) {
+    let later = "UPDATE kernel.job SET next_at = CASE kind WHEN 'order.watch' THEN now() ELSE 'infinity' END;
+         UPDATE payment.payment SET busy_until = NULL WHERE busy_until IS NOT NULL";
+    sqlx::raw_sql(later).execute(&shop.db).await.unwrap();
     let worker = Worker::new(shop.database.clone(), &shop.registry);
     worker.run_waiting_jobs().await;
 }

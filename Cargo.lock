@@ -531,18 +531,27 @@ checksum = "1aaf95b3e5c8f23aa320147307562d361db0ae0d51242340f558153b4eb2439b"
 name = "ecomminux"
 version = "0.1.0"
 dependencies = [
+ "axum",
  "cart",
  "catalog",
  "checkout",
  "ecomminux-cli",
+ "ecomminux-http",
+ "ecomminux-kernel",
+ "ecomminux-worker",
  "inventory",
  "order",
  "payment",
  "pricing",
  "promotion",
  "search",
+ "serde",
+ "serde_json",
  "shipping",
+ "sqlx",
  "tax",
+ "tokio",
+ "tower",
 ]
 
 [[package]]
@@ -1661,6 +1670,7 @@ dependencies = [
  "tax",
  "tokio",
  "tower",
+ "tracing",
 ]
 
 [[package]]

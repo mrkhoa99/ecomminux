@@ -54,12 +54,21 @@ impl Prepare for PayOrder {
         let number = number::read(&self.number);
         let found = store::payment_of(database.read(), &number, &caller.to_string()).await?;
         let (order, id) = found.ok_or(CommandError::NotFound("order"))?;
-        let payment = match id {
-            Some(id) => Some(settle(database, id).await?),
-            None => None,
-        };
-        Ok(FinishOrder { order, payment })
+        ask(database, order, id).await
     }
+}
+
+/// Asks the provider for this payment of an order. It takes up to 20 seconds, so never call it inside a transaction.
+pub(crate) async fn ask(
+    database: &Database,
+    order: i64,
+    payment: Option<i64>,
+) -> Result<FinishOrder, CommandError> {
+    let payment = match payment {
+        Some(id) => Some(settle(database, id).await?),
+        None => None,
+    };
+    Ok(FinishOrder { order, payment })
 }
 
 impl Command for FinishOrder {
