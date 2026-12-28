@@ -15,9 +15,12 @@ pub const ACCOUNT: &str = "customer.account";
 /// The kind in the change log for a group of customers.
 pub const GROUP: &str = "customer.customer_group";
 
+/// The kind in the change log for an address of a customer.
+pub const ADDRESS: &str = "customer.address";
+
 pub const VIEW: Permission = Permission::new(
     "customer.view",
-    "See customers, with their names and email addresses, and their groups",
+    "See customers, with their names, addresses and groups",
 );
 pub const EDIT: Permission = Permission::new(
     "customer.edit",

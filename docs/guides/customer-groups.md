@@ -39,7 +39,7 @@ curl -X PUT http://127.0.0.1:4000/v1/customer/group-members -H "Authorization: B
 
 - Before you delete a group, move its customers to another one.
 - The code never changes. The name is for staff, and customers do not see it.
-- `customer.view` shows the names and email addresses of all customers. Give it only to people who need it.
+- `customer.view` shows the names, email addresses and saved addresses of all customers. Give it only to people who need it.
 
 ## In a module
 

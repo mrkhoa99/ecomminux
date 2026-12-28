@@ -1,5 +1,6 @@
 //! Accounts of customers. Other modules use only [`api`].
 
+mod address;
 pub mod api;
 mod group;
 mod guest;
@@ -64,6 +65,11 @@ impl Module for Customers {
             ),
             Endpoint::read("/me", Access::Public, queries::me),
             Endpoint::list("/accounts", view, queries::list_customers),
+            Endpoint::read("/accounts/{id}/addresses", view, queries::addresses_of),
+            Endpoint::read("/addresses", Access::Public, queries::own_addresses),
+            Endpoint::command::<address::AddAddress>(Method::Post, "/addresses"),
+            Endpoint::command::<address::EditAddress>(Method::Put, "/addresses/{id}"),
+            Endpoint::command::<address::DeleteAddress>(Method::Delete, "/addresses/{id}"),
             Endpoint::list("/groups", view, queries::list_groups),
             Endpoint::command::<api::AddGroup>(Method::Post, "/groups"),
             Endpoint::command::<api::EditGroup>(Method::Put, "/groups/{id}"),
