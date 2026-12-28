@@ -11,6 +11,7 @@ use ecomminux_kernel::money::Amount;
 use serde::{Deserialize, Serialize};
 
 use crate::later::{Later, OFFLINE};
+use crate::moves::MoveKind;
 use crate::notice::Notice;
 use crate::test_provider::TestProvider;
 
@@ -73,6 +74,33 @@ pub enum Answer {
     },
 }
 
+/// What a provider gets to take money that it holds, or to give money back.
+#[derive(Clone, Debug)]
+#[non_exhaustive]
+pub struct MoveAsk {
+    /// The idempotency key: a UUID that is the same in every request for this move.
+    pub key: String,
+    pub kind: MoveKind,
+    pub amount: Amount,
+    /// The [`key`](Ask::key) of the payment.
+    pub payment_key: String,
+    /// The name of the payment at the provider.
+    pub payment_reference: String,
+    /// All of it, also if this move is only for a part.
+    pub payment_amount: Amount,
+}
+
+/// What a provider says about a move. Everything else is an error, and the shop asks again.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum MoveAnswer {
+    /// The provider has accepted it for certain. The bank of the buyer can still need some days.
+    Done { reference: String, amount: Amount },
+    /// The provider needs more time.
+    Waiting { reference: String },
+    /// It is certain that no money has moved, and that none will.
+    Refused,
+}
+
 /// Why a payment was declined. A buyer may see it, so a suspicion of fraud is only `Declined`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, sqlx::Type)]
 #[serde(rename_all = "snake_case")]
@@ -118,6 +146,33 @@ pub trait Provider: Send + Sync {
     /// the shop sends it again.
     fn find<'a>(&'a self, database: &'a Database, ask: &'a Ask) -> Answering<'a, Option<Answer>>;
 
+    /// Does [`Approved`](Answer::Approved) only mean that the money is held? Then staff take it later with
+    /// [`move_money`](Self::move_money). It is saved with each new payment.
+    fn holds_first(&self) -> bool {
+        false
+    }
+
+    /// Can it give money back? If not, refunds are refused at once.
+    fn can_refund(&self) -> bool {
+        false
+    }
+
+    /// Takes money that is held, or gives money back. The same [`key`](MoveAsk::key) must never move
+    /// money twice. Return an error if the result is not certain.
+    fn move_money<'a>(&'a self, _: &'a Database, _: &'a MoveAsk) -> Answering<'a, MoveAnswer> {
+        Box::pin(async { cannot_move() })
+    }
+
+    /// What became of the move with this [`key`](MoveAsk::key). `None` only if the provider has never
+    /// heard of it: then the shop sends it again.
+    fn find_move<'a>(
+        &'a self,
+        _: &'a Database,
+        _: &'a MoveAsk,
+    ) -> Answering<'a, Option<MoveAnswer>> {
+        Box::pin(async { cannot_move() })
+    }
+
     /// Reads a message that the company has sent to `/v1/payment/notices/{code}`. Check its
     /// signature first, with the exact bytes, and in a time that does not depend on where it
     /// differs. Then name the payments. What the message says about them does not count: the shop
@@ -125,6 +180,11 @@ pub trait Provider: Send + Sync {
     fn notice(&self, _: &Message) -> Notice {
         Notice::NotSupported
     }
+}
+
+fn cannot_move<T>() -> Result<T, CommandError> {
+    let text = "this payment provider can neither take held money nor refund";
+    Err(CommandError::internal(text))
 }
 
 /// All providers of the project.
@@ -169,9 +229,12 @@ pub fn add_provider(provider: Arc<dyn Provider>) -> Hook {
     })
 }
 
-/// The test provider, those for paying later, and those of other modules. `hooks` comes from a command or a read.
+/// The two test providers, those for paying later, and those of other modules. `hooks` comes from a command or a read.
 pub fn providers(hooks: &Hooks) -> Result<Providers, CommandError> {
-    let mut own: Vec<Arc<dyn Provider>> = vec![Arc::new(TestProvider)];
+    let mut own: Vec<Arc<dyn Provider>> = vec![
+        Arc::new(TestProvider { holds_first: false }),
+        Arc::new(TestProvider { holds_first: true }),
+    ];
     own.extend(OFFLINE.map(|one| Arc::new(one) as Arc<dyn Provider>));
     PROVIDERS.run(hooks, &(), Providers(own))
 }

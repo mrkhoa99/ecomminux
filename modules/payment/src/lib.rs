@@ -3,6 +3,7 @@
 pub mod api;
 mod later;
 mod methods;
+mod moves;
 mod notice;
 mod provider;
 mod queries;
@@ -27,7 +28,13 @@ impl Module for Payments {
         &["catalog"]
     }
     fn permissions(&self) -> &'static [Permission] {
-        &[api::VIEW, api::EDIT, api::RECEIVE]
+        &[
+            api::VIEW,
+            api::EDIT,
+            api::RECEIVE,
+            api::CAPTURE,
+            api::REFUND,
+        ]
     }
     fn places(&self) -> Vec<Place> {
         vec![provider::PROVIDERS.into()]
@@ -43,6 +50,9 @@ impl Module for Payments {
             Endpoint::command::<api::TryPayment>(Method::Post, "/trials"),
             Endpoint::read("/payments/{payment}", view, queries::payment),
             Endpoint::command::<api::ReceivePayment>(Method::Post, "/payments/{payment}/receive"),
+            Endpoint::command::<api::CapturePayment>(Method::Post, "/payments/{payment}/capture"),
+            Endpoint::command::<api::NewRefund>(Method::Post, "/payments/{payment}/refunds"),
+            Endpoint::read("/payments/{payment}/money", view, moves::money),
             Endpoint::list("/payments", view, queries::list_payments),
         ]
     }
@@ -50,6 +60,7 @@ impl Module for Payments {
         vec![
             JobKind::of::<settle::FinishPayment>(),
             JobKind::of::<notice::AskAgain>(),
+            JobKind::of::<moves::FinishMove>(),
         ]
     }
     fn migrations(&self) -> Option<Migrator> {

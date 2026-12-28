@@ -11,6 +11,7 @@ use sqlx::postgres::{PgConnection, PgExecutor};
 
 use crate::later::Later;
 use crate::methods::NewMethod;
+use crate::moves::{Move, MoveKind, MoveState};
 use crate::provider::{Ask, Reason, Token};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, sqlx::Type)]
@@ -82,6 +83,8 @@ pub(crate) struct Known {
     pub(crate) is_busy: bool,
     /// A transfer that is still open, but its time is over.
     pub(crate) is_over: bool,
+    /// The money must still be taken after it is approved.
+    pub(crate) holds_first: bool,
 }
 
 #[derive(sqlx::FromRow)]
@@ -103,6 +106,7 @@ struct Row {
     notices: i64,
     is_busy: bool,
     is_over: bool,
+    holds_first: bool,
     later: Option<Later>,
     instructions: Option<String>,
     due: Option<i64>,
@@ -112,7 +116,7 @@ struct Row {
 
 const COLUMNS: &str = "id, key::text AS key, purpose, market_id, provider, test, minor, currency, token, state, reference,
     reason, url, tries, notices, coalesce(busy_until > clock_timestamp(), false) AS is_busy,
-    (state = 'waiting' AND coalesce(due_at <= clock_timestamp(), false)) AS is_over, later, instructions,
+    (state = 'waiting' AND coalesce(due_at <= clock_timestamp(), false)) AS is_over, holds_first, later, instructions,
     (extract(epoch FROM due_at) * 1000000)::bigint AS due,
     (extract(epoch FROM created_at) * 1000000)::bigint AS created,
     (extract(epoch FROM changed_at) * 1000000)::bigint AS changed";
@@ -151,6 +155,7 @@ impl TryFrom<Row> for Known {
             notices: row.notices,
             is_busy: row.is_busy,
             is_over: row.is_over,
+            holds_first: row.holds_first,
         })
     }
 }
@@ -160,6 +165,7 @@ pub(crate) struct NewRow<'a> {
     pub(crate) market: i64,
     pub(crate) provider: &'a str,
     pub(crate) test: bool,
+    pub(crate) holds_first: bool,
     pub(crate) amount: Amount,
     /// `None` if the money comes later.
     pub(crate) token: Option<&'a Token>,
@@ -176,8 +182,8 @@ pub(crate) async fn add(
 ) -> Result<Option<i64>, CommandError> {
     let sql =
         "INSERT INTO payment.payment (purpose, market_id, provider, test, minor, currency, token, state, later,
-             instructions, due_at)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, clock_timestamp() + make_interval(hours => $11 * 24))
+             instructions, due_at, holds_first)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, clock_timestamp() + make_interval(hours => $11 * 24), $12)
          ON CONFLICT (purpose) WHERE state <> 'declined' DO NOTHING RETURNING id";
     let row = sqlx::query_scalar(sql).bind(new.purpose).bind(new.market);
     let row = row.bind(new.provider).bind(new.test);
@@ -190,6 +196,7 @@ pub(crate) async fn add(
     };
     let row = row.bind(new.token.map(Token::reveal)).bind(state);
     let row = row.bind(new.later).bind(new.instructions).bind(new.days);
+    let row = row.bind(new.holds_first);
     Ok(row.fetch_optional(db).await?)
 }
 
@@ -207,13 +214,17 @@ pub(crate) async fn payment(
     db: impl PgExecutor<'_>,
     id: i64,
 ) -> Result<Option<Payment>, CommandError> {
+    Ok(known(db, id).await?.map(|known| known.payment))
+}
+
+/// Without a lock.
+pub(crate) async fn known(db: impl PgExecutor<'_>, id: i64) -> Result<Option<Known>, CommandError> {
     let sql = format!("SELECT {COLUMNS} FROM payment.payment WHERE id = $1");
     let row: Option<Row> = sqlx::query_as(AssertSqlSafe(sql))
         .bind(id)
         .fetch_optional(db)
         .await?;
-    let known = row.map(Known::try_from).transpose()?;
-    Ok(known.map(|known| known.payment))
+    row.map(Known::try_from).transpose()
 }
 
 /// The newest first.
@@ -456,4 +467,177 @@ pub(crate) async fn is_known_test(
 ) -> Result<bool, CommandError> {
     let sql = "SELECT EXISTS (SELECT FROM payment.test_payment WHERE key = $1::uuid)";
     Ok(sqlx::query_scalar(sql).bind(key).fetch_one(db).await?)
+}
+
+/// A move with what only this module knows.
+#[derive(Debug)]
+pub(crate) struct KnownMove {
+    pub(crate) one: Move,
+    pub(crate) payment: i64,
+    pub(crate) key: String,
+    pub(crate) tries: i32,
+    pub(crate) is_busy: bool,
+}
+
+#[derive(sqlx::FromRow)]
+struct MoveRow {
+    id: i64,
+    key: String,
+    payment_id: i64,
+    kind: MoveKind,
+    minor: i64,
+    currency: String,
+    state: MoveState,
+    reference: Option<String>,
+    note: Option<String>,
+    tries: i32,
+    is_busy: bool,
+    created: i64,
+    changed: i64,
+}
+
+const MOVE_COLUMNS: &str = "m.id, m.key::text AS key, m.payment_id, m.kind, m.minor, p.currency, m.state, m.reference, m.note, m.tries,
+    coalesce(m.busy_until > clock_timestamp(), false) AS is_busy,
+    (extract(epoch FROM m.created_at) * 1000000)::bigint AS created,
+    (extract(epoch FROM m.changed_at) * 1000000)::bigint AS changed";
+
+impl TryFrom<MoveRow> for KnownMove {
+    type Error = CommandError;
+
+    fn try_from(row: MoveRow) -> Result<Self, CommandError> {
+        let currency = row.currency.parse();
+        let currency = currency.map_err(|_| CommandError::internal("an unknown currency"))?;
+        let time = |micros: i64| {
+            Time(SystemTime::UNIX_EPOCH + Duration::from_micros(micros.unsigned_abs()))
+        };
+        let one = Move {
+            id: row.id,
+            kind: row.kind,
+            amount: Amount::from_minor(row.minor, currency),
+            state: row.state,
+            reference: row.reference,
+            note: row.note,
+            created_at: time(row.created),
+            changed_at: time(row.changed),
+        };
+        Ok(Self {
+            one,
+            payment: row.payment_id,
+            key: row.key,
+            tries: row.tries,
+            is_busy: row.is_busy,
+        })
+    }
+}
+
+pub(crate) struct NewMove<'a> {
+    pub(crate) payment: i64,
+    pub(crate) kind: MoveKind,
+    pub(crate) amount: Amount,
+    pub(crate) state: MoveState,
+    pub(crate) reference: Option<&'a str>,
+    pub(crate) note: Option<&'a str>,
+}
+
+pub(crate) async fn add_move(
+    db: &mut PgConnection,
+    new: &NewMove<'_>,
+) -> Result<i64, CommandError> {
+    let sql = "INSERT INTO payment.move (payment_id, kind, minor, state, reference, note)
+         VALUES ($1, $2, $3, $4, $5, $6) RETURNING id";
+    let row = sqlx::query_scalar(sql).bind(new.payment).bind(new.kind);
+    let row = row.bind(new.amount.minor()).bind(new.state);
+    Ok(row.bind(new.reference).bind(new.note).fetch_one(db).await?)
+}
+
+/// All moves of a payment, the newest first.
+pub(crate) async fn moves(
+    db: impl PgExecutor<'_>,
+    payment: &Payment,
+) -> Result<Vec<Move>, CommandError> {
+    let sql = format!(
+        "SELECT {MOVE_COLUMNS} FROM payment.move m JOIN payment.payment p ON p.id = m.payment_id
+         WHERE m.payment_id = $1 ORDER BY m.id DESC"
+    );
+    let rows: Vec<MoveRow> = sqlx::query_as(AssertSqlSafe(sql))
+        .bind(payment.id)
+        .fetch_all(db)
+        .await?;
+    let known = rows.into_iter().map(KnownMove::try_from);
+    known.map(|known| Ok(known?.one)).collect()
+}
+
+/// Locks only the move. A result never makes the sum of the refunds larger.
+pub(crate) async fn lock_move(
+    db: &mut PgConnection,
+    id: i64,
+) -> Result<Option<KnownMove>, CommandError> {
+    let sql = format!(
+        "SELECT {MOVE_COLUMNS} FROM payment.move m JOIN payment.payment p ON p.id = m.payment_id
+         WHERE m.id = $1 FOR UPDATE OF m"
+    );
+    let row: Option<MoveRow> = sqlx::query_as(AssertSqlSafe(sql))
+        .bind(id)
+        .fetch_optional(db)
+        .await?;
+    row.map(KnownMove::try_from).transpose()
+}
+
+pub(crate) async fn move_state(
+    db: impl PgExecutor<'_>,
+    id: i64,
+) -> Result<Option<MoveState>, CommandError> {
+    let sql = "SELECT state FROM payment.move WHERE id = $1";
+    Ok(sqlx::query_scalar(sql).bind(id).fetch_optional(db).await?)
+}
+
+/// The provider will be asked now, and nobody else asks it for this time.
+pub(crate) async fn mark_move_sent(
+    db: &mut PgConnection,
+    id: i64,
+    busy: Duration,
+) -> Result<(), CommandError> {
+    let sql = "UPDATE payment.move SET state = CASE state WHEN 'new' THEN 'sent' ELSE state END, tries = tries + 1,
+             busy_until = clock_timestamp() + make_interval(secs => $2)
+         WHERE id = $1";
+    let row = sqlx::query(sql).bind(id).bind(busy.as_secs_f64());
+    row.execute(db).await?;
+    Ok(())
+}
+
+/// Only if nobody else has marked it meanwhile.
+pub(crate) async fn end_move_busy(
+    db: &mut PgConnection,
+    id: i64,
+    tries: i32,
+) -> Result<(), CommandError> {
+    let sql = "UPDATE payment.move SET busy_until = NULL WHERE id = $1 AND tries = $2";
+    sqlx::query(sql).bind(id).bind(tries).execute(db).await?;
+    Ok(())
+}
+
+/// Without a reference, the old one stays.
+pub(crate) async fn save_move(
+    db: &mut PgConnection,
+    id: i64,
+    state: MoveState,
+    reference: Option<&str>,
+) -> Result<(), CommandError> {
+    let sql = "UPDATE payment.move SET state = $2, reference = coalesce($3, reference), busy_until = NULL,
+             changed_at = clock_timestamp()
+         WHERE id = $1";
+    let row = sqlx::query(sql).bind(id).bind(state).bind(reference);
+    row.execute(db).await?;
+    Ok(())
+}
+
+/// Does another move of the same payment have this reference?
+pub(crate) async fn has_other_move(
+    db: &mut PgConnection,
+    known: &KnownMove,
+    reference: &str,
+) -> Result<bool, CommandError> {
+    let sql = "SELECT EXISTS (SELECT FROM payment.move WHERE payment_id = $1 AND reference = $2 AND id <> $3)";
+    let row = sqlx::query_scalar(sql).bind(known.payment).bind(reference);
+    Ok(row.bind(known.one.id).fetch_one(db).await?)
 }

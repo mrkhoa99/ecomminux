@@ -1,4 +1,4 @@
-//! Measures SC-003 of payments and of notices. Run it with `cargo test --release -p payment --test speed -- --ignored --nocapture`.
+//! Measures SC-003 of payments, notices and refunds. Run it with `cargo test --release -p payment --test speed -- --ignored --nocapture`.
 
 #![allow(clippy::unwrap_used, reason = "a failed unwrap is a failed test")]
 
@@ -51,6 +51,20 @@ async fn the_time_of_the_shop(db: PgPool) {
     assert!(
         notices[990] < Duration::from_millis(25),
         "SC-003 of notices"
+    );
+    let mut refunds = Vec::new();
+    for id in 1..=1000 {
+        // Every tenth old payment was declined.
+        let id = if id % 10 == 0 { id + 1001 } else { id };
+        let begin = Instant::now();
+        assert_eq!(shop.refund(id, "0.01").await.0, 200);
+        refunds.push(begin.elapsed());
+    }
+    refunds.sort();
+    println!("refund: middle {:?}, 99% {:?}", refunds[500], refunds[990]);
+    assert!(
+        refunds[990] < Duration::from_millis(25),
+        "SC-003 of refunds"
     );
     starts.sort();
     times.sort();

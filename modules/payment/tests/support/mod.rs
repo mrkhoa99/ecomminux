@@ -4,7 +4,7 @@
 #![allow(clippy::unwrap_used, reason = "a failed unwrap is a failed test")]
 
 use std::collections::{HashMap, VecDeque};
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 
 use axum::body::Body;
@@ -21,8 +21,8 @@ use ecomminux_kernel::{Module, Registry, Status, set_up};
 use ecomminux_worker::Worker;
 use payment::Payments;
 use payment::api::{
-    About, Answer, Answering, Ask, NewPayment, Notice, Payment, Provider, Reason, Token,
-    add_provider, settle, start,
+    About, Answer, Answering, Ask, MoveAnswer, MoveAsk, MoveKind, NewPayment, Notice, Payment,
+    Provider, Reason, Token, add_provider, settle, start,
 };
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
@@ -55,6 +55,12 @@ pub(crate) struct Bank {
     /// `pay` or `find`, for each request.
     pub(crate) requests: Mutex<Vec<&'static str>>,
     pub(crate) release: Semaphore,
+    /// Money that was taken or given back, by key.
+    moved: Mutex<HashMap<String, (MoveAsk, MoveAnswer)>>,
+    /// What it answers to the next new moves. Without one, it does them.
+    pub(crate) next: Mutex<VecDeque<MoveAnswer>>,
+    pub(crate) holds_first: AtomicBool,
+    pub(crate) can_refund: AtomicBool,
 }
 
 impl Bank {
@@ -64,6 +70,10 @@ impl Bank {
             faults: Mutex::default(),
             requests: Mutex::default(),
             release: Semaphore::new(0),
+            moved: Mutex::default(),
+            next: Mutex::default(),
+            holds_first: AtomicBool::new(false),
+            can_refund: AtomicBool::new(true),
         })
     }
 
@@ -94,6 +104,31 @@ impl Bank {
             .collect();
         paid.sort();
         paid
+    }
+
+    /// Another answer for every move of money that it knows.
+    pub(crate) fn change_moves(&self, change: impl Fn(&MoveAsk, &mut MoveAnswer)) {
+        for (ask, answer) in self.moved.lock().unwrap().values_mut() {
+            change(ask, answer);
+        }
+    }
+
+    /// It loses everything about moves of money.
+    pub(crate) fn forget_moves(&self) {
+        self.moved.lock().unwrap().clear();
+    }
+
+    /// What really has moved: the key of the payment, the kind and the amount.
+    pub(crate) fn moved(&self) -> Vec<(String, MoveKind, i64)> {
+        let moved = self.moved.lock().unwrap();
+        let done = moved
+            .values()
+            .filter(|(_, answer)| matches!(answer, MoveAnswer::Done { .. }));
+        let mut all: Vec<_> = done
+            .map(|(ask, _)| (ask.payment_key.clone(), ask.kind, ask.amount.minor()))
+            .collect();
+        all.sort_by_key(|(key, kind, minor)| (key.clone(), *kind == MoveKind::Refund, *minor));
+        all
     }
 
     /// The answer, or `None` for a new key.
@@ -191,6 +226,43 @@ impl Provider for Bank {
 
     fn find<'a>(&'a self, _: &'a Database, ask: &'a Ask) -> Answering<'a, Option<Answer>> {
         Box::pin(self.request("find", move || self.look(ask)))
+    }
+
+    fn holds_first(&self) -> bool {
+        self.holds_first.load(Ordering::Relaxed)
+    }
+
+    fn can_refund(&self) -> bool {
+        self.can_refund.load(Ordering::Relaxed)
+    }
+
+    fn move_money<'a>(&'a self, _: &'a Database, ask: &'a MoveAsk) -> Answering<'a, MoveAnswer> {
+        assert_eq!(ask.payment_reference, format!("b-{}", ask.payment_key));
+        assert!(ask.amount.minor() <= ask.payment_amount.minor());
+        Box::pin(self.request("move", move || {
+            let mut moved = self.moved.lock().unwrap();
+            let new = || {
+                let next = self.next.lock().unwrap().pop_front();
+                let reference = format!("m-{}", ask.key);
+                let done = MoveAnswer::Done {
+                    reference,
+                    amount: ask.amount,
+                };
+                (ask.clone(), next.unwrap_or(done))
+            };
+            moved.entry(ask.key.clone()).or_insert_with(new).1.clone()
+        }))
+    }
+
+    fn find_move<'a>(
+        &'a self,
+        _: &'a Database,
+        ask: &'a MoveAsk,
+    ) -> Answering<'a, Option<MoveAnswer>> {
+        Box::pin(self.request("find_move", move || {
+            let moved = self.moved.lock().unwrap();
+            moved.get(&ask.key).map(|(_, answer)| answer.clone())
+        }))
     }
 
     /// The signature is for the exact bytes. The body is such as `{"key": "..."}`, and can say anything else.
@@ -300,7 +372,13 @@ pub(crate) async fn shop_with(
         key: String::new(),
     };
     shop.key = shop
-        .app(&["payment.view", "payment.edit", "payment.receive"])
+        .app(&[
+            "payment.view",
+            "payment.edit",
+            "payment.receive",
+            "payment.capture",
+            "payment.refund",
+        ])
         .await;
     let known = shop.number("SELECT count(*) FROM catalog.market").await;
     for (place, (code, currency, country)) in [("eu", "EUR", "FR"), ("jp", "JPY", "JP")]
@@ -430,6 +508,47 @@ impl Shop {
 
     pub(crate) async fn get(&self, address: &str) -> (u16, Value) {
         self.send(&self.key, "GET", address, None).await
+    }
+
+    /// The payment 1, 2, ... of 12.00 that is approved.
+    pub(crate) async fn paid(&self, purpose: &str) -> i64 {
+        let id = self.buy(new(purpose, "ok")).await.unwrap();
+        assert_eq!(self.state(id).await, "approved");
+        self.bank.requests();
+        id
+    }
+
+    pub(crate) async fn refund(&self, id: i64, amount: &str) -> (u16, Value) {
+        let body = json!({"amount": money(amount, "EUR")});
+        self.move_with(id, "refunds", &body).await
+    }
+
+    /// `what` is `refunds` or `capture`.
+    pub(crate) async fn move_with(&self, id: i64, what: &str, body: &Value) -> (u16, Value) {
+        let address = format!("/payments/{id}/{what}");
+        self.send(&self.key, "POST", &address, Some(body)).await
+    }
+
+    /// Such as `0.00 held, 12.00 taken, 0.00 refunding, 5.00 refunded, 7.00 refundable`.
+    pub(crate) async fn sums(&self, id: i64) -> String {
+        let (status, answer) = self.get(&format!("/payments/{id}/money")).await;
+        assert_eq!(status, 200, "{answer}");
+        let words = ["held", "taken", "refunding", "refunded", "refundable"];
+        let words =
+            words.map(|word| format!("{} {word}", answer[word]["amount"].as_str().unwrap()));
+        words.join(", ")
+    }
+
+    /// The states of the moves, the oldest first.
+    pub(crate) async fn moves(&self, id: i64) -> Vec<String> {
+        let (_, answer) = self.get(&format!("/payments/{id}/money")).await;
+        let moves = answer["moves"].as_array().unwrap().iter().rev();
+        let text = |value: &Value| value.as_str().unwrap().to_owned();
+        let moves = moves.map(|one| {
+            let amount = text(&one["amount"]["amount"]);
+            format!("{} {amount} {}", text(&one["kind"]), text(&one["state"]))
+        });
+        moves.collect()
     }
 
     pub(crate) async fn put(&self, address: &str, body: &Value) -> (u16, Value) {

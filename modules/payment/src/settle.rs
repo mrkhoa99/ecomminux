@@ -186,6 +186,7 @@ pub(crate) async fn start(tx: &mut Tx, new: &NewPayment) -> Result<Payment, Comm
         market: new.market,
         provider: &new.provider,
         test: provider.is_some_and(|provider| provider.is_test()),
+        holds_first: later.is_none() && provider.is_some_and(|provider| provider.holds_first()),
         amount: new.amount,
         token,
         later,
@@ -204,7 +205,9 @@ impl Command for TryPayment {
 
     async fn run(&self, tx: &mut Tx) -> Result<Trial, CommandError> {
         let mut problems = Problems::default();
-        match providers(tx.hooks())?.find(&self.provider) {
+        let all = providers(tx.hooks())?;
+        let provider = all.find(&self.provider);
+        match provider {
             None => {
                 let message = "The shop does not have this provider";
                 problems.add("provider", "unknown", message);
@@ -224,6 +227,7 @@ impl Command for TryPayment {
             market: self.market,
             provider: &self.provider,
             test: true,
+            holds_first: provider.is_some_and(|provider| provider.holds_first()),
             amount: self.amount,
             token: Some(&self.token),
             later: None,

@@ -62,7 +62,7 @@ curl -X POST http://127.0.0.1:4000/v1/payment/payments/7/receive \
 | 409 `the time for this payment is over` | The order is cancelled. Send the money back, or let the buyer order again |
 | 409 `this payment is received already` | Nothing. Somebody was faster |
 
-**Marking cannot be undone here**, so look twice.
+**Marking cannot be undone here**, so look twice. If you give money back, enter it as a [refund](refund-a-payment.md#money-that-you-give-back-by-hand).
 
 ## Good to know
 
