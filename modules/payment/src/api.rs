@@ -3,6 +3,7 @@
 use ecomminux_kernel::access::Permission;
 use ecomminux_kernel::command::{CommandError, Database, Tx};
 
+pub use crate::cancel::{MoneyBack, ReleasePayment};
 pub use crate::later::{Later, ReceivePayment, Received};
 pub use crate::methods::{NewMethod, SavedMethods, SetMethods};
 pub use crate::moves::{CapturePayment, Move, MoveKind, MoveState, NewRefund, SavedMove};
@@ -37,7 +38,11 @@ pub const CAPTURED: &str = "payment.capture";
 /// The kind in the change log for a refund. After `created`, one of `done` and `refused` comes at most once.
 pub const REFUNDED: &str = "payment.refund";
 
-/// The kind in the change log for a payment. One of `approved`, `declined` and `received` comes at most once, and is the result.
+/// The kind in the change log for held money that is let go. After `created`, one of `done` and `refused` comes at most once.
+pub const RELEASED: &str = "payment.release";
+
+/// The kind in the change log for a payment. One of `approved`, `declined` and `received` comes at most once, and is the result. `cancelled` comes at
+/// most once, before or after it.
 pub const PAYMENT: &str = "payment.payment";
 
 /// The kind in the change log for the methods of a market. The ID is the one of the market.
@@ -88,7 +93,15 @@ pub async fn refund(tx: &mut Tx, new: &NewRefund) -> Result<SavedMove, CommandEr
     crate::moves::refund(tx, new).await
 }
 
-/// What became of a capture or a refund, as it is saved.
+/// The shop does not want the money of this payment any more, because what it is for is cancelled. Everything that was taken goes back, and what is held is
+/// let go. This is also true for money that comes later. It is saved with the command, and a second time changes nothing.
+///
+/// This does not check a permission. The payments whose money is not back yet are in `/v1/payment/owed-payments`.
+pub async fn cancel(tx: &mut Tx, id: i64) -> Result<MoneyBack, CommandError> {
+    crate::cancel::cancel(tx, id).await
+}
+
+/// What became of a move of money, as it is saved.
 pub async fn move_state(database: &Database, id: i64) -> Result<MoveState, CommandError> {
     let found = crate::store::move_state(database.read(), id).await?;
     found.ok_or(CommandError::NotFound("move of money"))

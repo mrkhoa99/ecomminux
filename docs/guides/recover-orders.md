@@ -40,5 +40,5 @@ To try all of them again: `ecomminux jobs retry --kind sales.watch` starts those
 ## Good to know
 
 - **The shop never cancels an order with a card because it is old.** The buyer may have paid, and only the provider knows it. A bank transfer has a last day.
-- The goods of a pending order stay reserved.
+- The goods of a pending order stay reserved. If you need them, [cancel the order](cancel-an-order.md). Money that comes later goes back by itself.
 - Trying again is always safe. Nobody pays twice, and an order is finished only once.

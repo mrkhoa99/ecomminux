@@ -120,7 +120,7 @@ Without this, the shop refuses refunds for your provider. Add it to your `Provid
     fn move_money<'a>(&'a self, _: &'a Database, ask: &'a MoveAsk) -> Answering<'a, MoveAnswer> {
         Box::pin(async move {
             // Send `ask.key` as the idempotency key, with `ask.payment_reference` and `ask.amount`.
-            // `ask.kind` is `Refund` or `Capture`.
+            // `ask.kind` is `Refund`, `Capture` or `Release`.
         })
     }
 
@@ -133,7 +133,8 @@ Without this, the shop refuses refunds for your provider. Add it to your `Provid
 - `MoveAnswer::Done` is right as soon as the company has accepted it for certain. Do not wait for the bank of the buyer.
 - `MoveAnswer::Refused` lets staff try again, with a new key. If you are not certain, return an error.
 - If the company only holds the money first, let `holds_first` return `true`. Then `Answer::Approved` means "held", and staff
-  [take it later](refund-a-payment.md#take-money-that-is-held).
+  [take it later](refund-a-payment.md#take-money-that-is-held). If the order is cancelled, `move_money` gets `MoveKind::Release`: let all of the money go. Answer
+  `Done` too if the company does not hold it any more by itself, and `Refused` only if it still holds it or has taken it.
 
 ## Payments that come later
 

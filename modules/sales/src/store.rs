@@ -10,7 +10,7 @@ use ecomminux_kernel::money::{Amount, Currency};
 use payment::api::Payment;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use sqlx::postgres::{PgConnection, PgPool};
+use sqlx::postgres::{PgConnection, PgExecutor, PgPool};
 use sqlx::types::Json;
 
 use crate::number;
@@ -61,7 +61,7 @@ pub struct OrderSummary {
     /// For people, such as `K7M-2QX-94T`.
     pub number: String,
     pub state: State,
-    /// Such as `payment_declined`. `None` unless it is cancelled.
+    /// `payment_declined`, or a [`CancelReason`](crate::api::CancelReason). `None` unless it is cancelled.
     pub cancel_reason: Option<String>,
     pub channel: i64,
     pub market: i64,
@@ -78,7 +78,7 @@ pub struct OrderSummary {
     /// `None` if it costs nothing.
     pub payment: Option<i64>,
     pub created_at: Time,
-    /// When it was confirmed or cancelled.
+    /// When it got its state of now. `None` while it is pending.
     pub finished_at: Option<Time>,
 }
 
@@ -222,27 +222,33 @@ pub(crate) async fn set_payment(
     Ok(())
 }
 
-/// The number and the state of an order. Nobody else can change it until the end of the command.
-pub(crate) async fn lock(
-    db: &mut PgConnection,
-    id: i64,
-) -> Result<Option<(String, State)>, CommandError> {
-    let sql = r#"SELECT number, state FROM sales.purchase WHERE id = $1 FOR UPDATE"#;
+#[derive(sqlx::FromRow)]
+pub(crate) struct Locked {
+    pub(crate) number: String,
+    pub(crate) state: State,
+    #[sqlx(rename = "payment_id")]
+    pub(crate) payment: Option<i64>,
+}
+
+/// Nobody else can change this order until the end of the command.
+pub(crate) async fn lock(db: &mut PgConnection, id: i64) -> Result<Option<Locked>, CommandError> {
+    let sql = r#"SELECT number, state, payment_id FROM sales.purchase WHERE id = $1 FOR UPDATE"#;
     Ok(sqlx::query_as(sql).bind(id).fetch_optional(db).await?)
 }
 
-/// The order must be locked, and pending. The only reason to cancel it now is its payment.
+/// The order must be locked. Only a cancelled one has a reason.
 pub(crate) async fn finish(
     db: &mut PgConnection,
     id: i64,
     state: State,
+    cancel_reason: Option<&str>,
 ) -> Result<(), CommandError> {
-    let sql = r#"UPDATE sales.purchase SET state = $2, finished_at = clock_timestamp(),
-             cancel_reason = CASE $2 WHEN 'cancelled' THEN 'payment_declined' END
+    let sql = r#"UPDATE sales.purchase SET state = $2, finished_at = clock_timestamp(), cancel_reason = $3
          WHERE id = $1"#;
     sqlx::query(sql)
         .bind(id)
         .bind(state.word())
+        .bind(cancel_reason)
         .execute(db)
         .await?;
     Ok(())
@@ -250,7 +256,7 @@ pub(crate) async fn finish(
 
 /// The ID and the payment of an order of this owner.
 pub(crate) async fn payment_of(
-    db: &PgPool,
+    db: impl PgExecutor<'_>,
     number: &str,
     owner: &str,
 ) -> Result<Option<(i64, Option<i64>)>, CommandError> {

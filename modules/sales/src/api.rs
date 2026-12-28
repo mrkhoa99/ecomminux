@@ -4,6 +4,7 @@ use ecomminux_kernel::access::Permission;
 use ecomminux_kernel::command::{CommandError, Database};
 
 pub use crate::calculation::OrderAgain;
+pub use crate::cancel::{CancelOrder, CancelOwnOrder, CancelReason, CancelledOrder};
 pub use crate::finish::{FinishOrder, PaidOrder, PayOrder};
 pub use crate::place::{PaymentChoice, PlaceOrder, PlacedOrder, SaveOrder};
 pub use crate::recover::{RecoverNow, RecoverOrder};
@@ -15,7 +16,14 @@ pub const VIEW: Permission = Permission::new("sales.view", "See orders, with nam
 
 pub const EDIT: Permission = Permission::new("sales.edit", "Try stuck orders again");
 
-/// The kind in the change log for an order. After `created`, either `confirmed` or `cancelled` comes exactly once.
+/// Is not part of [`EDIT`], because it gives money back.
+pub const CANCEL: Permission = Permission::new(
+    "sales.cancel",
+    "Cancel orders. Their money goes back to the buyers",
+);
+
+/// The kind in the change log for an order. After `created`, `confirmed` and `cancelled` come at most once each. `cancelled` can come after
+/// `confirmed`, and is always the last.
 pub const ORDER: &str = "sales.order";
 
 /// An order with everything, for a caller that may see it. This does not check a permission.

@@ -94,6 +94,9 @@ impl Command for ReceivePayment {
         let old = found.ok_or(CommandError::NotFound("payment"))?.payment;
         let problem = match (old.later, old.state) {
             (None, _) => Some("a company takes this payment, so only its answer counts"),
+            _ if old.cancelled_at.is_some() && old.state != State::Received => {
+                Some("this payment is cancelled, so send the money back")
+            }
             (_, State::Received) => Some("this payment is received already"),
             (_, State::ToCollect | State::Waiting) => None,
             _ => Some("the time for this payment is over"),
