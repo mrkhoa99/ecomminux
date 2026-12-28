@@ -48,6 +48,34 @@ pub(crate) async fn lock(
     Ok(row.fetch_optional(db).await?)
 }
 
+/// Locks all choices of an owner. Gives the channel of each.
+pub(crate) async fn lock_all(
+    db: &mut PgConnection,
+    owner: &str,
+) -> Result<Vec<(i64, Saved)>, CommandError> {
+    let sql = "SELECT channel_id, id, country, postcode, method, codes FROM checkout.choice
+         WHERE owner = $1 ORDER BY channel_id FOR UPDATE";
+    type Row = (
+        i64,
+        i64,
+        Option<String>,
+        Option<String>,
+        Option<String>,
+        Vec<String>,
+    );
+    let rows: Vec<Row> = sqlx::query_as(sql).bind(owner).fetch_all(db).await?;
+    let saved = |(channel, id, country, postcode, method, codes): Row| {
+        let choice = Choice {
+            country,
+            postcode,
+            method,
+            codes,
+        };
+        (channel, Saved { id, choice })
+    };
+    Ok(rows.into_iter().map(saved).collect())
+}
+
 /// Adds an empty row. If another request of the same buyer is faster, this waits for it, and locks its row.
 pub(crate) async fn add_or_lock(
     db: &mut PgConnection,

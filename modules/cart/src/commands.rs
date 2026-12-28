@@ -8,7 +8,7 @@ use serde::{Deserialize, Serialize};
 use crate::api::{BEFORE_CHANGE_LINE, CART};
 use crate::store::{self, CartLine};
 
-const MOST_LINES: usize = 100;
+pub(crate) const MOST_LINES: usize = 100;
 const MOST_PIECES: i64 = 100_000;
 
 /// Adds pieces to the cart of the caller. A variant that is there already gets more.

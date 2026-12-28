@@ -6,6 +6,7 @@ use ecomminux_kernel::command::CommandError;
 use sqlx::postgres::PgExecutor;
 
 pub use crate::group::{AddGroup, ChangedCustomers, DeleteGroup, EditGroup, SavedGroup, SetGroup};
+pub use crate::guest::{GuestSignedIn, Move, Moving, when_guest_signs_in};
 pub use crate::messenger::{MESSENGER, Messenger, ResetMessage, Sending};
 
 /// The kind in the change log for an account.

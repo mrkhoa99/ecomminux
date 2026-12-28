@@ -5,6 +5,7 @@ use ecomminux_kernel::api::Time;
 use ecomminux_kernel::command::{Command, CommandError, Database, Prepare, Problems, Tx};
 use serde::{Deserialize, Serialize};
 
+use crate::guest::move_all;
 use crate::register::read_email;
 use crate::{password, store};
 
@@ -19,8 +20,9 @@ pub(crate) struct SignedIn {
     expires_at: Time,
 }
 
-/// Signs a customer in. The command must hold the lock of the account.
+/// Signs a customer in, and moves what they had as a guest. The command must hold the lock of the account.
 pub(crate) async fn start(tx: &mut Tx, customer: i64) -> Result<SignedIn, CommandError> {
+    move_all(tx, customer).await?;
     let session = tx.start_session(customer, KEEP).await?;
     Ok(SignedIn {
         customer,

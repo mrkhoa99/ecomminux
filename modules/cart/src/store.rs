@@ -65,6 +65,23 @@ pub(crate) async fn lock_or_add(
     Ok((row.fetch_one(db).await?, true))
 }
 
+/// Locks all carts of an owner. Gives the ID and the channel of each.
+pub(crate) async fn lock_all(
+    db: &mut PgConnection,
+    owner: &str,
+) -> Result<Vec<(i64, i64)>, CommandError> {
+    let sql = "SELECT id, channel_id FROM cart.cart WHERE owner = $1
+         ORDER BY channel_id FOR UPDATE";
+    Ok(sqlx::query_as(sql).bind(owner).fetch_all(db).await?)
+}
+
+/// With its lines.
+pub(crate) async fn delete(db: &mut PgConnection, id: i64) -> Result<(), CommandError> {
+    let sql = "DELETE FROM cart.cart WHERE id = $1";
+    sqlx::query(sql).bind(id).execute(db).await?;
+    Ok(())
+}
+
 pub(crate) async fn touch(db: &mut PgConnection, id: i64) -> Result<(), CommandError> {
     let sql = "UPDATE cart.cart SET changed_at = clock_timestamp() WHERE id = $1";
     sqlx::query(sql).bind(id).execute(db).await?;

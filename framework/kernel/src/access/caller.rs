@@ -65,6 +65,11 @@ impl Caller {
         }
     }
 
+    /// Somebody who has not signed in.
+    pub const fn is_visitor(&self) -> bool {
+        matches!(self.0, Who::Visitor(_))
+    }
+
     /// Everybody on the internet can be one.
     pub(crate) const fn is_shopper(&self) -> bool {
         matches!(self.0, Who::Visitor(_) | Who::Customer { .. })

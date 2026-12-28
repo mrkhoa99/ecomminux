@@ -2,6 +2,7 @@
 
 pub mod api;
 mod group;
+mod guest;
 mod messenger;
 mod password;
 mod queries;
@@ -14,6 +15,7 @@ use std::sync::Arc;
 
 use ecomminux_kernel::access::{Access, Permission};
 use ecomminux_kernel::api::{Endpoint, Method};
+use ecomminux_kernel::hook::Place;
 use ecomminux_kernel::job::JobKind;
 use ecomminux_kernel::service::Offer;
 use ecomminux_kernel::{Migrator, Module};
@@ -30,6 +32,9 @@ impl Module for Customers {
     }
     fn permissions(&self) -> &'static [Permission] {
         &[api::VIEW, api::EDIT]
+    }
+    fn places(&self) -> Vec<Place> {
+        vec![guest::MOVES.into()]
     }
     fn services(&self) -> Vec<Offer> {
         vec![api::MESSENGER.offer(Arc::new(messenger::Nobody))]

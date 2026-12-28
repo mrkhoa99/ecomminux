@@ -2,13 +2,16 @@
 
 pub mod api;
 mod commands;
+mod join;
 mod record;
 mod store;
 mod totals;
 
+use customer::api::when_guest_signs_in;
 use ecomminux_kernel::access::Access;
 use ecomminux_kernel::api::{Endpoint, Method, Read};
 use ecomminux_kernel::command::CommandError;
+use ecomminux_kernel::hook::Hook;
 use ecomminux_kernel::{Migrator, Module};
 use serde::Deserialize;
 
@@ -20,7 +23,18 @@ impl Module for Checkout {
         "checkout"
     }
     fn needs(&self) -> &'static [&'static str] {
-        &["cart", "catalog", "pricing", "promotion", "shipping", "tax"]
+        &[
+            "cart",
+            "catalog",
+            "customer",
+            "pricing",
+            "promotion",
+            "shipping",
+            "tax",
+        ]
+    }
+    fn hooks(&self) -> Vec<Hook> {
+        vec![when_guest_signs_in(join::join)]
     }
     fn endpoints(&self) -> Vec<Endpoint> {
         const CHANNEL: &str = "/channels/{channel}";
