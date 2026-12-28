@@ -36,7 +36,7 @@ impl State {
 #[non_exhaustive]
 pub struct Payment {
     pub id: i64,
-    /// What it is for, such as `order.order/12`. `None` for a trial.
+    /// What it is for, such as `sales.order/12`. `None` for a trial.
     pub purpose: Option<String>,
     pub market: i64,
     pub provider: String,

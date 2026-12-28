@@ -9,12 +9,12 @@ pub use crate::recover::{RecoverNow, RecoverOrder};
 pub use crate::store::{Address, Order, OrderLine, OrderSummary, State};
 
 /// Is not needed for the own orders of a buyer.
-pub const VIEW: Permission = Permission::new("order.view", "See orders, with names and addresses");
+pub const VIEW: Permission = Permission::new("sales.view", "See orders, with names and addresses");
 
-pub const EDIT: Permission = Permission::new("order.edit", "Try stuck orders again");
+pub const EDIT: Permission = Permission::new("sales.edit", "Try stuck orders again");
 
 /// The kind in the change log for an order. After `created`, either `confirmed` or `cancelled` comes exactly once.
-pub const ORDER: &str = "order.order";
+pub const ORDER: &str = "sales.order";
 
 /// An order with everything, for a caller that may see it. This does not check a permission.
 pub async fn order(database: &Database, id: i64) -> Result<Order, CommandError> {

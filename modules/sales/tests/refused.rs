@@ -57,7 +57,7 @@ async fn something_is_missing(db: PgPool) {
     assert_eq!(shop.read(ANNA).await["lines"][0]["quantity"], 1001);
     // No permission is needed, but a channel and a visitor.
     let (status, _) = shop
-        .send(ANNA, "POST", "order/channels/9/orders", body("1.00"))
+        .send(ANNA, "POST", "sales/channels/9/orders", body("1.00"))
         .await;
     assert_eq!(status, 404);
     let (status, _) = shop

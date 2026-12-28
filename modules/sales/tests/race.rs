@@ -67,7 +67,7 @@ async fn fifty_pieces_for_two_hundred_buyers(db: PgPool) {
     }
     assert_eq!(sold, 50);
     assert_eq!(saved(&shop).await, [50, 50, 50, 0, 50, 50]);
-    let without = "SELECT count(*) FROM \"order\".purchase p
+    let without = "SELECT count(*) FROM sales.purchase p
          WHERE NOT EXISTS (SELECT FROM inventory.reservation r WHERE r.order_id = p.id)";
     assert_eq!(shop.number(without).await, 0);
     assert_eq!(shop.number("SELECT count(*) FROM cart.line").await, 150);

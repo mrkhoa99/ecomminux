@@ -6,10 +6,10 @@ use cart::Carts;
 use catalog::Catalog;
 use checkout::Checkout;
 use inventory::Inventory;
-use order::Orders;
 use payment::Payments;
 use pricing::Pricing;
 use promotion::Promotions;
+use sales::Sales;
 use search::Search;
 use shipping::Shipping;
 use tax::Taxes;
@@ -26,6 +26,6 @@ fn main() -> ExitCode {
         Box::new(Taxes),
         Box::new(Checkout),
         Box::new(Payments),
-        Box::new(Orders),
+        Box::new(Sales),
     ])
 }

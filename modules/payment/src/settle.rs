@@ -33,7 +33,7 @@ const LONGEST_URL: usize = 2000;
 /// A payment for something in another module.
 #[derive(Clone, Debug)]
 pub struct NewPayment {
-    /// What it is for: the kind in the change log and the ID, such as `order.order/12`. Up to 200 characters.
+    /// What it is for: the kind in the change log and the ID, such as `sales.order/12`. Up to 200 characters.
     pub purpose: String,
     pub market: i64,
     /// A provider that the market offers.

@@ -11,7 +11,7 @@
 
 ## 2. The follower adds the job
 
-**Decision**: a follower of `order.order` adds it.
+**Decision**: a follower of `sales.order` adds it.
 
 **Rationale**: placing an order does no more work than before. At its first start, a follower builds from the existing data, so old orders are included.
 
@@ -19,7 +19,7 @@
 
 **Decision**: the new job asks for the payment itself, and finishes the order itself.
 
-**Rationale**: the jobs `payment.finish` and `order.finish` can be given up or removed. Then this one is the only one left. Two at once do no harm, because
+**Rationale**: the jobs `payment.finish` and `sales.finish` can be given up or removed. Then this one is the only one left. Two at once do no harm, because
 the payment and the order each have a lock.
 
 ## 4. Never cancel because of the time

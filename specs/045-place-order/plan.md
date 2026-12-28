@@ -6,7 +6,7 @@
 
 ## Summary
 
-A new module `order`. A request first asks for the totals, without a transaction. Then one command saves the order with its reservation, codes
+A new module `sales`. A request first asks for the totals, without a transaction. Then one command saves the order with its reservation, codes
 and payment, and empties the cart. The kernel gets a kind of endpoint that prepares something before its command, and that finds the first
 answer to a repeat before it prepares anything.
 
@@ -16,7 +16,7 @@ answer to a repeat before it prepares anything.
 
 **Primary Dependencies**: no new ones
 
-**Storage**: PostgreSQL, two tables in the schema `order`
+**Storage**: PostgreSQL, two tables in the schema `sales`
 
 **Testing**: `cargo test` with a real PostgreSQL, over HTTP and with companies that fail on purpose
 
@@ -52,12 +52,12 @@ specs/045-place-order/                # spec, plan, research, data-model, quicks
 framework/kernel/src/command/once.rs  # `Database::prepare_once`
 framework/kernel/src/api/mod.rs       # `Prepare`, `Endpoint::prepared`
 modules/checkout/src/totals.rs        # the IDs of the coupons
-modules/order/migrations/0001_order.sql
-modules/order/src/api.rs              # what other modules can use
-modules/order/src/place.rs            # the request, and the command
-modules/order/src/number.rs           # the number for people
-modules/order/src/queries.rs, store.rs
-modules/order/tests/                  # orders, refused, reads, race, random, speed
+modules/sales/migrations/0001_order.sql
+modules/sales/src/api.rs              # what other modules can use
+modules/sales/src/place.rs            # the request, and the command
+modules/sales/src/number.rs           # the number for people
+modules/sales/src/queries.rs, store.rs
+modules/sales/tests/                  # orders, refused, reads, race, random, speed
 docs/guides/place-an-order.md
 ```
 

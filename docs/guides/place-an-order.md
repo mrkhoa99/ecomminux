@@ -13,7 +13,7 @@ Send the same header `Visitor` as for the cart.
 **2. Order**, with the total that the guest has seen:
 
 ```bash
-curl -X POST http://127.0.0.1:4000/v1/order/channels/1/orders \
+curl -X POST http://127.0.0.1:4000/v1/sales/channels/1/orders \
   -H "Visitor: $GUEST" -H "Idempotency-Key: order-1" -H "Content-Type: application/json" \
   -d '{
     "total": {"amount": "35.00", "currency": "EUR"},
@@ -32,7 +32,7 @@ reserved, and the payment has started.
 **3. Ask for the payment**, and show the guest how it ended. This takes as long as the provider needs, up to 20 seconds:
 
 ```bash
-curl -X POST http://127.0.0.1:4000/v1/order/orders/K7M-2QX-94T/payment \
+curl -X POST http://127.0.0.1:4000/v1/sales/my-orders/K7M-2QX-94T/payment \
   -H "Visitor: $GUEST" -H "Idempotency-Key: payment-1" -H "Content-Type: application/json" -d '{}'
 ```
 
@@ -54,7 +54,7 @@ If the guest closes the page, the shop finishes the order by itself. This needs 
 **4. Show the order** with its number:
 
 ```bash
-curl -H "Visitor: $GUEST" http://127.0.0.1:4000/v1/order/orders/K7M-2QX-94T
+curl -H "Visitor: $GUEST" http://127.0.0.1:4000/v1/sales/my-orders/K7M-2QX-94T
 ```
 
 ## If the order is refused
@@ -78,13 +78,13 @@ All fields and errors are in the contracts for [ordering](../../specs/045-place-
 
 ## For staff
 
-A key with `order.view` reads all orders, the newest first:
+A key with `sales.view` reads all orders, the newest first:
 
 ```bash
-curl -H "Authorization: Bearer $KEY" http://127.0.0.1:4000/v1/order/purchases
+curl -H "Authorization: Bearer $KEY" http://127.0.0.1:4000/v1/sales/orders
 ```
 
-`/v1/order/purchases/1` has everything about one of them.
+`/v1/sales/orders/1` has everything about one of them.
 
 ## Good to know
 
@@ -98,8 +98,8 @@ curl -H "Authorization: Bearer $KEY" http://127.0.0.1:4000/v1/order/purchases
 
 ## For modules
 
-Follow `order.order` in the change log. After `created`, either `confirmed` or `cancelled` comes, exactly once. Send goods only after
+Follow `sales.order` in the change log. After `created`, either `confirmed` or `cancelled` comes, exactly once. Send goods only after
 `confirmed`.
 
-Read the order with `order::api::order(&database, id)`. It has a name and an address, so check
-`order::api::VIEW` before you show it to somebody.
+Read the order with `sales::api::order(&database, id)`. It has a name and an address, so check
+`sales::api::VIEW` before you show it to somebody.

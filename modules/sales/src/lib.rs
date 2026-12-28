@@ -15,11 +15,11 @@ use ecomminux_kernel::job::JobKind;
 use ecomminux_kernel::{Migrator, Module};
 
 /// The module, for the list in `main`.
-pub struct Orders;
+pub struct Sales;
 
-impl Module for Orders {
+impl Module for Sales {
     fn name(&self) -> &'static str {
-        "order"
+        "sales"
     }
     fn needs(&self) -> &'static [&'static str] {
         &[
@@ -39,12 +39,12 @@ impl Module for Orders {
         let view = Access::Needs(&api::VIEW);
         vec![
             Endpoint::prepared::<api::PlaceOrder>(Method::Post, ORDERS),
-            Endpoint::prepared::<api::PayOrder>(Method::Post, "/orders/{number}/payment"),
-            Endpoint::read("/orders/{number}", Access::Public, queries::own_order),
-            Endpoint::read("/purchases/{order}", view, queries::order),
-            Endpoint::list("/purchases", view, queries::list_orders),
-            Endpoint::list("/stuck", view, recover::list_stuck),
-            Endpoint::prepared::<api::RecoverOrder>(Method::Post, "/purchases/{order}/recover"),
+            Endpoint::prepared::<api::PayOrder>(Method::Post, "/my-orders/{number}/payment"),
+            Endpoint::read("/my-orders/{number}", Access::Public, queries::own_order),
+            Endpoint::read("/orders/{order}", view, queries::order),
+            Endpoint::list("/orders", view, queries::list_orders),
+            Endpoint::list("/stuck-orders", view, recover::list_stuck),
+            Endpoint::prepared::<api::RecoverOrder>(Method::Post, "/orders/{order}/recover"),
         ]
     }
     fn followers(&self) -> Vec<Follower> {

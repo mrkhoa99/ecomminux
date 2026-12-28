@@ -32,7 +32,7 @@ async fn nobody_pays_twice_and_nothing_is_lost(db: PgPool) {
     let mut expected = Vec::new();
     while payments < 1000 {
         buyers += 1;
-        let purpose = format!("order.order/{buyers}");
+        let purpose = format!("sales.order/{buyers}");
         // A buyer tries up to 3 cards.
         for _ in 0..3 {
             let token = ["ok", "no", "wait"][usize::try_from(random.below(3)).unwrap()];

@@ -71,7 +71,7 @@ async fn an_approved_payment(db: PgPool) {
     assert_eq!(pay(&shop, ANNA, &number).await, confirmed);
     follow(&shop).await;
     // The buyer was faster, so the worker has nothing to do.
-    let jobs = "SELECT count(*) FROM kernel.job WHERE kind = 'order.finish'";
+    let jobs = "SELECT count(*) FROM kernel.job WHERE kind = 'sales.finish'";
     assert_eq!(shop.number(jobs).await, 0);
     work(&shop).await;
     assert_eq!(read_own(&shop, ANNA, &number).await.1, order);
@@ -85,7 +85,7 @@ async fn a_late_result_does_not_open_a_finished_order(db: PgPool) {
     let shirt = ready(&shop).await;
     let number = order(&shop, ANNA, &shirt, "test", "approve").await;
     let cancel =
-        "UPDATE \"order\".purchase SET state = 'cancelled', cancel_reason = 'payment_declined',
+        "UPDATE sales.purchase SET state = 'cancelled', cancel_reason = 'payment_declined',
          finished_at = now()";
     sqlx::raw_sql(cancel).execute(&db).await.unwrap();
     let cancelled = result("1", &number, "cancelled", Value::Null);
@@ -166,7 +166,7 @@ async fn a_payment_without_a_result(db: PgPool) {
     work(&shop).await;
     assert_eq!(state(&shop, 1).await, "pending 1 1");
     assert_eq!(log(&shop).await, ["1 created"]);
-    let jobs = "SELECT count(*) FROM kernel.job WHERE kind = 'order.finish'";
+    let jobs = "SELECT count(*) FROM kernel.job WHERE kind = 'sales.finish'";
     assert_eq!(shop.number(jobs).await, 0);
 }
 
@@ -283,11 +283,11 @@ async fn orders_from_before(db: PgPool) {
     // Old orders with a payment that is declined, still open, or approved.
     sqlx::raw_sql(
         "INSERT INTO payment.payment (purpose, market_id, provider, test, minor, currency, token, state, reference, reason)
-         SELECT 'order.order/' || n, 1, 'test', true, 100, 'EUR', CASE n % 3 WHEN 1 THEN 'a' END,
+         SELECT 'sales.order/' || n, 1, 'test', true, 100, 'EUR', CASE n % 3 WHEN 1 THEN 'a' END,
              (ARRAY['declined', 'new', 'approved'])[n % 3 + 1], CASE n % 3 WHEN 2 THEN 'old-' || n END,
              CASE n % 3 WHEN 0 THEN 'declined' END
          FROM generate_series(2, 1300) n;
-         INSERT INTO \"order\".purchase (number, owner, channel_id, market_id, currency, goods, discount, tax, total,
+         INSERT INTO sales.purchase (number, owner, channel_id, market_id, currency, goods, discount, tax, total,
              prices_include_tax, email, name, street, city, country, discounts, taxes, payment_id)
          SELECT 'old ' || n, 'visitor x', 1, 1, 'EUR', 100, 0, 0, 100, true, 'a@example.com', 'A', 'B', 'C', 'FR', '[]', '[]', n
          FROM generate_series(2, 1300) n;",
@@ -297,7 +297,8 @@ async fn orders_from_before(db: PgPool) {
     .unwrap();
     follow(&shop).await;
     work(&shop).await;
-    let count = "SELECT concat_ws(' ', state, count(*)) FROM \"order\".purchase GROUP BY state ORDER BY state";
+    let count =
+        "SELECT concat_ws(' ', state, count(*)) FROM sales.purchase GROUP BY state ORDER BY state";
     assert_eq!(
         shop.texts(count).await,
         ["cancelled 433", "confirmed 433", "pending 434"]
@@ -337,7 +338,7 @@ async fn twenty_callers_finish_an_order_once(db: PgPool) {
         callers.join_all().await;
         assert!(!state(&shop, round).await.starts_with("pending"));
     }
-    let twice = "SELECT count(*) FROM (SELECT FROM kernel.change WHERE kind = 'order.order'
+    let twice = "SELECT count(*) FROM (SELECT FROM kernel.change WHERE kind = 'sales.order'
          GROUP BY record_id HAVING count(*) <> 2) t";
     assert_eq!(shop.number(twice).await, 0);
     // The counters are as many as the rows, so nothing was given back twice.

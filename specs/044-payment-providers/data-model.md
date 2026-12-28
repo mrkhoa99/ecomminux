@@ -13,7 +13,7 @@
 |---|---|
 | `id` | |
 | `key` | a UUID for the provider, once |
-| `purpose` | what it is for, such as `order.order/12`. Null for a trial. Once, except for declined payments |
+| `purpose` | what it is for, such as `sales.order/12`. Null for a trial. Once, except for declined payments |
 | `market_id`, `provider`, `test` | |
 | `minor`, `currency` | the amount |
 | `token` | null after the final result |

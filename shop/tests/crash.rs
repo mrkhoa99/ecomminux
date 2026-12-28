@@ -2,7 +2,7 @@
 
 #![allow(clippy::unwrap_used, reason = "a failed unwrap is a failed test")]
 
-#[path = "../../modules/order/tests/support/mod.rs"]
+#[path = "../../modules/sales/tests/support/mod.rs"]
 mod support;
 
 use std::collections::BTreeMap;
@@ -181,7 +181,7 @@ async fn buyer(
         // Half of them close the page.
         if random.below(2) == 0 {
             let address = format!(
-                "order/orders/{}/payment",
+                "sales/my-orders/{}/payment",
                 placed["number"].as_str().unwrap()
             );
             let key = format!("payment-{number}-{round}");
@@ -246,7 +246,7 @@ async fn killed_programs_leave_only_correct_orders(db: PgPool) {
 
     // The hours until the shop looks again, and the time until a lost job is free, are over at once.
     let begin = Instant::now();
-    let pending = "SELECT count(*) FROM \"order\".purchase WHERE state = 'pending'";
+    let pending = "SELECT count(*) FROM sales.purchase WHERE state = 'pending'";
     while shop.number(pending).await > 0 {
         assert!(
             begin.elapsed() < Duration::from_secs(60),
@@ -260,7 +260,7 @@ async fn killed_programs_leave_only_correct_orders(db: PgPool) {
     }
     let sql = "SELECT concat_ws(' ', id, state,
              (SELECT coalesce(sum(quantity), 0) FROM inventory.reservation WHERE order_id = p.id))
-         FROM \"order\".purchase p ORDER BY p.id";
+         FROM sales.purchase p ORDER BY p.id";
     let expected: Vec<_> = expected
         .iter()
         .map(|(id, end)| format!("{id} {end}"))
@@ -273,12 +273,12 @@ async fn killed_programs_leave_only_correct_orders(db: PgPool) {
         ),
         (
             "not finished once",
-            "SELECT count(*) FROM (SELECT FROM kernel.change WHERE kind = 'order.order'
+            "SELECT count(*) FROM (SELECT FROM kernel.change WHERE kind = 'sales.order'
                  GROUP BY record_id HAVING count(*) <> 2) t",
         ),
         (
             "another result than the payment",
-            "SELECT count(*) FROM \"order\".purchase p JOIN payment.payment y ON y.id = p.payment_id
+            "SELECT count(*) FROM sales.purchase p JOIN payment.payment y ON y.id = p.payment_id
              WHERE (p.state, y.state) NOT IN (('confirmed', 'approved'), ('cancelled', 'declined'))",
         ),
     ] {

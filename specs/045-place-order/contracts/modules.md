@@ -2,8 +2,8 @@
 
 ## Orders
 
-- The kind `order.order` in the change log says `created` for each new order.
-- The purpose of its payment is `order.order/{id}`, and the order of its reservation and its codes is the same ID.
+- The kind `sales.order` in the change log says `created` for each new order.
+- The purpose of its payment is `sales.order/{id}`, and the order of its reservation and its codes is the same ID.
 
 ## An endpoint that prepares something
 

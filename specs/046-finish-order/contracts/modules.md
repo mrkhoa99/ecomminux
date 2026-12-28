@@ -1,6 +1,6 @@
 # Contract for modules: Finish an order
 
-Follow `order.order` in the change log:
+Follow `sales.order` in the change log:
 
 | Action | Meaning |
 |---|---|

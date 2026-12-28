@@ -108,7 +108,7 @@ async fn sql(shop: &Shop, sql: &'static str) {
 }
 
 const WATCHING: &str =
-    "SELECT count(*) FROM kernel.job WHERE kind = 'order.watch' AND state = 'waiting'";
+    "SELECT count(*) FROM kernel.job WHERE kind = 'sales.watch' AND state = 'waiting'";
 
 /// The other jobs were given up or removed, so nobody else works on the order.
 #[sqlx::test]
@@ -122,7 +122,7 @@ async fn an_order_that_everybody_has_forgotten(db: PgPool) {
         bank.asked();
         order(&shop, &shirt, "bank").await;
         follow(&shop).await;
-        sql(&shop, "DELETE FROM kernel.job WHERE kind <> 'order.watch'").await;
+        sql(&shop, "DELETE FROM kernel.job WHERE kind <> 'sales.watch'").await;
         // Nobody looks before an hour is over.
         let soon = "SELECT count(*) FROM kernel.job WHERE next_at < now() + interval '59 minutes'";
         assert_eq!(shop.number(soon).await, 0);
@@ -154,7 +154,7 @@ async fn only_the_order_is_left(db: PgPool) {
     order(&shop, &shirt, "bank").await;
     work(&shop).await;
     follow(&shop).await;
-    sql(&shop, "DELETE FROM kernel.job WHERE kind = 'order.finish'").await;
+    sql(&shop, "DELETE FROM kernel.job WHERE kind = 'sales.finish'").await;
     assert_eq!(
         (state(&shop, 1).await, bank.asked()),
         ("pending 1 0".to_owned(), 1)
@@ -206,7 +206,7 @@ async fn orders_from_before(db: PgPool) {
     order(&shop, &shirt, "test").await;
     sql(
         &shop,
-        "INSERT INTO \"order\".purchase (number, owner, channel_id, market_id, currency, goods, discount, tax, total,
+        "INSERT INTO sales.purchase (number, owner, channel_id, market_id, currency, goods, discount, tax, total,
              prices_include_tax, email, name, street, city, country, discounts, taxes, payment_id, state, finished_at)
          SELECT 'old ' || n, 'visitor x', 1, 1, 'EUR', 100, 0, 0, 100, true, 'a@example.com', 'A', 'B', 'C', 'FR', '[]', '[]',
              1000000 + n, CASE n % 2 WHEN 0 THEN 'pending' ELSE 'confirmed' END, CASE n % 2 WHEN 1 THEN now() END
@@ -216,9 +216,9 @@ async fn orders_from_before(db: PgPool) {
     // Only the new follower, as if the other one had been there before.
     let database = &shop.database;
     let mut followers = shop.registry.followers().iter();
-    let new = followers.find(|one| one.name() == "order.open").unwrap();
+    let new = followers.find(|one| one.name() == "sales.open").unwrap();
     new.build(database).await.unwrap();
-    let now = "SELECT count(*) FROM kernel.job WHERE kind = 'order.watch' AND next_at <= now()";
+    let now = "SELECT count(*) FROM kernel.job WHERE kind = 'sales.watch' AND next_at <= now()";
     assert_eq!(shop.number(now).await, 601);
 }
 
@@ -231,11 +231,11 @@ async fn staff_see_and_try_a_stuck_order(db: PgPool) {
     // The last one is new, and nobody has to look at it yet.
     sql(
         &shop,
-        "UPDATE \"order\".purchase SET created_at = now() - interval '61 minutes' WHERE id < 4;
-         UPDATE \"order\".purchase SET created_at = now() - interval '59 minutes' WHERE id = 4",
+        "UPDATE sales.purchase SET created_at = now() - interval '61 minutes' WHERE id < 4;
+         UPDATE sales.purchase SET created_at = now() - interval '59 minutes' WHERE id = 4",
     )
     .await;
-    let staff = key(&shop, &["order.view", "order.edit"]).await;
+    let staff = key(&shop, &["sales.view", "sales.edit"]).await;
     let request = async |method: &str, address: &str| {
         let who = Some(("Authorization", &*staff));
         shop.request(who, method, address, None, &Value::Null).await
@@ -245,7 +245,7 @@ async fn staff_see_and_try_a_stuck_order(db: PgPool) {
         all.map(|one| one["id"].as_str().unwrap().to_owned())
             .collect()
     };
-    let (status, list) = request("GET", "order/stuck").await;
+    let (status, list) = request("GET", "sales/stuck-orders").await;
     assert_eq!(status, 200, "{list}");
     assert_eq!(ids(&list), ["1", "2", "3"]);
     let first = &list["items"][0];
@@ -256,30 +256,33 @@ async fn staff_see_and_try_a_stuck_order(db: PgPool) {
         !list.to_string().contains("approve"),
         "the token is a secret"
     );
-    let (_, page) = request("GET", "order/stuck?limit=2").await;
+    let (_, page) = request("GET", "sales/stuck-orders?limit=2").await;
     assert_eq!(ids(&page), ["1", "2"]);
     let next = page["next"].as_str().unwrap();
-    let (_, page) = request("GET", &format!("order/stuck?limit=2&after={next}")).await;
+    let (_, page) = request("GET", &format!("sales/stuck-orders?limit=2&after={next}")).await;
     assert_eq!(ids(&page), ["3"]);
 
     // The bank is still silent.
     bank.asked();
-    let (status, answer) = request("POST", "order/purchases/2/recover").await;
+    let (status, answer) = request("POST", "sales/orders/2/recover").await;
     assert_eq!((status, &answer["state"]), (200, &json!("pending")));
     assert_eq!(bank.asked(), 1);
     bank.set(DECLINES);
-    let (_, answer) = request("POST", "order/purchases/2/recover").await;
+    let (_, answer) = request("POST", "sales/orders/2/recover").await;
     let end = (&answer["id"], &answer["state"], &answer["reason"]);
     assert_eq!(end, (&json!("2"), &json!("cancelled"), &json!("expired")));
     assert_eq!(state(&shop, 2).await, "cancelled payment_declined 0 0");
-    let (_, again) = request("POST", "order/purchases/2/recover").await;
+    let (_, again) = request("POST", "sales/orders/2/recover").await;
     assert_eq!(again, answer);
-    assert_eq!(ids(&request("GET", "order/stuck").await.1), ["1", "3"]);
-    assert_eq!(request("POST", "order/purchases/99/recover").await.0, 404);
+    assert_eq!(
+        ids(&request("GET", "sales/stuck-orders").await.1),
+        ["1", "3"]
+    );
+    assert_eq!(request("POST", "sales/orders/99/recover").await.0, 404);
 
     // A payment that is gone does not hide the order.
     sql(&shop, "DELETE FROM payment.payment WHERE id = 1").await;
-    let (status, list) = request("GET", "order/stuck").await;
+    let (status, list) = request("GET", "sales/stuck-orders").await;
     assert_eq!(
         (status, &list["items"][0]["payment_now"]),
         (200, &Value::Null)
@@ -291,7 +294,7 @@ async fn only_some_staff_may_try(db: PgPool) {
     let (shop, bank, shirt) = with_bank(&db).await;
     order(&shop, &shirt, "bank").await;
     let reader = viewer(&shop).await;
-    let try_it = "order/purchases/1/recover";
+    let try_it = "sales/orders/1/recover";
     let who = Some(("Authorization", &*reader));
     assert_eq!(
         shop.request(who, "POST", try_it, None, &Value::Null)
@@ -301,7 +304,9 @@ async fn only_some_staff_may_try(db: PgPool) {
     );
     assert_eq!(shop.send(ANNA, "POST", try_it, Value::Null).await.0, 401);
     assert_eq!(
-        shop.send(ANNA, "GET", "order/stuck", Value::Null).await.0,
+        shop.send(ANNA, "GET", "sales/stuck-orders", Value::Null)
+            .await
+            .0,
         401
     );
     assert_eq!(bank.asked(), 0);

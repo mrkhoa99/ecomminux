@@ -121,7 +121,7 @@ async fn the_name_that_the_buyer_has_seen(db: PgPool) {
         assert_eq!(status, 200, "{answer}");
     }
     let (status, answer) = shop
-        .send(ANNA, "POST", "order/channels/3/orders", body("35.00"))
+        .send(ANNA, "POST", "sales/channels/3/orders", body("35.00"))
         .await;
     assert_eq!(status, 200, "{answer}");
     let (_, order) = read_own(&shop, ANNA, answer["number"].as_str().unwrap()).await;
@@ -160,9 +160,9 @@ async fn who_can_read(db: PgPool) {
         shop.request(who, "GET", address, None, &Value::Null).await
     };
     let (_, own) = read_own(&shop, BEN, &numbers[1]).await;
-    assert_eq!(staff("order/purchases/2").await, (200, own));
-    assert_eq!(staff("order/purchases/9").await.0, 404);
-    let (status, list) = staff("order/purchases?limit=2").await;
+    assert_eq!(staff("sales/orders/2").await, (200, own));
+    assert_eq!(staff("sales/orders/9").await.0, 404);
+    let (status, list) = staff("sales/orders?limit=2").await;
     assert_eq!(status, 200);
     let ids = |list: &Value| {
         let items = list["items"].as_array().unwrap().iter();
@@ -177,14 +177,14 @@ async fn who_can_read(db: PgPool) {
         (&Value::Null, &json!(numbers[2]))
     );
     let next = format!(
-        "order/purchases?limit=2&after={}",
+        "sales/orders?limit=2&after={}",
         list["next"].as_str().unwrap()
     );
     assert_eq!(ids(&staff(&next).await.1), ["1"]);
 
     let app = shop.app("curious").await;
     let app = format!("Bearer {app}");
-    for address in ["order/purchases", "order/purchases/1"] {
+    for address in ["sales/orders", "sales/orders/1"] {
         assert_eq!(shop.send(ANNA, "GET", address, Value::Null).await.0, 401);
         let who = Some(("Authorization", app.as_str()));
         assert_eq!(

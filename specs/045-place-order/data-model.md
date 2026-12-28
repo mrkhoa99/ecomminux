@@ -1,8 +1,8 @@
 # Data Model: Place an order
 
-The schema is called `order`, which is a word of SQL, so it always has quotes.
+The schema is called `sales`, because `order` is a word of SQL.
 
-## `"order".purchase`
+## `sales.purchase`
 
 | Column | Meaning |
 |---|---|
@@ -22,7 +22,7 @@ The schema is called `order`, which is a word of SQL, so it always has quotes.
 
 `total = goods - discount + shipping`, and `+ tax` if prices do not include it.
 
-## `"order".line`
+## `sales.line`
 
 | Column | Meaning |
 |---|---|
@@ -36,4 +36,4 @@ The schema is called `order`, which is a word of SQL, so it always has quotes.
 
 | Kind | ID | Action |
 |---|---|---|
-| `order.order` | the order | `created` |
+| `sales.order` | the order | `created` |

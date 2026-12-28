@@ -1,4 +1,4 @@
-//! Measures SC-003 of placing and of finishing an order. Run it with `cargo test --release -p order --test speed -- --ignored --nocapture`.
+//! Measures SC-003 of placing and of finishing an order. Run it with `cargo test --release -p sales --test speed -- --ignored --nocapture`.
 
 #![allow(clippy::unwrap_used, reason = "a failed unwrap is a failed test")]
 
@@ -26,11 +26,11 @@ async fn a_large_order(db: PgPool) {
          INSERT INTO pricing.base_price (market_id, variant_id, micros, currency)
          SELECT 1, n, 1000000 * (n % 90 + 1), 'EUR' FROM generate_series(1, 100000) n;
          INSERT INTO inventory.level SELECT n, 1, 100000, 1, 0 FROM generate_series(1, 100000) n;
-         INSERT INTO \"order\".purchase (number, owner, channel_id, market_id, currency, goods, discount, tax, total,
+         INSERT INTO sales.purchase (number, owner, channel_id, market_id, currency, goods, discount, tax, total,
              prices_include_tax, email, name, street, city, country, discounts, taxes)
          SELECT 'old ' || n, 'visitor ' || n, 1, 1, 'EUR', n, 0, 0, n, true, 'a@example.com', 'A', 'B', 'C', 'FR', '[]', '[]'
          FROM generate_series(1, 1000000) n;
-         INSERT INTO \"order\".line (purchase_id, place, product_id, variant_id, sku, name, options, quantity, total, discount, tax)
+         INSERT INTO sales.line (purchase_id, place, product_id, variant_id, sku, name, options, quantity, total, discount, tax)
          SELECT n, 0, 1, 1, 'SKU-1', 'Product 1', '{}', 1, n, 0, 0 FROM generate_series(1, 1000000) n;",
     )
     .execute(&db)
