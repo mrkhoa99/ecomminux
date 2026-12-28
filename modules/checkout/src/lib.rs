@@ -2,6 +2,7 @@
 
 pub mod api;
 mod commands;
+mod record;
 mod store;
 mod totals;
 

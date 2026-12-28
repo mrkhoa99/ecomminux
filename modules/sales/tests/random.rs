@@ -8,6 +8,7 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 
+use sales::api::calculate_again;
 use serde_json::{Value, json};
 use sqlx::AssertSqlSafe;
 use sqlx::postgres::PgPool;
@@ -209,5 +210,14 @@ async fn every_order_adds_up_and_costs_what_was_shown(db: PgPool) {
         ),
     ] {
         assert_eq!(shop.number(sql).await, 0, "{what}");
+    }
+
+    // SC-001 of the spec 048: each one can be calculated again when all settings are others.
+    let forget = "TRUNCATE pricing.base_price, promotion.promotion, shipping.method, tax.country, tax.market CASCADE";
+    sqlx::raw_sql(forget).execute(&db).await.unwrap();
+    for id in orders.keys() {
+        let again = calculate_again(&shop.database, id.parse().unwrap()).await;
+        let again = again.unwrap();
+        assert!(again.same, "{id}: {again:?}");
     }
 }

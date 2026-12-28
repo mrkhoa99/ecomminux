@@ -7,11 +7,14 @@ use catalog::api::{markets, open_channel};
 use ecomminux_kernel::access::Caller;
 use ecomminux_kernel::command::{CommandError, Database};
 use ecomminux_kernel::money::{Amount, MoneyError};
-use promotion::api::{CodeNotUsed, discounts};
+use promotion::api::{CodeNotUsed, DiscountRecord, discounts};
 use serde::Serialize;
-use shipping::api::{Address as ShippingAddress, Goods, Offer, Rate, shipping_rates};
-use tax::api::{Address as TaxAddress, Order, OrderTax, RateTax, TaxLine, taxes};
+use shipping::api::{
+    Address as ShippingAddress, Goods, Offer, Rate, ShippingRecord, shipping_rates,
+};
+use tax::api::{Address as TaxAddress, Order, OrderTax, RateTax, TaxLine, TaxRecord, taxes};
 
+use crate::record::Calculation;
 use crate::store::{self, Choice};
 
 /// What a cart costs now. The buyer pays `total`.
@@ -47,6 +50,9 @@ pub struct Totals {
     pub taxes: Vec<RateTax>,
     /// What an order still needs. It is possible if this is empty.
     pub missing: Vec<Missing>,
+    /// The facts behind the total, for an order. Never for buyers.
+    #[serde(skip)]
+    pub calculation: Option<Calculation>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
@@ -180,8 +186,9 @@ pub(crate) async fn find(
         prices_include_tax: None,
         taxes: Vec::new(),
         missing: Vec::new(),
+        calculation: None,
     };
-    let counted = totals.count(database, channel.market, &choice).await?;
+    let (counted, discounts) = totals.count(database, channel.market, &choice).await?;
     if totals.lines.is_empty() {
         totals.missing.push(Missing::NoLines);
     } else if totals.lines.iter().any(|line| line.problem.is_some()) {
@@ -198,9 +205,11 @@ pub(crate) async fn find(
     if counted.is_empty() {
         return Ok(totals);
     }
-    let is_ready = totals.ship(database, channel.market, &counted, &to).await?;
-    if is_ready {
-        totals.tax(database, channel.market, &counted, &to).await?;
+    let market = channel.market;
+    let (is_ready, shipping) = totals.ship(database, market, &counted, &to).await?;
+    if is_ready && let Some(tax) = totals.tax(database, market, &counted, &to).await? {
+        let facts = Calculation::new(market, channel.currency, discounts, shipping, tax);
+        totals.calculation = Some(facts);
     }
     Ok(totals)
 }
@@ -213,7 +222,7 @@ impl Totals {
         database: &Database,
         market: i64,
         choice: &Choice,
-    ) -> Result<Vec<Counted>, CommandError> {
+    ) -> Result<(Vec<Counted>, DiscountRecord), CommandError> {
         let is_counted =
             |line: &LineTotals| matches!(line.problem, None | Some(LineProblem::NotEnough));
         let places = (0..self.lines.len()).filter(|place| is_counted(&self.lines[*place]));
@@ -258,17 +267,17 @@ impl Totals {
             reason: own.reason,
         });
         self.codes = codes.collect();
-        Ok(counted)
+        Ok((counted, found.record))
     }
 
-    /// Fills in the methods and the price of shipping. Says whether the tax can be calculated.
+    /// Fills in the methods and the price of shipping. Says whether the tax can be calculated, and gives the facts of the chosen method.
     async fn ship(
         &mut self,
         database: &Database,
         market: i64,
         counted: &[Counted],
         to: &Destination,
-    ) -> Result<bool, CommandError> {
+    ) -> Result<(bool, Option<ShippingRecord>), CommandError> {
         let goods = counted.iter().map(|line| Goods {
             variant: line.variant,
             quantity: line.quantity,
@@ -282,7 +291,7 @@ impl Totals {
         let offer = shipping_rates(database, market, &goods, &address).await?;
         self.shipping_needed = Some(offer.needed);
         if !offer.needed {
-            return Ok(true);
+            return Ok((true, None));
         }
         let chosen = self.shipping_method.as_ref();
         let chosen = offer.methods.iter().find(|rate| Some(&rate.code) == chosen);
@@ -290,18 +299,20 @@ impl Totals {
         if self.shipping.is_none() {
             self.missing.push(why_not(&offer));
         }
+        let record = self.shipping_method.as_deref();
+        let record = record.and_then(|code| offer.record(code));
         self.shipping_methods = offer.methods;
-        Ok(self.shipping.is_some())
+        Ok((self.shipping.is_some(), record))
     }
 
-    /// Fills in the tax and the total.
+    /// Fills in the tax and the total, and gives the facts. `None` if the shop has no rates.
     async fn tax(
         &mut self,
         database: &Database,
         market: i64,
         counted: &[Counted],
         to: &Destination,
-    ) -> Result<(), CommandError> {
+    ) -> Result<Option<TaxRecord>, CommandError> {
         let lines = counted.iter().map(|line| TaxLine {
             variant: line.variant,
             value: line.value,
@@ -322,12 +333,13 @@ impl Totals {
                 let country = &to.country;
                 tracing::error!(market, country, "nobody can order: the tax is not set up");
                 self.missing.push(Missing::Tax);
-                return Ok(());
+                return Ok(None);
             }
             Err(other) => return Err(other),
         };
+        let record = found.record.clone();
         self.fill_in(counted, found);
-        Ok(())
+        Ok(Some(record))
     }
 
     fn fill_in(&mut self, counted: &[Counted], found: OrderTax) {

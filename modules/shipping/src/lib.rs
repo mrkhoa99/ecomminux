@@ -5,6 +5,7 @@ mod check;
 mod commands;
 mod queries;
 mod rates;
+mod record;
 mod store;
 
 use std::sync::Arc;

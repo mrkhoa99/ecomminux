@@ -5,13 +5,14 @@ use std::time::SystemTime;
 
 use catalog::api::{categories_of_products, delivery_kinds, markets, variants};
 use ecomminux_kernel::command::{CommandError, Database, Problems};
-use ecomminux_kernel::money::{Amount, MoneyError};
-use pricing::api::current_prices;
+use ecomminux_kernel::money::{Amount, Currency, MoneyError};
+use pricing::api::{Reason, current_prices};
 use serde::Serialize;
 
-use crate::calculate::{Line, NotUsed, calculate};
+use crate::calculate::{Line, NotUsed, Running, calculate};
 use crate::check::moment;
 use crate::coupons::normal;
+use crate::record::{DiscountRecord, KeptLine};
 use crate::store;
 use crate::store::coupons::KnownCode;
 
@@ -34,6 +35,9 @@ pub struct Discounts {
     pub others: Vec<OtherPromotion>,
     /// In the order of the cart.
     pub codes: Vec<CodeResult>,
+    /// The facts, for an order. Never for buyers.
+    #[serde(skip)]
+    pub record: DiscountRecord,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
@@ -171,6 +175,31 @@ pub(crate) fn too_large() -> CommandError {
     CommandError::Invalid(problems)
 }
 
+fn keep(
+    currency: Currency,
+    lines: &[Line],
+    reasons: Vec<(i64, Vec<Reason>)>,
+    running: &[Running],
+) -> DiscountRecord {
+    // A product can be in many categories, and most of them have no promotion.
+    let counts = |id: &i64| running.iter().any(|one| one.categories.contains(id));
+    let lines = lines.iter().zip(reasons);
+    let lines = lines.map(|(line, (variant, reasons))| {
+        let mut line = line.clone();
+        line.categories.retain(counts);
+        KeptLine {
+            variant,
+            line,
+            reasons,
+        }
+    });
+    DiscountRecord {
+        currency,
+        lines: lines.collect(),
+        promotions: running.to_vec(),
+    }
+}
+
 pub(crate) async fn find(
     database: &Database,
     market: i64,
@@ -213,6 +242,7 @@ pub(crate) async fn find(
     // The places in the cart of the lines that count.
     let mut places = Vec::new();
     let mut lines = Vec::new();
+    let mut reasons = Vec::new();
     for (place, ((variant, quantity), price)) in asked.iter().zip(&prices).enumerate() {
         let Some((price, product)) = price.as_ref().zip(product.get(variant)) else {
             continue;
@@ -225,12 +255,15 @@ pub(crate) async fn find(
             quantity: *quantity,
             total: price.total,
         });
+        reasons.push((*variant, price.reasons.clone()));
     }
     // If all lines fit together, no discount can be too large.
     let total = Amount::sum(currency, lines.iter().map(|line| line.total));
     let total = total.map_err(|_| too_large())?;
     let wrong = |error: MoneyError| CommandError::internal(error.to_string());
     let found = calculate(currency, &lines, &running).map_err(wrong)?;
+
+    let discounts_record = keep(currency, &lines, reasons, &running);
 
     for code in codes.iter_mut().filter(|code| code.reason.is_none()) {
         let is_own = |id: i64| Some(id) == code.promotion;
@@ -286,5 +319,6 @@ pub(crate) async fn find(
         discounts: discounts.collect(),
         others: others.collect(),
         codes,
+        record: discounts_record,
     })
 }

@@ -3,7 +3,7 @@
 use std::collections::BTreeMap;
 use std::time::{Duration, SystemTime};
 
-use checkout::api::Totals;
+use checkout::api::{Calculation, Totals};
 use ecomminux_kernel::api::Time;
 use ecomminux_kernel::command::CommandError;
 use ecomminux_kernel::money::{Amount, Currency};
@@ -403,6 +403,28 @@ pub(crate) async fn newest(
         .bind(limit);
     let rows: Vec<Row> = rows.fetch_all(db).await?;
     rows.iter().map(summary).collect()
+}
+
+pub(crate) async fn add_calculation(
+    db: &mut PgConnection,
+    id: i64,
+    facts: &Calculation,
+) -> Result<(), CommandError> {
+    let sql = "INSERT INTO sales.calculation (purchase_id, record) VALUES ($1, $2)";
+    sqlx::query(sql)
+        .bind(id)
+        .bind(Json(facts))
+        .execute(db)
+        .await?;
+    Ok(())
+}
+
+/// `None` for an order from before.
+pub(crate) async fn calculation(db: &PgPool, id: i64) -> Result<Option<Calculation>, CommandError> {
+    let sql = "SELECT record FROM sales.calculation WHERE purchase_id = $1";
+    let found: Option<Json<Calculation>> =
+        sqlx::query_scalar(sql).bind(id).fetch_optional(db).await?;
+    Ok(found.map(|found| found.0))
 }
 
 /// Pending orders that are older than this, the oldest first, above the ID `after`.

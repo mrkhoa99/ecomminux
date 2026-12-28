@@ -1,0 +1,307 @@
+{
+  "record": {
+    "currency": "EUR",
+    "discounts": {
+      "currency": "EUR",
+      "lines": [
+        {
+          "categories": [],
+          "price": {
+            "amount": "19.99",
+            "currency": "EUR"
+          },
+          "product": 1,
+          "quantity": 1,
+          "reasons": [
+            {
+              "kind": "base_price",
+              "price": {
+                "amount": "19.99",
+                "currency": "EUR"
+              }
+            }
+          ],
+          "total": {
+            "amount": "19.99",
+            "currency": "EUR"
+          },
+          "variant": 1
+        },
+        {
+          "categories": [
+            1
+          ],
+          "price": {
+            "amount": "9.99",
+            "currency": "EUR"
+          },
+          "product": 2,
+          "quantity": 7,
+          "reasons": [
+            {
+              "kind": "base_price",
+              "price": {
+                "amount": "12.50",
+                "currency": "EUR"
+              }
+            },
+            {
+              "kind": "price_list",
+              "list": 1,
+              "price": {
+                "amount": "9.99",
+                "currency": "EUR"
+              },
+              "quantity": 2
+            }
+          ],
+          "total": {
+            "amount": "69.93",
+            "currency": "EUR"
+          },
+          "variant": 2
+        }
+      ],
+      "promotions": [
+        {
+          "categories": [],
+          "combines": true,
+          "for_all": false,
+          "id": 1,
+          "kind": {
+            "pieces": {
+              "buy": 2,
+              "free": 1
+            }
+          },
+          "minimum": null,
+          "most": null,
+          "name": "One free",
+          "products": [
+            1
+          ]
+        },
+        {
+          "categories": [
+            1
+          ],
+          "combines": true,
+          "for_all": false,
+          "id": 2,
+          "kind": {
+            "percent": 20000
+          },
+          "minimum": null,
+          "most": null,
+          "name": "Novels",
+          "products": []
+        },
+        {
+          "categories": [],
+          "combines": true,
+          "for_all": true,
+          "id": 4,
+          "kind": {
+            "amount": {
+              "amount": "5.00",
+              "currency": "EUR"
+            }
+          },
+          "minimum": {
+            "amount": "1000.00",
+            "currency": "EUR"
+          },
+          "most": null,
+          "name": "Too much",
+          "products": []
+        },
+        {
+          "categories": [],
+          "combines": true,
+          "for_all": true,
+          "id": 5,
+          "kind": {
+            "percent": 333330
+          },
+          "minimum": null,
+          "most": null,
+          "name": "Big",
+          "products": []
+        }
+      ]
+    },
+    "market": 1,
+    "shipping": {
+      "country": "FR",
+      "goods": [
+        {
+          "grams": 300,
+          "line": 0,
+          "quantity": 1,
+          "variant": 1
+        },
+        {
+          "grams": 700,
+          "line": 1,
+          "quantity": 7,
+          "variant": 2
+        }
+      ],
+      "method": "standard",
+      "name": "By standard",
+      "postcode": "75001",
+      "price": {
+        "terms": {
+          "active": true,
+          "countries": [],
+          "free_from": null,
+          "name": "By standard",
+          "not_postcodes": [],
+          "only_postcodes": [],
+          "rates": [
+            {
+              "price": {
+                "amount": "5.00",
+                "currency": "EUR"
+              },
+              "up_to": null
+            }
+          ]
+        }
+      }
+    },
+    "tax": {
+      "at": "2026-12-28T02:06:52.908425Z",
+      "country": "FR",
+      "lines": [
+        {
+          "class": "standard",
+          "product": 1,
+          "variant": 1
+        },
+        {
+          "class": "books",
+          "product": 2,
+          "variant": 2
+        }
+      ],
+      "postcode": "75001",
+      "prices_include_tax": false,
+      "shipping_class": null,
+      "source": {
+        "rates": [
+          {
+            "class": "books",
+            "millionths": 55000
+          },
+          {
+            "class": "standard",
+            "millionths": 200000
+          }
+        ]
+      }
+    },
+    "version": 1
+  },
+  "result": {
+    "discount": {
+      "amount": "30.91",
+      "currency": "EUR"
+    },
+    "discounts": [
+      {
+        "amount": {
+          "amount": "1.40",
+          "currency": "EUR"
+        },
+        "name": "Novels"
+      },
+      {
+        "amount": {
+          "amount": "29.51",
+          "currency": "EUR"
+        },
+        "name": "Big"
+      }
+    ],
+    "goods": {
+      "amount": "89.92",
+      "currency": "EUR"
+    },
+    "lines": [
+      {
+        "discount": {
+          "amount": "6.66",
+          "currency": "EUR"
+        },
+        "tax": {
+          "amount": "2.66",
+          "currency": "EUR"
+        },
+        "total": {
+          "amount": "19.99",
+          "currency": "EUR"
+        }
+      },
+      {
+        "discount": {
+          "amount": "24.25",
+          "currency": "EUR"
+        },
+        "tax": {
+          "amount": "2.52",
+          "currency": "EUR"
+        },
+        "total": {
+          "amount": "69.93",
+          "currency": "EUR"
+        }
+      }
+    ],
+    "prices_include_tax": false,
+    "shipping": {
+      "amount": "5.00",
+      "currency": "EUR"
+    },
+    "tax": {
+      "amount": "5.62",
+      "currency": "EUR"
+    },
+    "taxes": [
+      {
+        "gross": {
+          "amount": "17.35",
+          "currency": "EUR"
+        },
+        "net": {
+          "amount": "14.46",
+          "currency": "EUR"
+        },
+        "percent": "20",
+        "tax": {
+          "amount": "2.89",
+          "currency": "EUR"
+        }
+      },
+      {
+        "gross": {
+          "amount": "52.28",
+          "currency": "EUR"
+        },
+        "net": {
+          "amount": "49.55",
+          "currency": "EUR"
+        },
+        "percent": "5.5",
+        "tax": {
+          "amount": "2.73",
+          "currency": "EUR"
+        }
+      }
+    ],
+    "total": {
+      "amount": "69.63",
+      "currency": "EUR"
+    }
+  }
+}

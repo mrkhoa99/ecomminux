@@ -1,0 +1,170 @@
+{
+  "record": {
+    "currency": "EUR",
+    "discounts": {
+      "currency": "EUR",
+      "lines": [
+        {
+          "categories": [],
+          "price": {
+            "amount": "6.01",
+            "currency": "EUR"
+          },
+          "product": 4,
+          "quantity": 1,
+          "reasons": [
+            {
+              "kind": "base_price",
+              "price": {
+                "amount": "6.01",
+                "currency": "EUR"
+              }
+            }
+          ],
+          "total": {
+            "amount": "6.01",
+            "currency": "EUR"
+          },
+          "variant": 4
+        }
+      ],
+      "promotions": [
+        {
+          "categories": [],
+          "combines": true,
+          "for_all": true,
+          "id": 6,
+          "kind": {
+            "percent": 500000
+          },
+          "minimum": null,
+          "most": null,
+          "name": "Half",
+          "products": []
+        }
+      ]
+    },
+    "market": 1,
+    "shipping": {
+      "country": "FR",
+      "goods": [
+        {
+          "grams": null,
+          "line": 0,
+          "quantity": 1,
+          "variant": 4
+        }
+      ],
+      "method": "standard",
+      "name": "By standard",
+      "postcode": "75001",
+      "price": {
+        "terms": {
+          "active": true,
+          "countries": [],
+          "free_from": null,
+          "name": "By standard",
+          "not_postcodes": [],
+          "only_postcodes": [],
+          "rates": [
+            {
+              "price": {
+                "amount": "5.00",
+                "currency": "EUR"
+              },
+              "up_to": null
+            }
+          ]
+        }
+      }
+    },
+    "tax": {
+      "at": "2026-12-28T02:06:52.980461Z",
+      "country": "FR",
+      "lines": [
+        {
+          "class": "books",
+          "product": 4,
+          "variant": 4
+        }
+      ],
+      "postcode": "75001",
+      "prices_include_tax": false,
+      "shipping_class": null,
+      "source": {
+        "rates": [
+          {
+            "class": "books",
+            "millionths": 55000
+          }
+        ]
+      }
+    },
+    "version": 1
+  },
+  "result": {
+    "discount": {
+      "amount": "3.01",
+      "currency": "EUR"
+    },
+    "discounts": [
+      {
+        "amount": {
+          "amount": "3.01",
+          "currency": "EUR"
+        },
+        "name": "Half"
+      }
+    ],
+    "goods": {
+      "amount": "6.01",
+      "currency": "EUR"
+    },
+    "lines": [
+      {
+        "discount": {
+          "amount": "3.01",
+          "currency": "EUR"
+        },
+        "tax": {
+          "amount": "0.17",
+          "currency": "EUR"
+        },
+        "total": {
+          "amount": "6.01",
+          "currency": "EUR"
+        }
+      }
+    ],
+    "prices_include_tax": false,
+    "shipping": {
+      "amount": "5.00",
+      "currency": "EUR"
+    },
+    "tax": {
+      "amount": "0.44",
+      "currency": "EUR"
+    },
+    "taxes": [
+      {
+        "gross": {
+          "amount": "8.44",
+          "currency": "EUR"
+        },
+        "net": {
+          "amount": "8.00",
+          "currency": "EUR"
+        },
+        "percent": "5.5",
+        "tax": {
+          "amount": "0.44",
+          "currency": "EUR"
+        }
+      }
+    ],
+    "total": {
+      "amount": "8.44",
+      "currency": "EUR"
+    }
+  }
+}

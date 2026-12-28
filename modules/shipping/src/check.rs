@@ -32,8 +32,8 @@ pub(crate) struct Wanted {
     pub(crate) rates: Vec<WeightPrice>,
 }
 
-/// The same after the checks, as it is saved. The lists are sorted.
-#[derive(Clone, Debug, PartialEq, Eq)]
+/// The same after the checks, as it is saved. The lists are sorted. Orders keep it as JSON.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub(crate) struct Terms {
     pub(crate) name: String,
     pub(crate) active: bool,

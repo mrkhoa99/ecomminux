@@ -14,6 +14,7 @@ pub use crate::coupons::{
     AddCoupons, EditCoupon, GiveBackCoupons, NewCoupon, SavedCoupon, SavedCoupons, UseCoupons,
     read_codes,
 };
+pub use crate::record::{DiscountRecord, DiscountsAgain};
 
 pub const VIEW: Permission = Permission::new(
     "promotion.view",

@@ -20,7 +20,7 @@ pub(crate) async fn own_order(read: Read<OwnOrder>) -> Result<Order, CommandErro
 
 #[derive(Deserialize)]
 pub(crate) struct OneOrder {
-    order: i64,
+    pub(crate) order: i64,
 }
 
 pub(crate) async fn order(read: Read<OneOrder>) -> Result<Order, CommandError> {
