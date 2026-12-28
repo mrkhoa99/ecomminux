@@ -164,7 +164,9 @@ impl Shop {
         };
         if method != "GET" {
             request = request.header("Content-Type", "application/json");
-            if address == "customer/password-resets" || !address.starts_with("customer/") {
+            // Their answers have a secret.
+            let without = ["accounts", "sessions", "password"].map(|one| format!("customer/{one}"));
+            if !without.iter().any(|one| one == address) {
                 let next = format!("test-{}", NEXT.fetch_add(1, Ordering::Relaxed));
                 request = request.header("Idempotency-Key", next);
             }

@@ -47,6 +47,7 @@ The tests also need an S3 server, see [Test with S3](docs/guides/store-files.md#
 - [Find products](docs/guides/find-products.md): search, filter and sort products in a storefront, and see why one is missing
 - [Control access](docs/guides/control-access.md)
 - [Sign in customers](docs/guides/sign-in-customers.md): accounts, sessions, and a new password
+- [Customer groups](docs/guides/customer-groups.md): such as wholesale
 - [Send emails](docs/guides/send-emails.md): through your mail server, with other words for each website
 - [Read the audit record](docs/guides/read-the-audit-record.md)
 - [Work in the background](docs/guides/work-in-the-background.md): jobs that may be slow or fail

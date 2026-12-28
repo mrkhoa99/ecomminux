@@ -1,6 +1,7 @@
 //! Accounts of customers. Other modules use only [`api`].
 
 pub mod api;
+mod group;
 mod messenger;
 mod password;
 mod queries;
@@ -11,7 +12,7 @@ mod store;
 
 use std::sync::Arc;
 
-use ecomminux_kernel::access::Access;
+use ecomminux_kernel::access::{Access, Permission};
 use ecomminux_kernel::api::{Endpoint, Method};
 use ecomminux_kernel::job::JobKind;
 use ecomminux_kernel::service::Offer;
@@ -27,11 +28,15 @@ impl Module for Customers {
     fn needs(&self) -> &'static [&'static str] {
         &["catalog"]
     }
+    fn permissions(&self) -> &'static [Permission] {
+        &[api::VIEW, api::EDIT]
+    }
     fn services(&self) -> Vec<Offer> {
         vec![api::MESSENGER.offer(Arc::new(messenger::Nobody))]
     }
     fn endpoints(&self) -> Vec<Endpoint> {
         const SESSIONS: &str = "/sessions";
+        let view = Access::Needs(&api::VIEW);
         let secret = "the answer has a secret";
         let ended = "a repeat has no session any more";
         vec![
@@ -53,6 +58,12 @@ impl Module for Customers {
                 secret,
             ),
             Endpoint::read("/me", Access::Public, queries::me),
+            Endpoint::list("/accounts", view, queries::list_customers),
+            Endpoint::list("/groups", view, queries::list_groups),
+            Endpoint::command::<api::AddGroup>(Method::Post, "/groups"),
+            Endpoint::command::<api::EditGroup>(Method::Put, "/groups/{id}"),
+            Endpoint::command::<api::DeleteGroup>(Method::Delete, "/groups/{id}"),
+            Endpoint::command::<api::SetGroup>(Method::Put, "/group-members"),
         ]
     }
     fn jobs(&self) -> Vec<JobKind> {

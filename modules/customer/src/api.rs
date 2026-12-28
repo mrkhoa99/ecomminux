@@ -1,7 +1,32 @@
 //! What other modules can use. Who a customer is comes from
 //! [`Caller::customer_id`](ecomminux_kernel::access::Caller::customer_id).
 
+use ecomminux_kernel::access::Permission;
+use ecomminux_kernel::command::CommandError;
+use sqlx::postgres::PgExecutor;
+
+pub use crate::group::{AddGroup, ChangedCustomers, DeleteGroup, EditGroup, SavedGroup, SetGroup};
 pub use crate::messenger::{MESSENGER, Messenger, ResetMessage, Sending};
 
 /// The kind in the change log for an account.
 pub const ACCOUNT: &str = "customer.account";
+
+/// The kind in the change log for a group of customers.
+pub const GROUP: &str = "customer.customer_group";
+
+pub const VIEW: Permission = Permission::new(
+    "customer.view",
+    "See customers, with their names and email addresses, and their groups",
+);
+pub const EDIT: Permission = Permission::new(
+    "customer.edit",
+    "Change groups of customers, and put customers in them",
+);
+
+/// The ID of the group `general`. Every new customer is in it, and nobody can delete it.
+pub const GENERAL: i64 = 1;
+
+/// The group of a customer, or `None` if there is no such customer. Never tell it to the customer, because the name is for staff.
+pub async fn group_of(db: impl PgExecutor<'_>, customer: i64) -> Result<Option<i64>, CommandError> {
+    crate::store::group_of(db, customer).await
+}
