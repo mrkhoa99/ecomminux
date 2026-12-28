@@ -9,7 +9,7 @@ use serde::Deserialize;
 
 use crate::api::EDIT;
 use crate::notice::{About, Notice};
-use crate::provider::{Answer, Answering, Ask, Provider, Reason};
+use crate::provider::{Answer, Answering, Ask, MoveAnswer, MoveAsk, Provider, Reason};
 use crate::store;
 
 const CALLER: Caller = Caller::system("test_provider");
@@ -17,7 +17,10 @@ const CALLER: Caller = Caller::system("test_provider");
 /// Longer than the shop waits.
 const NEVER: Duration = Duration::from_secs(60);
 
-pub(crate) struct TestProvider;
+pub(crate) struct TestProvider {
+    /// Then the money must be taken after the payment is approved.
+    pub(crate) holds_first: bool,
+}
 
 /// Such as `{"reference": "test_..."}`.
 #[derive(Deserialize)]
@@ -57,11 +60,17 @@ fn answer(ask: &Ask) -> Answer {
 
 impl Provider for TestProvider {
     fn code(&self) -> &'static str {
-        "test"
+        match self.holds_first {
+            true => "test_hold",
+            false => "test",
+        }
     }
 
     fn description(&self) -> &'static str {
-        "Takes no money. For trying the shop"
+        match self.holds_first {
+            true => "Takes no money. For trying to capture it later",
+            false => "Takes no money. For trying the shop",
+        }
     }
 
     fn is_test(&self) -> bool {
@@ -91,6 +100,28 @@ impl Provider for TestProvider {
             let is_known = store::is_known_test(database.read(), &ask.key).await?;
             Ok(is_known.then(|| answer(ask)))
         })
+    }
+
+    fn holds_first(&self) -> bool {
+        self.holds_first
+    }
+
+    fn can_refund(&self) -> bool {
+        true
+    }
+
+    /// There is no money, so doing it twice does no harm, and it needs no memory.
+    fn move_money<'a>(&'a self, _: &'a Database, ask: &'a MoveAsk) -> Answering<'a, MoveAnswer> {
+        let (reference, amount) = (format!("test_{}", ask.key), ask.amount);
+        Box::pin(async move { Ok(MoveAnswer::Done { reference, amount }) })
+    }
+
+    fn find_move<'a>(
+        &'a self,
+        _: &'a Database,
+        _: &'a MoveAsk,
+    ) -> Answering<'a, Option<MoveAnswer>> {
+        Box::pin(async { Ok(None) })
     }
 
     /// Without a signature, because it takes no money. A real provider must check one.

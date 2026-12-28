@@ -56,6 +56,8 @@ curl -X POST http://127.0.0.1:4000/v1/payment/notices/test -d '{"reference": "te
 
 The answer is always `{}`. The payment is `approved` a moment later, because the shop has asked the provider. The notice itself is never believed.
 
+**6. Give it back**, or try the provider `test_hold`, which only holds the money first: see [Refund a payment](refund-a-payment.md).
+
 ## What the states mean
 
 | State | Meaning |

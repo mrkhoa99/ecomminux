@@ -108,6 +108,33 @@ Then enter `https://<your shop>/v1/payment/notices/my_bank` on the website of th
 - Do not ask anybody in `notice`. The company waits only some seconds.
 - A notice about a payment that the shop does not know is accepted, or the company would send it again for days.
 
+## Refunds, and money that is held
+
+Without this, the shop refuses refunds for your provider. Add it to your `Provider`:
+
+```rust
+    fn can_refund(&self) -> bool {
+        true
+    }
+
+    fn move_money<'a>(&'a self, _: &'a Database, ask: &'a MoveAsk) -> Answering<'a, MoveAnswer> {
+        Box::pin(async move {
+            // Send `ask.key` as the idempotency key, with `ask.payment_reference` and `ask.amount`.
+            // `ask.kind` is `Refund` or `Capture`.
+        })
+    }
+
+    fn find_move<'a>(&'a self, _: &'a Database, ask: &'a MoveAsk) -> Answering<'a, Option<MoveAnswer>> {
+        Box::pin(async move { /* What became of `ask.key`? */ })
+    }
+```
+
+- The rules for money above are the same here: one key moves money once, and only certain answers are answers.
+- `MoveAnswer::Done` is right as soon as the company has accepted it for certain. Do not wait for the bank of the buyer.
+- `MoveAnswer::Refused` lets staff try again, with a new key. If you are not certain, return an error.
+- If the company only holds the money first, let `holds_first` return `true`. Then `Answer::Approved` means "held", and staff
+  [take it later](refund-a-payment.md#take-money-that-is-held).
+
 ## Payments that come later
 
 If no company takes the money, such as for a check, add this to your `Provider`. Staff then mark it as received, see [Pay later](pay-later.md):

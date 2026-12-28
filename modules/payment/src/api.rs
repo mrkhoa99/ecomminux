@@ -5,9 +5,11 @@ use ecomminux_kernel::command::{CommandError, Database, Tx};
 
 pub use crate::later::{Later, ReceivePayment, Received};
 pub use crate::methods::{NewMethod, SavedMethods, SetMethods};
+pub use crate::moves::{CapturePayment, Move, MoveKind, MoveState, NewRefund, SavedMove};
 pub use crate::notice::{About, Notice};
 pub use crate::provider::{
-    Answer, Answering, Ask, Provider, Providers, Reason, Token, add_provider, providers,
+    Answer, Answering, Ask, MoveAnswer, MoveAsk, Provider, Providers, Reason, Token, add_provider,
+    providers,
 };
 pub use crate::settle::{NewPayment, Trial, TryPayment};
 pub use crate::store::{Payment, State};
@@ -23,6 +25,17 @@ pub const RECEIVE: Permission = Permission::new(
     "payment.receive",
     "Mark the money of COD and bank transfers as received",
 );
+
+pub const CAPTURE: Permission =
+    Permission::new("payment.capture", "Take money that a provider holds");
+
+pub const REFUND: Permission = Permission::new("payment.refund", "Give money back to buyers");
+
+/// The kind in the change log for a capture. After `created`, one of `done` and `refused` comes at most once.
+pub const CAPTURED: &str = "payment.capture";
+
+/// The kind in the change log for a refund. After `created`, one of `done` and `refused` comes at most once.
+pub const REFUNDED: &str = "payment.refund";
 
 /// The kind in the change log for a payment. One of `approved`, `declined` and `received` comes at most once, and is the result.
 pub const PAYMENT: &str = "payment.payment";
@@ -65,4 +78,18 @@ pub async fn unpaid(
     limit: i64,
 ) -> Result<Vec<Payment>, CommandError> {
     crate::store::unpaid(database.read(), kind, after, limit).await
+}
+
+/// Gives money back, together with the change that needs it. A job asks the provider after the command is saved. Follow [`REFUNDED`] for the result.
+///
+/// The error is a [`Conflict`](CommandError::Conflict) if nothing was taken or the provider cannot refund, and a mistake at `amount` if it is more
+/// than what is left.
+pub async fn refund(tx: &mut Tx, new: &NewRefund) -> Result<SavedMove, CommandError> {
+    crate::moves::refund(tx, new).await
+}
+
+/// What became of a capture or a refund, as it is saved.
+pub async fn move_state(database: &Database, id: i64) -> Result<MoveState, CommandError> {
+    let found = crate::store::move_state(database.read(), id).await?;
+    found.ok_or(CommandError::NotFound("move of money"))
 }

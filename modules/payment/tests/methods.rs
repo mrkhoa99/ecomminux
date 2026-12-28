@@ -20,6 +20,7 @@ async fn buyers_see_what_staff_have_chosen(db: PgPool) {
     assert_eq!(shop.get("/markets/1").await.0, 404);
     let known = json!({"providers": [
         {"provider": "test", "description": "Takes no money. For trying the shop", "test": true},
+        {"provider": "test_hold", "description": "Takes no money. For trying to capture it later", "test": true},
         {"provider": "cash_on_delivery", "description": "The buyer pays at the door. Staff mark the money as received", "test": false},
         {"provider": "bank_transfer", "description": "The buyer sends the money to a bank account. Staff mark it as received", "test": false},
         {"provider": "bank", "description": "A bank that fails on purpose", "test": false},
