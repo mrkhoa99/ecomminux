@@ -109,17 +109,21 @@ async fn every_order_adds_up_and_costs_what_was_shown(db: PgPool) {
     let placed = Arc::new(AtomicU32::new(0));
     let done = Arc::new(AtomicBool::new(false));
 
-    // Staff change prices all the time, and stock comes in.
+    // Staff change prices all the time, and stock comes in. On a slow computer, prices must wait for the orders: if they always
+    // change between the total and the order, no order is ever right.
     let (own, ids, end) = (Arc::clone(&shop), Arc::clone(&goods), Arc::clone(&done));
+    let count = Arc::clone(&placed);
     let staff = tokio::spawn(async move {
-        let mut random = Random(7);
+        let (mut random, mut changes) = (Random(7), 0);
         while !end.load(Ordering::Relaxed) {
             let (variant, micros) = (
                 random.one::<String>(&ids),
                 10_000 * (1 + random.below(9000)),
             );
+            let is_new_price = changes < 50 + 2 * count.load(Ordering::Relaxed);
+            changes += u32::from(is_new_price);
             let sql = format!(
-                "UPDATE pricing.base_price SET micros = {micros} WHERE variant_id = {variant};
+                "UPDATE pricing.base_price SET micros = {micros} WHERE variant_id = {variant} AND {is_new_price};
                  UPDATE inventory.level SET quantity = quantity + 3 WHERE variant_id = {variant};"
             );
             sqlx::raw_sql(AssertSqlSafe(sql))

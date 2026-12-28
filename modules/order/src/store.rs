@@ -263,6 +263,30 @@ pub(crate) async fn orders_of(
     Ok(sqlx::query_scalar(sql).bind(payments).fetch_all(db).await?)
 }
 
+/// The state and the payment of any order.
+pub(crate) async fn state_of(db: &PgPool, id: i64) -> Result<(State, Option<i64>), CommandError> {
+    let sql = r#"SELECT state, payment_id FROM "order".purchase WHERE id = $1"#;
+    let row = sqlx::query_as(sql).bind(id).fetch_optional(db).await?;
+    row.ok_or(CommandError::NotFound("order"))
+}
+
+/// Which of these orders are pending.
+pub(crate) async fn open_of(
+    db: &mut PgConnection,
+    orders: &[i64],
+) -> Result<Vec<i64>, CommandError> {
+    let sql =
+        r#"SELECT id FROM "order".purchase WHERE id = ANY ($1) AND state = 'pending' ORDER BY id"#;
+    Ok(sqlx::query_scalar(sql).bind(orders).fetch_all(db).await?)
+}
+
+/// Some pending orders, above the ID `after`.
+pub(crate) async fn open(db: &PgPool, after: i64) -> Result<Vec<i64>, CommandError> {
+    let sql = r#"SELECT id FROM "order".purchase WHERE state = 'pending' AND id > $1
+         ORDER BY id LIMIT 500"#;
+    Ok(sqlx::query_scalar(sql).bind(after).fetch_all(db).await?)
+}
+
 /// Some payments of pending orders, above the ID `after`.
 pub(crate) async fn pending(db: &PgPool, after: i64) -> Result<Vec<i64>, CommandError> {
     let sql = r#"SELECT payment_id FROM "order".purchase WHERE state = 'pending' AND payment_id > $1
@@ -376,6 +400,25 @@ pub(crate) async fn newest(
     let sql = format!("{SELECT} WHERE $1::bigint IS NULL OR p.id < $1 ORDER BY p.id DESC LIMIT $2");
     let rows = sqlx::query_as(sqlx::AssertSqlSafe(sql))
         .bind(before)
+        .bind(limit);
+    let rows: Vec<Row> = rows.fetch_all(db).await?;
+    rows.iter().map(summary).collect()
+}
+
+/// Pending orders that are older than this, the oldest first, above the ID `after`.
+pub(crate) async fn stuck(
+    db: &PgPool,
+    age: Duration,
+    after: Option<i64>,
+    limit: i64,
+) -> Result<Vec<OrderSummary>, CommandError> {
+    let sql = format!(
+        "{SELECT} WHERE p.state = 'pending' AND p.created_at < now() - make_interval(secs => $1)
+             AND ($2::bigint IS NULL OR p.id > $2) ORDER BY p.id LIMIT $3"
+    );
+    let rows = sqlx::query_as(sqlx::AssertSqlSafe(sql))
+        .bind(age.as_secs_f64())
+        .bind(after)
         .bind(limit);
     let rows: Vec<Row> = rows.fetch_all(db).await?;
     rows.iter().map(summary).collect()

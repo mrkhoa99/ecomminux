@@ -1,0 +1,43 @@
+# Recover stuck orders
+
+This guide is for operators and staff. An order is **stuck** if it is still `pending` one hour after it was placed.
+
+Most of them need nothing. The shop looks at each pending order after an hour, and then about every hour for 40 days. As soon as the provider gives a
+result, the order is confirmed or cancelled. This needs a program with the role `worker` or `all`.
+
+## See stuck orders
+
+With a key that has `order.view`, the oldest first:
+
+```bash
+curl -H "Authorization: Bearer $KEY" http://127.0.0.1:4000/v1/order/stuck
+```
+
+`payment_now` shows what is known about the payment:
+
+| `state` | What it means | What to do |
+|---|---|---|
+| `new`, `sent` | The provider does not answer, or its answer is wrong | Read the log, and look at the payment on the website of the provider |
+| `waiting` | The buyer has not confirmed it, or the provider needs more time | Wait |
+| `approved`, `declined` | The result is there, but the order could not be finished | Read the log, repair the problem, and try again |
+
+More about payments is in [Take payments](take-payments.md#if-a-payment-stays-open).
+
+## Try again at once
+
+After a repair, nobody has to wait for an hour. The key needs `order.edit`:
+
+```bash
+curl -X POST http://127.0.0.1:4000/v1/order/purchases/12/recover \
+  -H "Authorization: Bearer $KEY" -H "Idempotency-Key: recover-12-1" -H "Content-Type: application/json" -d '{}'
+```
+
+The answer has the state of the order now. `pending` means that there is still no result. Use a new key for each try.
+
+To try all of them again: `ecomminux jobs retry --kind order.watch` starts those that were given up after 40 days.
+
+## Good to know
+
+- **The shop never cancels an order because it is old.** The buyer may have paid, and only the provider knows it.
+- The goods of a pending order stay reserved.
+- Trying again is always safe. Nobody pays twice, and an order is finished only once.
