@@ -4,6 +4,7 @@ use std::time::{Duration, SystemTime};
 
 use clap::{Args, Parser, Subcommand, ValueEnum};
 use ecomminux_files::{InvalidStorage, Storage};
+use ecomminux_http::{InvalidNetwork, Network};
 use ecomminux_kernel::audit::AuditSearch;
 use serde::Serialize;
 use sqlx::postgres::PgConnectOptions;
@@ -62,6 +63,21 @@ pub(crate) struct RunArgs {
     #[arg(long, env = "ECOMMINUX_FETCH_FROM", value_delimiter = ',')]
     pub(crate) fetch_from: Vec<String>,
 
+    /// How many requests one sender may do in a minute, for the roles "server" and "all". A sixth of them can come
+    /// at once. With 0, there is no limit
+    #[arg(long, env = "ECOMMINUX_REQUESTS_PER_MINUTE", default_value_t = 3000)]
+    pub(crate) requests_per_minute: u32,
+
+    /// How many requests of one sender this copy answers at the same time. The others wait. With 0, there is no
+    /// limit
+    #[arg(long, env = "ECOMMINUX_REQUESTS_AT_ONCE", default_value_t = 8)]
+    pub(crate) requests_at_once: u32,
+
+    /// Your machines in front of this program: IP addresses or networks such as 10.0.0.0/8, separated by commas.
+    /// They say in X-Forwarded-For who sends a request
+    #[arg(long, env = "ECOMMINUX_PROXIES", default_value = "127.0.0.1,::1", value_parser = proxies)]
+    pub(crate) proxies: Proxies,
+
     /// Public address, for the roles "server" and "all"
     #[arg(long, env = "ECOMMINUX_LISTEN", default_value = "127.0.0.1:4000")]
     pub(crate) listen: SocketAddr,
@@ -69,6 +85,15 @@ pub(crate) struct RunArgs {
     /// Operator address, for health and status. Do not make it public
     #[arg(long, env = "ECOMMINUX_OPS_LISTEN", default_value = "127.0.0.1:4001")]
     pub(crate) ops_listen: SocketAddr,
+}
+
+#[derive(Clone)]
+pub(crate) struct Proxies(pub(crate) Vec<Network>);
+
+fn proxies(text: &str) -> Result<Proxies, InvalidNetwork> {
+    let parts = text.split(',').map(str::trim);
+    let parts = parts.filter(|part| !part.is_empty());
+    parts.map(str::parse).collect::<Result<_, _>>().map(Proxies)
 }
 
 #[derive(Subcommand)]
@@ -355,5 +380,24 @@ impl Role {
 
     pub(crate) fn does_background_work(self) -> bool {
         self != Self::Server
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #![allow(clippy::unwrap_used, reason = "a failed unwrap is a failed test")]
+
+    use super::*;
+
+    /// The other tests switch the limits off, so nobody else would notice.
+    #[test]
+    fn a_sender_has_limits_without_a_setting() {
+        let args = ["shop", "run", "--database-url", "postgres://localhost/shop"];
+        let Command::Run(run) = Cli::try_parse_from(args).unwrap().command else {
+            panic!("another command");
+        };
+        assert_eq!((run.requests_per_minute, run.requests_at_once), (3000, 8));
+        let same_machine = ["127.0.0.1", "::1"].map(|address| address.parse().unwrap());
+        assert_eq!(run.proxies.0, same_machine);
     }
 }

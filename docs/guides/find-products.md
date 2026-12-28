@@ -149,7 +149,7 @@ it is.
   what the index has. The new content is built when the last worker of the old version has stopped, and not sooner than a
   minute after the last rebuild.
 - **A search has no order by the best match,** and misspelled words find nothing.
-- **Nothing limits the number of requests yet.** Do not open a shop to the internet before the spec F20.
+- **Each sender has a limit for its requests,** see [Open a shop to the internet](open-to-the-internet.md).
 - **After you take a module with a delivery kind out of your project,** run `ecomminux indexes rebuild search.products`.
 
 - **Lists and filters are kept in memory** and made again when something on them changes. After the index has a change, it can take one

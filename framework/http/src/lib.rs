@@ -4,6 +4,7 @@
 mod caller;
 mod error;
 mod file;
+mod limit;
 mod load;
 mod request;
 
@@ -22,6 +23,7 @@ use ecomminux_kernel::command::Database;
 use ecomminux_kernel::file::FileKind;
 
 use error::Failure;
+pub use limit::{InvalidNetwork, LimitStatus, Limits, Network};
 use request::Served;
 
 /// The newest version of the API.
@@ -62,6 +64,7 @@ pub struct Api {
     /// Each with the address to send it to, in every version.
     kinds: Vec<(FileKind, String)>,
     files: Option<Files>,
+    limits: Option<Limits>,
     newest: u16,
 }
 
@@ -75,6 +78,14 @@ impl Api {
     #[must_use]
     pub fn with_files(mut self, files: Files) -> Self {
         self.files = Some(files);
+        self
+    }
+
+    /// How much one sender may do. The router must then be served with
+    /// [`into_make_service_with_connect_info`](Router::into_make_service_with_connect_info), so that it knows who sends.
+    #[must_use]
+    pub fn with_limits(mut self, limits: Limits) -> Self {
+        self.limits = Some(limits);
         self
     }
 
@@ -147,6 +158,7 @@ impl Api {
             served,
             kinds,
             files: None,
+            limits: None,
             newest,
         })
     }
@@ -175,11 +187,15 @@ impl Api {
         if let Some(files) = self.files {
             router = router.merge(file::router(files, self.kinds, database));
         }
-        router
+        router = router
             .fallback(async || Failure::UNKNOWN_ADDRESS)
             .method_not_allowed_fallback(async || Failure::WRONG_METHOD)
-            .layer(DefaultBodyLimit::max(LARGEST_BODY))
-            .layer(from_fn(request::every_request))
+            .layer(DefaultBodyLimit::max(LARGEST_BODY));
+        if let Some(limits) = self.limits {
+            let check = move |request, next| limits.clone().check(request, next);
+            router = router.layer(from_fn(check));
+        }
+        router.layer(from_fn(request::every_request))
     }
 }
 

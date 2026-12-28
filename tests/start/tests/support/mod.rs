@@ -36,6 +36,9 @@ impl Copy {
             .env("TEST_PROJECT", project)
             .env("RUST_LOG", "info")
             .env("NO_COLOR", "1")
+            // A test is many clients with one address. A flag is stronger than this.
+            .env("ECOMMINUX_REQUESTS_PER_MINUTE", "0")
+            .env("ECOMMINUX_REQUESTS_AT_ONCE", "0")
             .stderr(Stdio::piped())
             .spawn()
             .unwrap();

@@ -2,6 +2,8 @@
 
 mod support;
 
+use std::io::{Read, Write as _};
+use std::net::TcpStream;
 use std::process::Command;
 use std::time::Duration;
 
@@ -44,6 +46,7 @@ async fn each_role_reports_itself_and_does_only_its_work(db: PgPool) {
             "jobs": [],
             "indexes": [],
             "cache": cache,
+            "limits": public.then(|| json!({ "senders": 0, "refused": 0 })),
         });
         assert_eq!(status, expected);
         assert_eq!(copy.log().contains("public address open"), public, "{role}");
@@ -51,6 +54,45 @@ async fn each_role_reports_itself_and_does_only_its_work(db: PgPool) {
             assert_eq!(get(copy.port("public"), "/status").0, 404);
         }
     }
+}
+
+fn get_as(port: u16, sender: &str) -> String {
+    let mut stream = TcpStream::connect(("127.0.0.1", port)).unwrap();
+    let head = "GET /v1/unknown HTTP/1.1\r\nHost: x\r\nConnection: close";
+    write!(stream, "{head}\r\nX-Forwarded-For: {sender}\r\n\r\n").unwrap();
+    let mut answer = String::new();
+    stream.read_to_string(&mut answer).unwrap();
+    answer[9..12].to_owned()
+}
+
+#[sqlx::test]
+async fn a_sender_has_a_limit(db: PgPool) {
+    let start = |flags: &[&str]| {
+        let copy = Copy::start(&url(&db), "", flags);
+        copy.wait_until_ready();
+        copy
+    };
+    // 1 in 10 seconds, so the time of the test does not matter.
+    let low = "--requests-per-minute=6";
+    let copy = start(&[low]);
+    let port = copy.port("public");
+    let answers = ["1.1.1.1", "1.1.1.1", "2.2.2.2"].map(|sender| get_as(port, sender));
+    assert_eq!(answers, ["404", "429", "404"]);
+    let status = get(copy.port("operator"), "/status").1;
+    let status: Value = serde_json::from_str(&status).unwrap();
+    assert_eq!(status["limits"], json!({ "senders": 2, "refused": 1 }));
+
+    // Without a proxy, nobody is believed.
+    let copy = start(&[low, "--proxies="]);
+    let port = copy.port("public");
+    let answers = ["1.1.1.1", "2.2.2.2"].map(|sender| get_as(port, sender));
+    assert_eq!(answers, ["404", "429"]);
+    let warnings = copy.log().matches("not in ECOMMINUX_PROXIES").count();
+    assert_eq!(warnings, 1);
+
+    let mut wrong = Copy::start(&url(&db), "", &["--proxies=10.0.0.0/8,proxy"]);
+    assert_eq!(wrong.exit_code(), 2);
+    assert!(wrong.log().contains("\"proxy\" is not an IP address"));
 }
 
 struct Write;

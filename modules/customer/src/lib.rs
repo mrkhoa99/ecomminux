@@ -42,6 +42,8 @@ impl Module for Customers {
     }
     fn endpoints(&self) -> Vec<Endpoint> {
         const SESSIONS: &str = "/sessions";
+        // Checking a password is slow on purpose, and nobody should be able to guess many.
+        const PASSWORD: u32 = 50;
         let view = Access::Needs(&api::VIEW);
         let secret = "the answer has a secret";
         let ended = "a repeat has no session any more";
@@ -50,19 +52,23 @@ impl Module for Customers {
                 Method::Post,
                 "/accounts",
                 secret,
-            ),
-            Endpoint::prepared_without_retry_key::<sign_in::SignIn>(Method::Post, SESSIONS, secret),
+            )
+            .counts_as(PASSWORD),
+            Endpoint::prepared_without_retry_key::<sign_in::SignIn>(Method::Post, SESSIONS, secret)
+                .counts_as(PASSWORD),
             Endpoint::command_without_retry_key::<sign_in::SignOut>(
                 Method::Delete,
                 SESSIONS,
                 ended,
             ),
-            Endpoint::command::<reset::AskReset>(Method::Post, "/password-resets"),
+            Endpoint::command::<reset::AskReset>(Method::Post, "/password-resets")
+                .counts_as(PASSWORD),
             Endpoint::prepared_without_retry_key::<reset::ChoosePassword>(
                 Method::Put,
                 "/password",
                 secret,
-            ),
+            )
+            .counts_as(PASSWORD),
             Endpoint::read("/me", Access::Public, queries::me),
             Endpoint::list("/accounts", view, queries::list_customers),
             Endpoint::read("/accounts/{id}/addresses", view, queries::addresses_of),

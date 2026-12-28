@@ -54,6 +54,7 @@ The tests also need an S3 server, see [Test with S3](docs/guides/store-files.md#
 - [Follow changes](docs/guides/follow-changes.md)
 - [Keep an index](docs/guides/keep-an-index.md): a copy for fast reading, which can be built again while it is read
 - [Keep answers](docs/guides/keep-answers.md): make popular pages once, until something on them changes
+- [Open a shop to the internet](docs/guides/open-to-the-internet.md): the proxy in front, and limits for each sender
 - [Project structure](docs/guides/project-structure.md)
 - [Design patterns](docs/guides/design-patterns.md): also for Magento and MedusaJS developers
 - [Spec map](specs/README.md): what is planned, and what is done
