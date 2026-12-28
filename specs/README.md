@@ -108,7 +108,7 @@ The folders are described in [Project structure](../docs/guides/project-structur
 | Y4 | [Pay later](049-pay-later/spec.md) | Orders with COD and bank transfer end correctly, with and without the money | O2, O3 | done |
 | Y2 | [Provider notices](050-provider-notices/spec.md) | Late, repeated and out-of-order notices are safe | O2, F9 | done |
 | Y3 | [Capture and refund](051-capture-refund/spec.md) | Staff can refund part of a payment, never more than was paid | Y1, O2 | done |
-| O5 | Cancel an order | Cancelling returns stock and money correctly | Y3 | planned |
+| O5 | [Cancel an order](052-cancel-order/spec.md) | Cancelling returns stock and money correctly | Y3 | done |
 | O6 | Fulfil an order, in its own module `fulfilment` | Staff can ship an order in several parcels | O2 | planned |
 | N1 | Invoices and credit notes, in their own module `invoicing` | An invoice never changes, and its numbers have no gaps | O4, Y3 | planned |
 | C8 | Downloadable products | A buyer can download a file after payment, within its limits | C1, F17, O2 | planned |

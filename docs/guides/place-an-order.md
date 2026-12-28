@@ -95,15 +95,15 @@ curl -H "Authorization: Bearer $KEY" http://127.0.0.1:4000/v1/sales/orders
 - If nobody asks for the payment, the shop asks the provider about one minute after the order.
 - An order stays `pending`, and keeps its goods, until the provider gives a result. The shop never guesses.
 - If there is no result for an hour, staff can see the order, see [Recover stuck orders](recover-orders.md).
-- A finished order does not change here any more. Try a declined payment with the token `decline`.
+- A confirmed order can still be [cancelled](cancel-an-order.md). A cancelled one never changes again. Try a declined payment with the token `decline`.
 - An order keeps its names and prices, whatever happens to the products.
 - It also keeps the facts of its total, see [Explain what an order cost](explain-an-order.md).
 - Only the guest who has ordered can read an order by its number. The number alone opens nothing.
 
 ## For modules
 
-Follow `sales.order` in the change log. After `created`, either `confirmed` or `cancelled` comes, exactly once. Send goods only after
-`confirmed`.
+Follow `sales.order` in the change log. After `created`, `confirmed` and `cancelled` come at most once each. Send goods only after
+`confirmed`, and stop if `cancelled` comes after it.
 
 Read the order with `sales::api::order(&database, id)`. It has a name and an address, so check
 `sales::api::VIEW` before you show it to somebody.

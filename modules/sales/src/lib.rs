@@ -2,6 +2,7 @@
 
 pub mod api;
 mod calculation;
+mod cancel;
 mod finish;
 mod number;
 mod place;
@@ -34,7 +35,7 @@ impl Module for Sales {
         ]
     }
     fn permissions(&self) -> &'static [Permission] {
-        &[api::VIEW, api::EDIT]
+        &[api::VIEW, api::EDIT, api::CANCEL]
     }
     fn endpoints(&self) -> Vec<Endpoint> {
         const ORDERS: &str = "/channels/{channel}/orders";
@@ -42,6 +43,8 @@ impl Module for Sales {
         vec![
             Endpoint::prepared::<api::PlaceOrder>(Method::Post, ORDERS),
             Endpoint::prepared::<api::PayOrder>(Method::Post, "/my-orders/{number}/payment"),
+            Endpoint::command::<api::CancelOwnOrder>(Method::Post, "/my-orders/{number}/cancel"),
+            Endpoint::command::<api::CancelOrder>(Method::Post, "/orders/{order}/cancel"),
             Endpoint::read("/my-orders/{number}", Access::Public, queries::own_order),
             Endpoint::read("/orders/{order}", view, queries::order),
             Endpoint::read(

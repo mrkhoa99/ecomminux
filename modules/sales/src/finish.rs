@@ -4,12 +4,11 @@ use ecomminux_kernel::access::{Access, Caller};
 use ecomminux_kernel::change::{Change, Follow};
 use ecomminux_kernel::command::{Command, CommandError, Database, Prepare, Temporary, Tx};
 use ecomminux_kernel::job::{Job, Work};
-use inventory::api::ReleaseStock;
 use payment::api::{PAYMENT, Payment, Reason, State as Paid, payment, settle};
-use promotion::api::GiveBackCoupons;
 use serde::{Deserialize, Serialize};
 
 use crate::api::ORDER;
+use crate::cancel::let_go;
 use crate::number;
 use crate::store::{self, State};
 use crate::unpaid::ToPay;
@@ -82,7 +81,8 @@ impl Command for FinishOrder {
     async fn run(&self, tx: &mut Tx) -> Result<PaidOrder, CommandError> {
         // Whoever comes second waits here, and then finds a finished order.
         let found = store::lock(tx.db(), self.order).await?;
-        let (number, old) = found.ok_or(CommandError::NotFound("order"))?;
+        let locked = found.ok_or(CommandError::NotFound("order"))?;
+        let old = locked.state;
         let payment = self.payment.as_ref();
         let result = payment.map(|payment| payment.state);
         let new = match (old, result) {
@@ -90,23 +90,26 @@ impl Command for FinishOrder {
             (State::Pending, Some(Paid::Declined)) => State::Cancelled,
             _ => old,
         };
-        if new == State::Cancelled && old != new {
-            let order = self.order;
-            tx.run(&ReleaseStock { order }).await?;
-            tx.run(&GiveBackCoupons { order }).await?;
-        }
         if new == old {
             tx.nothing_to_record();
         } else {
-            store::finish(tx.db(), self.order, new).await?;
+            let is_cancelled = new == State::Cancelled;
+            if is_cancelled {
+                let_go(tx, self.order).await?;
+            }
+            let reason = is_cancelled.then_some("payment_declined");
+            store::finish(tx.db(), self.order, new, reason).await?;
             tx.record(ORDER, self.order, new.word());
         }
         Ok(PaidOrder {
             id: self.order,
-            number: number::show(&number),
+            number: number::show(&locked.number),
             state: new,
             reason: payment.and_then(|payment| payment.reason),
-            url: payment.and_then(|payment| payment.url.clone()),
+            // Nobody confirms the payment of a cancelled order.
+            url: payment
+                .filter(|_| new != State::Cancelled)
+                .and_then(|payment| payment.url.clone()),
             to_pay: payment.and_then(ToPay::of),
         })
     }

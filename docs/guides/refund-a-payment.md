@@ -35,7 +35,7 @@ The answer has the `id` of the refund. A worker asks the provider a moment later
 
 You can refund several times, but never more than was taken. This is also true if two people do it at the same moment.
 
-**A refund cannot be undone.** It also changes neither the order nor the stock.
+**A refund cannot be undone.** It also changes neither the order nor the stock. To end the whole order, [cancel it](cancel-an-order.md) instead.
 
 ## What the states mean
 
@@ -78,7 +78,8 @@ curl -X POST http://127.0.0.1:4000/v1/payment/payments/2/capture \
 |---|---|
 | 422 `amount` `too_much` | The message says how much is left |
 | 409 `the shop has no money of this payment` | It is not paid, or only held |
-| 409 `the shop cannot refund with this payment provider` | Refund on the website of the provider |
+| 409 `the shop cannot refund with this payment provider` | Refund on the website of the provider. For a cancelled order, enter it here afterwards |
+| 409 `this payment is cancelled, so its money must not be taken` | The order is cancelled |
 | 409 `no money of this payment is held` | It is taken already, or the provider takes it at once |
 
 If a refund stays `sent` or `waiting`, the shop asks again for about a day and a half. After that, read the log, look at the website of the provider, and let the shop ask

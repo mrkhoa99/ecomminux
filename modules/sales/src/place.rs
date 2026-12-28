@@ -288,7 +288,7 @@ impl Command for SaveOrder {
         tx.run(&ForgetChoices { channel }).await?;
         tx.record(ORDER, id, "created");
         if is_ready {
-            store::finish(tx.db(), id, State::Confirmed).await?;
+            store::finish(tx.db(), id, State::Confirmed, None).await?;
             tx.record(ORDER, id, State::Confirmed.word());
         }
         let number = number::show(&number);

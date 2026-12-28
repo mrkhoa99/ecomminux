@@ -11,6 +11,7 @@ use ecomminux_kernel::money::Amount;
 use serde::{Deserialize, Serialize};
 
 use crate::api::{EDIT, PAYMENT};
+use crate::cancel::go_on;
 use crate::later::Later;
 use crate::provider::{Answer, Ask, Provider, Reason, Token, providers};
 use crate::store::{self, Known, NewRow, Payment, State};
@@ -244,6 +245,17 @@ struct Begin {
     payment: i64,
 }
 
+/// What to do if the provider has never heard of a payment.
+#[derive(Clone, Copy)]
+enum End {
+    /// Send it again.
+    Send,
+    /// It is cancelled, but the last request may still be on its way.
+    Wait,
+    /// It is cancelled, and nothing can come any more.
+    Decline,
+}
+
 enum Begun {
     /// There is a result already, or somebody else asks the provider at this moment.
     Nothing(Payment),
@@ -256,6 +268,7 @@ enum Begun {
         tries: i32,
         /// How many notices have come before this question.
         notices: i64,
+        end: End,
     },
 }
 
@@ -298,6 +311,11 @@ impl Command for Begin {
             state,
             tries: known.tries + 1,
             notices: known.notices,
+            end: match known.payment.cancelled_at {
+                None => End::Send,
+                Some(_) if known.is_long_cancelled => End::Decline,
+                Some(_) => End::Wait,
+            },
         })
     }
 }
@@ -382,6 +400,10 @@ impl Command for SaveAnswer {
             };
             tx.record(PAYMENT, payment.id, action);
         }
+        if new.state.is_final() {
+            // The payment may be cancelled already.
+            go_on(tx, payment.id, true).await?;
+        }
         let saved = store::lock(tx.db(), payment.id).await?;
         Ok(saved.map_or(new, |known| known.payment))
     }
@@ -443,6 +465,7 @@ async fn ask_provider(
     provider: &dyn Provider,
     ask: &Ask,
     state: State,
+    end: End,
 ) -> Result<Answer, CommandError> {
     if state != State::New {
         if let Some(answer) = provider.find(database, ask).await? {
@@ -452,13 +475,23 @@ async fn ask_provider(
             let text = "the payment provider does not know a payment that it knew before";
             return Err(CommandError::internal(text));
         }
+        match end {
+            End::Send => {}
+            End::Wait => return Err(CommandError::Temporary(Temporary::Outside)),
+            End::Decline => {
+                return Ok(Answer::Declined {
+                    reference: None,
+                    reason: Reason::Cancelled,
+                });
+            }
+        }
     }
     provider.pay(database, ask).await
 }
 
 pub(crate) async fn settle(database: &Database, id: i64) -> Result<Payment, CommandError> {
     let begun = database.execute(&CALLER, &Begin { payment: id }).await?;
-    let (provider, ask, state, tries, notices) = match begun {
+    let (provider, ask, state, tries, notices, end) = match begun {
         Begun::Nothing(payment) => return Ok(payment),
         Begun::Question {
             provider,
@@ -466,9 +499,10 @@ pub(crate) async fn settle(database: &Database, id: i64) -> Result<Payment, Comm
             state,
             tries,
             notices,
-        } => (provider, ask, state, tries, notices),
+            end,
+        } => (provider, ask, state, tries, notices, end),
     };
-    let asked = tokio::time::timeout(WITHIN, ask_provider(database, &*provider, &ask, state));
+    let asked = tokio::time::timeout(WITHIN, ask_provider(database, &*provider, &ask, state, end));
     let asked = asked.await;
     let answer = asked.unwrap_or(Err(CommandError::Temporary(Temporary::TimeLimit)));
     let answer = answer.inspect_err(|error| {

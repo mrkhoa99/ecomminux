@@ -9,6 +9,7 @@ use serde::{Deserialize, Serialize};
 use sqlx::AssertSqlSafe;
 use sqlx::postgres::{PgConnection, PgExecutor};
 
+use crate::cancel::ON_ITS_WAY;
 use crate::later::Later;
 use crate::methods::NewMethod;
 use crate::moves::{Move, MoveKind, MoveState};
@@ -68,6 +69,8 @@ pub struct Payment {
     pub reason: Option<Reason>,
     /// Where the buyer confirms it. Only while it is waiting.
     pub url: Option<String>,
+    /// Since when the shop does not want the money any more.
+    pub cancelled_at: Option<Time>,
     pub created_at: Time,
     pub changed_at: Time,
 }
@@ -85,6 +88,8 @@ pub(crate) struct Known {
     pub(crate) is_over: bool,
     /// The money must still be taken after it is approved.
     pub(crate) holds_first: bool,
+    /// No request from before it was cancelled can be on its way any more.
+    pub(crate) is_long_cancelled: bool,
 }
 
 #[derive(sqlx::FromRow)]
@@ -110,6 +115,8 @@ struct Row {
     later: Option<Later>,
     instructions: Option<String>,
     due: Option<i64>,
+    cancelled: Option<i64>,
+    cancelled_for: Option<f64>,
     created: i64,
     changed: i64,
 }
@@ -118,6 +125,8 @@ const COLUMNS: &str = "id, key::text AS key, purpose, market_id, provider, test,
     reason, url, tries, notices, coalesce(busy_until > clock_timestamp(), false) AS is_busy,
     (state = 'waiting' AND coalesce(due_at <= clock_timestamp(), false)) AS is_over, holds_first, later, instructions,
     (extract(epoch FROM due_at) * 1000000)::bigint AS due,
+    (extract(epoch FROM cancelled_at) * 1000000)::bigint AS cancelled,
+    extract(epoch FROM clock_timestamp() - cancelled_at)::float8 AS cancelled_for,
     (extract(epoch FROM created_at) * 1000000)::bigint AS created,
     (extract(epoch FROM changed_at) * 1000000)::bigint AS changed";
 
@@ -144,6 +153,7 @@ impl TryFrom<Row> for Known {
             reference: row.reference,
             reason: row.reason,
             url: row.url,
+            cancelled_at: row.cancelled.map(time),
             created_at: time(row.created),
             changed_at: time(row.changed),
         };
@@ -156,6 +166,9 @@ impl TryFrom<Row> for Known {
             is_busy: row.is_busy,
             is_over: row.is_over,
             holds_first: row.holds_first,
+            is_long_cancelled: row
+                .cancelled_for
+                .is_some_and(|seconds| seconds > ON_ITS_WAY.as_secs_f64()),
         })
     }
 }
@@ -262,6 +275,37 @@ pub(crate) async fn unpaid(
     let rows: Vec<Row> = rows.bind(limit).fetch_all(db).await?;
     let known = rows.into_iter().map(Known::try_from);
     known.map(|known| Ok(known?.payment)).collect()
+}
+
+/// The cancelled ones whose money is not back yet, the oldest first, above the ID `after`.
+pub(crate) async fn owed(
+    db: impl PgExecutor<'_>,
+    after: Option<i64>,
+    limit: i64,
+) -> Result<Vec<Known>, CommandError> {
+    let sql = format!(
+        "SELECT {COLUMNS} FROM payment.payment WHERE owes AND ($1::bigint IS NULL OR id > $1) ORDER BY id LIMIT $2"
+    );
+    let rows = sqlx::query_as(AssertSqlSafe(sql)).bind(after);
+    let rows: Vec<Row> = rows.bind(limit).fetch_all(db).await?;
+    rows.into_iter().map(Known::try_from).collect()
+}
+
+pub(crate) async fn cancel(db: &mut PgConnection, id: i64) -> Result<(), CommandError> {
+    let sql = "UPDATE payment.payment SET cancelled_at = clock_timestamp() WHERE id = $1";
+    sqlx::query(sql).bind(id).execute(db).await?;
+    Ok(())
+}
+
+/// Only for a cancelled payment.
+pub(crate) async fn set_owes(
+    db: &mut PgConnection,
+    id: i64,
+    owes: bool,
+) -> Result<(), CommandError> {
+    let sql = "UPDATE payment.payment SET owes = $2 WHERE id = $1 AND owes <> $2";
+    sqlx::query(sql).bind(id).bind(owes).execute(db).await?;
+    Ok(())
 }
 
 /// The provider will be asked now, and nobody else asks it for this time.

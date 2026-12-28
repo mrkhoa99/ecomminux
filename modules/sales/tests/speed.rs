@@ -1,4 +1,4 @@
-//! Measures SC-003 of placing and of finishing an order. Run it with `cargo test --release -p sales --test speed -- --ignored --nocapture`.
+//! Measures SC-003 of placing, finishing and cancelling an order. Run it with `cargo test --release -p sales --test speed -- --ignored --nocapture`.
 
 #![allow(clippy::unwrap_used, reason = "a failed unwrap is a failed test")]
 
@@ -9,7 +9,7 @@ use std::time::{Duration, Instant};
 use payment::api::{SetMethods, settle};
 use serde_json::json;
 use sqlx::postgres::PgPool;
-use support::{ANNA, body, pay, place, saved, shop, with};
+use support::{ANNA, body, key, pay, place, saved, shop, with};
 
 /// 20 lines with two discounts, in a shop with 100,000 products and a million old orders.
 #[sqlx::test]
@@ -42,6 +42,7 @@ async fn a_large_order(db: PgPool) {
     // PostgreSQL does this by itself after a while.
     sqlx::raw_sql("VACUUM ANALYZE").execute(&db).await.unwrap();
     let (mut times, mut cash, mut ends) = (Vec::new(), Vec::new(), Vec::new());
+    let mut confirmed = Vec::new();
     for round in 0..300 {
         for line in 0..20 {
             let variant = (round * 131 + line * 977) % 100_000 + 1;
@@ -72,9 +73,30 @@ async fn a_large_order(db: PgPool) {
         ends.push(begin.elapsed());
         assert_eq!(status, 200, "{answer}");
         assert_ne!(answer["state"], "pending");
+        if answer["state"] == "confirmed" {
+            confirmed.push(answer["id"].as_str().unwrap().to_owned());
+        }
     }
     // The declined third holds nothing.
     assert_eq!(saved(&shop).await[2], 4000);
+    let staff = key(&shop, &["sales.cancel"]).await;
+    let mut cancels = Vec::new();
+    for id in confirmed {
+        let address = format!("sales/orders/{id}/cancel");
+        let who = Some(("Authorization", &*staff));
+        let reason = json!({"reason": "other"});
+        let begin = Instant::now();
+        let (status, answer) = shop.request(who, "POST", &address, None, &reason).await;
+        cancels.push(begin.elapsed());
+        assert_eq!(status, 200, "{answer}");
+    }
+    assert_eq!(saved(&shop).await[2], 0);
+    cancels.sort();
+    println!("cancel: middle {:?}, 99% {:?}", cancels[100], cancels[197]);
+    assert!(
+        cancels[197] < Duration::from_millis(50),
+        "SC-003 of cancelling"
+    );
     cash.sort();
     println!(
         "cash on delivery: middle {:?}, 99% {:?}",

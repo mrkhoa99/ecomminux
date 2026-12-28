@@ -11,10 +11,11 @@ use ecomminux_kernel::job::{Job, Work};
 use ecomminux_kernel::money::Amount;
 use serde::{Deserialize, Serialize};
 
-use crate::api::{self, CAPTURE, CAPTURED, EDIT, REFUND, REFUNDED};
+use crate::api::{self, CAPTURE, CAPTURED, EDIT, REFUND, REFUNDED, RELEASED};
+use crate::cancel::go_on;
 use crate::provider::{MoveAnswer, MoveAsk, Provider, providers};
 use crate::settle::is_reference;
-use crate::store::{self, Known, KnownMove, State};
+use crate::store::{self, Known, KnownMove, Payment, State};
 
 const CALLER: Caller = Caller::system("payment_move");
 
@@ -31,6 +32,8 @@ pub enum MoveKind {
     Capture,
     /// The buyer gets money back.
     Refund,
+    /// The provider lets go of all the money that it holds, and the shop never takes it.
+    Release,
 }
 
 impl MoveKind {
@@ -39,6 +42,7 @@ impl MoveKind {
         match self {
             Self::Capture => CAPTURED,
             Self::Refund => REFUNDED,
+            Self::Release => RELEASED,
         }
     }
 }
@@ -107,8 +111,8 @@ pub struct CapturePayment {
 
 /// All moves of a payment together, in the smallest unit of the currency.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-struct Sums {
-    held: i64,
+pub(crate) struct Sums {
+    pub(crate) held: i64,
     taken: i64,
     /// Without a result. The money may be gone.
     refunding: i64,
@@ -116,7 +120,7 @@ struct Sums {
 }
 
 impl Sums {
-    fn new(known: &Known, moves: &[Move]) -> Self {
+    pub(crate) fn new(known: &Known, moves: &[Move]) -> Self {
         let sum = |kind: MoveKind, is_counted: fn(MoveState) -> bool| -> i64 {
             let own = moves.iter().filter(|one| one.kind == kind);
             let counted = own.filter(|one| is_counted(one.state));
@@ -125,12 +129,13 @@ impl Sums {
         let is_done = |state: MoveState| state == MoveState::Done;
         let is_open = |state: MoveState| !state.is_final();
         let all = known.payment.amount.minor();
-        let is_captured = moves
+        // Taken or let go.
+        let is_gone = moves
             .iter()
-            .any(|one| one.kind == MoveKind::Capture && one.state != MoveState::Refused);
+            .any(|one| one.kind != MoveKind::Refund && one.state != MoveState::Refused);
         let (held, taken) = match known.payment.state {
             State::Approved if known.holds_first => {
-                let held = if is_captured { 0 } else { all };
+                let held = if is_gone { 0 } else { all };
                 (held, sum(MoveKind::Capture, is_done))
             }
             State::Approved | State::Received => (0, all),
@@ -144,7 +149,7 @@ impl Sums {
         }
     }
 
-    const fn refundable(self) -> i64 {
+    pub(crate) const fn refundable(self) -> i64 {
         self.taken - self.refunding - self.refunded
     }
 }
@@ -169,11 +174,18 @@ fn trimmed(text: Option<&String>, field: &str, problems: &mut Problems) -> Optio
 }
 
 /// The payment, and all of its moves. Nobody else can add a move until the end of the command.
-async fn lock(tx: &mut Tx, payment: i64) -> Result<(Known, Vec<Move>), CommandError> {
+pub(crate) async fn lock(tx: &mut Tx, payment: i64) -> Result<(Known, Vec<Move>), CommandError> {
     let known = store::lock(tx.db(), payment).await?;
     let known = known.ok_or(CommandError::NotFound("payment"))?;
     let moves = store::moves(tx.db(), &known.payment).await?;
     Ok((known, moves))
+}
+
+/// Can the provider of this payment give the money back?
+pub(crate) fn can_refund(tx: &Tx, payment: &Payment) -> Result<bool, CommandError> {
+    let all = providers(tx.hooks())?;
+    let provider = all.find(&payment.provider);
+    Ok(payment.later.is_none() && provider.is_some_and(|one| one.can_refund()))
 }
 
 pub(crate) async fn refund(tx: &mut Tx, new: &NewRefund) -> Result<SavedMove, CommandError> {
@@ -184,16 +196,12 @@ pub(crate) async fn refund(tx: &mut Tx, new: &NewRefund) -> Result<SavedMove, Co
         let problem = "the shop has no money of this payment";
         return Err(CommandError::Conflict(problem));
     }
-    let is_by_hand = payment.later.is_some();
-    if !is_by_hand {
-        let all = providers(tx.hooks())?;
-        if !all
-            .find(&payment.provider)
-            .is_some_and(|one| one.can_refund())
-        {
-            let problem = "the shop cannot refund with this payment provider";
-            return Err(CommandError::Conflict(problem));
-        }
+    let is_cancelled = payment.cancelled_at.is_some();
+    let is_by_hand = !can_refund(tx, payment)?;
+    // A cancelled payment stays in the list of staff until they enter what they have refunded elsewhere.
+    if is_by_hand && payment.later.is_none() && !is_cancelled {
+        let problem = "the shop cannot refund with this payment provider";
+        return Err(CommandError::Conflict(problem));
     }
     let mut problems = Problems::default();
     let most = Amount::from_minor(sums.refundable(), payment.amount.currency());
@@ -222,10 +230,14 @@ pub(crate) async fn refund(tx: &mut Tx, new: &NewRefund) -> Result<SavedMove, Co
         reference: reference.as_deref(),
         note: note.as_deref(),
     };
-    add(tx, &row).await
+    let saved = add(tx, &row).await?;
+    if is_cancelled {
+        go_on(tx, new.payment, false).await?;
+    }
+    Ok(saved)
 }
 
-async fn add(tx: &mut Tx, row: &store::NewMove<'_>) -> Result<SavedMove, CommandError> {
+pub(crate) async fn add(tx: &mut Tx, row: &store::NewMove<'_>) -> Result<SavedMove, CommandError> {
     let id = store::add_move(tx.db(), row).await?;
     tx.record(row.kind.record(), id, "created");
     if row.state == MoveState::Done {
@@ -253,6 +265,10 @@ impl Command for CapturePayment {
 
     async fn run(&self, tx: &mut Tx) -> Result<SavedMove, CommandError> {
         let (known, moves) = lock(tx, self.payment).await?;
+        if known.payment.cancelled_at.is_some() {
+            let problem = "this payment is cancelled, so its money must not be taken";
+            return Err(CommandError::Conflict(problem));
+        }
         let held = Sums::new(&known, &moves).held;
         if held == 0 {
             let problem = "no money of this payment is held";
@@ -292,21 +308,27 @@ pub(crate) struct Money {
     moves: Vec<Move>,
 }
 
+impl Money {
+    pub(crate) fn new(known: &Known, moves: Vec<Move>) -> Self {
+        let sums = Sums::new(known, &moves);
+        let amount = |minor| Amount::from_minor(minor, known.payment.amount.currency());
+        Self {
+            held: amount(sums.held),
+            taken: amount(sums.taken),
+            refunding: amount(sums.refunding),
+            refunded: amount(sums.refunded),
+            refundable: amount(sums.refundable()),
+            moves,
+        }
+    }
+}
+
 pub(crate) async fn money(read: Read<OnePayment>) -> Result<Money, CommandError> {
     let db = read.database.read();
     let known = store::known(db, read.input.payment).await?;
     let known = known.ok_or(CommandError::NotFound("payment"))?;
     let moves = store::moves(db, &known.payment).await?;
-    let sums = Sums::new(&known, &moves);
-    let amount = |minor| Amount::from_minor(minor, known.payment.amount.currency());
-    Ok(Money {
-        held: amount(sums.held),
-        taken: amount(sums.taken),
-        refunding: amount(sums.refunding),
-        refunded: amount(sums.refunded),
-        refundable: amount(sums.refundable()),
-        moves,
-    })
+    Ok(Money::new(&known, moves))
 }
 
 /// Marks a move before the provider is asked. After a crash, the shop then knows that the money may
@@ -436,6 +458,10 @@ impl Command for SaveAnswer {
             MoveState::Done => tx.record(old.kind.record(), self.id, "done"),
             MoveState::Refused => tx.record(old.kind.record(), self.id, "refused"),
             _ => {}
+        }
+        if state.is_final() {
+            // After a capture, there is money to refund or to let go.
+            go_on(tx, known.payment, old.kind == MoveKind::Capture).await?;
         }
         Ok(state.is_final())
     }

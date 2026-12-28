@@ -6,7 +6,7 @@ This guide is for people who set up a shop, and for staff who look after the mon
 |---|---|---|
 | After ordering | The order is `confirmed`: send the goods | The order is `pending`, and its goods are reserved |
 | The money is there | The payment is `received`, the order stays `confirmed` | The order is `confirmed`: send the goods |
-| The money does not come | The parcel comes back | The order is `cancelled` after its time, and the goods are free again |
+| The money does not come | The parcel comes back: [cancel the order](cancel-an-order.md) | The order is `cancelled` after its time, and the goods are free again |
 
 **`confirmed` means that you can send the goods. It does not mean that the buyer has paid.**
 
@@ -60,6 +60,7 @@ curl -X POST http://127.0.0.1:4000/v1/payment/payments/7/receive \
 | 422 `amount` `wrong` | The buyer has sent too little or too much. Talk to the buyer. Do not mark it before the amount is right |
 | 422 `reference` `taken` | This line of the account has paid another order. Look again |
 | 409 `the time for this payment is over` | The order is cancelled. Send the money back, or let the buyer order again |
+| 409 `this payment is cancelled, so send the money back` | The order was cancelled before the money came. Send it back |
 | 409 `this payment is received already` | Nothing. Somebody was faster |
 
 **Marking cannot be undone here**, so look twice. If you give money back, enter it as a [refund](refund-a-payment.md#money-that-you-give-back-by-hand).

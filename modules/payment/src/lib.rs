@@ -1,6 +1,7 @@
 //! Payments and the companies that take them. Other modules use only [`api`].
 
 pub mod api;
+mod cancel;
 mod later;
 mod methods;
 mod moves;
@@ -52,7 +53,9 @@ impl Module for Payments {
             Endpoint::command::<api::ReceivePayment>(Method::Post, "/payments/{payment}/receive"),
             Endpoint::command::<api::CapturePayment>(Method::Post, "/payments/{payment}/capture"),
             Endpoint::command::<api::NewRefund>(Method::Post, "/payments/{payment}/refunds"),
+            Endpoint::command::<api::ReleasePayment>(Method::Post, "/payments/{payment}/release"),
             Endpoint::read("/payments/{payment}/money", view, moves::money),
+            Endpoint::list("/owed-payments", view, cancel::list_owed),
             Endpoint::list("/payments", view, queries::list_payments),
         ]
     }
@@ -61,6 +64,7 @@ impl Module for Payments {
             JobKind::of::<settle::FinishPayment>(),
             JobKind::of::<notice::AskAgain>(),
             JobKind::of::<moves::FinishMove>(),
+            JobKind::of::<cancel::AskCancelled>(),
         ]
     }
     fn migrations(&self) -> Option<Migrator> {

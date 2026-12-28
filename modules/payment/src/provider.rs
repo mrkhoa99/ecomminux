@@ -74,7 +74,7 @@ pub enum Answer {
     },
 }
 
-/// What a provider gets to take money that it holds, or to give money back.
+/// What a provider gets to take money that it holds, to let it go, or to give money back.
 #[derive(Clone, Debug)]
 #[non_exhaustive]
 pub struct MoveAsk {
@@ -97,7 +97,8 @@ pub enum MoveAnswer {
     Done { reference: String, amount: Amount },
     /// The provider needs more time.
     Waiting { reference: String },
-    /// It is certain that no money has moved, and that none will.
+    /// It is certain that no money has moved, and that none will. For a release: the money is still held, or was taken. If the
+    /// provider holds nothing any more, the answer is [`Done`](Self::Done).
     Refused,
 }
 
@@ -115,6 +116,8 @@ pub enum Reason {
     NotConfirmed,
     /// A transfer did not come in time.
     NotPaid,
+    /// The shop does not want the money any more.
+    Cancelled,
 }
 
 /// The future of a [`Provider`].
@@ -147,7 +150,7 @@ pub trait Provider: Send + Sync {
     fn find<'a>(&'a self, database: &'a Database, ask: &'a Ask) -> Answering<'a, Option<Answer>>;
 
     /// Does [`Approved`](Answer::Approved) only mean that the money is held? Then staff take it later with
-    /// [`move_money`](Self::move_money). It is saved with each new payment.
+    /// [`move_money`](Self::move_money), or the shop lets it go. It is saved with each new payment.
     fn holds_first(&self) -> bool {
         false
     }
@@ -157,7 +160,7 @@ pub trait Provider: Send + Sync {
         false
     }
 
-    /// Takes money that is held, or gives money back. The same [`key`](MoveAsk::key) must never move
+    /// Takes money that is held, lets it go, or gives money back. The same [`key`](MoveAsk::key) must never move
     /// money twice. Return an error if the result is not certain.
     fn move_money<'a>(&'a self, _: &'a Database, _: &'a MoveAsk) -> Answering<'a, MoveAnswer> {
         Box::pin(async { cannot_move() })
