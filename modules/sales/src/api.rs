@@ -2,6 +2,8 @@
 
 use ecomminux_kernel::access::{Caller, Permission};
 use ecomminux_kernel::command::{CommandError, Database, Tx};
+use ecomminux_kernel::money::Rate;
+use sqlx::postgres::PgConnection;
 
 pub use crate::calculation::OrderAgain;
 pub use crate::cancel::{
@@ -30,8 +32,33 @@ pub const ORDER: &str = "sales.order";
 
 /// An order with everything, for a caller that may see it. This does not check a permission.
 pub async fn order(database: &Database, id: i64) -> Result<Order, CommandError> {
-    let found = crate::store::by_id(database.read(), id).await?;
+    order_now(&mut *database.read().acquire().await?, id).await
+}
+
+/// The same inside the transaction of a command, with what it has seen and changed.
+pub async fn order_now(db: &mut PgConnection, id: i64) -> Result<Order, CommandError> {
+    let found = crate::store::by_id(db, id).await?;
     found.ok_or(CommandError::NotFound("order"))
+}
+
+/// The tax rate of each line, in their order. `None` for an order from before orders kept their facts.
+pub async fn line_rates(
+    db: &mut PgConnection,
+    order: i64,
+) -> Result<Option<Vec<Rate>>, CommandError> {
+    let Some(record) = crate::store::calculation(db, order).await? else {
+        return Ok(None);
+    };
+    let lines = record.again()?.lines;
+    Ok(Some(lines.iter().map(|line| line.rate).collect()))
+}
+
+/// The IDs of the orders of these payments, in any state.
+pub async fn orders_of_payments(
+    db: &mut PgConnection,
+    payments: &[i64],
+) -> Result<Vec<i64>, CommandError> {
+    crate::store::all_orders_of(db, payments).await
 }
 
 /// The state and the payment of a locked order.

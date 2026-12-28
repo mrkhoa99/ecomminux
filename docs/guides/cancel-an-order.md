@@ -82,6 +82,8 @@ A `confirmed` order gives a 409, because the parcel may be on its way. Show the 
 | 422 `order` `parcel_away` | A parcel has left. [Mark it as back](send-parcels.md#a-parcel-comes-back) first |
 | 404 | There is no such order, or it belongs to another guest |
 
+The buyer also gets a [credit note](send-invoices.md) by itself.
+
 ## For modules
 
 To refuse in some cases, add a [check](add-a-hook.md) at `sales::api::BEFORE_CANCEL`.

@@ -177,7 +177,7 @@ fn trimmed(text: Option<&String>, field: &str, problems: &mut Problems) -> Optio
 pub(crate) async fn lock(tx: &mut Tx, payment: i64) -> Result<(Known, Vec<Move>), CommandError> {
     let known = store::lock(tx.db(), payment).await?;
     let known = known.ok_or(CommandError::NotFound("payment"))?;
-    let moves = store::moves(tx.db(), &known.payment).await?;
+    let moves = store::moves(tx.db(), known.payment.id).await?;
     Ok((known, moves))
 }
 
@@ -327,7 +327,7 @@ pub(crate) async fn money(read: Read<OnePayment>) -> Result<Money, CommandError>
     let db = read.database.read();
     let known = store::known(db, read.input.payment).await?;
     let known = known.ok_or(CommandError::NotFound("payment"))?;
-    let moves = store::moves(db, &known.payment).await?;
+    let moves = store::moves(db, known.payment.id).await?;
     Ok(Money::new(&known, moves))
 }
 

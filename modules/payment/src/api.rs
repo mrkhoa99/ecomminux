@@ -2,6 +2,7 @@
 
 use ecomminux_kernel::access::Permission;
 use ecomminux_kernel::command::{CommandError, Database, Tx};
+use sqlx::postgres::PgConnection;
 
 pub use crate::cancel::{MoneyBack, ReleasePayment};
 pub use crate::later::{Later, ReceivePayment, Received};
@@ -119,4 +120,20 @@ pub async fn has_money(tx: &mut Tx, id: i64) -> Result<bool, CommandError> {
 pub async fn move_state(database: &Database, id: i64) -> Result<MoveState, CommandError> {
     let found = crate::store::move_state(database.read(), id).await?;
     found.ok_or(CommandError::NotFound("move of money"))
+}
+
+/// The refunds of a payment that are done, the oldest first.
+pub async fn refunds(db: &mut PgConnection, payment: i64) -> Result<Vec<Move>, CommandError> {
+    let mut moves = crate::store::moves(db, payment).await?;
+    moves.retain(|one| one.kind == MoveKind::Refund && one.state == MoveState::Done);
+    moves.reverse();
+    Ok(moves)
+}
+
+/// The payments that these captures, refunds and releases belong to. Their IDs are in the change log.
+pub async fn payments_of_moves(
+    db: &mut PgConnection,
+    moves: &[i64],
+) -> Result<Vec<i64>, CommandError> {
+    crate::store::payments_of_moves(db, moves).await
 }

@@ -1,7 +1,7 @@
 //! The facts behind a total. An order keeps them, so that it can be calculated again.
 
 use ecomminux_kernel::command::CommandError;
-use ecomminux_kernel::money::{Amount, Currency, MoneyError};
+use ecomminux_kernel::money::{Amount, Currency, MoneyError, Rate};
 use promotion::api::DiscountRecord;
 use serde::{Deserialize, Serialize};
 use shipping::api::ShippingRecord;
@@ -45,6 +45,9 @@ pub struct LineAgain {
     pub total: Amount,
     pub discount: Amount,
     pub tax: Amount,
+    /// The facts have it too, so the answer for staff does not repeat it.
+    #[serde(skip)]
+    pub rate: Rate,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
@@ -98,6 +101,7 @@ impl Calculation {
             total: *total,
             discount: *discount,
             tax: tax.sums.tax,
+            rate: tax.rate,
         });
         let names = discounts.discounts.into_iter();
         let names = names.map(|(name, amount)| DiscountAgain { name, amount });

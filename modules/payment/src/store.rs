@@ -597,18 +597,26 @@ pub(crate) async fn add_move(
 /// All moves of a payment, the newest first.
 pub(crate) async fn moves(
     db: impl PgExecutor<'_>,
-    payment: &Payment,
+    payment: i64,
 ) -> Result<Vec<Move>, CommandError> {
     let sql = format!(
         "SELECT {MOVE_COLUMNS} FROM payment.move m JOIN payment.payment p ON p.id = m.payment_id
          WHERE m.payment_id = $1 ORDER BY m.id DESC"
     );
     let rows: Vec<MoveRow> = sqlx::query_as(AssertSqlSafe(sql))
-        .bind(payment.id)
+        .bind(payment)
         .fetch_all(db)
         .await?;
     let known = rows.into_iter().map(KnownMove::try_from);
     known.map(|known| Ok(known?.one)).collect()
+}
+
+pub(crate) async fn payments_of_moves(
+    db: &mut PgConnection,
+    moves: &[i64],
+) -> Result<Vec<i64>, CommandError> {
+    let sql = "SELECT DISTINCT payment_id FROM payment.move WHERE id = ANY ($1)";
+    Ok(sqlx::query_scalar(sql).bind(moves).fetch_all(db).await?)
 }
 
 /// Locks only the move. A result never makes the sum of the refunds larger.

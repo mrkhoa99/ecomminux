@@ -7,6 +7,7 @@ use catalog::Catalog;
 use checkout::Checkout;
 use fulfilment::Fulfilment;
 use inventory::Inventory;
+use invoicing::Invoicing;
 use payment::Payments;
 use pricing::Pricing;
 use promotion::Promotions;
@@ -29,5 +30,6 @@ fn main() -> ExitCode {
         Box::new(Payments),
         Box::new(Sales),
         Box::new(Fulfilment),
+        Box::new(Invoicing),
     ])
 }
