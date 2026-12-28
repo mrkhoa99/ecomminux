@@ -18,7 +18,7 @@ use std::time::Duration;
 use axum::Router;
 use clap::Parser;
 use ecomminux_files::{Files, Storage, StorageError};
-use ecomminux_http::Api;
+use ecomminux_http::{Api, Limits};
 use ecomminux_kernel::access::{AddOwner, Caller};
 use ecomminux_kernel::cache::Cache;
 use ecomminux_kernel::command::{CommandError, Database, Problem};
@@ -317,11 +317,16 @@ async fn start(
     let status = Status::new(&registry);
     let cache = (args.role.answers_requests() && args.cache_mb > 0)
         .then(|| Cache::new(usize::try_from(args.cache_mb).unwrap_or(usize::MAX) * 1_000_000));
+    let limits = args.role.answers_requests().then(|| {
+        let proxies = args.proxies.0.clone();
+        Limits::new(args.requests_per_minute, args.requests_at_once, proxies)
+    });
     let ops = ops::router(Ops {
         role: args.role,
         status: status.clone(),
         database: Database::new(database.clone(), &registry),
         cache: cache.clone(),
+        limits: limits.clone(),
     });
     serve(&mut servers, "operator", args.ops_listen, ops, &stopped).await?;
 
@@ -356,6 +361,9 @@ async fn start(
         let database = database.options([("statement_timeout", "30s")]);
         if let Some(files) = files {
             api = api.with_files(files);
+        }
+        if let Some(limits) = limits {
+            api = api.with_limits(limits);
         }
         let mut database = Database::new(database, &registry);
         if let Some(cache) = cache {
@@ -397,9 +405,12 @@ async fn serve(
         let _ = stopped.wait_for(|stopped| *stopped).await;
     };
     servers.spawn(
-        axum::serve(listener, router)
-            .with_graceful_shutdown(stop)
-            .into_future(),
+        axum::serve(
+            listener,
+            router.into_make_service_with_connect_info::<SocketAddr>(),
+        )
+        .with_graceful_shutdown(stop)
+        .into_future(),
     );
     Ok(())
 }

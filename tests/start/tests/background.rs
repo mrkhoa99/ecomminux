@@ -78,7 +78,9 @@ async fn wait_until(db: &PgPool, sql: &str, expected: i64) {
 #[sqlx::test]
 async fn killed_workers_lose_and_repeat_nothing(db: PgPool) {
     let url = url(&db);
-    let server = Copy::start(&url, "background", &["--role=server"]);
+    // All callers have the same address.
+    let flags = ["--role=server", "--requests-per-minute=0"];
+    let server = Copy::start(&url, "background", &flags);
     server.wait_until_ready();
     let port = server.port("public");
     let callers: Vec<_> = (0..CALLERS)

@@ -6,6 +6,7 @@ use axum::extract::State;
 use axum::http::StatusCode;
 use axum::routing::get;
 use axum::{Json, Router};
+use ecomminux_http::{LimitStatus, Limits};
 use ecomminux_kernel::cache::{Cache, CacheStatus};
 use ecomminux_kernel::change::ReaderStatus;
 use ecomminux_kernel::command::Database;
@@ -24,6 +25,7 @@ pub(crate) struct Ops {
     pub(crate) status: Status,
     pub(crate) database: Database,
     pub(crate) cache: Option<Cache>,
+    pub(crate) limits: Option<Limits>,
 }
 
 #[derive(Serialize)]
@@ -40,6 +42,8 @@ struct Report {
     indexes: Option<Vec<IndexStatus>>,
     /// `null` if this copy keeps no answers.
     cache: Option<CacheStatus>,
+    /// `null` if this copy answers no requests.
+    limits: Option<LimitStatus>,
 }
 
 pub(crate) fn router(ops: Ops) -> Router {
@@ -73,6 +77,7 @@ async fn status(State(ops): State<Ops>) -> Json<Report> {
         jobs: jobs.ok().and_then(Result::ok),
         indexes: indexes.ok().and_then(Result::ok),
         cache: ops.cache.as_ref().map(Cache::status),
+        limits: ops.limits.as_ref().map(Limits::status),
     })
 }
 

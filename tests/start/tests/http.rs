@@ -53,7 +53,16 @@ fn visitor(port: u16) -> Option<String> {
 #[sqlx::test]
 async fn each_of_1000_changes_has_one_effect_although_programs_are_killed(db: PgPool) {
     let start = || {
-        let copy = Copy::start(&url(&db), "http", &["--role", "server"]);
+        let copy = Copy::start(
+            &url(&db),
+            "http",
+            &[
+                "--role",
+                "server",
+                "--requests-per-minute=0",
+                "--requests-at-once=0",
+            ],
+        );
         copy.wait_until_ready();
         copy
     };

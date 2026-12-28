@@ -54,6 +54,7 @@ pub struct Endpoint {
     kind: Kind,
     since: u16,
     until: Option<Until>,
+    cost: u32,
     run: Run,
     /// Only for [`Kind::Load`].
     begin: Option<load::Begin>,
@@ -249,6 +250,7 @@ impl Endpoint {
             kind,
             since: 1,
             until: None,
+            cost: 1,
             run: Arc::new(move |request| Box::pin(run(request))),
             begin: None,
         }
@@ -278,6 +280,14 @@ impl Endpoint {
         self
     }
 
+    /// One request counts as this many for the limit of the sender. For an endpoint that needs much work, or where
+    /// somebody could guess a secret.
+    #[must_use]
+    pub fn counts_as(mut self, requests: u32) -> Self {
+        self.cost = requests;
+        self
+    }
+
     pub fn method(&self) -> Method {
         self.method
     }
@@ -292,6 +302,10 @@ impl Endpoint {
 
     pub fn kind(&self) -> Kind {
         self.kind
+    }
+
+    pub fn cost(&self) -> u32 {
+        self.cost
     }
 
     pub fn first_version(&self) -> u16 {

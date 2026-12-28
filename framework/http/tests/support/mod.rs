@@ -4,10 +4,11 @@
 #![allow(clippy::unwrap_used, reason = "a failed unwrap is a failed test")]
 
 use std::collections::{BTreeMap, HashMap};
+use std::net::SocketAddr;
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::Duration;
 
-use ecomminux_http::Api;
+use ecomminux_http::{Api, Limits};
 use ecomminux_kernel::access::{
     Access, AddAgent, AddApp, AddRole, AddStaff, Caller, CreateKey, GiveRole, Permission,
 };
@@ -53,7 +54,8 @@ impl Module for Shop {
             Endpoint::read("/items/{id}", view, one_item),
             Endpoint::read("/public/{id}", Access::Public, one_item),
             Endpoint::command::<PutInBasket>(Method::Post, "/baskets"),
-            Endpoint::command_without_retry_key::<MakeSecret>(Method::Post, "/secrets", reason),
+            Endpoint::command_without_retry_key::<MakeSecret>(Method::Post, "/secrets", reason)
+                .counts_as(5),
             Endpoint::message("/messages/{from}", take_message),
             Endpoint::command::<Break>(Method::Put, "/broken"),
             Endpoint::read("/broken/{how}", Access::Public, broken_read),
@@ -390,6 +392,10 @@ pub(crate) fn registry() -> Registry {
 }
 
 pub(crate) async fn start(db: &PgPool) -> Server {
+    start_with(db, None).await
+}
+
+pub(crate) async fn start_with(db: &PgPool, limits: Option<Limits>) -> Server {
     let options = (*db.connect_options()).clone();
     let registry = registry();
     set_up(&registry, &options, &Status::new(&registry))
@@ -405,7 +411,7 @@ pub(crate) async fn start(db: &PgPool) -> Server {
     .unwrap();
     let cache = Cache::new(1_000_000);
     let database = Database::new(options.clone(), &registry).with_cache(cache.clone());
-    let port = serve_database(database.clone()).await;
+    let port = serve_database(database.clone(), limits).await;
     let mut end = db.close_event();
     // It ends with the test, so that the database can be removed.
     tokio::spawn(async move { end.do_until(cache.follow(&database)).await });
@@ -418,11 +424,16 @@ pub(crate) async fn start(db: &PgPool) -> Server {
 
 /// Serves the modules with another way to the database.
 pub(crate) async fn serve(options: PgConnectOptions) -> u16 {
-    serve_database(Database::new(options, &registry())).await
+    serve_database(Database::new(options, &registry()), None).await
 }
 
-async fn serve_database(database: Database) -> u16 {
-    let router = Api::new(&registry()).unwrap().router(database);
+async fn serve_database(database: Database, limits: Option<Limits>) -> u16 {
+    let mut api = Api::new(&registry()).unwrap();
+    if let Some(limits) = limits {
+        api = api.with_limits(limits);
+    }
+    let router = api.router(database);
+    let router = router.into_make_service_with_connect_info::<SocketAddr>();
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let port = listener.local_addr().unwrap().port();
     tokio::spawn(async move { axum::serve(listener, router).await });
@@ -604,7 +615,8 @@ impl Answer {
         assert!(!body["title"].as_str().unwrap().is_empty());
         assert!(!body["detail"].as_str().unwrap().is_empty());
         assert!(!self.text.contains("secret"), "{}", self.text);
-        let again = body["code"] == "temporary" || body["code"] == "unknown_result";
+        let again = ["temporary", "unknown_result", "too_many_requests"];
+        let again = again.iter().any(|code| body["code"] == *code);
         assert_eq!(self.header("retry-after").is_some(), again);
         (self.status, body["code"].as_str().unwrap().to_owned())
     }

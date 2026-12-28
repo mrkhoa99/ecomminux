@@ -21,6 +21,7 @@ use tracing::Instrument;
 
 use crate::caller::{Who, hex, new_visitor_text};
 use crate::error::Failure;
+use crate::limit::Counted;
 use crate::load;
 
 /// A body that arrives more slowly is refused.
@@ -175,6 +176,9 @@ impl Served {
     }
 
     async fn run(&self, database: Database, request: Request) -> Result<Response, Failure> {
+        if let Some(counted) = request.extensions().get::<Counted>() {
+            counted.count_as(self.endpoint.cost())?;
+        }
         if self.endpoint.kind() == Kind::Message {
             return self.take(database, request).await;
         }

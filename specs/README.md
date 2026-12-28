@@ -43,7 +43,7 @@ The folders are described in [Project structure](../docs/guides/project-structur
 | F17 | [File storage](017-file-storage/spec.md) | A module saves and serves files, on disk or in cloud storage | F3 | done |
 | F18 | Create a module | One command creates a new module that starts and passes its tests | F9, F11 | planned |
 | F19 | Staff sign-in | A staff member can sign in, sign out and reset a password | F6, F9 | planned |
-| F20 | Request limits | One caller that sends too much does not slow down the others | F9 | planned |
+| F20 | [Request limits](063-request-limits/spec.md) | One caller that sends too much does not slow down the others | F9 | done |
 | F21 | API description | A program can read which endpoints exist, and a client library is made from it | F9 | planned |
 | F22 | [Send emails](058-send-emails/spec.md), in their own module `email` | Messages of the shop reach a customer through the mail server of the merchant | F8, F12, F13, U1 | done |
 

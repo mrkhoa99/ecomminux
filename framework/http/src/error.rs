@@ -13,6 +13,8 @@ pub(crate) struct Failure {
     code: &'static str,
     detail: String,
     problems: Vec<Problem>,
+    /// In seconds.
+    retry_after: Option<u64>,
 }
 
 /// The fixed ones. A `String` cannot be a constant with text in it.
@@ -25,6 +27,7 @@ impl From<Fixed> for Failure {
             code,
             detail: detail.to_owned(),
             problems: Vec::new(),
+            retry_after: None,
         }
     }
 }
@@ -101,6 +104,24 @@ impl Failure {
         "internal error",
     );
 
+    pub(crate) fn too_many_requests(wait: u64) -> Self {
+        Self {
+            status: StatusCode::TOO_MANY_REQUESTS,
+            code: "too_many_requests",
+            detail:
+                "you send too many requests. Send this one again after the seconds in the header \
+                     \"Retry-After\""
+                    .to_owned(),
+            problems: Vec::new(),
+            retry_after: Some(wait),
+        }
+    }
+
+    #[cfg(test)]
+    pub(crate) fn retry_after(&self) -> Option<u64> {
+        self.retry_after
+    }
+
     /// A visitor could get the permission by signing in, so it gets another status.
     pub(crate) fn from_command(error: &CommandError, is_visitor: bool) -> Self {
         let status = match error {
@@ -124,6 +145,8 @@ impl Failure {
             code: error.kind(),
             detail: error.to_string(),
             problems,
+            // The same request can succeed soon.
+            retry_after: (status == StatusCode::SERVICE_UNAVAILABLE).then_some(1),
         }
     }
 
@@ -135,6 +158,7 @@ impl Failure {
                 code: "file_too_large",
                 detail: error.to_string(),
                 problems: Vec::new(),
+                retry_after: None,
             },
             SendError::TooSlow => Self::TOO_SLOW.into(),
             SendError::Broken => Self {
@@ -142,6 +166,7 @@ impl Failure {
                 code: "unreadable_body",
                 detail: error.to_string(),
                 problems: Vec::new(),
+                retry_after: None,
             },
         }
     }
@@ -171,8 +196,8 @@ impl Failure {
         let headers = response.headers_mut();
         let json = HeaderValue::from_static("application/problem+json");
         headers.insert(CONTENT_TYPE, json);
-        if self.status == StatusCode::SERVICE_UNAVAILABLE {
-            headers.insert(RETRY_AFTER, HeaderValue::from_static("1"));
+        if let Some(seconds) = self.retry_after {
+            headers.insert(RETRY_AFTER, seconds.into());
         }
         if self.status == StatusCode::UNAUTHORIZED {
             headers.insert(WWW_AUTHENTICATE, HeaderValue::from_static("Bearer"));
