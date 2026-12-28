@@ -24,7 +24,7 @@ impl Module for Pricing {
         "pricing"
     }
     fn needs(&self) -> &'static [&'static str] {
-        &["catalog"]
+        &["catalog", "customer"]
     }
     fn permissions(&self) -> &'static [Permission] {
         &[api::VIEW, api::EDIT]

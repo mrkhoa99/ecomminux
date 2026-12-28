@@ -7,7 +7,7 @@ use ecomminux_kernel::access::Caller;
 use ecomminux_kernel::command::{CommandError, Database};
 use ecomminux_kernel::money::{Amount, UnitPrice};
 use inventory::api::available_stock;
-use pricing::api::current_prices;
+use pricing::api::{buyer_group, current_prices};
 use serde::Serialize;
 
 use crate::store;
@@ -64,7 +64,8 @@ pub async fn look(
         .map(|line| (line.variant, pieces(line.quantity)));
     let asked: Vec<_> = asked.filter(|(id, _)| offered.contains_key(id)).collect();
     let ids: Vec<_> = asked.iter().map(|(id, _)| *id).collect();
-    let prices = current_prices(database, channel.market, &asked, None).await?;
+    let group = buyer_group(database, caller).await?;
+    let prices = current_prices(database, channel.market, group, &asked, None).await?;
     let stock = available_stock(database, channel.market, &ids).await?;
     let mut prices: HashMap<_, _> = ids.into_iter().zip(prices).collect();
     let stock: HashMap<_, _> = stock.iter().map(|one| (one.variant, one.pieces)).collect();

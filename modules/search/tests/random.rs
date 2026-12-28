@@ -139,7 +139,7 @@ async fn compare_with_the_prices(shop: &Shop) {
         for hours in [0, 10, 30, 60, 200] {
             // The lists begin and end at full hours after an edit, and this is between them.
             let at = SystemTime::now() + Duration::from_secs(hours * 3600 + 1800);
-            let found = current_prices(&shop.database, market, &asked, Some(at)).await;
+            let found = current_prices(&shop.database, market, None, &asked, Some(at)).await;
             for ((variant, _), price) in asked.iter().zip(found.unwrap()) {
                 let price = price.map_or(-1, |own| own.price.micros());
                 let at = SystemTime::UNIX_EPOCH.elapsed().unwrap().as_secs() + hours * 3600 + 1800;

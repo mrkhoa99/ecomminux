@@ -12,6 +12,7 @@ pub(crate) struct PriceList {
     pub(crate) id: i64,
     pub(crate) version: Version,
     pub(crate) market: i64,
+    pub(crate) group: Option<i64>,
     pub(crate) name: String,
     pub(crate) starts_at: Option<i64>,
     pub(crate) ends_at: Option<i64>,
@@ -20,17 +21,23 @@ pub(crate) struct PriceList {
 
 pub(crate) async fn add(
     db: &mut PgConnection,
-    market: i64,
+    (market, group): (i64, Option<i64>),
     name: &str,
     starts_at: Option<i64>,
     ends_at: Option<i64>,
 ) -> Result<(i64, Version), CommandError> {
-    let sql = "INSERT INTO pricing.price_list (market_id, name, starts_at, ends_at, since)
+    let sql =
+        "INSERT INTO pricing.price_list (market_id, name, starts_at, ends_at, since, group_id)
          VALUES ($1, $2, timestamptz 'epoch' + interval '1 microsecond' * $3,
-             timestamptz 'epoch' + interval '1 microsecond' * $4, clock_timestamp())
+             timestamptz 'epoch' + interval '1 microsecond' * $4, clock_timestamp(), $5)
          RETURNING id, version";
     let row = sqlx::query_as(sql).bind(market).bind(name);
-    Ok(row.bind(starts_at).bind(ends_at).fetch_one(db).await?)
+    Ok(row
+        .bind(starts_at)
+        .bind(ends_at)
+        .bind(group)
+        .fetch_one(db)
+        .await?)
 }
 
 /// Nobody else can change the list or its prices until the end of the command.
@@ -38,7 +45,7 @@ pub(crate) async fn lock(
     db: &mut PgConnection,
     id: i64,
 ) -> Result<Option<PriceList>, CommandError> {
-    let sql = "SELECT id, version, market_id AS market, name,
+    let sql = "SELECT id, version, market_id AS market, group_id AS \"group\", name,
              (extract(epoch FROM starts_at) * 1000000)::bigint AS starts_at,
              (extract(epoch FROM ends_at) * 1000000)::bigint AS ends_at,
              (extract(epoch FROM since) * 1000000)::bigint AS since
@@ -68,8 +75,8 @@ pub(crate) async fn keep_past(
 ) -> Result<(), CommandError> {
     // `least` leaves out a missing end.
     let sql = "INSERT INTO pricing.past_price
-             (variant_id, market_id, micros, currency, counted_from, counted_until)
-         SELECT p.variant_id, l.market_id, p.micros, p.currency, t.counted_from, t.counted_until
+             (variant_id, market_id, micros, currency, counted_from, counted_until, group_id)
+         SELECT p.variant_id, l.market_id, p.micros, p.currency, t.counted_from, t.counted_until, l.group_id
          FROM pricing.price_list l
          JOIN pricing.list_price p ON p.list_id = l.id AND p.quantity = 1
          CROSS JOIN LATERAL (SELECT greatest(p.since, l.since, l.starts_at) AS counted_from,
@@ -155,13 +162,14 @@ pub(crate) async fn save_prices(
     Ok(saved.map(|price| (price.step, price.version)).collect())
 }
 
-/// The variants with a price for one piece in one of these lists.
+/// The variants with a price for one piece in one of these lists, if the list is for everybody.
 pub(crate) async fn variants(
     db: impl PgExecutor<'_>,
     lists: &[i64],
 ) -> Result<Vec<i64>, CommandError> {
-    let sql = "SELECT DISTINCT variant_id FROM pricing.list_price
-         WHERE list_id = ANY($1) AND quantity = 1";
+    let sql = "SELECT DISTINCT p.variant_id FROM pricing.list_price p
+         JOIN pricing.price_list l ON l.id = p.list_id
+         WHERE p.list_id = ANY($1) AND p.quantity = 1 AND l.group_id IS NULL";
     Ok(sqlx::query_scalar(sql).bind(lists).fetch_all(db).await?)
 }
 
@@ -189,7 +197,7 @@ pub(crate) async fn all(
     after: Option<i64>,
     limit: i64,
 ) -> Result<Vec<PriceList>, CommandError> {
-    let sql = "SELECT id, version, market_id AS market, name,
+    let sql = "SELECT id, version, market_id AS market, group_id AS \"group\", name,
              (extract(epoch FROM starts_at) * 1000000)::bigint AS starts_at,
              (extract(epoch FROM ends_at) * 1000000)::bigint AS ends_at,
              (extract(epoch FROM since) * 1000000)::bigint AS since

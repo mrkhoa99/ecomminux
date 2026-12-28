@@ -26,6 +26,11 @@ pub const EDIT: Permission = Permission::new(
 /// The ID of the group `general`. Every new customer is in it, and nobody can delete it.
 pub const GENERAL: i64 = 1;
 
+/// Is there a group with this ID?
+pub async fn group_exists(db: impl PgExecutor<'_>, group: i64) -> Result<bool, CommandError> {
+    crate::store::group_exists(db, group).await
+}
+
 /// The group of a customer, or `None` if there is no such customer. Never tell it to the customer, because the name is for staff.
 pub async fn group_of(db: impl PgExecutor<'_>, customer: i64) -> Result<Option<i64>, CommandError> {
     crate::store::group_of(db, customer).await

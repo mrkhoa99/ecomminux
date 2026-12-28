@@ -69,10 +69,10 @@ async fn a_price_has_its_reasons(db: PgPool) {
 
     let variant: i64 = ids[0].parse().unwrap();
     let asked = [(variant, 10), (variant, 9)];
-    let first = current_prices(&shop.database, 1, &asked, None).await;
+    let first = current_prices(&shop.database, 1, None, &asked, None).await;
     let first = serde_json::to_string(&first.unwrap()).unwrap();
     for _ in 0..10 {
-        let again = current_prices(&shop.database, 1, &asked, None).await;
+        let again = current_prices(&shop.database, 1, None, &asked, None).await;
         assert_eq!(serde_json::to_string(&again.unwrap()).unwrap(), first);
     }
 }
@@ -175,7 +175,7 @@ async fn a_wrong_rule_stops_the_calculation(db: PgPool) {
         // One wrong price is enough, also beside others.
         let ids = [ids[1].parse().unwrap(), ids[0].parse().unwrap()];
         let asked = ids.map(|id| (id, quantity));
-        let found = current_prices(&shop.database, 1, &asked, None).await;
+        let found = current_prices(&shop.database, 1, None, &asked, None).await;
         assert!(matches!(found, Err(CommandError::Internal(_))), "{found:?}");
     }
     let free = line(&shop, &ids[0], 6).await;

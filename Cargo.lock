@@ -257,6 +257,7 @@ version = "0.1.0"
 dependencies = [
  "axum",
  "catalog",
+ "customer",
  "ecomminux-http",
  "ecomminux-kernel",
  "inventory",
@@ -321,6 +322,7 @@ dependencies = [
  "axum",
  "cart",
  "catalog",
+ "customer",
  "ecomminux-http",
  "ecomminux-kernel",
  "inventory",
@@ -586,6 +588,7 @@ dependencies = [
  "cart",
  "catalog",
  "checkout",
+ "customer",
  "ecomminux-files",
  "ecomminux-http",
  "ecomminux-kernel",
@@ -898,6 +901,7 @@ dependencies = [
  "cart",
  "catalog",
  "checkout",
+ "customer",
  "ecomminux-http",
  "ecomminux-kernel",
  "ecomminux-worker",
@@ -1452,6 +1456,7 @@ dependencies = [
  "cart",
  "catalog",
  "checkout",
+ "customer",
  "ecomminux-http",
  "ecomminux-kernel",
  "ecomminux-worker",
@@ -1968,6 +1973,7 @@ version = "0.1.0"
 dependencies = [
  "axum",
  "catalog",
+ "customer",
  "ecomminux-http",
  "ecomminux-kernel",
  "serde",
@@ -1992,6 +1998,7 @@ version = "0.1.0"
 dependencies = [
  "axum",
  "catalog",
+ "customer",
  "ecomminux-http",
  "ecomminux-kernel",
  "pricing",
@@ -2243,6 +2250,7 @@ dependencies = [
  "cart",
  "catalog",
  "checkout",
+ "customer",
  "ecomminux-http",
  "ecomminux-kernel",
  "ecomminux-worker",
@@ -2279,6 +2287,7 @@ version = "0.1.0"
 dependencies = [
  "axum",
  "catalog",
+ "customer",
  "ecomminux-http",
  "ecomminux-kernel",
  "ecomminux-worker",
@@ -2438,6 +2447,7 @@ version = "0.1.0"
 dependencies = [
  "axum",
  "catalog",
+ "customer",
  "ecomminux-http",
  "ecomminux-kernel",
  "pricing",
@@ -2791,6 +2801,7 @@ version = "0.1.0"
 dependencies = [
  "axum",
  "catalog",
+ "customer",
  "ecomminux-http",
  "ecomminux-kernel",
  "pricing",

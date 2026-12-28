@@ -20,6 +20,7 @@ sqlx.workspace = true
 axum.workspace = true
 cart.workspace = true
 checkout.workspace = true
+customer.workspace = true
 ecomminux-http.workspace = true
 ecomminux-worker.workspace = true
 inventory.workspace = true

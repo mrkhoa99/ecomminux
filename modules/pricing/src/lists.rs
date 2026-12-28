@@ -3,6 +3,7 @@
 use std::collections::{BTreeSet, HashMap, HashSet};
 
 use catalog::api::{delivery_kinds, markets, variants};
+use customer::api::group_exists;
 use ecomminux_kernel::access::Access;
 use ecomminux_kernel::api::Time;
 use ecomminux_kernel::command::{Command, CommandError, Tx, Version};
@@ -22,6 +23,8 @@ const MOST_PIECES: u32 = 1_000_000;
 pub struct AddPriceList {
     /// It never changes.
     pub market: i64,
+    /// Only customers in this group get its prices. Without it, everybody. It never changes.
+    pub group: Option<i64>,
     pub name: String,
     /// Without it, the list is a draft.
     pub starts_at: Option<Time>,
@@ -92,11 +95,16 @@ impl Command for AddPriceList {
         if !all.iter().any(|market| market.id == self.market) {
             found.add("market", "unknown", "This market does not exist");
         }
+        if let Some(group) = self.group
+            && !group_exists(tx.db(), group).await?
+        {
+            found.add("group", "unknown", "This group does not exist");
+        }
         let name = found.name(&self.name);
         let (starts_at, ends_at) = found.period(self.starts_at, self.ends_at);
         found.into_problems().into_result()?;
-        let (id, version) =
-            store::lists::add(tx.db(), self.market, name, starts_at, ends_at).await?;
+        let place = (self.market, self.group);
+        let (id, version) = store::lists::add(tx.db(), place, name, starts_at, ends_at).await?;
         tx.record(PRICE_LIST, id, "created");
         Ok(SavedPriceList { id, version })
     }

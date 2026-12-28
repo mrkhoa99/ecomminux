@@ -9,7 +9,7 @@ use std::collections::BTreeMap;
 
 use ecomminux_kernel::money::UnitPrice;
 use pricing::api::{CurrentPrice, Reason, current_prices, price_offers};
-use serde_json::Value;
+use serde_json::{Value, json};
 use sqlx::postgres::PgPool;
 use support::{FIVE_CENTS, Rule, Shop, euro, in_minutes, shop_with, text};
 
@@ -42,14 +42,21 @@ struct State {
 
 struct Model(Vec<State>);
 
+/// A variant, and the group of who buys it.
+type Buyer = (usize, Option<i64>);
+
+const WHOLESALE: Option<i64> = Some(2);
+/// This list is only for them.
+const FOR_WHOLESALE: usize = 2;
+
 impl Model {
     fn state(&self, time: i64) -> Option<&State> {
         let after = self.0.partition_point(|state| state.time <= time);
         self.0[..after].last()
     }
 
-    /// The prices of a variant that count at a moment.
-    fn counting(&self, variant: usize, time: i64) -> Vec<(Source, i64)> {
+    /// The prices of a variant that count at a moment for a group.
+    fn counting(&self, (variant, group): Buyer, time: i64) -> Vec<(Source, i64)> {
         let Some(state) = self.state(time) else {
             return Vec::new();
         };
@@ -58,7 +65,10 @@ impl Model {
         own.filter(|(source, _)| {
             source.is_none_or(|(list, _)| {
                 let (start, end) = state.periods[list];
-                start.is_some_and(|start| start <= time) && end.is_none_or(|end| time < end)
+                let is_for_all = list != FOR_WHOLESALE;
+                (is_for_all || group == WHOLESALE)
+                    && start.is_some_and(|start| start <= time)
+                    && end.is_none_or(|end| time < end)
             })
         })
         .collect()
@@ -77,7 +87,7 @@ impl Model {
     }
 
     /// What the shop must say about a line, before any rule.
-    fn price(&self, moments: &[i64], variant: usize, quantity: u32, time: i64) -> Option<Line> {
+    fn price(&self, moments: &[i64], variant: Buyer, quantity: u32, time: i64) -> Option<Line> {
         let began = |one: &(Source, i64)| {
             let before = moments.iter().rev().filter(|moment| **moment <= time);
             let same = before.take_while(|moment| self.counting(variant, **moment).contains(one));
@@ -242,13 +252,19 @@ async fn compare(db: PgPool, seed: u64, has_rules: bool) {
     let (_, ids) = shop.product(&["A", "B", "C"]).await;
     let numbers: Vec<i64> = ids.iter().map(|id| id.parse().unwrap()).collect();
     let mut state = State::default();
-    for _ in 0..LISTS {
-        shop.list(None, None).await;
+    for list in 0..LISTS {
+        let group = if list == FOR_WHOLESALE {
+            json!("2")
+        } else {
+            Value::Null
+        };
+        shop.list_for(group, None, None).await;
         state.periods.push((None, None));
     }
     let mut model = Model(Vec::new());
     let mut random = Random(seed);
     let (mut compared, mut from_list, mut with_former, mut changing) = (0, 0, 0, 0);
+    let mut for_group = 0;
     let mut hours = 0;
     for step in 0..250 {
         if random.below(2) == 0 {
@@ -292,13 +308,14 @@ async fn compare(db: PgPool, seed: u64, has_rules: bool) {
             .flat_map(|id| quantities.map(|quantity| (*id, quantity)));
         let asked: Vec<_> = asked.collect();
         let later = random.below(900);
+        let later_at = Some(later);
         let offers = price_offers(shop.database.read(), &numbers).await.unwrap();
         let periods = offers.periods(shop.database.hooks()).unwrap();
         for hours in [0, later, later / 9] {
             // Not now, because a list could begin between the two questions.
             let time = in_minutes(hours * 60 + 15);
             let asked: Vec<_> = numbers.iter().map(|id| (*id, 1)).collect();
-            let found = current_prices(&shop.database, 1, &asked, Some(time)).await;
+            let found = current_prices(&shop.database, 1, None, &asked, Some(time)).await;
             for (id, found) in numbers.iter().zip(found.unwrap()) {
                 let own = periods.get(&(*id, 1)).into_iter().flatten();
                 let period = own
@@ -313,26 +330,39 @@ async fn compare(db: PgPool, seed: u64, has_rules: bool) {
                 changing += u32::from(own.count() > 1);
             }
         }
-        for at in [None, Some(later)] {
+        // General has no list, so it is as for a guest.
+        let group = [None, WHOLESALE, Some(1)][usize::try_from(step % 3).unwrap()];
+        let questions = [
+            (None, None),
+            (later_at, None),
+            (None, WHOLESALE),
+            (later_at, group),
+        ];
+        for (at, group) in questions {
             let time = at.map(|hours| in_minutes(hours * 60 + 30));
-            let found = current_prices(&shop.database, 1, &asked, time).await;
+            let found = current_prices(&shop.database, 1, group, &asked, time).await;
             let time = state.time + 1 + at.map_or(0, |hours| hours * HOUR + HOUR / 2);
             for (place, found) in found.unwrap().into_iter().enumerate() {
                 let found = found.as_ref().map_or("none".to_owned(), shown);
                 let (variant, quantity) = (place / quantities.len(), quantities[place % 3]);
-                let expected = model.price(&moments, variant, quantity, time);
+                let expected = model.price(&moments, (variant, group), quantity, time);
                 let expected = expected.map(|line| line.text(quantity, has_rules));
                 let expected = expected.unwrap_or("none".to_owned());
-                let what = format!("seed {seed}, step {step}, {variant}, {quantity}, {at:?}");
+                let what =
+                    format!("seed {seed}, step {step}, {variant}, {quantity}, {at:?}, {group:?}");
                 assert_eq!(found, expected, "{what}");
                 compared += 1;
                 from_list += u32::from(found.contains(", list"));
                 with_former += u32::from(found.contains("former Some"));
+                for_group += u32::from(found.contains(", list 3"));
             }
         }
     }
     assert_eq!(numbers.len(), VARIANTS);
-    println!("{compared} compared, {from_list} from a list, {with_former} with a former price");
+    println!(
+        "{compared} compared, {from_list} from a list, {with_former} with a former price, {for_group} for a group"
+    );
+    assert!(for_group > 20, "{for_group}");
     assert!(from_list > 800 && with_former > 100 && changing > 100);
 }
 

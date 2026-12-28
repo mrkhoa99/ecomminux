@@ -182,7 +182,7 @@ pub(crate) async fn try_lines(read: Read<TryLines>) -> Result<OrderTax, CommandE
         }
     };
     // Pricing names the quantity, but here it is a field of the lines.
-    let prices = current_prices(database, input.market, &lines, at).await;
+    let prices = current_prices(database, input.market, None, &lines, at).await;
     let prices = prices.map_err(|error| match error {
         CommandError::Invalid(_) => too_large(),
         other => other,

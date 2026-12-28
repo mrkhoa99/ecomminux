@@ -80,7 +80,7 @@ The folders are described in [Project structure](../docs/guides/project-structur
 | P2 | [Price lists](032-price-lists/spec.md) | A quantity or date can have its own price | P1 | done |
 | P3 | [Price calculation](034-price-calculation/spec.md) | The same input always gives the same price and the reasons | P2, F11 | done |
 | P4 | [Prices in the index](033-prices-in-index/spec.md) | Lists can be sorted and filtered by price | P1, X1 | done |
-| P5 | Customer group prices | A customer group, such as wholesale, can have its own prices | P2, U2 | planned |
+| P5 | [Customer group prices](060-customer-group-prices/spec.md) | A customer group, such as wholesale, can have its own prices | P2, U2 | done |
 | I1 | [Stock levels](037-stock-levels/spec.md) | Staff can count and correct stock at each location | F4, C1 | done |
 | I2 | [Stock reservation](038-stock-reservation/spec.md) | Many buyers cannot reserve more units than exist | I1 | done |
 | C9 | Bundles | Several variants are sold together, with the right price and stock | C1, P3, I2 | planned |

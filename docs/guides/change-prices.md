@@ -57,7 +57,7 @@ curl -H "Authorization: Bearer $KEY" "http://127.0.0.1:4000/v1/pricing/markets/1
 
 ## Good to know
 
-- A rule gets the market, the currency, the variant and the quantity. It gets the price of **one piece**, after the lowest price was chosen. Lists show the price for a quantity of 1.
+- A rule gets the market, the currency, the variant, the quantity and the customer group, which is `None` for a guest and in lists. It gets the price of **one piece**, after the lowest price was chosen. Lists show the price for a quantity of 1.
 - **The same input must always give the same price.** Do not use the time or chance. The index would then have another price than the cart.
 - Several rules work in the order of the modules in the project. `ecomminux hooks` shows it.
 - Begin the reason with the name of your module. If the price stays the same, there is no reason.

@@ -9,7 +9,7 @@ Each customer is in one group. A new shop has these:
 | 3 | `retailer` | Retailer |
 | 4 | `vip` | VIP |
 
-You can rename all of them, and delete all but `general`. A group has no effect yet: prices for a group come later.
+You can rename all of them, and delete all but `general`. A group can have [its own prices](set-prices.md#prices-for-a-customer-group).
 
 You need a key with `customer.view` to look, and `customer.edit` to change something.
 

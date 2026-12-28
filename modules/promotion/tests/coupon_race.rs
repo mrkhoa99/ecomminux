@@ -136,7 +136,7 @@ async fn an_order_uses_a_code_once(db: PgPool) {
     let (_, a) = shop.priced("A", "100").await;
     let line = [(a.parse().unwrap(), 1)];
     let reason = async || {
-        let cart = discounts(&shop.database, 1, &line, &["aaa"], None).await;
+        let cart = discounts(&shop.database, 1, None, &line, &["aaa"], None).await;
         serde_json::to_value(&cart.unwrap().codes[0]).unwrap()["reason"].clone()
     };
     assert_eq!(shop.order(1, &[1, 1], false).await, "ok");

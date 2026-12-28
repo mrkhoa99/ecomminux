@@ -8,7 +8,7 @@ mod support;
 use std::time::{Duration, Instant};
 
 use pricing::api::{base_prices, current_prices};
-use serde_json::json;
+use serde_json::{Value, json};
 use sqlx::postgres::PgPool;
 use support::{FIVE_CENTS, TEN_PERCENT, euro, in_hours, shop, shop_with, yen};
 
@@ -87,8 +87,14 @@ async fn many_lists(db: PgPool) {
     // Spec 034: also with two rules.
     let shop = shop_with(&db, vec![TEN_PERCENT, FIVE_CENTS]).await;
     add_variants(&db).await;
-    for _ in 0..20 {
-        shop.list(Some(&in_hours(-1)), None).await;
+    for list in 0..20 {
+        // Spec 060: every second one is for a group.
+        let group = if list % 2 == 0 {
+            json!("2")
+        } else {
+            Value::Null
+        };
+        shop.list_for(group, Some(&in_hours(-1)), None).await;
     }
     sqlx::raw_sql(
         "INSERT INTO pricing.base_price (variant_id, market_id, micros, currency, since)
@@ -113,7 +119,7 @@ async fn many_lists(db: PgPool) {
         let ids = (0..100).map(|n| ((round * 7919 + n * 997) % VARIANTS + 1, 10));
         let ids: Vec<_> = ids.collect();
         let begin = Instant::now();
-        let prices = current_prices(&shop.database, 1, &ids, None).await;
+        let prices = current_prices(&shop.database, 1, Some(2), &ids, None).await;
         times.push(begin.elapsed());
         assert!(
             prices

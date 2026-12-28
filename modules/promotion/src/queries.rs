@@ -187,5 +187,5 @@ pub(crate) async fn try_cart(read: Read<TryCart>) -> Result<Discounts, CommandEr
     let at = input.at.map(|at| at.0);
     let codes = input.codes.iter().flat_map(|codes| codes.split(','));
     let codes: Vec<_> = codes.collect();
-    cart::find(&read.database, input.market, &lines, &codes, at).await
+    cart::find(&read.database, (input.market, None), &lines, &codes, at).await
 }

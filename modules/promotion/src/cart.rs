@@ -202,7 +202,7 @@ fn keep(
 
 pub(crate) async fn find(
     database: &Database,
-    market: i64,
+    (market, group): (i64, Option<i64>),
     asked: &[(i64, u32)],
     codes: &[&str],
     at: Option<SystemTime>,
@@ -213,7 +213,7 @@ pub(crate) async fn find(
     let currency = all.iter().find(|known| known.id == market);
     let currency = currency.ok_or(CommandError::NotFound("market"))?.currency;
     // Pricing names the quantity, but here it is a field of the cart.
-    let prices = current_prices(database, market, asked, at).await;
+    let prices = current_prices(database, market, group, asked, at).await;
     let prices = prices.map_err(|error| match error {
         CommandError::Invalid(_) => too_large(),
         other => other,

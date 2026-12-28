@@ -9,6 +9,7 @@ use axum::body::Body;
 use axum::http::Request;
 use catalog::Catalog;
 use catalog::api::{AddChannel, AddMarket, CreateProduct, SetProductState};
+use customer::Customers;
 use ecomminux_http::Api;
 use ecomminux_kernel::access::{AddApp, AddRole, Caller, CreateKey, GiveRole};
 use ecomminux_kernel::api::{Input, Time};
@@ -40,7 +41,8 @@ pub(crate) async fn empty_shop(db: &PgPool) -> Shop {
 
 /// With more modules, in this order.
 async fn empty_shop_with(db: &PgPool, rules: Vec<Rule>) -> Shop {
-    let mut modules: Vec<Box<dyn Module>> = vec![Box::new(Pricing), Box::new(Catalog)];
+    let mut modules: Vec<Box<dyn Module>> =
+        vec![Box::new(Pricing), Box::new(Customers), Box::new(Catalog)];
     for rule in rules {
         modules.push(Box::new(rule));
     }
@@ -288,7 +290,17 @@ impl Shop {
 
     /// A new list in Europe. Gives its ID.
     pub(crate) async fn list(&self, starts_at: Option<&str>, ends_at: Option<&str>) -> String {
-        let mut list = json!({"market": "1", "name": "List"});
+        self.list_for(Value::Null, starts_at, ends_at).await
+    }
+
+    /// The same for a group of customers.
+    pub(crate) async fn list_for(
+        &self,
+        group: Value,
+        starts_at: Option<&str>,
+        ends_at: Option<&str>,
+    ) -> String {
+        let mut list = json!({"market": "1", "name": "List", "group": group});
         for (field, time) in [("starts_at", starts_at), ("ends_at", ends_at)] {
             if let Some(time) = time {
                 list[field] = json!(time);

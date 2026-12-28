@@ -20,7 +20,7 @@ impl Module for Checkout {
         "checkout"
     }
     fn needs(&self) -> &'static [&'static str] {
-        &["cart", "catalog", "promotion", "shipping", "tax"]
+        &["cart", "catalog", "pricing", "promotion", "shipping", "tax"]
     }
     fn endpoints(&self) -> Vec<Endpoint> {
         const CHANNEL: &str = "/channels/{channel}";

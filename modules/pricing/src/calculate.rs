@@ -28,6 +28,8 @@ pub struct PriceContext {
     pub currency: Currency,
     pub variant: i64,
     pub quantity: u32,
+    /// Of the customer. `None` for a guest, and in lists of products, which have the prices for everybody.
+    pub group: Option<i64>,
 }
 
 /// A price on its way through the rules. Each change has a reason, and nobody can take one away.
