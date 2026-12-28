@@ -2,13 +2,15 @@
 
 pub mod api;
 mod commands;
+mod join;
 mod look;
 mod queries;
 mod store;
 
+use customer::api::when_guest_signs_in;
 use ecomminux_kernel::access::Access;
 use ecomminux_kernel::api::{Endpoint, Method};
-use ecomminux_kernel::hook::Place;
+use ecomminux_kernel::hook::{Hook, Place};
 use ecomminux_kernel::{Migrator, Module};
 
 /// The module, for the list in `main`.
@@ -19,10 +21,13 @@ impl Module for Carts {
         "cart"
     }
     fn needs(&self) -> &'static [&'static str] {
-        &["catalog", "inventory", "pricing"]
+        &["catalog", "customer", "inventory", "pricing"]
     }
     fn places(&self) -> Vec<Place> {
         vec![api::BEFORE_CHANGE_LINE.into()]
+    }
+    fn hooks(&self) -> Vec<Hook> {
+        vec![when_guest_signs_in(join::join)]
     }
     fn endpoints(&self) -> Vec<Endpoint> {
         const LINES: &str = "/channels/{channel}/lines";

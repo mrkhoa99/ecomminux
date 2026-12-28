@@ -28,7 +28,7 @@ The cart and the orders now belong to the customer, and are the same on each dev
 **3. Sign in and out:**
 
 ```bash
-curl -X POST http://127.0.0.1:4000/v1/customer/sessions -H "Content-Type: application/json" \
+curl -X POST http://127.0.0.1:4000/v1/customer/sessions -H "Visitor: $GUEST" -H "Content-Type: application/json" \
   -d '{"email": "anna@example.com", "password": "correct horse"}'
 curl -X DELETE http://127.0.0.1:4000/v1/customer/sessions -H "Authorization: Bearer $SESSION" \
   -H "Content-Type: application/json" -d '{}'
@@ -52,8 +52,34 @@ All requests and errors are in the [contract](../../specs/056-customer-accounts/
 - **Keep the session where scripts of the page cannot read it**, such as on your server or in a cookie with `HttpOnly`, `Secure` and `SameSite=Lax`.
 - After 401 `unknown_caller`, the session has ended. Forget it, and show the page for signing in.
 - The answer for a reset is always the same. Write "If there is an account, you will get a message".
-- Keep the header `Visitor` of a guest who signs in. Their cart and their orders still belong to it, until both carts can be joined.
+- **Send the header `Visitor` when a guest registers, signs in or chooses a new password.** Then their cart comes along, see below.
+- Keep the text of this visitor. The orders of a guest still belong to it.
 - Do not put the code into the address of another website, and do not load anything from other websites on that page.
+
+## The cart of a guest
+
+When a guest signs in, their cart joins the one of the customer:
+
+- The lines of the customer come first, and then those of the guest.
+- If both have the same variant, **the larger number counts, and not the sum**. So 2 and 3 are 3.
+- A cart has at most 100 lines. What does not fit stays with the guest.
+- An address, a shipping method and coupon codes come along too. What the guest has chosen replaces the older choice.
+
+Afterwards the prices are those of the customer, see [Customer groups](customer-groups.md). So show the cart again before they pay.
+
+Your own module can do the same for what belongs to a guest, such as a wish list. Its function runs in the transaction of the sign-in, so an error there stops the
+sign-in:
+
+```rust
+fn hooks(&self) -> Vec<Hook> {
+    vec![when_guest_signs_in(move_wishes)]
+}
+
+fn move_wishes<'a>(tx: &'a mut Tx, signed_in: &'a GuestSignedIn) -> Moving<'a> {
+    // Give the rows of `signed_in.guest` to `signed_in.owner`.
+    Box::pin(async move { store::move_wishes(tx.db(), &signed_in.guest, &signed_in.owner).await })
+}
+```
 
 ## Send the messages
 
