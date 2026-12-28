@@ -83,6 +83,25 @@ that a payment has ended.
 
 Start the project and add a person. The initials are there after about a second.
 
+## Run a job at a fixed time
+
+List the job in `jobs` as above, and say in `schedules` of the module when it runs:
+
+```rust
+fn schedules(&self) -> Vec<Schedule> {
+    vec![
+        Schedule::daily(4, 30, &SendReport),                          // every night at 4:30
+        Schedule::every(Duration::from_secs(60 * 60), &AskPrices),    // at every full hour
+    ]
+}
+```
+
+- **All times are in UTC.** The shortest time is one minute.
+- It is added **once**, however many copies of the program there are, and within about 10 seconds.
+- If no worker ran for three days, a daily job runs once, and not three times.
+- If the last one has not ended yet, no second one is added.
+- A new schedule begins at its next time, and not when the shop starts.
+
 ## What the platform does
 
 - The job is saved with the command. If the command fails, there is no job.
@@ -111,6 +130,15 @@ then returns.
 One copy of the program does everything. For a larger shop, start some with `--role server` and some with `--role worker`.
 
 Look at `jobs` in `/status` on the operator address. It shows how many jobs of each kind are waiting, running and given up.
+
+`schedules` shows when each scheduled job comes next. The platform has four of its own:
+
+| Time in UTC | Removes |
+|---|---|
+| 2:10 | Retry keys after 1 day |
+| 2:20 | Changes after 7 days. An index or follower that is further behind is built again |
+| 2:30 | [Audit entries](read-the-audit-record.md) after 1 year |
+| 2:40 | [Files](store-files.md) that nothing has used for a day |
 
 ```bash
 ecomminux jobs list                                # what was given up, and why

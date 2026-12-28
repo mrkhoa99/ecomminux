@@ -30,10 +30,29 @@ async fn each_role_reports_itself_and_does_only_its_work(db: PgPool) {
         assert_eq!(get(ops, "/live").0, 200);
         let cache = public
             .then(|| json!({ "works": true, "answers": 0, "megabytes": 0, "found": 0, "made": 0 }));
-        let status = wait_for("the cache", || {
+        let mut status = wait_for("the cache", || {
             let status: Value = serde_json::from_str(&get(ops, "/status").1).unwrap();
-            (status["cache"]["works"] != json!(false)).then_some(status)
+            // The first worker saves when the scheduled jobs come next.
+            let has_schedules = status["schedules"] != json!([]);
+            let works = status["cache"]["works"] != json!(false);
+            (works && (has_schedules || role == "server")).then_some(status)
         });
+        for (field, name) in [("jobs", "kind"), ("schedules", "kind")] {
+            let list = status[field].as_array().unwrap().iter();
+            let names: Vec<_> = list.map(|one| one[name].clone()).collect();
+            status[field] = names.into();
+        }
+        let clean_up = json!([
+            "kernel.remove_old_audit",
+            "kernel.remove_old_changes",
+            "kernel.remove_old_requests",
+            "kernel.remove_unused_files",
+        ]);
+        let schedules = if role == "server" {
+            json!([])
+        } else {
+            clean_up.clone()
+        };
         let expected = json!({
             "role": role,
             "ready": true,
@@ -43,7 +62,8 @@ async fn each_role_reports_itself_and_does_only_its_work(db: PgPool) {
                 { "name": "second", "state": "ready" },
             ],
             "readers": [],
-            "jobs": [],
+            "jobs": clean_up,
+            "schedules": schedules,
             "indexes": [],
             "cache": cache,
             "limits": public.then(|| json!({ "senders": 0, "refused": 0 })),

@@ -244,7 +244,7 @@ async fn unused_files_are_removed_after_a_day(server: Server, _: PgPool) {
     assert_eq!(server.clean().await, 0);
     assert_eq!(server.kept().await, Kept { rows: 3, files: 3 });
     server.wait(2).await;
-    assert_eq!(server.clean().await, 2);
+    server.clean_at_night().await;
     assert_eq!(server.kept().await, Kept { rows: 1, files: 1 });
     server.get(&released).await.is_unknown();
     let used = server.address(used).await;

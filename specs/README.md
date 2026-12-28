@@ -37,7 +37,7 @@ The folders are described in [Project structure](../docs/guides/project-structur
 | F11 | [Hooks](009-hooks/spec.md) | A module adds a check or adjustment at a named place, in a clear order | F3 | done |
 | F12 | [Replaceable services](040-replaceable-services/spec.md) | A module replaces a named service, and two replacements stop the start | F1 | done |
 | F13 | [Settings](057-settings/spec.md), in their own module `setting` | A module declares a setting with a type and default, and staff can change it | F3, F6 | done |
-| F14 | Scheduled jobs | A job runs on time, once, however many workers there are | F8 | planned |
+| F14 | [Scheduled jobs](064-scheduled-jobs/spec.md) | A job runs on time, once, however many workers there are | F8 | done |
 | F15 | [Tagged cache](029-tagged-cache/spec.md) | Clearing a tag removes every answer that used it, on every copy | F8 | done |
 | F16 | [Indexing engine](024-indexing-engine/spec.md) | An index follows the change log, and can be rebuilt while it is read | F4, F8 | done |
 | F17 | [File storage](017-file-storage/spec.md) | A module saves and serves files, on disk or in cloud storage | F3 | done |

@@ -6,7 +6,7 @@ use crate::change::Follower;
 use crate::file::Accept;
 use crate::hook::{Hook, Place};
 use crate::index::IndexKind;
-use crate::job::JobKind;
+use crate::job::{JobKind, Schedule};
 use crate::service::{Offer, Replacement};
 
 /// A named part of the platform with its own storage.
@@ -62,6 +62,11 @@ pub trait Module: Send + Sync + 'static {
     /// The background work that the module's commands can add, with
     /// [`Tx::add_job`](crate::command::Tx::add_job).
     fn jobs(&self) -> Vec<JobKind> {
+        Vec::new()
+    }
+
+    /// Jobs that are added at a fixed time. Each kind is also in [`jobs`](Self::jobs), and has one schedule at most.
+    fn schedules(&self) -> Vec<Schedule> {
         Vec::new()
     }
 

@@ -61,6 +61,6 @@ others.
 
 - You do not write anything for the record. Choose clear words in `tx.record`, because shop owners read them.
 - The input and the output of a command are not in the record. If a module needs old values, it keeps its own history.
-- Nobody can change an entry or remove a chosen one. `database.remove_old_audit(KEEP_AUDIT)` removes those older
-  than 1 year. Until the platform has scheduled jobs (F14), your project must call it.
+- Nobody can change an entry or remove a chosen one. A worker removes those older than 1 year
+  [every night](work-in-the-background.md#for-operators).
 - Somebody with direct access to the database can still change the record.

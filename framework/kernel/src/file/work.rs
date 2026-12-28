@@ -4,7 +4,7 @@ use std::fmt;
 use std::pin::Pin;
 
 use super::FileKind;
-use crate::command::CommandError;
+use crate::command::{CommandError, Database};
 use crate::job::Work;
 
 /// A file from the web, or why there is none.
@@ -45,4 +45,7 @@ pub trait FileWork: fmt::Debug + Send + Sync {
         kind: &'a FileKind,
         address: &'a str,
     ) -> Doing<'a, Fetched>;
+
+    /// Removes the files that nothing has used for a day, and tells how many.
+    fn clean<'a>(&'a self, database: &'a Database) -> Doing<'a, u64>;
 }

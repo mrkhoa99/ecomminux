@@ -11,7 +11,7 @@ use ecomminux_kernel::cache::{Cache, CacheStatus};
 use ecomminux_kernel::change::ReaderStatus;
 use ecomminux_kernel::command::Database;
 use ecomminux_kernel::index::IndexStatus;
-use ecomminux_kernel::job::JobStatus;
+use ecomminux_kernel::job::{JobStatus, ScheduleStatus};
 use ecomminux_kernel::{ModuleStatus, Status};
 use serde::Serialize;
 
@@ -39,6 +39,8 @@ struct Report {
     /// `null` as for the readers.
     jobs: Option<Vec<JobStatus>>,
     /// `null` as for the readers.
+    schedules: Option<Vec<ScheduleStatus>>,
+    /// `null` as for the readers.
     indexes: Option<Vec<IndexStatus>>,
     /// `null` if this copy keeps no answers.
     cache: Option<CacheStatus>,
@@ -65,9 +67,11 @@ async fn ready(State(ops): State<Ops>) -> StatusCode {
 async fn status(State(ops): State<Ops>) -> Json<Report> {
     let readers = tokio::time::timeout(DATABASE_TIMEOUT, ops.database.readers());
     let jobs = tokio::time::timeout(DATABASE_TIMEOUT, ops.database.jobs());
+    let schedules = tokio::time::timeout(DATABASE_TIMEOUT, ops.database.schedules());
     let indexes = tokio::time::timeout(DATABASE_TIMEOUT, ops.database.indexes());
     let database = database_answers(&ops.database);
-    let (database, readers, jobs, indexes) = tokio::join!(database, readers, jobs, indexes);
+    let (database, readers, jobs, schedules, indexes) =
+        tokio::join!(database, readers, jobs, schedules, indexes);
     Json(Report {
         role: ops.role,
         ready: database && ops.status.all_ready(),
@@ -75,6 +79,7 @@ async fn status(State(ops): State<Ops>) -> Json<Report> {
         modules: ops.status.modules(),
         readers: readers.ok().and_then(Result::ok),
         jobs: jobs.ok().and_then(Result::ok),
+        schedules: schedules.ok().and_then(Result::ok),
         indexes: indexes.ok().and_then(Result::ok),
         cache: ops.cache.as_ref().map(Cache::status),
         limits: ops.limits.as_ref().map(Limits::status),

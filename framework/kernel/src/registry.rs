@@ -9,7 +9,7 @@ use crate::encryption::{Encryption, InvalidKeys, KEYS_VARIABLE};
 use crate::file::{Accept, LARGEST_FILE};
 use crate::hook::{Hooks, Place};
 use crate::index::IndexKind;
-use crate::job::JobKind;
+use crate::job::{JobKind, Schedule, kernel_jobs, kernel_schedules};
 use crate::service::{Offer, Replacement, Services};
 
 const MAX_NAME_LENGTH: usize = 40;
@@ -128,6 +128,12 @@ pub enum RegistryError {
         job: &'static str,
         problem: &'static str,
     },
+    #[error("module \"{module}\", schedule of the job {job:?}: {problem}")]
+    WrongSchedule {
+        module: &'static str,
+        job: &'static str,
+        problem: &'static str,
+    },
     #[error("module \"{module}\", follower {follower:?}: {problem}")]
     WrongFollower {
         module: &'static str,
@@ -156,6 +162,7 @@ pub struct Registry {
     encryption: Arc<Encryption>,
     file_kinds: Vec<Accept>,
     jobs: Vec<JobKind>,
+    schedules: Vec<Schedule>,
     followers: Vec<Follower>,
     indexes: Vec<IndexKind>,
 }
@@ -172,6 +179,7 @@ impl Registry {
         let encryption = read_keys(&std::env::var(KEYS_VARIABLE).unwrap_or_default())?;
         let file_kinds = collect_file_kinds(&modules)?;
         let jobs = collect_jobs(&modules)?;
+        let schedules = collect_schedules(&modules)?;
         let followers = collect_followers(&modules)?;
         let indexes = collect_indexes(&modules, &followers)?;
         Ok(Self {
@@ -181,6 +189,7 @@ impl Registry {
             encryption,
             file_kinds,
             jobs,
+            schedules,
             followers,
             indexes,
         })
@@ -215,9 +224,14 @@ impl Registry {
         &self.file_kinds
     }
 
-    /// The jobs of every module.
+    /// The jobs of every module, and then those of the kernel.
     pub fn jobs(&self) -> &[JobKind] {
         &self.jobs
+    }
+
+    /// The schedules of every module and of the kernel.
+    pub fn schedules(&self) -> &[Schedule] {
+        &self.schedules
     }
 
     /// The followers of every module.
@@ -528,6 +542,33 @@ fn collect_jobs(modules: &[Box<dyn Module>]) -> Result<Vec<JobKind>, RegistryErr
                 });
             }
             all.push(job);
+        }
+    }
+    all.extend(kernel_jobs());
+    Ok(all)
+}
+
+fn collect_schedules(modules: &[Box<dyn Module>]) -> Result<Vec<Schedule>, RegistryError> {
+    let mut all = kernel_schedules();
+    for module in modules {
+        let jobs = module.jobs();
+        for schedule in module.schedules() {
+            let job = schedule.kind();
+            let problem = if !jobs.iter().any(|own| own.name() == job) {
+                Some("the module does not list this job")
+            } else if all.iter().any(|other| other.kind() == job) {
+                Some(TWICE)
+            } else {
+                schedule.problem()
+            };
+            if let Some(problem) = problem {
+                return Err(RegistryError::WrongSchedule {
+                    module: module.name(),
+                    job,
+                    problem,
+                });
+            }
+            all.push(schedule);
         }
     }
     Ok(all)
@@ -915,7 +956,9 @@ mod tests {
         let search = || Follower::of::<Search>();
         assert_eq!(
             check(vec![good()], vec![search()]),
-            "[JobKind(shop.good)] [Follower(shop.search)]"
+            "[JobKind(shop.good), JobKind(kernel.remove_old_requests), \
+             JobKind(kernel.remove_old_changes), JobKind(kernel.remove_old_audit), \
+             JobKind(kernel.remove_unused_files)] [Follower(shop.search)]"
         );
         let cases = [
             (
@@ -939,6 +982,71 @@ mod tests {
             assert!(message.contains(expected), "{message}");
         }
     }
+
+    #[test]
+    fn a_wrong_schedule_is_named() {
+        use std::time::Duration;
+
+        use serde::{Deserialize, Serialize};
+
+        use crate::job::{Job, Work};
+
+        #[derive(Serialize, Deserialize)]
+        struct Good(String);
+        impl Job for Good {
+            const NAME: &'static str = "shop.good";
+            async fn run(&self, _: &Work) -> Result<(), CommandError> {
+                Ok(())
+            }
+        }
+        #[derive(Serialize, Deserialize)]
+        struct Unlisted;
+        impl Job for Unlisted {
+            const NAME: &'static str = "shop.unlisted";
+            async fn run(&self, _: &Work) -> Result<(), CommandError> {
+                Ok(())
+            }
+        }
+        struct Shop(Vec<Schedule>);
+        impl Module for Shop {
+            fn name(&self) -> &'static str {
+                "shop"
+            }
+            fn jobs(&self) -> Vec<JobKind> {
+                vec![JobKind::of::<Good>()]
+            }
+            fn schedules(&self) -> Vec<Schedule> {
+                self.0.clone()
+            }
+        }
+        let check = |schedules| match Registry::new(vec![Box::new(Shop(schedules))]) {
+            Ok(registry) => registry.schedules().len().to_string(),
+            Err(error) => error.to_string(),
+        };
+        let good = Good(String::new());
+        let every = |ms| vec![Schedule::every(Duration::from_millis(ms), &good)];
+        let daily = |hour, minute| vec![Schedule::daily(hour, minute, &good)];
+        // With the 4 of the kernel.
+        for right in [every(60_000), daily(0, 0), daily(23, 59)] {
+            assert_eq!(check(right), "5");
+        }
+        let twice = [every(60_000), daily(0, 0)].concat();
+        let large = Good("x".repeat(LARGEST));
+        for (wrong, expected) in [
+            (twice, "listed twice"),
+            (vec![Schedule::daily(0, 0, &Unlisted)], "does not list"),
+            (every(59_000), "at least one minute"),
+            (every(60_001), "whole seconds"),
+            (daily(24, 0), "0:00 to 23:59"),
+            (daily(0, 60), "0:00 to 23:59"),
+            (vec![Schedule::daily(0, 0, &large)], "64 KB"),
+        ] {
+            let message = check(wrong);
+            assert!(message.contains(expected), "{message}");
+        }
+    }
+
+    const LARGEST: usize = 64 * 1024;
 
     #[test]
     fn a_wrong_index_is_named() {

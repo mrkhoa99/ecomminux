@@ -100,7 +100,9 @@ pub(super) async fn delete(
     Ok(deleted.rows_affected() == 1)
 }
 
-async fn within<T>(step: impl Future<Output = Result<T, sqlx::Error>>) -> Result<T, CommandError> {
+pub(super) async fn within<T>(
+    step: impl Future<Output = Result<T, sqlx::Error>>,
+) -> Result<T, CommandError> {
     match timeout(STEP_WITHIN, step).await {
         Ok(result) => Ok(result?),
         Err(_) => Err(CommandError::Temporary(Temporary::TimeLimit)),

@@ -181,7 +181,13 @@ async fn operators_look_after_jobs(db: PgPool) {
         status("shop.make", true, 0, 0, 0),
         status("shop.quick", true, 0, 0, 0),
     ];
-    assert_eq!(database.jobs().await.unwrap(), nothing);
+    // The platform has its own, see `schedules.rs`.
+    let jobs = async || {
+        let mut all = database.jobs().await.unwrap();
+        all.retain(|status| !status.kind.starts_with("kernel."));
+        all
+    };
+    assert_eq!(jobs().await, nothing);
 
     let mut ids = Vec::new();
     for _ in 0..4 {
@@ -201,7 +207,7 @@ async fn operators_look_after_jobs(db: PgPool) {
              VALUES ('gone.job', '1', now() - interval '1 hour')",
         )
         .await;
-    let mut all = database.jobs().await.unwrap();
+    let mut all = jobs().await;
     let ages: Vec<_> = all
         .iter_mut()
         .map(|status| status.oldest_seconds.take())

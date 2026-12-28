@@ -2,8 +2,8 @@
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
-use std::sync::Mutex;
 use std::sync::atomic::{AtomicU32, Ordering};
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use ecomminux_files::{Files, Problem, Storage, StorageError};
@@ -485,6 +485,23 @@ impl Server {
             }
         }
         panic!("the clean-up never succeeded");
+    }
+
+    /// The same as the job of every night.
+    pub(crate) async fn clean_at_night(&self) {
+        const KIND: &str = "kernel.remove_unused_files";
+        let sql =
+            "INSERT INTO kernel.job (kind, input) VALUES ('kernel.remove_unused_files', 'null')";
+        sqlx::raw_sql(sql).execute(&self.db).await.unwrap();
+        let minute = Duration::from_secs(60);
+        let jobs = self.database.take_jobs(&[(KIND, 1)], minute).await;
+        let job = jobs.unwrap().remove(0);
+        let registry = registry();
+        let kind = registry.jobs().iter().find(|kind| kind.name() == KIND);
+        let kind = kind.unwrap();
+        let files = Arc::new(self.files.clone());
+        let work = job.work(kind, &self.database, Some(files));
+        kind.run(work, job.input).await.unwrap();
     }
 
     pub(crate) async fn clean_all(&self) {

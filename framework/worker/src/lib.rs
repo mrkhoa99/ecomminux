@@ -1,9 +1,10 @@
-//! Runs the background work of the modules: jobs that commands left behind, followers of the change log,
-//! and indexes. Any number of copies of the program can do this at the same time.
+//! Runs the background work of the modules: jobs that commands left behind or that a schedule adds, followers of
+//! the change log, and indexes. Any number of copies of the program can do this at the same time.
 
 mod followers;
 mod indexes;
 mod jobs;
+mod schedules;
 
 use std::sync::Arc;
 use std::time::Duration;
@@ -13,7 +14,7 @@ use ecomminux_kernel::change::Follower;
 use ecomminux_kernel::command::Database;
 use ecomminux_kernel::file::FileWork;
 use ecomminux_kernel::index::IndexKind;
-use ecomminux_kernel::job::JobKind;
+use ecomminux_kernel::job::{JobKind, Schedule};
 use indexes::Indexing;
 use tokio::sync::watch;
 use tokio::task::JoinSet;
@@ -29,6 +30,7 @@ const LONGEST_PAUSE: Duration = Duration::from_secs(60);
 pub struct Worker {
     database: Database,
     jobs: Vec<JobKind>,
+    schedules: Vec<Schedule>,
     followers: Vec<Follower>,
     indexes: Vec<IndexKind>,
     files: Option<Arc<dyn FileWork>>,
@@ -42,6 +44,7 @@ impl Worker {
         Self {
             database,
             jobs: registry.jobs().to_vec(),
+            schedules: registry.schedules().to_vec(),
             followers: registry.followers().to_vec(),
             indexes: registry.indexes().to_vec(),
             files: None,
@@ -78,6 +81,8 @@ impl Worker {
             };
             followers.spawn(followers::keep_following(self.database.clone(), indexing));
         }
+        let schedules = self.schedules.clone();
+        followers.spawn(schedules::keep_adding(self.database.clone(), schedules));
         jobs::run(self, stopped).await;
     }
 

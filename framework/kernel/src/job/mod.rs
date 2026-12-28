@@ -1,7 +1,9 @@
 //! Work that a command leaves behind, for a worker to do a moment later. The job is saved with the
 //! command, so there is never one without the other.
 
+mod clean;
 mod look;
+mod schedule;
 mod steps;
 
 use std::fmt;
@@ -18,7 +20,9 @@ use crate::access::{Access, Caller};
 use crate::command::{Command, CommandError, Database, Problems, Tx};
 use crate::file::{Fetched, FileKind, FileWork};
 
+pub(crate) use clean::{kernel_jobs, kernel_schedules};
 pub use look::{GivenUpJob, JobStatus};
+pub use schedule::{Schedule, ScheduleStatus};
 pub use steps::{Failure, TakenJob};
 
 /// A job should hold IDs, and not whole records.
