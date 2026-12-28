@@ -182,8 +182,8 @@ async fn something_changes_in_the_last_moment(db: PgPool) {
             Some("codes used_up"),
         ),
         (
-            "UPDATE payment.market SET providers = '{}', names = '{}'",
-            "UPDATE payment.market SET providers = '{test}', names = '{Card}'",
+            "UPDATE payment.market SET providers = '{}', names = '{}', instructions = '{}', days = '{}'",
+            "UPDATE payment.market SET providers = '{test}', names = '{Card}', instructions = '{null}', days = '{null}'",
             Some("payment.provider not_offered"),
         ),
     ] {

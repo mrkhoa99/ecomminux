@@ -63,8 +63,10 @@ impl Command for Watch {
 
     async fn run(&self, tx: &mut Tx) -> Result<(), CommandError> {
         tx.nothing_to_record();
-        for order in store::open_of(tx.db(), &self.orders).await? {
-            tx.add_job_after(&WatchJob { order }, self.pause).await?;
+        for (order, wait) in store::open_of(tx.db(), &self.orders).await? {
+            // Nothing happens before the end of the time for a transfer.
+            let pause = self.pause + wait;
+            tx.add_job_after(&WatchJob { order }, pause).await?;
         }
         Ok(())
     }
@@ -134,7 +136,7 @@ impl Command for RecoverNow {
     }
 }
 
-/// A pending order that is older than an hour.
+/// A pending order that is older than an hour. For a transfer, the hour begins at the end of its time.
 #[derive(Serialize)]
 pub(crate) struct StuckOrder {
     #[serde(flatten)]

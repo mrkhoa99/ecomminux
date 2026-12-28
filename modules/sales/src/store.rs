@@ -1,12 +1,13 @@
 //! The only place with SQL. The name of the schema is a word of SQL, so it needs quotes.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 use std::time::{Duration, SystemTime};
 
 use checkout::api::{Calculation, Totals};
 use ecomminux_kernel::api::Time;
 use ecomminux_kernel::command::CommandError;
 use ecomminux_kernel::money::{Amount, Currency};
+use payment::api::Payment;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use sqlx::postgres::{PgConnection, PgPool};
@@ -19,9 +20,9 @@ use crate::number;
 #[sqlx(type_name = "text", rename_all = "snake_case")]
 #[non_exhaustive]
 pub enum State {
-    /// The result of the payment is not known. The goods are reserved.
+    /// The result of the payment is not known, or a transfer has not come yet. The goods are reserved.
     Pending,
-    /// It is paid, or costs nothing. The goods are reserved.
+    /// The shop can send the goods, which are reserved. The buyer has paid, pays at the door, or it costs nothing.
     Confirmed,
     /// It holds nothing any more.
     Cancelled,
@@ -201,12 +202,21 @@ pub(crate) async fn add_lines(
 pub(crate) async fn set_payment(
     db: &mut PgConnection,
     order: i64,
-    payment: i64,
+    payment: &Payment,
 ) -> Result<(), CommandError> {
-    let sql = r#"UPDATE sales.purchase SET payment_id = $2 WHERE id = $1"#;
+    let until = payment
+        .until
+        .map(|until| until.0.duration_since(SystemTime::UNIX_EPOCH));
+    let until = until
+        .transpose()
+        .map_err(|_| CommandError::internal("a time before 1970"))?;
+    let until = until.map(|until| i64::try_from(until.as_micros()).unwrap_or(i64::MAX));
+    let sql = r#"UPDATE sales.purchase SET payment_id = $2,
+             wait_until = timestamptz 'epoch' + $3 * interval '1 microsecond' WHERE id = $1"#;
     sqlx::query(sql)
         .bind(order)
-        .bind(payment)
+        .bind(payment.id)
+        .bind(until)
         .execute(db)
         .await?;
     Ok(())
@@ -270,14 +280,18 @@ pub(crate) async fn state_of(db: &PgPool, id: i64) -> Result<(State, Option<i64>
     row.ok_or(CommandError::NotFound("order"))
 }
 
-/// Which of these orders are pending.
+/// Which of these orders are pending, and how long they still have time.
 pub(crate) async fn open_of(
     db: &mut PgConnection,
     orders: &[i64],
-) -> Result<Vec<i64>, CommandError> {
-    let sql =
-        r#"SELECT id FROM sales.purchase WHERE id = ANY ($1) AND state = 'pending' ORDER BY id"#;
-    Ok(sqlx::query_scalar(sql).bind(orders).fetch_all(db).await?)
+) -> Result<Vec<(i64, Duration)>, CommandError> {
+    let sql = r#"SELECT id, greatest(extract(epoch FROM wait_until - now()), 0)::float8 FROM sales.purchase
+         WHERE id = ANY ($1) AND state = 'pending' ORDER BY id"#;
+    let found: Vec<(i64, f64)> = sqlx::query_as(sql).bind(orders).fetch_all(db).await?;
+    let found = found.into_iter();
+    Ok(found
+        .map(|(id, wait)| (id, Duration::from_secs_f64(wait)))
+        .collect())
 }
 
 /// Some pending orders, above the ID `after`.
@@ -427,7 +441,21 @@ pub(crate) async fn calculation(db: &PgPool, id: i64) -> Result<Option<Calculati
     Ok(found.map(|found| found.0))
 }
 
-/// Pending orders that are older than this, the oldest first, above the ID `after`.
+/// The orders of these payments, by payment.
+pub(crate) async fn by_payments(
+    db: &PgPool,
+    payments: &[i64],
+) -> Result<HashMap<i64, OrderSummary>, CommandError> {
+    let sql = format!("{SELECT} WHERE p.payment_id = ANY ($1)");
+    let rows = sqlx::query_as(sqlx::AssertSqlSafe(sql)).bind(payments);
+    let rows: Vec<Row> = rows.fetch_all(db).await?;
+    let orders = rows
+        .iter()
+        .filter_map(|row| Some((row.payment_id?, summary(row))));
+    orders.map(|(id, order)| Ok((id, order?))).collect()
+}
+
+/// Pending orders that are older than this, or whose time is over for so long, the oldest first, above the ID `after`.
 pub(crate) async fn stuck(
     db: &PgPool,
     age: Duration,
@@ -435,7 +463,7 @@ pub(crate) async fn stuck(
     limit: i64,
 ) -> Result<Vec<OrderSummary>, CommandError> {
     let sql = format!(
-        "{SELECT} WHERE p.state = 'pending' AND p.created_at < now() - make_interval(secs => $1)
+        "{SELECT} WHERE p.state = 'pending' AND coalesce(p.wait_until, p.created_at) < now() - make_interval(secs => $1)
              AND ($2::bigint IS NULL OR p.id > $2) ORDER BY p.id LIMIT $3"
     );
     let rows = sqlx::query_as(sqlx::AssertSqlSafe(sql))

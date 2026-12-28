@@ -3,6 +3,7 @@
 use ecomminux_kernel::access::Permission;
 use ecomminux_kernel::command::{CommandError, Database, Tx};
 
+pub use crate::later::{Later, ReceivePayment, Received};
 pub use crate::methods::{NewMethod, SavedMethods, SetMethods};
 pub use crate::provider::{
     Answer, Answering, Ask, Provider, Providers, Reason, Token, add_provider, providers,
@@ -17,7 +18,12 @@ pub const EDIT: Permission = Permission::new(
     "Change the payment methods of markets, and try test payments",
 );
 
-/// The kind in the change log for a payment. `approved` or `declined` comes exactly once.
+pub const RECEIVE: Permission = Permission::new(
+    "payment.receive",
+    "Mark the money of COD and bank transfers as received",
+);
+
+/// The kind in the change log for a payment. One of `approved`, `declined` and `received` comes at most once, and is the result.
 pub const PAYMENT: &str = "payment.payment";
 
 /// The kind in the change log for the methods of a market. The ID is the one of the market.
@@ -26,9 +32,12 @@ pub const MARKET: &str = "payment.market";
 /// Saves a payment together with the change that needs it, such as a new order. Nothing is paid yet: call [`settle`] after the
 /// command is saved. If nobody does, a job does it after one minute.
 ///
+/// A payment that comes later has its first state at once, see [`Later`]. If [`lets_ship`](State::lets_ship) is true for it, nobody has
+/// to wait.
+///
 /// The error is a [`Conflict`](CommandError::Conflict) if there is a payment for the same purpose already that was not
 /// declined.
-pub async fn start(tx: &mut Tx, new: &NewPayment) -> Result<i64, CommandError> {
+pub async fn start(tx: &mut Tx, new: &NewPayment) -> Result<Payment, CommandError> {
     crate::settle::start(tx, new).await
 }
 
@@ -45,4 +54,14 @@ pub async fn settle(database: &Database, id: i64) -> Result<Payment, CommandErro
 pub async fn payment(database: &Database, id: i64) -> Result<Payment, CommandError> {
     let found = crate::store::payment(database.read(), id).await?;
     found.ok_or(CommandError::NotFound("payment"))
+}
+
+/// The payments for this kind of record that come later and are not received yet, above the ID `after`, the oldest first.
+pub async fn unpaid(
+    database: &Database,
+    kind: &str,
+    after: Option<i64>,
+    limit: i64,
+) -> Result<Vec<Payment>, CommandError> {
+    crate::store::unpaid(database.read(), kind, after, limit).await
 }

@@ -105,6 +105,7 @@ The folders are described in [Project structure](../docs/guides/project-structur
 | O2 | [Finish an order](046-finish-order/spec.md) | A payment result confirms the order or releases stock, once | O1 | done |
 | O3 | [Recover stuck orders](047-recover-orders/spec.md) | A crash at any point ends in a correct order | O2, F8 | done |
 | O4 | [Calculation record](048-calculation-record/spec.md) | A past order can be calculated again with the same result | O2 | done |
+| Y4 | [Pay later](049-pay-later/spec.md) | Orders with COD and bank transfer end correctly, with and without the money | O2, O3 | done |
 | Y2 | Provider notices | Late, repeated and out-of-order notices are safe | O2, F9 | planned |
 | Y3 | Capture and refund | Staff can refund part of a payment, never more than was paid | Y1, O2 | planned |
 | O5 | Cancel an order | Cancelling returns stock and money correctly | Y3 | planned |

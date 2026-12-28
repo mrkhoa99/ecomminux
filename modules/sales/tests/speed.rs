@@ -6,7 +6,7 @@ mod support;
 
 use std::time::{Duration, Instant};
 
-use payment::api::settle;
+use payment::api::{SetMethods, settle};
 use serde_json::json;
 use sqlx::postgres::PgPool;
 use support::{ANNA, body, pay, place, saved, shop, with};
@@ -16,6 +16,9 @@ use support::{ANNA, body, pay, place, saved, shop, with};
 #[ignore = "a measurement"]
 async fn a_large_order(db: PgPool) {
     let shop = shop(&db).await;
+    let methods = ["test", "cash_on_delivery"].map(|one| json!({"provider": one, "name": one}));
+    let methods = json!({"market": "1", "version": "1", "methods": methods});
+    shop.run::<SetMethods>(methods).await.unwrap();
     shop.promotion("Spring", "10", &[], None).await;
     shop.promotion("Early", "5", &["EARLY"], None).await;
     sqlx::raw_sql(
@@ -38,7 +41,7 @@ async fn a_large_order(db: PgPool) {
     .unwrap();
     // PostgreSQL does this by itself after a while.
     sqlx::raw_sql("VACUUM ANALYZE").execute(&db).await.unwrap();
-    let (mut times, mut ends) = (Vec::new(), Vec::new());
+    let (mut times, mut cash, mut ends) = (Vec::new(), Vec::new(), Vec::new());
     for round in 0..300 {
         for line in 0..20 {
             let variant = (round * 131 + line * 977) % 100_000 + 1;
@@ -48,12 +51,19 @@ async fn a_large_order(db: PgPool) {
         shop.choose(ANNA, "codes", json!({"codes": ["EARLY"]}))
             .await;
         let totals = shop.read(ANNA).await;
-        let token = if round % 2 == 0 { "approve" } else { "decline" };
-        let payment = json!({"payment": {"provider": "test", "token": token}});
+        let payment = match round % 3 {
+            0 => json!({"provider": "test", "token": "approve"}),
+            1 => json!({"provider": "test", "token": "decline"}),
+            _ => json!({"provider": "cash_on_delivery"}),
+        };
+        let payment = json!({"payment": payment});
         let body = with(body(totals["total"]["amount"].as_str().unwrap()), payment);
         let begin = Instant::now();
         let (status, answer) = place(&shop, ANNA, body).await;
         times.push(begin.elapsed());
+        if round % 3 == 2 {
+            cash.push(begin.elapsed());
+        }
         assert_eq!(status, 200, "{answer}");
         // The provider is not a part of the time.
         settle(&shop.database, round + 1).await.unwrap();
@@ -63,8 +73,13 @@ async fn a_large_order(db: PgPool) {
         assert_eq!(status, 200, "{answer}");
         assert_ne!(answer["state"], "pending");
     }
-    // The declined half holds nothing.
-    assert_eq!(saved(&shop).await[2], 3000);
+    // The declined third holds nothing.
+    assert_eq!(saved(&shop).await[2], 4000);
+    cash.sort();
+    println!(
+        "cash on delivery: middle {:?}, 99% {:?}",
+        cash[50], cash[98]
+    );
     ends.sort();
     println!("finish: middle {:?}, 99% {:?}", ends[150], ends[297]);
     assert!(ends[297] < Duration::from_millis(50), "SC-003 of finishing");

@@ -9,6 +9,7 @@ use ecomminux_kernel::hook::{AdjustPlace, Hook, Hooks};
 use ecomminux_kernel::money::Amount;
 use serde::{Deserialize, Serialize};
 
+use crate::later::{Later, OFFLINE};
 use crate::test_provider::TestProvider;
 
 /// Is private, so that [`add_provider`] is the only way in.
@@ -82,6 +83,8 @@ pub enum Reason {
     Expired,
     /// The buyer did not confirm it at the bank.
     NotConfirmed,
+    /// A transfer did not come in time.
+    NotPaid,
 }
 
 /// The future of a [`Provider`].
@@ -98,6 +101,11 @@ pub trait Provider: Send + Sync {
     /// Does it take no real money?
     fn is_test(&self) -> bool {
         false
+    }
+
+    /// Does the money come later, without this provider? Then nobody calls the two functions below, and staff mark the money as received.
+    fn later(&self) -> Option<Later> {
+        None
     }
 
     /// Asks for the money. The same [`key`](Ask::key) must never pay twice, also if two requests arrive at the same moment. Return
@@ -151,7 +159,9 @@ pub fn add_provider(provider: Arc<dyn Provider>) -> Hook {
     })
 }
 
-/// The test provider and those of other modules. `hooks` comes from a command or a read.
+/// The test provider, those for paying later, and those of other modules. `hooks` comes from a command or a read.
 pub fn providers(hooks: &Hooks) -> Result<Providers, CommandError> {
-    PROVIDERS.run(hooks, &(), Providers(vec![Arc::new(TestProvider)]))
+    let mut own: Vec<Arc<dyn Provider>> = vec![Arc::new(TestProvider)];
+    own.extend(OFFLINE.map(|one| Arc::new(one) as Arc<dyn Provider>));
+    PROVIDERS.run(hooks, &(), Providers(own))
 }

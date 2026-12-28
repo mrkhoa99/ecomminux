@@ -9,6 +9,8 @@ use serde::{Deserialize, Serialize};
 use sqlx::AssertSqlSafe;
 use sqlx::postgres::{PgConnection, PgExecutor};
 
+use crate::later::Later;
+use crate::methods::NewMethod;
 use crate::provider::{Ask, Reason, Token};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, sqlx::Type)]
@@ -19,16 +21,25 @@ pub enum State {
     New,
     /// The provider was asked, and the result is not known. The money may be gone.
     Sent,
-    /// The provider waits, usually for the buyer.
+    /// The provider waits, usually for the buyer. Or a transfer has not come yet.
     Waiting,
     Approved,
     Declined,
+    /// The buyer pays at the door.
+    ToCollect,
+    /// Staff have the money.
+    Received,
 }
 
 impl State {
     /// Will it never change again?
     pub const fn is_final(self) -> bool {
-        matches!(self, Self::Approved | Self::Declined)
+        matches!(self, Self::Approved | Self::Declined | Self::Received)
+    }
+
+    /// May the shop send the goods? This does not always mean that it has the money.
+    pub const fn lets_ship(self) -> bool {
+        matches!(self, Self::Approved | Self::ToCollect | Self::Received)
     }
 }
 
@@ -44,7 +55,13 @@ pub struct Payment {
     pub test: bool,
     pub amount: Amount,
     pub state: State,
-    /// The name of the payment at the provider.
+    /// Only if no company takes the money.
+    pub later: Option<Later>,
+    /// What the buyer has seen for a payment that comes later.
+    pub instructions: Option<String>,
+    /// The end of the time. Only for a transfer.
+    pub until: Option<Time>,
+    /// The name of the payment at the provider, or what staff have entered.
     pub reference: Option<String>,
     /// Only if it was declined.
     pub reason: Option<Reason>,
@@ -62,6 +79,8 @@ pub(crate) struct Known {
     pub(crate) token: Option<Token>,
     pub(crate) tries: i32,
     pub(crate) is_busy: bool,
+    /// A transfer that is still open, but its time is over.
+    pub(crate) is_over: bool,
 }
 
 #[derive(sqlx::FromRow)]
@@ -81,12 +100,18 @@ struct Row {
     url: Option<String>,
     tries: i32,
     is_busy: bool,
+    is_over: bool,
+    later: Option<Later>,
+    instructions: Option<String>,
+    due: Option<i64>,
     created: i64,
     changed: i64,
 }
 
 const COLUMNS: &str = "id, key::text AS key, purpose, market_id, provider, test, minor, currency, token, state, reference,
     reason, url, tries, coalesce(busy_until > clock_timestamp(), false) AS is_busy,
+    (state = 'waiting' AND coalesce(due_at <= clock_timestamp(), false)) AS is_over, later, instructions,
+    (extract(epoch FROM due_at) * 1000000)::bigint AS due,
     (extract(epoch FROM created_at) * 1000000)::bigint AS created,
     (extract(epoch FROM changed_at) * 1000000)::bigint AS changed";
 
@@ -107,6 +132,9 @@ impl TryFrom<Row> for Known {
             test: row.test,
             amount: Amount::from_minor(row.minor, currency),
             state: row.state,
+            later: row.later,
+            instructions: row.instructions,
+            until: row.due.map(time),
             reference: row.reference,
             reason: row.reason,
             url: row.url,
@@ -119,6 +147,7 @@ impl TryFrom<Row> for Known {
             token: row.token.map(Token::new),
             tries: row.tries,
             is_busy: row.is_busy,
+            is_over: row.is_over,
         })
     }
 }
@@ -129,7 +158,12 @@ pub(crate) struct NewRow<'a> {
     pub(crate) provider: &'a str,
     pub(crate) test: bool,
     pub(crate) amount: Amount,
-    pub(crate) token: &'a Token,
+    /// `None` if the money comes later.
+    pub(crate) token: Option<&'a Token>,
+    pub(crate) later: Option<Later>,
+    pub(crate) instructions: Option<&'a str>,
+    /// Only for a transfer.
+    pub(crate) days: Option<i32>,
 }
 
 /// `None` if there is a payment for this purpose already.
@@ -138,14 +172,22 @@ pub(crate) async fn add(
     new: &NewRow<'_>,
 ) -> Result<Option<i64>, CommandError> {
     let sql =
-        "INSERT INTO payment.payment (purpose, market_id, provider, test, minor, currency, token)
-         VALUES ($1, $2, $3, $4, $5, $6, $7)
+        "INSERT INTO payment.payment (purpose, market_id, provider, test, minor, currency, token, state, later,
+             instructions, due_at)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, clock_timestamp() + make_interval(hours => $11 * 24))
          ON CONFLICT (purpose) WHERE state <> 'declined' DO NOTHING RETURNING id";
     let row = sqlx::query_scalar(sql).bind(new.purpose).bind(new.market);
     let row = row.bind(new.provider).bind(new.test);
     let row = row.bind(new.amount.minor());
     let row = row.bind(new.amount.currency().to_string());
-    Ok(row.bind(new.token.reveal()).fetch_optional(db).await?)
+    let state = match new.later {
+        None => State::New,
+        Some(Later::OnDelivery) => State::ToCollect,
+        Some(Later::Transfer) => State::Waiting,
+    };
+    let row = row.bind(new.token.map(Token::reveal)).bind(state);
+    let row = row.bind(new.later).bind(new.instructions).bind(new.days);
+    Ok(row.fetch_optional(db).await?)
 }
 
 /// Nobody else can change it until the end of the command.
@@ -185,6 +227,25 @@ pub(crate) async fn payments(
         .bind(limit)
         .fetch_all(db)
         .await?;
+    let known = rows.into_iter().map(Known::try_from);
+    known.map(|known| Ok(known?.payment)).collect()
+}
+
+/// The oldest first, above the ID `after`.
+pub(crate) async fn unpaid(
+    db: impl PgExecutor<'_>,
+    kind: &str,
+    after: Option<i64>,
+    limit: i64,
+) -> Result<Vec<Payment>, CommandError> {
+    let sql = format!(
+        "SELECT {COLUMNS} FROM payment.payment
+         WHERE later IS NOT NULL AND state IN ('to_collect', 'waiting') AND starts_with(purpose, $1 || '/')
+             AND ($2::bigint IS NULL OR id > $2)
+         ORDER BY id LIMIT $3"
+    );
+    let rows = sqlx::query_as(AssertSqlSafe(sql)).bind(kind).bind(after);
+    let rows: Vec<Row> = rows.bind(limit).fetch_all(db).await?;
     let known = rows.into_iter().map(Known::try_from);
     known.map(|known| Ok(known?.payment)).collect()
 }
@@ -240,13 +301,23 @@ pub(crate) async fn has_other(
     Ok(found.bind(reference).bind(payment.id).fetch_one(db).await?)
 }
 
-/// The provider and the name of each method, in the order for buyers.
-pub(crate) type Methods = Vec<(String, String)>;
+/// In the order for buyers.
+pub(crate) type Methods = Vec<NewMethod>;
 
-fn lists(methods: &Methods) -> (Vec<&str>, Vec<&str>) {
-    let both = methods.iter();
-    both.map(|(provider, name)| (provider.as_str(), name.as_str()))
-        .unzip()
+/// One place in each list for each method.
+type Lists<T> = (Vec<T>, Vec<T>, Vec<Option<T>>, Vec<Option<i32>>);
+
+fn lists(methods: &Methods) -> Lists<&str> {
+    let all = methods.iter().map(|one| {
+        let instructions = one.instructions.as_deref();
+        (
+            one.provider.as_str(),
+            one.name.as_str(),
+            instructions,
+            one.days,
+        )
+    });
+    all.collect()
 }
 
 pub(crate) async fn market(
@@ -264,20 +335,36 @@ pub(crate) async fn lock_market(
     one_market(db, market, "FOR UPDATE").await
 }
 
+#[derive(sqlx::FromRow)]
+struct MarketRow {
+    version: Version,
+    providers: Vec<String>,
+    names: Vec<String>,
+    instructions: Vec<Option<String>>,
+    days: Vec<Option<i32>>,
+}
+
 async fn one_market(
     db: impl PgExecutor<'_>,
     market: i64,
     lock: &'static str,
 ) -> Result<Option<(Version, Methods)>, CommandError> {
-    let sql =
-        format!("SELECT version, providers, names FROM payment.market WHERE market_id = $1 {lock}");
+    let sql = format!(
+        "SELECT version, providers, names, instructions, days FROM payment.market WHERE market_id = $1 {lock}"
+    );
     let row = sqlx::query_as(AssertSqlSafe(sql)).bind(market);
-    let row: Option<(Version, Vec<String>, Vec<String>)> = row.fetch_optional(db).await?;
-    Ok(
-        row.map(|(version, providers, names)| {
-            (version, providers.into_iter().zip(names).collect())
-        }),
-    )
+    let row: Option<MarketRow> = row.fetch_optional(db).await?;
+    Ok(row.map(|row| {
+        let more = row.instructions.into_iter().zip(row.days);
+        let all = row.providers.into_iter().zip(row.names).zip(more);
+        let methods = all.map(|((provider, name), (instructions, days))| NewMethod {
+            provider,
+            name,
+            instructions,
+            days,
+        });
+        (row.version, methods.collect())
+    }))
 }
 
 /// `None` if the market has methods already.
@@ -286,11 +373,12 @@ pub(crate) async fn add_market(
     market: i64,
     methods: &Methods,
 ) -> Result<Option<Version>, CommandError> {
-    let (providers, names) = lists(methods);
-    let sql = "INSERT INTO payment.market (market_id, providers, names) VALUES ($1, $2, $3)
+    let (providers, names, instructions, days) = lists(methods);
+    let sql = "INSERT INTO payment.market (market_id, providers, names, instructions, days) VALUES ($1, $2, $3, $4, $5)
          ON CONFLICT (market_id) DO NOTHING RETURNING version";
     let row = sqlx::query_scalar(sql).bind(market).bind(providers);
-    Ok(row.bind(names).fetch_optional(db).await?)
+    let row = row.bind(names).bind(instructions).bind(days);
+    Ok(row.fetch_optional(db).await?)
 }
 
 pub(crate) async fn save_market(
@@ -299,11 +387,12 @@ pub(crate) async fn save_market(
     version: Version,
     methods: &Methods,
 ) -> Result<(), CommandError> {
-    let (providers, names) = lists(methods);
-    let sql =
-        "UPDATE payment.market SET version = $2, providers = $3, names = $4 WHERE market_id = $1";
+    let (providers, names, instructions, days) = lists(methods);
+    let sql = "UPDATE payment.market SET version = $2, providers = $3, names = $4, instructions = $5, days = $6
+         WHERE market_id = $1";
     let row = sqlx::query(sql).bind(market).bind(version);
-    row.bind(providers).bind(names).execute(db).await?;
+    let row = row.bind(providers).bind(names);
+    row.bind(instructions).bind(days).execute(db).await?;
     Ok(())
 }
 

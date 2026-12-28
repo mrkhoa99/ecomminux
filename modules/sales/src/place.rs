@@ -1,9 +1,9 @@
 //! Places an order: first the totals without a transaction, then everything at once.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use cart::api::{EmptyCart, lock_cart};
-use catalog::api::{OpenChannel, delivery_kinds, open_channel, shop_products};
+use catalog::api::{OpenChannel, delivery_kinds, open_channel, shop_products, variants};
 use checkout::api::{ForgetChoices, Totals, totals};
 use ecomminux_kernel::access::{Access, Caller};
 use ecomminux_kernel::command::{Command, CommandError, Database, Prepare, Problems, Tx};
@@ -48,7 +48,8 @@ pub struct PlaceOrder {
 pub struct PaymentChoice {
     /// A method that the market offers.
     pub provider: String,
-    pub token: Token,
+    /// Not needed for a method that is paid later.
+    pub token: Option<Token>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -67,6 +68,8 @@ pub struct SaveOrder {
     /// What the buyer pays.
     total: Amount,
     lines: Vec<NewLine>,
+    /// Is everything brought to the door?
+    is_shipped: bool,
     payment: Option<PaymentChoice>,
 }
 
@@ -165,7 +168,7 @@ impl Prepare for PlaceOrder {
             address.country.clone_from(&to.country);
             address.postcode.clone_from(&to.postcode);
         }
-        let lines = lines(database, &channel, &totals).await?;
+        let (lines, is_shipped) = lines(database, &channel, &totals).await?;
         Ok(SaveOrder {
             channel,
             email,
@@ -173,17 +176,18 @@ impl Prepare for PlaceOrder {
             totals,
             total,
             lines,
+            is_shipped,
             payment,
         })
     }
 }
 
-/// Adds the names of now to the lines.
+/// Adds the names of now to the lines, and says whether all of them are shipped.
 async fn lines(
     database: &Database,
     channel: &OpenChannel,
     totals: &Totals,
-) -> Result<Vec<NewLine>, CommandError> {
+) -> Result<(Vec<NewLine>, bool), CommandError> {
     let mut ids: Vec<_> = totals
         .lines
         .iter()
@@ -195,6 +199,12 @@ async fn lines(
     let mut db = database.read().acquire().await?;
     let products = shop_products(&mut db, &kinds, &ids).await?;
     let products: HashMap<_, _> = products.into_iter().map(|own| (own.id, own)).collect();
+    let ids: Vec<_> = totals.lines.iter().map(|line| line.variant).collect();
+    let known = variants(&mut *db, &kinds, &ids).await?;
+    let shipped = known
+        .iter()
+        .filter(|own| own.delivery.is_some_and(|kind| kind.is_shipped()));
+    let shipped: HashSet<_> = shipped.map(|own| own.id).collect();
     let line = |line: &checkout::api::LineTotals| {
         let product = products.get(&line.product?)?;
         let is_own = |look: &&catalog::api::Look| {
@@ -216,7 +226,9 @@ async fn lines(
     };
     // Staff can take a product away at any moment.
     let lines = totals.lines.iter().map(line);
-    lines.collect::<Option<_>>().ok_or(CART_CHANGED)
+    let lines = lines.collect::<Option<Vec<_>>>().ok_or(CART_CHANGED)?;
+    let is_shipped = lines.iter().all(|line| shipped.contains(&line.variant));
+    Ok((lines, is_shipped))
 }
 
 impl Command for SaveOrder {
@@ -255,6 +267,8 @@ impl Command for SaveOrder {
             let using = tx.run(&UseCoupons { order: id, coupons }).await;
             using.map_err(|error| rename(error, |_| "codes".to_owned()))?;
         }
+        // An order that costs nothing has no result to wait for.
+        let mut is_ready = true;
         if let Some(choice) = &self.payment {
             let new = NewPayment {
                 purpose: format!("{ORDER}/{id}"),
@@ -262,17 +276,18 @@ impl Command for SaveOrder {
                 provider: choice.provider.clone(),
                 token: choice.token.clone(),
                 amount: self.total,
+                is_shipped: self.is_shipped,
             };
             let started = start(tx, &new).await;
             let payment =
                 started.map_err(|error| rename(error, |field| format!("payment.{field}")))?;
-            store::set_payment(tx.db(), id, payment).await?;
+            store::set_payment(tx.db(), id, &payment).await?;
+            is_ready = payment.state.lets_ship();
         }
         tx.run(&EmptyCart { channel }).await?;
         tx.run(&ForgetChoices { channel }).await?;
         tx.record(ORDER, id, "created");
-        if self.payment.is_none() {
-            // It costs nothing, so there is no result to wait for.
+        if is_ready {
             store::finish(tx.db(), id, State::Confirmed).await?;
             tx.record(ORDER, id, State::Confirmed.word());
         }

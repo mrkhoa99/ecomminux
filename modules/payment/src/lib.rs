@@ -1,6 +1,7 @@
 //! Payments and the companies that take them. Other modules use only [`api`].
 
 pub mod api;
+mod later;
 mod methods;
 mod provider;
 mod queries;
@@ -25,7 +26,7 @@ impl Module for Payments {
         &["catalog"]
     }
     fn permissions(&self) -> &'static [Permission] {
-        &[api::VIEW, api::EDIT]
+        &[api::VIEW, api::EDIT, api::RECEIVE]
     }
     fn places(&self) -> Vec<Place> {
         vec![provider::PROVIDERS.into()]
@@ -39,6 +40,7 @@ impl Module for Payments {
             Endpoint::read("/markets/{market}", view, queries::market),
             Endpoint::command::<api::TryPayment>(Method::Post, "/trials"),
             Endpoint::read("/payments/{payment}", view, queries::payment),
+            Endpoint::command::<api::ReceivePayment>(Method::Post, "/payments/{payment}/receive"),
             Endpoint::list("/payments", view, queries::list_payments),
         ]
     }

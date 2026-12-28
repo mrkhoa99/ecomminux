@@ -2,7 +2,7 @@
 
 This guide is for people who set up a shop. It shows how to choose payment methods and how to try them.
 
-There is only a test provider now, which takes no money. A real one comes as a module, see
+For cash on delivery and bank transfers, read [Pay later](pay-later.md). There is only a test provider for cards now, which takes no money. A real one comes as a module, see
 [Add a payment provider](add-a-payment-provider.md). Buyers pay when they [place an order](place-an-order.md).
 
 You need a key with `payment.view` and `payment.edit`, and a market.
@@ -56,8 +56,10 @@ Try other tokens too:
 | `waiting` | The buyer must confirm it, for example at `url`, or the provider needs more time |
 | `approved` | The provider holds the money for the shop |
 | `declined` | No money was taken. `reason` says why, in a word that a buyer may see |
+| `to_collect` | The buyer pays at the door |
+| `received` | Staff have the money |
 
-`approved` and `declined` never change again.
+`approved`, `declined` and `received` never change again.
 
 ## If a payment stays open
 

@@ -8,6 +8,7 @@ mod place;
 mod queries;
 mod recover;
 mod store;
+mod unpaid;
 
 use ecomminux_kernel::access::{Access, Permission};
 use ecomminux_kernel::api::{Endpoint, Method};
@@ -49,6 +50,7 @@ impl Module for Sales {
                 calculation::calculation,
             ),
             Endpoint::list("/orders", view, queries::list_orders),
+            Endpoint::list("/unpaid-orders", view, unpaid::list_unpaid),
             Endpoint::list("/stuck-orders", view, recover::list_stuck),
             Endpoint::prepared::<api::RecoverOrder>(Method::Post, "/orders/{order}/recover"),
         ]
