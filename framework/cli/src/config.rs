@@ -382,3 +382,22 @@ impl Role {
         self != Self::Server
     }
 }
+
+#[cfg(test)]
+mod tests {
+    #![allow(clippy::unwrap_used, reason = "a failed unwrap is a failed test")]
+
+    use super::*;
+
+    /// The other tests switch the limits off, so nobody else would notice.
+    #[test]
+    fn a_sender_has_limits_without_a_setting() {
+        let args = ["shop", "run", "--database-url", "postgres://localhost/shop"];
+        let Command::Run(run) = Cli::try_parse_from(args).unwrap().command else {
+            panic!("another command");
+        };
+        assert_eq!((run.requests_per_minute, run.requests_at_once), (3000, 8));
+        let same_machine = ["127.0.0.1", "::1"].map(|address| address.parse().unwrap());
+        assert_eq!(run.proxies.0, same_machine);
+    }
+}
