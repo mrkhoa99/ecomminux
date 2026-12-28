@@ -47,6 +47,15 @@ Try other tokens too:
 | `timeout` | The provider takes the money, but does not answer. The payment is `sent`, and `approved` after about half a minute |
 | `confirm` | It is `waiting` for the buyer, and `approved` about ten seconds later |
 
+**5. Try a notice.** Many companies tell the shop when something has happened to a payment. Start a trial with the token `confirm`, wait for the state
+`waiting`, and send this with the `reference` of the payment:
+
+```bash
+curl -X POST http://127.0.0.1:4000/v1/payment/notices/test -d '{"reference": "test_..."}'
+```
+
+The answer is always `{}`. The payment is `approved` a moment later, because the shop has asked the provider. The notice itself is never believed.
+
 ## What the states mean
 
 | State | Meaning |
@@ -60,6 +69,11 @@ Try other tokens too:
 | `received` | Staff have the money |
 
 `approved`, `declined` and `received` never change again.
+
+## If notices do not arrive
+
+The shop also asks by itself, so orders still end correctly, only later. The log has a line `a payment notice is not genuine` if the signature is wrong. Then compare
+the secret of the shop with the one on the website of the company.
 
 ## If a payment stays open
 

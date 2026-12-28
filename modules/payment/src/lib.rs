@@ -3,6 +3,7 @@
 pub mod api;
 mod later;
 mod methods;
+mod notice;
 mod provider;
 mod queries;
 mod settle;
@@ -38,6 +39,7 @@ impl Module for Payments {
             Endpoint::read("/providers", view, queries::list_providers),
             Endpoint::command::<api::SetMethods>(Method::Put, "/markets/{market}"),
             Endpoint::read("/markets/{market}", view, queries::market),
+            Endpoint::message("/notices/{provider}", notice::take),
             Endpoint::command::<api::TryPayment>(Method::Post, "/trials"),
             Endpoint::read("/payments/{payment}", view, queries::payment),
             Endpoint::command::<api::ReceivePayment>(Method::Post, "/payments/{payment}/receive"),
@@ -45,7 +47,10 @@ impl Module for Payments {
         ]
     }
     fn jobs(&self) -> Vec<JobKind> {
-        vec![JobKind::of::<settle::FinishPayment>()]
+        vec![
+            JobKind::of::<settle::FinishPayment>(),
+            JobKind::of::<notice::AskAgain>(),
+        ]
     }
     fn migrations(&self) -> Option<Migrator> {
         Some(sqlx::migrate!())

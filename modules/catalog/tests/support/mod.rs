@@ -137,6 +137,7 @@ impl Shop {
             caller: TEST.clone(),
             input,
             retry_key: None,
+            message: None,
         };
         let reply = endpoint.answer(request).await.unwrap();
         let value: Value = serde_json::from_slice(&reply.body).unwrap();

@@ -13,7 +13,7 @@ use catalog::Catalog;
 use catalog::api::{AddChannel, AddMarket};
 use ecomminux_http::Api;
 use ecomminux_kernel::access::{Access, AddApp, AddRole, Caller, CreateKey, GiveRole};
-use ecomminux_kernel::api::Input;
+use ecomminux_kernel::api::{Input, Message};
 use ecomminux_kernel::command::{Command, CommandError, Database, Temporary, Tx};
 use ecomminux_kernel::hook::Hook;
 use ecomminux_kernel::money::Amount;
@@ -21,8 +21,8 @@ use ecomminux_kernel::{Module, Registry, Status, set_up};
 use ecomminux_worker::Worker;
 use payment::Payments;
 use payment::api::{
-    Answer, Answering, Ask, NewPayment, Payment, Provider, Reason, Token, add_provider, settle,
-    start,
+    About, Answer, Answering, Ask, NewPayment, Notice, Payment, Provider, Reason, Token,
+    add_provider, settle, start,
 };
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
@@ -130,6 +130,14 @@ impl Bank {
     }
 }
 
+/// Only the bank can make it.
+pub(crate) fn signature(body: &[u8]) -> String {
+    let sum = body.iter().fold(7_u64, |sum, byte| {
+        sum.wrapping_mul(31).wrapping_add(u64::from(*byte))
+    });
+    format!("secret-{sum}")
+}
+
 pub(crate) fn first_answer(ask: &Ask) -> Answer {
     let reference = format!("b-{}", ask.key);
     let approved = |reference: &str, amount| Answer::Approved {
@@ -183,6 +191,18 @@ impl Provider for Bank {
 
     fn find<'a>(&'a self, _: &'a Database, ask: &'a Ask) -> Answering<'a, Option<Answer>> {
         Box::pin(self.request("find", move || self.look(ask)))
+    }
+
+    /// The signature is for the exact bytes. The body is such as `{"key": "..."}`, and can say anything else.
+    fn notice(&self, message: &Message) -> Notice {
+        if message.header("Bank-Signature") != Some(&signature(message.body())) {
+            return Notice::NotGenuine;
+        }
+        let body: Value = serde_json::from_slice(message.body()).unwrap();
+        let text = |name: &str| body[name].as_str().map(str::to_owned);
+        let key = text("key").map(About::Key);
+        let reference = text("reference").map(About::Reference);
+        Notice::About(key.into_iter().chain(reference).collect())
     }
 }
 
@@ -418,6 +438,44 @@ impl Shop {
 
     pub(crate) async fn try_it(&self, trial: &Value) -> (u16, Value) {
         self.send(&self.key, "POST", "/trials", Some(trial)).await
+    }
+
+    /// A notice of the bank with this body.
+    pub(crate) async fn notice(&self, body: &Value) -> (u16, Value) {
+        let body = body.to_string();
+        let signature = signature(body.as_bytes());
+        self.message("bank", &body, &signature).await
+    }
+
+    pub(crate) async fn message(
+        &self,
+        provider: &str,
+        body: &str,
+        signature: &str,
+    ) -> (u16, Value) {
+        let request = Request::builder()
+            .method("POST")
+            .uri(format!("/v1/payment/notices/{provider}"))
+            .header("Bank-Signature", signature)
+            .body(Body::from(body.to_owned()));
+        let answer = self.router.clone().oneshot(request.unwrap()).await.unwrap();
+        let status = answer.status().as_u16();
+        let body = axum::body::to_bytes(answer.into_body(), 1 << 28).await;
+        (
+            status,
+            serde_json::from_slice(&body.unwrap()).unwrap_or_default(),
+        )
+    }
+
+    /// The key of a payment, as the bank knows it.
+    pub(crate) async fn key_of(&self, id: i64) -> String {
+        let sql = format!("SELECT key::text FROM payment.payment WHERE id = {id}");
+        self.text(&sql).await.unwrap()
+    }
+
+    /// A worker does only what it may do now. Pauses count.
+    pub(crate) async fn work_now(&self) -> usize {
+        self.worker.run_waiting_jobs().await
     }
 
     /// The methods that a buyer sees.

@@ -6,11 +6,12 @@ use std::time::{Duration, Instant};
 use axum::body::Bytes;
 use axum::extract::{FromRequest, FromRequestParts, Query, RawPathParams, Request};
 use axum::http::header::{ALLOW, CACHE_CONTROL, CONTENT_TYPE, ETAG, IF_NONE_MATCH, LINK};
+use axum::http::request::Parts;
 use axum::http::{HeaderMap, HeaderName, HeaderValue, StatusCode, Uri};
 use axum::middleware::Next;
 use axum::response::{IntoResponse, Response};
-use ecomminux_kernel::access::Access;
-use ecomminux_kernel::api::{self, Endpoint, Input, Kind};
+use ecomminux_kernel::access::{Access, Caller};
+use ecomminux_kernel::api::{self, Endpoint, Input, Kind, Message};
 use ecomminux_kernel::command::{CommandError, Database, Problems, RetryKey, Temporary};
 use ecomminux_kernel::without_panic;
 use serde_json::{Map, Value};
@@ -136,7 +137,47 @@ impl Served {
         response
     }
 
+    /// The headers and the body are those of a company. So no header has the meaning that it has for a client.
+    async fn take(&self, database: Database, request: Request) -> Result<Response, Failure> {
+        let (mut parts, body) = request.into_parts();
+        let address = self.address_fields(&mut parts).await?;
+        let headers = parts.headers.iter().filter_map(|(name, value)| {
+            let value = value.to_str().ok()?;
+            Some((name.as_str().to_owned(), value.to_owned()))
+        });
+        let headers: Vec<_> = headers.collect();
+        let body = read_bytes(Request::from_parts(parts, body)).await?;
+        let work = self.endpoint.answer(api::Request {
+            address: Arc::clone(&self.address),
+            database,
+            // The function behind the endpoint does not get it.
+            caller: Caller::system("message"),
+            input: Input {
+                address,
+                body: Map::new(),
+            },
+            retry_key: None,
+            message: Some(Message::new(headers, body.into())),
+        });
+        let too_late = |_| CommandError::Temporary(Temporary::TimeLimit);
+        let result = timeout(READ_WITHIN, work).await.map_err(too_late);
+        let reply = result.and_then(|result| result);
+        let reply = reply.map_err(|error| failed(&error, true))?;
+        Ok(json(Bytes::from_owner(reply.body)))
+    }
+
+    async fn address_fields(&self, parts: &mut Parts) -> Result<BTreeMap<String, String>, Failure> {
+        let values = RawPathParams::from_request_parts(parts, &()).await;
+        let values = values.map_err(|_| Failure::UNKNOWN_ADDRESS)?;
+        let values = values.iter().map(|(_, value)| value.to_owned());
+        let fields = self.fields.iter().map(|&name| name.to_owned());
+        Ok(fields.zip(values).collect())
+    }
+
     async fn run(&self, database: Database, request: Request) -> Result<Response, Failure> {
+        if self.endpoint.kind() == Kind::Message {
+            return self.take(database, request).await;
+        }
         let (mut parts, body) = request.into_parts();
         let who = Who::find(&parts.headers, &database)
             .await
@@ -166,11 +207,7 @@ impl Served {
             }
         }
 
-        let values = RawPathParams::from_request_parts(&mut parts, &()).await;
-        let values = values.map_err(|_| Failure::UNKNOWN_ADDRESS)?;
-        let values = values.iter().map(|(_, value)| value.to_owned());
-        let fields = self.fields.iter().map(|&name| name.to_owned());
-        let mut address: BTreeMap<_, _> = fields.zip(values).collect();
+        let mut address = self.address_fields(&mut parts).await?;
         read_query(&parts.uri, kind, &mut address).map_err(|p| failed(CommandError::Invalid(p)))?;
         if kind == Kind::Load {
             if !["application/jsonl", "application/x-ndjson"]
@@ -197,6 +234,7 @@ impl Served {
             caller: who.into_caller(),
             input: Input { address, body },
             retry_key,
+            message: None,
         });
         let reply = if kind == Kind::Read {
             let too_late = |_| CommandError::Temporary(Temporary::TimeLimit);
@@ -315,16 +353,21 @@ fn has_type(headers: &HeaderMap, name: &str) -> bool {
         .is_some_and(|value| value.trim().eq_ignore_ascii_case(name))
 }
 
-async fn read_body(request: Request) -> Result<Map<String, Value>, Failure> {
-    let has_no_type = !request.headers().contains_key(CONTENT_TYPE);
-    let is_json = has_type(request.headers(), "application/json");
+async fn read_bytes(request: Request) -> Result<Bytes, Failure> {
     let body = timeout(BODY_WITHIN, Bytes::from_request(request, &()))
         .await
         .map_err(|_| Failure::TOO_SLOW)?;
     let body = body.map_err(|rejection| match rejection.status() {
         StatusCode::PAYLOAD_TOO_LARGE => Failure::BODY_TOO_LARGE,
         _ => Failure::UNREADABLE_BODY,
-    })?;
+    });
+    Ok(body?)
+}
+
+async fn read_body(request: Request) -> Result<Map<String, Value>, Failure> {
+    let has_no_type = !request.headers().contains_key(CONTENT_TYPE);
+    let is_json = has_type(request.headers(), "application/json");
+    let body = read_bytes(request).await?;
     // A command without any input needs no body.
     if body.is_empty() && has_no_type {
         return Ok(Map::new());

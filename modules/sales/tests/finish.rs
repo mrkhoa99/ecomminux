@@ -9,6 +9,7 @@ use std::sync::Arc;
 use ecomminux_kernel::Module;
 use ecomminux_kernel::command::Database;
 use ecomminux_kernel::hook::Hook;
+use ecomminux_worker::Worker;
 use payment::api::{Answer, Answering, Ask, Provider, SetMethods, add_provider, settle};
 use serde_json::{Value, json};
 use sqlx::postgres::PgPool;
@@ -345,4 +346,30 @@ async fn twenty_callers_finish_an_order_once(db: PgPool) {
     assert_eq!(shop.number("SELECT reserved FROM inventory.level").await, 5);
     assert_eq!(shop.number("SELECT used FROM promotion.coupon").await, 5);
     assert_eq!(saved(&shop).await[2..4], [5, 5]);
+}
+
+/// The buyer confirms the payment at the bank and closes the page.
+#[sqlx::test]
+async fn a_notice_finishes_the_order(db: PgPool) {
+    let shop = shop(&db).await;
+    let shirt = ready(&shop).await;
+    follow(&shop).await;
+    let number = order(&shop, ANNA, &shirt, "test", "confirm").await;
+    let (_, answer) = pay(&shop, ANNA, &number).await;
+    assert_eq!(answer["state"], "pending");
+    // Only jobs without a pause run from here on.
+    let worker = Worker::new(shop.database.clone(), &shop.registry);
+    follow(&shop).await;
+    worker.run_waiting_jobs().await;
+    assert_eq!(state(&shop, 1).await, "pending 1 1");
+    let sql = "SELECT reference FROM payment.payment";
+    let notice = json!({"reference": shop.texts(sql).await[0]});
+    let address = "payment/notices/test";
+    let sent = shop.request(None, "POST", address, None, &notice).await;
+    assert_eq!(sent, (200, json!({})));
+    worker.run_waiting_jobs().await;
+    follow(&shop).await;
+    worker.run_waiting_jobs().await;
+    assert_eq!(state(&shop, 1).await, "confirmed 1 1");
+    assert_eq!(log(&shop).await, ["1 created", "1 confirmed"]);
 }

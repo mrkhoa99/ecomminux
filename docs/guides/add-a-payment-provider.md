@@ -80,6 +80,34 @@ ecomminux-kernel.workspace = true
 - **Never show a suspicion of fraud.** Use the reason `Declined` for it, because everything else helps the thief.
 - **Never write the token or the answer of the company to a log.**
 
+## Notices of the company
+
+Most companies send a message when something happens to a payment. With it, the shop knows the result at once, and not only when it asks again. Add this to your
+`Provider`:
+
+```rust
+    fn notice(&self, message: &Message) -> Notice {
+        let signature = message.header("my-bank-signature");
+        if !self.is_genuine(signature, message.body()) {
+            return Notice::NotGenuine;
+        }
+        match read_reference(message.body()) {
+            Some(reference) => Notice::About(vec![About::Reference(reference)]),
+            // Something else has happened, such as a payout.
+            None => Notice::About(Vec::new()),
+        }
+    }
+```
+
+Then enter `https://<your shop>/v1/payment/notices/my_bank` on the website of the company.
+
+- **Check the signature first**, as the company describes it. It is made for the exact bytes, so do not read the JSON before. Use the function of a library that
+  compares in constant time, such as `verify_slice` of the crate `hmac`.
+- **Only name the payment.** The shop calls `find` a moment later, and only this answer counts. So late, repeated and mixed notices need no care.
+- Use `About::Key` if the company sends back `ask.key`, because it also works before the shop knows the reference.
+- Do not ask anybody in `notice`. The company waits only some seconds.
+- A notice about a payment that the shop does not know is accepted, or the company would send it again for days.
+
 ## Payments that come later
 
 If no company takes the money, such as for a check, add this to your `Provider`. Staff then mark it as received, see [Pay later](pay-later.md):

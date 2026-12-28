@@ -12,7 +12,7 @@ use ecomminux_kernel::access::{
     Access, AddAgent, AddApp, AddRole, AddStaff, Caller, CreateKey, GiveRole, Permission,
 };
 use ecomminux_kernel::api::{
-    Endpoint, Load, LoadResult, Loaded, Method, Page, PageRequest, Read, SharedRead,
+    Endpoint, Load, LoadResult, Loaded, Method, Page, PageRequest, Read, Received, SharedRead,
 };
 use ecomminux_kernel::cache::Cache;
 use ecomminux_kernel::command::{Command, CommandError, Database, Problems, Tx};
@@ -54,6 +54,7 @@ impl Module for Shop {
             Endpoint::read("/public/{id}", Access::Public, one_item),
             Endpoint::command::<PutInBasket>(Method::Post, "/baskets"),
             Endpoint::command_without_retry_key::<MakeSecret>(Method::Post, "/secrets", reason),
+            Endpoint::message("/messages/{from}", take_message),
             Endpoint::command::<Break>(Method::Put, "/broken"),
             Endpoint::read("/broken/{how}", Access::Public, broken_read),
             Endpoint::shared_read("/shared/{id}", shared_item),
@@ -79,6 +80,30 @@ impl Module for Club {
             }),
         ]
     }
+}
+
+#[derive(Deserialize)]
+struct From {
+    from: String,
+}
+
+/// Saves what it gets.
+async fn take_message(received: Received<From>) -> Result<(), CommandError> {
+    let message = &received.message;
+    assert_ne!(message.body(), b"panic", "on purpose");
+    if message.body() == b"wrong" {
+        let mut problems = Problems::default();
+        problems.add("", "wrong", "This is wrong");
+        return Err(CommandError::Invalid(problems));
+    }
+    let signature = message.header("Bank-Signature").unwrap_or_default();
+    let name = format!("{}|{signature}|{:?}", received.input.from, message.body());
+    let add = AddItem {
+        name,
+        quantity: None,
+        wait_ms: None,
+    };
+    received.database.execute(&TEST, &add).await.map(drop)
 }
 
 #[derive(Deserialize)]
