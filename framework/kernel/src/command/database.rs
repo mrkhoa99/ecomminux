@@ -2,10 +2,11 @@ use std::hash::{BuildHasher, RandomState};
 use std::sync::Arc;
 use std::time::Duration;
 
+use serde::Serialize;
 use sqlx::postgres::{PgConnectOptions, PgPool, PgPoolOptions};
 use tokio::time::{Instant, sleep, timeout, timeout_at};
 
-use super::{Command, CommandError, Problems, Temporary, Tx};
+use super::{Command, CommandError, PlannedChange, Problems, Temporary, Tx};
 use crate::Registry;
 use crate::access::{Caller, check};
 use crate::api::LoadLimits;
@@ -43,6 +44,15 @@ pub struct Database {
     index_names: Arc<[&'static str]>,
     load_limits: LoadLimits,
     cache: Option<Cache>,
+}
+
+/// What a command would do.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct DryRun<T> {
+    /// What it would answer. New records will have other IDs.
+    pub output: T,
+    /// What it would write to the change log, in this order.
+    pub changes: Vec<PlannedChange>,
 }
 
 impl Database {
@@ -136,6 +146,28 @@ impl Database {
         result
     }
 
+    /// Runs a command with all of its checks and hooks, and then saves nothing. An error is the one that the command
+    /// itself would give now.
+    ///
+    /// Only a refused permission comes into the audit record, because nothing else has happened.
+    pub async fn dry_run<C: Command>(
+        &self,
+        caller: &Caller,
+        command: &C,
+    ) -> Result<DryRun<C::Output>, CommandError> {
+        let mut record = Record::new(C::NAME, caller);
+        record.planned = Some(Vec::new());
+        let result = self.try_execute(caller, command, &mut record).await;
+        let changes = record.planned.take().unwrap_or_default();
+        match &result {
+            Err(error @ CommandError::NotAllowed(_)) => {
+                self.finish(record, caller, Err(error)).await;
+            }
+            result => record.finish(result.as_ref().map(|_| "dry_run")),
+        }
+        result.map(|output| DryRun { output, changes })
+    }
+
     /// Writes the line in the log, and the audit entry of a failure. A success already has its entry.
     /// `result` has the word for a success, or the error.
     pub(super) async fn finish(
@@ -211,6 +243,9 @@ impl Database {
             let left = deadline.saturating_duration_since(Instant::now());
             check(tx.db(), caller, C::ACCESS, C::NAME, left).await?;
             let output = command.run(&mut tx).await?;
+            if let Some(planned) = &mut record.planned {
+                *planned = tx.planned();
+            }
             let audit = tx.check(C::NAME).await?;
             Ok::<_, CommandError>((output, audit))
         };
@@ -219,6 +254,11 @@ impl Database {
             .await
             .map_err(too_late)??;
 
+        if record.planned.is_some() {
+            // Without an answer, PostgreSQL does the same as soon as it notices that the connection is gone.
+            let _ = timeout(SAVE_WITHIN, tx.undo()).await;
+            return Ok(output);
+        }
         let error = match timeout(SAVE_WITHIN, tx.commit()).await {
             Ok(Ok(())) => return Ok(output),
             Ok(Err(error)) => CommandError::while_saving(error),
@@ -246,6 +286,8 @@ pub(super) struct Record {
     attempts: u32,
     /// The audit entry of the last attempt with an unknown result. It may be saved.
     lost: Option<i64>,
+    /// Only for a dry run: what the last attempt would have changed.
+    planned: Option<Vec<PlannedChange>>,
     finished: bool,
 }
 
@@ -257,6 +299,7 @@ impl Record {
             started: Instant::now(),
             attempts: 0,
             lost: None,
+            planned: None,
             finished: false,
         }
     }

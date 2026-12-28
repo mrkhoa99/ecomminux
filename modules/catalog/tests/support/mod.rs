@@ -138,6 +138,7 @@ impl Shop {
             input,
             retry_key: None,
             message: None,
+            dry_run: false,
         };
         let reply = endpoint.answer(request).await.unwrap();
         let value: Value = serde_json::from_slice(&reply.body).unwrap();

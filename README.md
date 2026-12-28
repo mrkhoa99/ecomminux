@@ -30,6 +30,7 @@ The tests also need an S3 server, see [Test with S3](docs/guides/store-files.md#
 - [Add a module](docs/guides/add-a-module.md)
 - [Write a command](docs/guides/write-a-command.md)
 - [Add an endpoint](docs/guides/add-an-endpoint.md)
+- [Try a change](docs/guides/try-a-change.md): ask what would happen, before it does
 - [Add a hook](docs/guides/add-a-hook.md)
 - [Add a setting](docs/guides/add-a-setting.md): a value that staff can change, or a password that nobody can read
 - [Encrypt a secret](docs/guides/encrypt-a-secret.md): set the key, and replace it

@@ -209,6 +209,9 @@ async fn wrong_files_are_refused_and_not_kept(server: Server, _: PgPool) {
     let retry = photo(PNG).header("Idempotency-Key", "k1");
     let refused = code(400, "retry_key_not_supported");
     assert_eq!(server.send(&retry).await.error(), refused);
+    let dry = photo(PNG).header("Dry-Run", "true");
+    let refused = code(400, "dry_run_not_supported");
+    assert_eq!(server.send(&dry).await.error(), refused);
     let unknown = request("POST", "/v1/shop/files/song").key(&key).body(PNG);
     assert_eq!(
         server.send(&unknown).await.error(),

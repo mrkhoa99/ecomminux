@@ -32,6 +32,7 @@ pub(crate) const READ_WITHIN: Duration = Duration::from_secs(30);
 
 const REQUEST_ID: HeaderName = HeaderName::from_static("request-id");
 pub(crate) const RETRY_KEY: HeaderName = HeaderName::from_static("idempotency-key");
+const DRY_RUN: HeaderName = HeaderName::from_static("dry-run");
 const REPEATED: HeaderName = HeaderName::from_static("idempotency-replayed");
 const DEPRECATION: HeaderName = HeaderName::from_static("deprecation");
 
@@ -158,6 +159,7 @@ impl Served {
                 body: Map::new(),
             },
             retry_key: None,
+            dry_run: false,
             message: Some(Message::new(headers, body.into())),
         });
         let too_late = |_| CommandError::Temporary(Temporary::TimeLimit);
@@ -190,6 +192,11 @@ impl Served {
         let failed = |error: CommandError| failed(&error, is_visitor);
 
         let kind = self.endpoint.kind();
+        // A read changes nothing anyway.
+        let dry_run = wants_dry_run(&parts.headers)? && kind != Kind::Read;
+        if dry_run && !self.endpoint.can_dry_run() {
+            return Err(Failure::DRY_RUN_NOT_SUPPORTED.into());
+        }
         let mut retry_key = None;
         if kind != Kind::Read {
             // The command would say the same, but the client should not need other headers first.
@@ -199,7 +206,9 @@ impl Served {
                 return Err(failed(CommandError::NotAllowed(permission.name().into())));
             }
             let has_key = parts.headers.contains_key(RETRY_KEY);
-            if kind == Kind::Change {
+            if dry_run {
+                // With or without a key, which it does not use up.
+            } else if kind == Kind::Change {
                 let key = read_retry_key(&parts.headers).ok_or(Failure::RETRY_KEY_REQUIRED)?;
                 retry_key = Some(key);
                 // As a new visitor, a repeat would not be recognised.
@@ -238,6 +247,7 @@ impl Served {
             caller: who.into_caller(),
             input: Input { address, body },
             retry_key,
+            dry_run,
             message: None,
         });
         let reply = if kind == Kind::Read {
@@ -256,7 +266,11 @@ impl Served {
             return Ok(shared(reply.body, &marks));
         }
         let mut response = json(Bytes::from_owner(reply.body));
-        if kind == Kind::Change {
+        if dry_run {
+            // So that a client knows that the server has understood it.
+            let yes = HeaderValue::from_static("true");
+            response.headers_mut().insert(DRY_RUN, yes);
+        } else if kind == Kind::Change {
             let repeated = HeaderValue::from_static(if reply.repeated { "true" } else { "false" });
             response.headers_mut().insert(REPEATED, repeated);
         }
@@ -306,6 +320,16 @@ fn keep(from: &HeaderMap, to: &mut HeaderMap) {
         if let Some(value) = from.get(&name) {
             to.insert(name, value.clone());
         }
+    }
+}
+
+/// Whoever writes it wrongly must not get a real change.
+pub(crate) fn wants_dry_run(headers: &HeaderMap) -> Result<bool, Failure> {
+    let mut all = headers.get_all(DRY_RUN).iter();
+    match (all.next().map(HeaderValue::as_bytes), all.next()) {
+        (None, _) | (Some(b"false"), None) => Ok(false),
+        (Some(b"true"), None) => Ok(true),
+        _ => Err(Failure::WRONG_DRY_RUN.into()),
     }
 }
 

@@ -55,6 +55,7 @@ pub struct Endpoint {
     since: u16,
     until: Option<Until>,
     cost: u32,
+    can_dry_run: bool,
     run: Run,
     /// Only for [`Kind::Load`].
     begin: Option<load::Begin>,
@@ -97,6 +98,8 @@ pub struct Request {
     pub retry_key: Option<RetryKey>,
     /// Only for [`Kind::Message`].
     pub message: Option<Message>,
+    /// Saves nothing. Only if [`Endpoint::can_dry_run`].
+    pub dry_run: bool,
 }
 
 /// A good answer.
@@ -118,7 +121,7 @@ pub struct Read<I> {
 
 impl Endpoint {
     /// A change. The caller needs [`Command::ACCESS`]. The answer is saved for a day, so that a
-    /// repeat gets it again.
+    /// repeat gets it again. Clients can ask what it would do, see [`Database::dry_run`].
     pub fn command<C>(method: Method, address: &'static str) -> Self
     where
         C: Command + Serialize + DeserializeOwned + 'static,
@@ -126,13 +129,19 @@ impl Endpoint {
     {
         let run = |request: Request| async move {
             let command: C = request.input.read().map_err(CommandError::Invalid)?;
-            let key = retry_key(request.retry_key)?;
             let database = request.database;
+            if request.dry_run {
+                return reply(&database.dry_run(&request.caller, &command).await?);
+            }
+            let key = retry_key(request.retry_key)?;
             let run = database.execute_once(&request.caller, &key, &command);
             let answer = run.await?;
             reply_once(&answer)
         };
-        Self::new(method, address, C::ACCESS, Kind::Change, run)
+        Self {
+            can_dry_run: true,
+            ..Self::new(method, address, C::ACCESS, Kind::Change, run)
+        }
     }
 
     /// Like [`command`](Self::command), but something is looked up or asked before the transaction. The caller needs the
@@ -251,6 +260,7 @@ impl Endpoint {
             since: 1,
             until: None,
             cost: 1,
+            can_dry_run: false,
             run: Arc::new(move |request| Box::pin(run(request))),
             begin: None,
         }
@@ -302,6 +312,12 @@ impl Endpoint {
 
     pub fn kind(&self) -> Kind {
         self.kind
+    }
+
+    /// Only for a command that needs nothing before its transaction. What is prepared can ask a company, and nobody
+    /// knows here what that does.
+    pub fn can_dry_run(&self) -> bool {
+        self.can_dry_run
     }
 
     pub fn cost(&self) -> u32 {
