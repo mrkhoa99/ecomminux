@@ -55,6 +55,16 @@ impl Failure {
         "retry_key_not_supported",
         "this endpoint cannot recognise a repeat, so send it without \"Idempotency-Key\"",
     );
+    pub(crate) const DRY_RUN_NOT_SUPPORTED: Fixed = Fixed(
+        StatusCode::BAD_REQUEST,
+        "dry_run_not_supported",
+        "this endpoint cannot say what it would do, so nothing was done",
+    );
+    pub(crate) const WRONG_DRY_RUN: Fixed = Fixed(
+        StatusCode::BAD_REQUEST,
+        "wrong_dry_run",
+        "the header \"Dry-Run\" must be \"true\" or \"false\", so nothing was done",
+    );
     pub(crate) const VISITOR_REQUIRED: Fixed = Fixed(
         StatusCode::BAD_REQUEST,
         "visitor_required",

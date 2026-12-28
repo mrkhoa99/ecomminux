@@ -24,7 +24,7 @@ use tokio::time::timeout;
 
 use crate::caller::{Who, hex};
 use crate::error::Failure;
-use crate::request::{Address, READ_WITHIN, RETRY_KEY, failed, json};
+use crate::request::{Address, READ_WITHIN, RETRY_KEY, failed, json, wants_dry_run};
 
 const FILE_NAME: HeaderName = HeaderName::from_static("file-name");
 
@@ -111,6 +111,9 @@ async fn send(
     let is_visitor = who.is_visitor();
     if headers.contains_key(RETRY_KEY) {
         return Err(Failure::RETRY_KEY_NOT_SUPPORTED.into());
+    }
+    if wants_dry_run(headers)? {
+        return Err(Failure::DRY_RUN_NOT_SUPPORTED.into());
     }
     // Without a name or with a wrong one, the name is empty, and refused after the permission.
     let name = headers.get(FILE_NAME).and_then(|name| name.to_str().ok());

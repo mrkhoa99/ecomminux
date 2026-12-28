@@ -1,5 +1,6 @@
 use std::sync::Arc;
 
+use serde::Serialize;
 use sqlx::postgres::PgConnection;
 use sqlx::{Postgres, Transaction};
 
@@ -33,6 +34,16 @@ struct Entry {
     kind: &'static str,
     record_id: i64,
     action: &'static str,
+}
+
+/// A change that a command would save, see [`Database::dry_run`](super::Database::dry_run).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+pub struct PlannedChange {
+    /// Such as `catalog.product`.
+    pub kind: &'static str,
+    pub record_id: i64,
+    /// Such as `edited`.
+    pub action: &'static str,
 }
 
 impl Tx {
@@ -224,6 +235,20 @@ impl Tx {
         .bind(clears)
         .fetch_one(self.db())
         .await
+    }
+
+    /// What the command has recorded until now.
+    pub(super) fn planned(&self) -> Vec<PlannedChange> {
+        let planned = |entry: &Entry| PlannedChange {
+            kind: entry.kind,
+            record_id: entry.record_id,
+            action: entry.action,
+        };
+        self.entries.iter().map(planned).collect()
+    }
+
+    pub(super) async fn undo(self) -> Result<(), sqlx::Error> {
+        self.transaction.rollback().await
     }
 
     pub(super) async fn commit(self) -> Result<(), sqlx::Error> {

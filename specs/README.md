@@ -33,7 +33,7 @@ The folders are described in [Project structure](../docs/guides/project-structur
 | F7 | [Audit record](007-audit-record/spec.md) | Every command shows who ran it, for whom, and the result | F6 | done |
 | F8 | [Background worker](020-background-worker/spec.md) | A job interrupted by a crash is finished by another worker | F4 | done |
 | F9 | [HTTP API rules](008-http-api-rules/spec.md) | Errors, paging and versions look the same on every endpoint | F5, F6, F7 | done |
-| F10 | Dry run | A command reports its exact changes without saving them | F4 | planned |
+| F10 | [Dry run](065-dry-run/spec.md) | A command reports its exact changes without saving them | F4 | done |
 | F11 | [Hooks](009-hooks/spec.md) | A module adds a check or adjustment at a named place, in a clear order | F3 | done |
 | F12 | [Replaceable services](040-replaceable-services/spec.md) | A module replaces a named service, and two replacements stop the start | F1 | done |
 | F13 | [Settings](057-settings/spec.md), in their own module `setting` | A module declares a setting with a type and default, and staff can change it | F3, F6 | done |

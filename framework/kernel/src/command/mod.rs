@@ -12,11 +12,11 @@ use std::time::Duration;
 
 use crate::access::Access;
 
-pub use database::Database;
+pub use database::{Database, DryRun};
 pub use error::{CommandError, Internal, Temporary};
 pub use once::{Answer, KEEP_REQUESTS, Prepare, RetryKey};
 pub use problems::{Problem, Problems};
-pub use tx::Tx;
+pub use tx::{PlannedChange, Tx};
 pub use version::Version;
 
 /// One named change. The struct that implements it holds the input.
