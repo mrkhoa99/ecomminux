@@ -149,7 +149,7 @@ pub(crate) async fn try_address(read: Read<TryAddress>) -> Result<Offer, Command
     let (input, database) = (read.input, &read.database);
     let lines = read_lines(input.lines.as_deref().unwrap_or_default())?;
     // Pricing names the quantity, but here it is a field of the lines.
-    let prices = current_prices(database, input.market, &lines, None).await;
+    let prices = current_prices(database, input.market, None, &lines, None).await;
     let prices = prices.map_err(|error| match error {
         CommandError::Invalid(_) => too_large(),
         other => other,

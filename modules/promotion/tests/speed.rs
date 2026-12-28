@@ -61,7 +61,7 @@ async fn a_large_cart(db: PgPool) {
         let codes: Vec<_> = (0..10).map(code).collect();
         let codes: Vec<_> = codes.iter().map(String::as_str).collect();
         let begin = Instant::now();
-        let answer = discounts(&shop.database, 1, &lines, &codes, None)
+        let answer = discounts(&shop.database, 1, None, &lines, &codes, None)
             .await
             .unwrap();
         times.push(begin.elapsed());

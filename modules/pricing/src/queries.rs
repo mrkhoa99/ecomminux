@@ -6,11 +6,13 @@ use catalog::api::{
     delivery_kinds, markets, open_channel, variants, variants_of_channel, variants_of_market,
     variants_of_product,
 };
+use customer::api::group_exists;
 use ecomminux_kernel::api::{Page, PageRequest, Read, Time};
 use ecomminux_kernel::command::{CommandError, Version};
 use ecomminux_kernel::money::{Amount, UnitPrice};
 use serde::{Deserialize, Serialize};
 
+use crate::api::buyer_group;
 use crate::calculate::Reason;
 use crate::check::{Found, time};
 use crate::{current, store};
@@ -129,6 +131,7 @@ pub(crate) struct ListedPriceList {
     id: i64,
     version: Version,
     market: i64,
+    group: Option<i64>,
     name: String,
     starts_at: Option<Time>,
     ends_at: Option<Time>,
@@ -145,6 +148,7 @@ pub(crate) async fn list_price_lists(
         id: list.id,
         version: list.version,
         market: list.market,
+        group: list.group,
         name: list.name,
         starts_at: list.starts_at.map(time),
         ends_at: list.ends_at.map(time),
@@ -204,6 +208,8 @@ pub(crate) struct OnePrice {
     market: i64,
     variant: i64,
     quantity: Option<u32>,
+    /// As a customer in this group. Without it, as a guest.
+    group: Option<i64>,
     at: Option<Time>,
 }
 
@@ -222,6 +228,7 @@ pub(crate) async fn current_price(read: Read<OnePrice>) -> Result<Price, Command
         market,
         variant,
         quantity,
+        group,
         at,
     } = read.input;
     let mut found = Found::default();
@@ -233,12 +240,17 @@ pub(crate) async fn current_price(read: Read<OnePrice>) -> Result<Price, Command
     if !markets(db).await?.iter().any(|known| known.id == market) {
         return Err(CommandError::NotFound("market"));
     }
+    if let Some(group) = group
+        && !group_exists(db, group).await?
+    {
+        return Err(CommandError::NotFound("customer group"));
+    }
     let kinds = delivery_kinds(read.database.hooks())?;
     if variants(db, &kinds, &[variant]).await?.is_empty() {
         return Err(CommandError::NotFound("variant"));
     }
     let asked = [(variant, quantity)];
-    let prices = current::find(&read.database, market, &asked, at.map(|at| at.0)).await?;
+    let prices = current::find(&read.database, (market, group), &asked, at.map(|at| at.0)).await?;
     let price = prices.into_iter().next().flatten();
     Ok(Price {
         price: price.as_ref().map(|price| price.price),
@@ -309,7 +321,8 @@ pub(crate) async fn prices_for_shoppers(
     let kinds = delivery_kinds(database.hooks())?;
     let there = variants_of_channel(database.read(), &kinds, channel.id, &ids).await?;
     let asked: Vec<_> = there.iter().map(|own| (own.id, quantity)).collect();
-    let prices = current::find(database, channel.market, &asked, None).await?;
+    let group = buyer_group(database, &read.caller).await?;
+    let prices = current::find(database, (channel.market, group), &asked, None).await?;
     let known = asked.iter().map(|(variant, _)| *variant).zip(prices);
     let mut known: HashMap<_, _> = known.collect();
     let price = |variant| {

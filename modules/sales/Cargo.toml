@@ -23,6 +23,7 @@ tracing.workspace = true
 
 [dev-dependencies]
 axum.workspace = true
+customer.workspace = true
 ecomminux-http.workspace = true
 ecomminux-worker.workspace = true
 pricing.workspace = true

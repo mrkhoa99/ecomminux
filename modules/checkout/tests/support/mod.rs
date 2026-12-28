@@ -14,6 +14,7 @@ use catalog::api::{
     Shipped, add_delivery_kind,
 };
 use checkout::Checkout;
+use customer::Customers;
 use ecomminux_http::Api;
 use ecomminux_kernel::access::{AddApp, Caller, CreateKey};
 use ecomminux_kernel::api::Input;
@@ -76,6 +77,7 @@ pub(crate) async fn shop_with(db: &PgPool, more: Vec<Box<dyn Module>>) -> Shop {
         Box::new(Taxes),
         Box::new(Inventory),
         Box::new(Pricing),
+        Box::new(Customers),
         Box::new(Catalog),
         Box::new(GiftCards),
     ];

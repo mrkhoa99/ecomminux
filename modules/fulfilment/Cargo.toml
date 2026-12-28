@@ -16,15 +16,16 @@ serde.workspace = true
 sqlx.workspace = true
 
 [dev-dependencies]
+axum.workspace = true
 cart.workspace = true
 catalog.workspace = true
 checkout.workspace = true
-promotion.workspace = true
-serde_json.workspace = true
-axum.workspace = true
+customer.workspace = true
 ecomminux-http.workspace = true
 ecomminux-worker.workspace = true
 pricing.workspace = true
+promotion.workspace = true
+serde_json.workspace = true
 shipping.workspace = true
 tax.workspace = true
 tokio = { workspace = true, features = ["macros", "rt-multi-thread", "sync", "time"] }

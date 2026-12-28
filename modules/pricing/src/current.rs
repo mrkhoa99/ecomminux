@@ -11,7 +11,7 @@ use crate::store;
 
 pub(crate) async fn find(
     database: &Database,
-    market: i64,
+    (market, group): (i64, Option<i64>),
     asked: &[(i64, u32)],
     at: Option<SystemTime>,
 ) -> Result<Vec<Option<CurrentPrice>>, CommandError> {
@@ -21,7 +21,8 @@ pub(crate) async fn find(
     variants.dedup();
     let most = asked.iter().map(|(_, quantity)| *quantity).max();
     let at = at.and_then(moment);
-    let found = store::current::candidates(db, market, &variants, most.unwrap_or(1), at).await?;
+    let found =
+        store::current::candidates(db, (market, group), &variants, most.unwrap_or(1), at).await?;
     let mut by_variant: HashMap<i64, Vec<Candidate>> = HashMap::new();
     for one in found {
         by_variant.entry(one.variant).or_default().push(one);
@@ -37,7 +38,7 @@ pub(crate) async fn find(
     let sales: Vec<_> = sales.iter().map(|one| (one.variant, one.began)).collect();
     let mut lowest = HashMap::new();
     if !sales.is_empty() {
-        let found = store::current::lowest_before(db, market, &sales).await?;
+        let found = store::current::lowest_before(db, (market, group), &sales).await?;
         lowest.extend(sales.into_iter().zip(found));
     }
     let lines = asked.iter().zip(&chosen);
@@ -50,6 +51,7 @@ pub(crate) async fn find(
             currency: chosen.price.currency(),
             variant: *variant,
             quantity: *quantity,
+            group,
         };
         let former = Some(chosen).filter(reduced);
         let former = former.and_then(|one| *lowest.get(&(one.variant, one.began))?);

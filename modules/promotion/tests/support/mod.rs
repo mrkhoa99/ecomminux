@@ -10,6 +10,7 @@ use axum::body::Body;
 use axum::http::Request;
 use catalog::Catalog;
 use catalog::api::{AddCategory, AddMarket, CreateProduct, PlaceProducts, SetProductState};
+use customer::Customers;
 use ecomminux_http::Api;
 use ecomminux_kernel::access::{AddApp, AddRole, Caller, CreateKey, GiveRole};
 use ecomminux_kernel::api::{Input, Time};
@@ -39,6 +40,7 @@ pub(crate) async fn shop(db: &PgPool) -> Shop {
     let registry = Registry::new(vec![
         Box::new(Promotions),
         Box::new(Pricing),
+        Box::new(Customers),
         Box::new(Catalog),
     ]);
     let registry = registry.unwrap();

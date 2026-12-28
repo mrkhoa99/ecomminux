@@ -256,7 +256,7 @@ async fn ten_callers_change_the_same_list(db: PgPool) {
     let callers: Vec<_> = callers.chain(editors).collect();
     let mut reads = 0;
     while !callers.iter().all(tokio::task::JoinHandle::is_finished) {
-        let prices = current_prices(&shop.database, 1, &numbers, None).await;
+        let prices = current_prices(&shop.database, 1, None, &numbers, None).await;
         assert!(prices.unwrap().iter().all(Option::is_some));
         reads += 1;
     }

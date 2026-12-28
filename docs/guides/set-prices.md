@@ -90,6 +90,24 @@ The answer has the `price` of one piece, the `total`, the `list` that it comes f
 
 All requests and errors are in the [contract](../../specs/032-price-lists/contracts/http.md), and `total` and `reasons` in [this one](../../specs/034-price-calculation/contracts/http.md).
 
+## Prices for a customer group
+
+A price list can be for one [group](customer-groups.md), such as Wholesale. Add its ID. It never changes:
+
+```bash
+curl -X POST http://127.0.0.1:4000/v1/pricing/price-lists \
+  -H "Authorization: Bearer $KEY" -H "Idempotency-Key: list-3" -H "Content-Type: application/json" \
+  -d '{"market": "1", "group": "2", "name": "Wholesale", "starts_at": "2027-01-01T00:00:00Z"}'
+```
+
+Set its prices as in every list. To see what the group pays, add `group=2` to the question for a price.
+
+- **The lowest price still counts.** If there is a sale for everybody that is cheaper, the group also gets it.
+- **Customers see and pay the price when they are signed in,** on the product page, in the cart and in the total.
+- **Lists of products and the search have the prices for everybody.** For somebody who is signed in, ask for
+  [their prices](find-products.md#show-prices-on-a-product-page) with their session, and show those.
+- **A guest is not in General.** A list for General is a price for everybody who signs in.
+
 ## Good to know
 
 - **No price is not zero.** `null` removes a price, and then nobody can buy the variant there. Zero means free.
@@ -111,9 +129,10 @@ let prices = base_prices(tx.db(), market, &[variant]).await?;
 To sell something, use `current_prices`, which also knows the price lists. It takes variants with quantities:
 
 ```rust
-use pricing::api::current_prices;
+use pricing::api::{buyer_group, current_prices};
 
-let prices = current_prices(&database, market, &[(variant, 10)], None).await?;
+let group = buyer_group(&database, caller).await?;
+let prices = current_prices(&database, market, group, &[(variant, 10)], None).await?;
 ```
 
 - `None` means that there is no price. Refuse to sell the variant.

@@ -7,6 +7,7 @@ use catalog::api::{markets, open_channel};
 use ecomminux_kernel::access::Caller;
 use ecomminux_kernel::command::{CommandError, Database};
 use ecomminux_kernel::money::{Amount, MoneyError};
+use pricing::api::buyer_group;
 use promotion::api::{CodeNotUsed, DiscountRecord, discounts};
 use serde::Serialize;
 use shipping::api::{
@@ -188,7 +189,10 @@ pub(crate) async fn find(
         missing: Vec::new(),
         calculation: None,
     };
-    let (counted, discounts) = totals.count(database, channel.market, &choice).await?;
+    let group = buyer_group(database, caller).await?;
+    let (counted, discounts) = totals
+        .count(database, (channel.market, group), &choice)
+        .await?;
     if totals.lines.is_empty() {
         totals.missing.push(Missing::NoLines);
     } else if totals.lines.iter().any(|line| line.problem.is_some()) {
@@ -220,7 +224,7 @@ impl Totals {
     async fn count(
         &mut self,
         database: &Database,
-        market: i64,
+        (market, group): (i64, Option<i64>),
         choice: &Choice,
     ) -> Result<(Vec<Counted>, DiscountRecord), CommandError> {
         let is_counted =
@@ -230,7 +234,7 @@ impl Totals {
         let asked = places.iter().map(|place| &self.lines[*place]);
         let asked: Vec<_> = asked.map(|line| (line.variant, line.quantity)).collect();
         let codes: Vec<_> = choice.codes.iter().map(String::as_str).collect();
-        let found = discounts(database, market, &asked, &codes, None).await?;
+        let found = discounts(database, market, group, &asked, &codes, None).await?;
         let mut counted = Vec::new();
         for (place, found) in places.into_iter().zip(found.lines) {
             let line = &mut self.lines[place];

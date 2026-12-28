@@ -32,6 +32,8 @@ pub const COUPON: &str = "promotion.coupon";
 
 /// The discounts of a cart in a market. Each line is a variant and a quantity. `at` is now or later, and `None` means now.
 ///
+/// `group` is the one of the buyer, see `pricing::api::buyer_group`.
+///
 /// `codes` has up to 10 coupon codes, as buyers enter them. The answer says for each whether it counts. This does not use them. Run
 /// [`UseCoupons`] when the order is saved.
 ///
@@ -39,9 +41,10 @@ pub const COUPON: &str = "promotion.coupon";
 pub async fn discounts(
     database: &Database,
     market: i64,
+    group: Option<i64>,
     lines: &[(i64, u32)],
     codes: &[&str],
     at: Option<SystemTime>,
 ) -> Result<Discounts, CommandError> {
-    crate::cart::find(database, market, lines, codes, at).await
+    crate::cart::find(database, (market, group), lines, codes, at).await
 }

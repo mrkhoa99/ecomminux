@@ -33,7 +33,7 @@ pub(crate) struct Offer {
     pub(crate) until: Option<i64>,
 }
 
-/// The prices for one piece of some variants that count now or later. It only gives them together with the rules.
+/// The prices for one piece of some variants that count now or later for everybody. Those of groups are not in it. It only gives them together with the rules.
 #[derive(Clone, Debug, Default)]
 pub struct PriceOffers(HashMap<(i64, i64), Vec<Offer>>);
 
@@ -68,6 +68,7 @@ impl PriceOffers {
                     currency: price.currency(),
                     variant: own.0,
                     quantity: 1,
+                    group: None,
                 };
                 with_rules(hooks, &context, price)
             };
@@ -77,7 +78,7 @@ impl PriceOffers {
     }
 }
 
-/// The variants whose prices for one piece may be others after these changes, now or later. First those that were
+/// The variants whose prices for one piece and for everybody may be others after these changes, now or later. First those that were
 /// changed themselves, and then those of changed lists. It can name one more than once.
 pub async fn price_changes(db: &PgPool, changes: &[Change]) -> Result<Vec<i64>, CommandError> {
     let (mut variants, mut lists) = (Vec::new(), Vec::new());

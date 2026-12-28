@@ -14,6 +14,7 @@ use catalog::api::{
     AddAttribute, AddCategory, AddChannel, AddMarket, CreateProduct, PRODUCT_IMAGE, PlaceProducts,
     SetProductState,
 };
+use customer::Customers;
 use ecomminux_http::Api;
 use ecomminux_kernel::access::{AddApp, AddRole, Caller, CreateKey, GiveRole};
 use ecomminux_kernel::api::{Input, Time};
@@ -45,8 +46,12 @@ pub(crate) async fn shop(db: &PgPool) -> Shop {
 
 /// With more modules, in this order.
 pub(crate) async fn shop_with(db: &PgPool, more: Vec<Box<dyn Module>>) -> Shop {
-    let mut modules: Vec<Box<dyn Module>> =
-        vec![Box::new(Search), Box::new(Pricing), Box::new(Catalog)];
+    let mut modules: Vec<Box<dyn Module>> = vec![
+        Box::new(Search),
+        Box::new(Pricing),
+        Box::new(Customers),
+        Box::new(Catalog),
+    ];
     modules.extend(more);
     let registry = Registry::new(modules).unwrap();
     let options = db.connect_options();

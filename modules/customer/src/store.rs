@@ -174,6 +174,11 @@ pub(crate) async fn lock_group(
     found.ok_or(CommandError::NotFound("customer group"))
 }
 
+pub(crate) async fn group_exists(db: impl PgExecutor<'_>, id: i64) -> Result<bool, CommandError> {
+    let sql = "SELECT EXISTS (SELECT FROM customer.customer_group WHERE id = $1)";
+    Ok(sqlx::query_scalar(sql).bind(id).fetch_one(db).await?)
+}
+
 /// Does it exist? If so, nobody can delete it until the end of the command.
 pub(crate) async fn keep_group(db: &mut PgConnection, id: i64) -> Result<bool, CommandError> {
     let sql = "SELECT id FROM customer.customer_group WHERE id = $1 FOR KEY SHARE";

@@ -66,6 +66,8 @@ curl "http://127.0.0.1:4000/v1/pricing/channels/1/prices?variants=11,12&quantity
 - `price` is for one piece, and `total` for the quantity. Ask again when the shopper changes the quantity, because larger ones can be cheaper.
 - `former` is the price before a reduction. If it is `null`, do not show a reduction.
 - If `price` is `null`, nobody can buy the variant here.
+- **If a customer is signed in, send the session**, as for the cart. Then the prices are those of their [group](set-prices.md#prices-for-a-customer-group).
+  Lists have the prices for everybody. Do not keep an answer with a session for other visitors.
 
 ## Show the filters beside a list
 

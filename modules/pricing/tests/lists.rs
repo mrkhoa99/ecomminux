@@ -215,7 +215,7 @@ async fn a_sale_counts_from_its_start_until_its_end(db: PgPool) {
         (time(&ends) - step, Some(1)),
         (time(&ends), None),
     ] {
-        let price = current_prices(&shop.database, 1, &[(id, 1)], Some(at)).await;
+        let price = current_prices(&shop.database, 1, None, &[(id, 1)], Some(at)).await;
         assert_eq!(price.unwrap()[0].as_ref().unwrap().list, list);
     }
     assert_eq!(shop.price(mug, "").await, "9.00");
@@ -302,9 +302,9 @@ async fn lists_can_be_read(db: PgPool) {
     let sale = shop.list(Some(start), None).await;
     let japan = json!({"market": "2", "name": "Japan", "ends_at": "2090-01-08T00:00:00.5Z"});
     shop.change("POST", "/price-lists", japan).await;
-    let first = json!({"id": "1", "version": "1", "market": "1", "name": "List",
+    let first = json!({"id": "1", "version": "1", "market": "1", "group": null, "name": "List",
         "starts_at": start, "ends_at": null});
-    let second = json!({"id": "2", "version": "1", "market": "2", "name": "Japan",
+    let second = json!({"id": "2", "version": "1", "market": "2", "group": null, "name": "Japan",
         "starts_at": null, "ends_at": "2090-01-08T00:00:00.500000Z"});
     let (_, all) = shop.get("/price-lists").await;
     assert_eq!(all["items"], json!([first, second]));

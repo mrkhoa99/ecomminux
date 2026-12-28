@@ -409,7 +409,7 @@ async fn compare(db: &PgPool, seed: u64) {
                 .collect();
             let codes = promotions.iter().filter_map(|one| one.code.as_deref());
             let codes: Vec<_> = codes.filter(|_| dice.roll(3) > 0).collect();
-            let answer = discounts(&shop.database, 1, &asked, &codes, at);
+            let answer = discounts(&shop.database, 1, None, &asked, &codes, at);
             let answer = answer.await.unwrap();
 
             let (mut places, mut lines) = (Vec::new(), Vec::new());
