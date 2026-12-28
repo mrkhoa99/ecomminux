@@ -149,7 +149,7 @@ pub(crate) async fn add(
     let mut methods = totals.shipping_methods.iter();
     let method = methods.find(|method| Some(&method.code) == totals.shipping_method.as_ref());
     let to = new.address;
-    let sql = r#"INSERT INTO "order".purchase (number, owner, channel_id, market_id, currency, goods, discount, shipping, tax,
+    let sql = r#"INSERT INTO sales.purchase (number, owner, channel_id, market_id, currency, goods, discount, shipping, tax,
              total, prices_include_tax, shipping_method, shipping_name, email, name, company, street, city, region,
              postcode, country, phone, discounts, taxes)
          VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22,
@@ -179,7 +179,7 @@ pub(crate) async fn add_lines(
     let numbers = |of: fn(&NewLine) -> i64| lines.iter().map(of).collect::<Vec<_>>();
     let texts = |of: fn(&NewLine) -> &str| lines.iter().map(of).collect::<Vec<_>>();
     let options: Vec<_> = lines.iter().map(|line| Json(&line.options)).collect();
-    let sql = r#"INSERT INTO "order".line (purchase_id, place, product_id, variant_id, sku, name, options, quantity, total,
+    let sql = r#"INSERT INTO sales.line (purchase_id, place, product_id, variant_id, sku, name, options, quantity, total,
              discount, tax)
          SELECT $1, one.place - 1, product, variant, sku, name, options, quantity, total, discount, tax
          FROM unnest($2::bigint[], $3::bigint[], $4::text[], $5::text[], $6::jsonb[], $7::bigint[], $8::bigint[],
@@ -203,7 +203,7 @@ pub(crate) async fn set_payment(
     order: i64,
     payment: i64,
 ) -> Result<(), CommandError> {
-    let sql = r#"UPDATE "order".purchase SET payment_id = $2 WHERE id = $1"#;
+    let sql = r#"UPDATE sales.purchase SET payment_id = $2 WHERE id = $1"#;
     sqlx::query(sql)
         .bind(order)
         .bind(payment)
@@ -217,7 +217,7 @@ pub(crate) async fn lock(
     db: &mut PgConnection,
     id: i64,
 ) -> Result<Option<(String, State)>, CommandError> {
-    let sql = r#"SELECT number, state FROM "order".purchase WHERE id = $1 FOR UPDATE"#;
+    let sql = r#"SELECT number, state FROM sales.purchase WHERE id = $1 FOR UPDATE"#;
     Ok(sqlx::query_as(sql).bind(id).fetch_optional(db).await?)
 }
 
@@ -227,7 +227,7 @@ pub(crate) async fn finish(
     id: i64,
     state: State,
 ) -> Result<(), CommandError> {
-    let sql = r#"UPDATE "order".purchase SET state = $2, finished_at = clock_timestamp(),
+    let sql = r#"UPDATE sales.purchase SET state = $2, finished_at = clock_timestamp(),
              cancel_reason = CASE $2 WHEN 'cancelled' THEN 'payment_declined' END
          WHERE id = $1"#;
     sqlx::query(sql)
@@ -244,13 +244,13 @@ pub(crate) async fn payment_of(
     number: &str,
     owner: &str,
 ) -> Result<Option<(i64, Option<i64>)>, CommandError> {
-    let sql = r#"SELECT id, payment_id FROM "order".purchase WHERE number = $1 AND owner = $2"#;
+    let sql = r#"SELECT id, payment_id FROM sales.purchase WHERE number = $1 AND owner = $2"#;
     let row = sqlx::query_as(sql).bind(number).bind(owner);
     Ok(row.fetch_optional(db).await?)
 }
 
 pub(crate) async fn payment_of_order(db: &PgPool, id: i64) -> Result<Option<i64>, CommandError> {
-    let sql = r#"SELECT payment_id FROM "order".purchase WHERE id = $1 AND payment_id IS NOT NULL"#;
+    let sql = r#"SELECT payment_id FROM sales.purchase WHERE id = $1 AND payment_id IS NOT NULL"#;
     Ok(sqlx::query_scalar(sql).bind(id).fetch_optional(db).await?)
 }
 
@@ -259,13 +259,13 @@ pub(crate) async fn orders_of(
     db: &mut PgConnection,
     payments: &[i64],
 ) -> Result<Vec<i64>, CommandError> {
-    let sql = r#"SELECT id FROM "order".purchase WHERE payment_id = ANY ($1) AND state = 'pending' ORDER BY id"#;
+    let sql = r#"SELECT id FROM sales.purchase WHERE payment_id = ANY ($1) AND state = 'pending' ORDER BY id"#;
     Ok(sqlx::query_scalar(sql).bind(payments).fetch_all(db).await?)
 }
 
 /// The state and the payment of any order.
 pub(crate) async fn state_of(db: &PgPool, id: i64) -> Result<(State, Option<i64>), CommandError> {
-    let sql = r#"SELECT state, payment_id FROM "order".purchase WHERE id = $1"#;
+    let sql = r#"SELECT state, payment_id FROM sales.purchase WHERE id = $1"#;
     let row = sqlx::query_as(sql).bind(id).fetch_optional(db).await?;
     row.ok_or(CommandError::NotFound("order"))
 }
@@ -276,20 +276,20 @@ pub(crate) async fn open_of(
     orders: &[i64],
 ) -> Result<Vec<i64>, CommandError> {
     let sql =
-        r#"SELECT id FROM "order".purchase WHERE id = ANY ($1) AND state = 'pending' ORDER BY id"#;
+        r#"SELECT id FROM sales.purchase WHERE id = ANY ($1) AND state = 'pending' ORDER BY id"#;
     Ok(sqlx::query_scalar(sql).bind(orders).fetch_all(db).await?)
 }
 
 /// Some pending orders, above the ID `after`.
 pub(crate) async fn open(db: &PgPool, after: i64) -> Result<Vec<i64>, CommandError> {
-    let sql = r#"SELECT id FROM "order".purchase WHERE state = 'pending' AND id > $1
+    let sql = r#"SELECT id FROM sales.purchase WHERE state = 'pending' AND id > $1
          ORDER BY id LIMIT 500"#;
     Ok(sqlx::query_scalar(sql).bind(after).fetch_all(db).await?)
 }
 
 /// Some payments of pending orders, above the ID `after`.
 pub(crate) async fn pending(db: &PgPool, after: i64) -> Result<Vec<i64>, CommandError> {
-    let sql = r#"SELECT payment_id FROM "order".purchase WHERE state = 'pending' AND payment_id > $1
+    let sql = r#"SELECT payment_id FROM sales.purchase WHERE state = 'pending' AND payment_id > $1
          ORDER BY payment_id LIMIT 500"#;
     Ok(sqlx::query_scalar(sql).bind(after).fetch_all(db).await?)
 }
@@ -372,7 +372,7 @@ fn summary(row: &Row) -> Result<OrderSummary, CommandError> {
 
 /// All columns of a row, and the times in microseconds.
 const SELECT: &str = r#"SELECT p.*, (extract(epoch FROM p.created_at) * 1000000)::bigint AS created,
-    (extract(epoch FROM p.finished_at) * 1000000)::bigint AS finished FROM "order".purchase p"#;
+    (extract(epoch FROM p.finished_at) * 1000000)::bigint AS finished FROM sales.purchase p"#;
 
 pub(crate) async fn by_id(db: &PgPool, id: i64) -> Result<Option<Order>, CommandError> {
     let sql = sqlx::AssertSqlSafe(format!("{SELECT} WHERE p.id = $1"));
@@ -429,7 +429,7 @@ async fn with_lines(db: &PgPool, row: Option<Row>) -> Result<Option<Order>, Comm
     let currency = currency(&row)?;
     let summary = summary(&row)?;
     let sql = r#"SELECT variant_id, product_id, sku, name, options, quantity, total, discount, tax
-         FROM "order".line WHERE purchase_id = $1 ORDER BY place"#;
+         FROM sales.line WHERE purchase_id = $1 ORDER BY place"#;
     let lines = sqlx::query_as(sql).bind(row.id);
     let lines: Vec<LineRow> = lines.fetch_all(db).await?;
     let amount = |minor| Amount::from_minor(minor, currency);

@@ -220,7 +220,7 @@ async fn lines(
 }
 
 impl Command for SaveOrder {
-    const NAME: &'static str = "order.place";
+    const NAME: &'static str = "sales.place";
     const ACCESS: Access = Access::Public;
     type Output = PlacedOrder;
 

@@ -540,10 +540,10 @@ dependencies = [
  "ecomminux-kernel",
  "ecomminux-worker",
  "inventory",
- "order",
  "payment",
  "pricing",
  "promotion",
+ "sales",
  "search",
  "serde",
  "serde_json",
@@ -1648,32 +1648,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "7e036b411754132fd6b74e94b74e9a13c5cf606fa93d1885c35860d3060820b1"
 
 [[package]]
-name = "order"
-version = "0.1.0"
-dependencies = [
- "axum",
- "cart",
- "catalog",
- "checkout",
- "ecomminux-http",
- "ecomminux-kernel",
- "ecomminux-worker",
- "getrandom 0.4.4",
- "inventory",
- "payment",
- "pricing",
- "promotion",
- "serde",
- "serde_json",
- "shipping",
- "sqlx",
- "tax",
- "tokio",
- "tower",
- "tracing",
-]
-
-[[package]]
 name = "parking"
 version = "2.2.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2024,6 +1998,32 @@ name = "ryu"
 version = "1.0.23"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "9774ba4a74de5f7b1c1451ed6cd5285a32eddb5cccb8cc655a4e50009e06477f"
+
+[[package]]
+name = "sales"
+version = "0.1.0"
+dependencies = [
+ "axum",
+ "cart",
+ "catalog",
+ "checkout",
+ "ecomminux-http",
+ "ecomminux-kernel",
+ "ecomminux-worker",
+ "getrandom 0.4.4",
+ "inventory",
+ "payment",
+ "pricing",
+ "promotion",
+ "serde",
+ "serde_json",
+ "shipping",
+ "sqlx",
+ "tax",
+ "tokio",
+ "tower",
+ "tracing",
+]
 
 [[package]]
 name = "schannel"

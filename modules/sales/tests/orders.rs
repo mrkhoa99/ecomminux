@@ -72,14 +72,14 @@ async fn an_order_is_saved_with_everything(db: PgPool) {
         shop.texts(held).await,
         [format!("1 {shirt} 2"), format!("1 {book} 1")]
     );
-    let places = "SELECT place::text FROM \"order\".line ORDER BY 1";
+    let places = "SELECT place::text FROM sales.line ORDER BY 1";
     assert_eq!(shop.texts(places).await, ["0", "1"]);
     let used = "SELECT concat_ws(' ', order_id, coupon_id) FROM promotion.coupon_use";
     assert_eq!(shop.texts(used).await, ["1 1"]);
     let payment = "SELECT concat_ws(' ', purpose, market_id, provider, minor, currency, state) FROM payment.payment";
     assert_eq!(
         shop.texts(payment).await,
-        ["order.order/1 1 test 6800 EUR new"]
+        ["sales.order/1 1 test 6800 EUR new"]
     );
     // The cart and the choices are empty now. Those of others are not.
     let after = shop.read(ANNA).await;
@@ -89,7 +89,7 @@ async fn an_order_is_saved_with_everything(db: PgPool) {
     );
     assert_eq!(shop.read(BEN).await["lines"].as_array().unwrap().len(), 1);
     let log =
-        "SELECT concat_ws(' ', record_id, action) FROM kernel.change WHERE kind = 'order.order'";
+        "SELECT concat_ws(' ', record_id, action) FROM kernel.change WHERE kind = 'sales.order'";
     assert_eq!(shop.texts(log).await, ["1 created"]);
     // Names and addresses are in the order only.
     for table in ["change", "audit", "audit_change", "job", "request"] {

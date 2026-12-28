@@ -13,9 +13,9 @@ use ecomminux_kernel::Module;
 use ecomminux_kernel::access::{AddApp, AddRole, CreateKey, GiveRole};
 use ecomminux_kernel::change::ReaderError;
 use ecomminux_worker::Worker;
-use order::Orders;
 use payment::Payments;
 use payment::api::SetMethods;
+use sales::Sales;
 use serde_json::{Value, json};
 use sqlx::AssertSqlSafe;
 use sqlx::postgres::PgPool;
@@ -33,7 +33,7 @@ pub(crate) async fn shop_with(
     mut more: Vec<Box<dyn Module>>,
     prices_include_tax: bool,
 ) -> Shop {
-    more.push(Box::new(Orders));
+    more.push(Box::new(Sales));
     more.push(Box::new(Payments));
     let shop = base::shop_with(db, more).await;
     if shop.number("SELECT count(*) FROM payment.market").await == 0 {
@@ -69,7 +69,7 @@ pub(crate) fn with(mut body: Value, changes: Value) -> Value {
     body
 }
 
-pub(crate) const ORDERS: &str = "order/channels/1/orders";
+pub(crate) const ORDERS: &str = "sales/channels/1/orders";
 
 pub(crate) async fn place(shop: &Shop, guest: &str, body: Value) -> (u16, Value) {
     shop.send(guest, "POST", ORDERS, body).await
@@ -83,13 +83,13 @@ pub(crate) async fn placed(shop: &Shop, guest: &str, total: &str) -> String {
 }
 
 pub(crate) async fn read_own(shop: &Shop, guest: &str, number: &str) -> (u16, Value) {
-    let address = format!("order/orders/{number}");
+    let address = format!("sales/my-orders/{number}");
     shop.send(guest, "GET", &address, Value::Null).await
 }
 
 /// The key of an app that may see orders.
 pub(crate) async fn viewer(shop: &Shop) -> String {
-    key(shop, &["order.view"]).await
+    key(shop, &["sales.view"]).await
 }
 
 /// The key of an app with these permissions. One for each shop.
@@ -113,8 +113,8 @@ pub(crate) async fn key(shop: &Shop, permissions: &[&str]) -> String {
 pub(crate) async fn saved(shop: &Shop) -> [i64; 6] {
     let mut counts = [0; 6];
     for (count, table) in counts.iter_mut().zip([
-        "\"order\".purchase",
-        "\"order\".line",
+        "sales.purchase",
+        "sales.line",
         "inventory.reservation",
         "promotion.coupon_use",
         "payment.payment",
@@ -154,7 +154,7 @@ pub(crate) async fn place_while(
 
 /// Asks for the payment, as the page of the buyer does.
 pub(crate) async fn pay(shop: &Shop, guest: &str, number: &str) -> (u16, Value) {
-    let address = format!("order/orders/{number}/payment");
+    let address = format!("sales/my-orders/{number}/payment");
     shop.send(guest, "POST", &address, json!({})).await
 }
 
@@ -182,7 +182,7 @@ pub(crate) async fn follow(shop: &Shop) {
 /// A worker does what is waiting, as if all pauses were over.
 pub(crate) async fn work(shop: &Shop) {
     // Not the job that looks at old orders. It would hide mistakes of the others, see `look`.
-    let now = "UPDATE kernel.job SET next_at = CASE kind WHEN 'order.watch' THEN 'infinity' ELSE now() END;
+    let now = "UPDATE kernel.job SET next_at = CASE kind WHEN 'sales.watch' THEN 'infinity' ELSE now() END;
          UPDATE payment.payment SET busy_until = NULL WHERE busy_until IS NOT NULL";
     sqlx::raw_sql(now).execute(&shop.db).await.unwrap();
     let worker = Worker::new(shop.database.clone(), &shop.registry);
@@ -191,7 +191,7 @@ pub(crate) async fn work(shop: &Shop) {
 
 /// An hour later, with only the job that looks at old orders.
 pub(crate) async fn look(shop: &Shop) {
-    let later = "UPDATE kernel.job SET next_at = CASE kind WHEN 'order.watch' THEN now() ELSE 'infinity' END;
+    let later = "UPDATE kernel.job SET next_at = CASE kind WHEN 'sales.watch' THEN now() ELSE 'infinity' END;
          UPDATE payment.payment SET busy_until = NULL WHERE busy_until IS NOT NULL";
     sqlx::raw_sql(later).execute(&shop.db).await.unwrap();
     let worker = Worker::new(shop.database.clone(), &shop.registry);
@@ -204,7 +204,7 @@ pub(crate) async fn state(shop: &Shop, id: i64) -> String {
         "SELECT concat_ws(' ', state, cancel_reason,
              (SELECT coalesce(sum(quantity), 0) FROM inventory.reservation WHERE order_id = p.id),
              (SELECT count(*) FROM promotion.coupon_use WHERE order_id = p.id))
-         FROM \"order\".purchase p WHERE id = {id}"
+         FROM sales.purchase p WHERE id = {id}"
     );
     shop.texts(&sql).await.remove(0)
 }
@@ -212,6 +212,6 @@ pub(crate) async fn state(shop: &Shop, id: i64) -> String {
 /// The change log of orders, such as `1 confirmed`.
 pub(crate) async fn log(shop: &Shop) -> Vec<String> {
     let sql = "SELECT concat_ws(' ', record_id, action) FROM kernel.change
-         WHERE kind = 'order.order' ORDER BY id";
+         WHERE kind = 'sales.order' ORDER BY id";
     shop.texts(sql).await
 }

@@ -4,7 +4,7 @@ The general rules are in the [HTTP API rules](../../008-http-api-rules/spec.md).
 
 ## Order the cart
 
-`POST /v1/order/channels/1/orders`, for everybody. Guests need the header `Visitor`, and every request needs a retry key.
+`POST /v1/sales/channels/1/orders`, for everybody. Guests need the header `Visitor`, and every request needs a retry key.
 
 ```json
 {
@@ -40,11 +40,11 @@ The country and the postcode are those chosen in the checkout. `payment` is not 
 
 ## Read an order as the buyer
 
-`GET /v1/order/orders/K7M-2QX-94T`. Small letters and missing hyphens are fine. 404 if it belongs to somebody else.
+`GET /v1/sales/my-orders/K7M-2QX-94T`. Small letters and missing hyphens are fine. 404 if it belongs to somebody else.
 
 ## Read orders as staff
 
-`GET /v1/order/purchases/12` and `GET /v1/order/purchases`, with `order.view`. The list has `limit` and `after`, the newest first.
+`GET /v1/sales/orders/12` and `GET /v1/sales/orders`, with `sales.view`. The list has `limit` and `after`, the newest first.
 
 ```json
 {

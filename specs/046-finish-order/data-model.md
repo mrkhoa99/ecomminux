@@ -1,6 +1,6 @@
 # Data Model: Finish an order
 
-## `"order".purchase`
+## `sales.purchase`
 
 | Column | Change |
 |---|---|
@@ -19,8 +19,8 @@ pending -> confirmed
 
 | Kind | ID | Action |
 |---|---|---|
-| `order.order` | the order | `confirmed`, `cancelled` |
+| `sales.order` | the order | `confirmed`, `cancelled` |
 
 ## Follower and job
 
-`order.payments` follows `payment.payment`. It adds `order.finish` with the ID of the order.
+`sales.payments` follows `payment.payment`. It adds `sales.finish` with the ID of the order.

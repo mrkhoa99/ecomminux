@@ -4,7 +4,7 @@ The general rules are in the [HTTP API rules](../../008-http-api-rules/spec.md).
 
 ## Ask for the payment
 
-`POST /v1/order/orders/K7M-2QX-94T/payment`, for the buyer of the order. The body is `{}`. It takes as long as the provider needs, up to 20 seconds.
+`POST /v1/sales/my-orders/K7M-2QX-94T/payment`, for the buyer of the order. The body is `{}`. It takes as long as the provider needs, up to 20 seconds.
 
 ```json
 {"id": "12", "number": "K7M-2QX-94T", "state": "confirmed", "reason": null, "url": null}

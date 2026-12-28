@@ -5,7 +5,7 @@
 ```rust
 // In the command that creates the order:
 let id = payment::api::start(tx, &NewPayment {
-    purpose: format!("order.order/{order}"),
+    purpose: format!("sales.order/{order}"),
     market,
     provider: "test".to_owned(),
     token: Token::new("approve"),

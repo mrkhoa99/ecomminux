@@ -7,10 +7,10 @@ result, the order is confirmed or cancelled. This needs a program with the role 
 
 ## See stuck orders
 
-With a key that has `order.view`, the oldest first:
+With a key that has `sales.view`, the oldest first:
 
 ```bash
-curl -H "Authorization: Bearer $KEY" http://127.0.0.1:4000/v1/order/stuck
+curl -H "Authorization: Bearer $KEY" http://127.0.0.1:4000/v1/sales/stuck-orders
 ```
 
 `payment_now` shows what is known about the payment:
@@ -25,16 +25,16 @@ More about payments is in [Take payments](take-payments.md#if-a-payment-stays-op
 
 ## Try again at once
 
-After a repair, nobody has to wait for an hour. The key needs `order.edit`:
+After a repair, nobody has to wait for an hour. The key needs `sales.edit`:
 
 ```bash
-curl -X POST http://127.0.0.1:4000/v1/order/purchases/12/recover \
+curl -X POST http://127.0.0.1:4000/v1/sales/orders/12/recover \
   -H "Authorization: Bearer $KEY" -H "Idempotency-Key: recover-12-1" -H "Content-Type: application/json" -d '{}'
 ```
 
 The answer has the state of the order now. `pending` means that there is still no result. Use a new key for each try.
 
-To try all of them again: `ecomminux jobs retry --kind order.watch` starts those that were given up after 40 days.
+To try all of them again: `ecomminux jobs retry --kind sales.watch` starts those that were given up after 40 days.
 
 ## Good to know
 

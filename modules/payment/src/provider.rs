@@ -48,7 +48,7 @@ pub struct Ask {
     pub key: String,
     pub amount: Amount,
     pub token: Token,
-    /// What it is for, such as `order.order/12`. `None` for a trial.
+    /// What it is for, such as `sales.order/12`. `None` for a trial.
     pub purpose: Option<String>,
 }
 

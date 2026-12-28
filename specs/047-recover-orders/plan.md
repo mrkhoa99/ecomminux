@@ -21,7 +21,7 @@ action. Both use the command that finishes orders.
 
 **Target Platform**: Linux server. macOS for development
 
-**Project Type**: a part of the module `order`
+**Project Type**: a part of the module `sales`
 
 **Performance Goals**: none. Few orders are stuck
 
@@ -48,9 +48,9 @@ Checked again after the design: no violations.
 
 ```text
 specs/047-recover-orders/
-modules/order/src/recover.rs          # the follower, the job, the list and the action of staff
-modules/order/src/{store,lib,api}.rs
-modules/order/tests/recover.rs
+modules/sales/src/recover.rs          # the follower, the job, the list and the action of staff
+modules/sales/src/{store,lib,api}.rs
+modules/sales/tests/recover.rs
 shop/tests/crash.rs                   # kills the real program
 docs/guides/recover-orders.md, docs/guides/place-an-order.md
 ```

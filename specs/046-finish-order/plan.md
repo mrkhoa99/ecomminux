@@ -15,13 +15,13 @@ change log adds a job for each payment with a result, and the job calls the same
 
 **Primary Dependencies**: no new ones
 
-**Storage**: PostgreSQL, two columns more in `"order".purchase`
+**Storage**: PostgreSQL, two columns more in `sales.purchase`
 
 **Testing**: `cargo test` with a real PostgreSQL, over HTTP and with a worker
 
 **Target Platform**: Linux server. macOS for development
 
-**Project Type**: a part of the module `order`
+**Project Type**: a part of the module `sales`
 
 **Performance Goals**: 50 ms for an order with 20 lines, without the provider
 
@@ -48,10 +48,10 @@ Checked again after the design: no violations.
 
 ```text
 specs/046-finish-order/
-modules/order/migrations/0002_finish.sql
-modules/order/src/finish.rs           # the command, the request of the buyer, the follower and the job
-modules/order/src/{place,store,lib,api}.rs
-modules/order/tests/                  # finish, finish_random, speed
+modules/sales/migrations/0002_finish.sql
+modules/sales/src/finish.rs           # the command, the request of the buyer, the follower and the job
+modules/sales/src/{place,store,lib,api}.rs
+modules/sales/tests/                  # finish, finish_random, speed
 docs/guides/place-an-order.md, docs/guides/add-an-endpoint.md
 ```
 

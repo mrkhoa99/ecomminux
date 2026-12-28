@@ -152,7 +152,7 @@ async fn wrong_trials(db: PgPool) {
 async fn a_payment_belongs_to_the_change_that_needs_it(db: PgPool) {
     let shop = shop(&db).await;
     let buy = Buy {
-        new: new("order.order/1", "ok"),
+        new: new("sales.order/1", "ok"),
         fail: true,
     };
     shop.database.execute(&TEST, &buy).await.unwrap_err();
@@ -160,7 +160,7 @@ async fn a_payment_belongs_to_the_change_that_needs_it(db: PgPool) {
         let sql = format!("SELECT count(*) FROM {table}");
         assert_eq!(shop.number(&sql).await, 0);
     }
-    let id = shop.buy(new("order.order/1", "ok")).await.unwrap();
+    let id = shop.buy(new("sales.order/1", "ok")).await.unwrap();
     // Nobody was asked yet, and the worker leaves it alone for a minute.
     assert_eq!(shop.worker.run_waiting_jobs().await, 0);
     let sql = "SELECT round(extract(epoch FROM next_at - added_at))::bigint FROM kernel.job";
@@ -168,7 +168,7 @@ async fn a_payment_belongs_to_the_change_that_needs_it(db: PgPool) {
     assert_eq!(shop.bank.requests(), "");
     let saved = payment(&shop.database, id).await.unwrap();
     assert_eq!(word(&saved), "new");
-    assert_eq!(saved.purpose.as_deref(), Some("order.order/1"));
+    assert_eq!(saved.purpose.as_deref(), Some("sales.order/1"));
     assert_eq!(
         (saved.market, saved.test, saved.amount),
         (1, false, euro(1200))
@@ -212,14 +212,14 @@ async fn nobody_pays_twice_for_the_same(db: PgPool) {
         let error = shop.buy(new(purpose, "ok")).await.unwrap_err();
         assert!(matches!(error, CommandError::Conflict(_)), "{error:?}");
     };
-    let id = shop.buy(new("order.order/1", "no")).await.unwrap();
-    conflict("order.order/1").await;
+    let id = shop.buy(new("sales.order/1", "no")).await.unwrap();
+    conflict("sales.order/1").await;
     assert_eq!(shop.state(id).await, "declined not_enough_money");
     // The buyer takes another card.
-    let id = shop.buy(new("order.order/1", "wait")).await.unwrap();
-    conflict("order.order/1").await;
+    let id = shop.buy(new("sales.order/1", "wait")).await.unwrap();
+    conflict("sales.order/1").await;
     assert_eq!(shop.state(id).await, "waiting");
-    conflict("order.order/1").await;
+    conflict("sales.order/1").await;
     shop.bank.change(|ask, answer| {
         if ask.token.reveal() == "wait" {
             *answer = support::first_answer(&{
@@ -230,8 +230,8 @@ async fn nobody_pays_twice_for_the_same(db: PgPool) {
         }
     });
     assert_eq!(shop.state(id).await, "approved");
-    conflict("order.order/1").await;
-    shop.buy(new("order.order/2", "ok")).await.unwrap();
+    conflict("sales.order/1").await;
+    shop.buy(new("sales.order/2", "ok")).await.unwrap();
     // Trials have no purpose, so there can be many.
     for _ in 0..2 {
         assert_eq!(shop.try_it(&trial("approve")).await.0, 200);
@@ -241,7 +241,7 @@ async fn nobody_pays_twice_for_the_same(db: PgPool) {
 #[sqlx::test]
 async fn what_an_order_cannot_do(db: PgPool) {
     let shop = shop(&db).await;
-    let base = || new("order.order/1", "ok");
+    let base = || new("sales.order/1", "ok");
     let cases: [(NewPayment, &str); 6] = [
         (
             NewPayment {
@@ -317,7 +317,7 @@ async fn a_token_goes_after_the_result(db: PgPool) {
     let shop = shop(&db).await;
     let token = "SELECT token FROM payment.payment ORDER BY id DESC LIMIT 1";
     for (place, last) in ["ok", "no", "wait"].into_iter().enumerate() {
-        let new = new(&format!("order.order/{place}"), last);
+        let new = new(&format!("sales.order/{place}"), last);
         assert_eq!(format!("{:?}", new.token), "Token(hidden)");
         assert!(!format!("{new:?}").contains(&format!("\"{last}\"")));
         let id = shop.buy(new).await.unwrap();
@@ -339,7 +339,7 @@ async fn a_token_goes_after_the_result(db: PgPool) {
 async fn staff_read_the_newest_first(db: PgPool) {
     let shop = shop(&db).await;
     for n in 1..=5 {
-        shop.buy(new(&format!("order.order/{n}"), "ok"))
+        shop.buy(new(&format!("sales.order/{n}"), "ok"))
             .await
             .unwrap();
     }

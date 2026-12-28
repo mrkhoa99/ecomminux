@@ -72,7 +72,7 @@ pub(crate) async fn ask(
 }
 
 impl Command for FinishOrder {
-    const NAME: &'static str = "order.finish";
+    const NAME: &'static str = "sales.finish";
     const ACCESS: Access = Access::Public;
     type Output = PaidOrder;
 
@@ -112,7 +112,7 @@ impl Command for FinishOrder {
 pub(crate) struct FollowPayments;
 
 impl Follow for FollowPayments {
-    const NAME: &'static str = "order.payments";
+    const NAME: &'static str = "sales.payments";
     const KINDS: &'static [&'static str] = &[PAYMENT];
     type Update = AddJobs;
 
@@ -150,7 +150,7 @@ pub(crate) struct AddJobs {
 }
 
 impl Command for AddJobs {
-    const NAME: &'static str = "order.add_jobs";
+    const NAME: &'static str = "sales.add_jobs";
     const ACCESS: Access = Access::Public;
     type Output = ();
 
@@ -169,7 +169,7 @@ pub(crate) struct FinishJob {
 }
 
 impl Job for FinishJob {
-    const NAME: &'static str = "order.finish";
+    const NAME: &'static str = "sales.finish";
 
     async fn run(&self, work: &Work) -> Result<(), CommandError> {
         let database = work.database();

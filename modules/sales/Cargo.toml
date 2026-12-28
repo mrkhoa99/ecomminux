@@ -1,5 +1,5 @@
 [package]
-name = "order"
+name = "sales"
 description = "What buyers have ordered"
 version.workspace = true
 edition.workspace = true

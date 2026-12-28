@@ -24,7 +24,7 @@ const STUCK_AFTER: Duration = Duration::from_secs(60 * 60);
 pub(crate) struct FollowOrders;
 
 impl Follow for FollowOrders {
-    const NAME: &'static str = "order.open";
+    const NAME: &'static str = "sales.open";
     const KINDS: &'static [&'static str] = &[ORDER];
     type Update = Watch;
 
@@ -57,7 +57,7 @@ pub(crate) struct Watch {
 }
 
 impl Command for Watch {
-    const NAME: &'static str = "order.watch";
+    const NAME: &'static str = "sales.watch";
     const ACCESS: Access = Access::Public;
     type Output = ();
 
@@ -77,7 +77,7 @@ pub(crate) struct WatchJob {
 }
 
 impl Job for WatchJob {
-    const NAME: &'static str = "order.watch";
+    const NAME: &'static str = "sales.watch";
 
     /// About 40 days, because the pauses grow to an hour.
     const ATTEMPTS: u32 = 1000;
@@ -125,7 +125,7 @@ impl Prepare for RecoverOrder {
 }
 
 impl Command for RecoverNow {
-    const NAME: &'static str = "order.recover";
+    const NAME: &'static str = "sales.recover";
     const ACCESS: Access = Access::Needs(&EDIT);
     type Output = PaidOrder;
 

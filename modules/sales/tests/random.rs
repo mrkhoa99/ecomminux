@@ -154,7 +154,7 @@ async fn every_order_adds_up_and_costs_what_was_shown(db: PgPool) {
     println!("{} orders, refused: {refused:?}", orders.len());
 
     // Each order costs what its buyer has seen, and there are no others.
-    let sql = "SELECT concat_ws(' ', id, (total / 100.0)::numeric(20, 2)) FROM \"order\".purchase ORDER BY id::text COLLATE \"C\"";
+    let sql = "SELECT concat_ws(' ', id, (total / 100.0)::numeric(20, 2)) FROM sales.purchase ORDER BY id::text COLLATE \"C\"";
     let expected: Vec<_> = orders
         .iter()
         .map(|(id, total)| format!("{id} {total}"))
@@ -170,21 +170,21 @@ async fn every_order_adds_up_and_costs_what_was_shown(db: PgPool) {
     for (what, sql) in [
         (
             "its lines do not add up",
-            "SELECT count(*) FROM \"order\".purchase p JOIN (
+            "SELECT count(*) FROM sales.purchase p JOIN (
                  SELECT purchase_id, sum(total) AS total, sum(discount) AS discount, sum(tax) AS tax
-                 FROM \"order\".line GROUP BY 1) l ON l.purchase_id = p.id
+                 FROM sales.line GROUP BY 1) l ON l.purchase_id = p.id
              WHERE l.total <> p.goods OR l.discount <> p.discount OR l.tax > p.tax
                  OR p.total <> l.total - l.discount + coalesce(p.shipping, 0)",
         ),
         (
             "no lines",
-            "SELECT count(*) FROM \"order\".purchase p
-             WHERE NOT EXISTS (SELECT FROM \"order\".line WHERE purchase_id = p.id)",
+            "SELECT count(*) FROM sales.purchase p
+             WHERE NOT EXISTS (SELECT FROM sales.line WHERE purchase_id = p.id)",
         ),
         (
             "other goods are reserved",
             "SELECT count(*) FROM (
-                 SELECT purchase_id, variant_id, quantity FROM \"order\".line WHERE sku <> 'CARD') l
+                 SELECT purchase_id, variant_id, quantity FROM sales.line WHERE sku <> 'CARD') l
              FULL JOIN inventory.reservation r ON r.order_id = l.purchase_id AND r.variant_id = l.variant_id
              WHERE l.quantity IS DISTINCT FROM r.quantity",
         ),
@@ -196,13 +196,13 @@ async fn every_order_adds_up_and_costs_what_was_shown(db: PgPool) {
         ),
         (
             "another payment",
-            "SELECT count(*) FROM \"order\".purchase p FULL JOIN payment.payment y ON y.id = p.payment_id
-             WHERE y.purpose IS DISTINCT FROM 'order.order/' || p.id OR y.minor IS DISTINCT FROM p.total",
+            "SELECT count(*) FROM sales.purchase p FULL JOIN payment.payment y ON y.id = p.payment_id
+             WHERE y.purpose IS DISTINCT FROM 'sales.order/' || p.id OR y.minor IS DISTINCT FROM p.total",
         ),
         (
             "other codes are used",
             "SELECT count(*) FROM (
-                 SELECT p.id, d ->> 'code' AS code FROM \"order\".purchase p, jsonb_array_elements(p.discounts) d) d
+                 SELECT p.id, d ->> 'code' AS code FROM sales.purchase p, jsonb_array_elements(p.discounts) d) d
              FULL JOIN (SELECT u.order_id, c.code FROM promotion.coupon_use u JOIN promotion.coupon c ON c.id = u.coupon_id) u
                  ON u.order_id = d.id AND u.code = d.code
              WHERE u.code IS NULL OR d.code IS NULL",

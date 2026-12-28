@@ -14,7 +14,7 @@ order, and does nothing if the order is not pending any more.
 **Rationale**: a follower tries the same changes again until they succeed. If it finished the orders itself, one broken order would stop all others for
 ever. A job fails alone. The follower and the job are saved with the place in the change log, so no result is missed.
 
-**Refused**: a call from `payment` to `order`, because modules announce changes through the log.
+**Refused**: a call from `payment` to `sales`, because modules announce changes through the log.
 
 ## 3. The result comes from outside of the transaction
 
