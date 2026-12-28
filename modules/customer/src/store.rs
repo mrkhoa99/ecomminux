@@ -1,9 +1,10 @@
 //! The only place with SQL.
 
-use ecomminux_kernel::command::CommandError;
+use ecomminux_kernel::command::{CommandError, Version};
+use sqlx::QueryBuilder;
 use sqlx::postgres::{PgConnection, PgExecutor};
 
-use crate::queries::Me;
+use crate::queries::{ListedCustomer, ListedGroup, Me};
 
 /// How many old resets go when a new one comes.
 const MOST_DELETED: i64 = 10;
@@ -149,4 +150,119 @@ pub(crate) async fn delete_resets(db: &mut PgConnection, account: i64) -> Result
     let sql = "DELETE FROM customer.reset WHERE account_id = $1";
     sqlx::query(sql).bind(account).execute(db).await?;
     Ok(())
+}
+
+/// Gives nothing if the code is taken.
+pub(crate) async fn add_group(
+    db: &mut PgConnection,
+    code: &str,
+    name: &str,
+) -> Result<Option<i64>, CommandError> {
+    let sql = "INSERT INTO customer.customer_group (code, name) VALUES ($1, $2)
+         ON CONFLICT ON CONSTRAINT customer_group_code DO NOTHING RETURNING id";
+    let row = sqlx::query_scalar(sql).bind(code).bind(name);
+    Ok(row.fetch_optional(db).await?)
+}
+
+/// Gives the version and the name. Until the end of the command, nobody can change it or put a customer in it.
+pub(crate) async fn lock_group(
+    db: &mut PgConnection,
+    id: i64,
+) -> Result<(Version, String), CommandError> {
+    let sql = "SELECT version, name FROM customer.customer_group WHERE id = $1 FOR UPDATE";
+    let found = sqlx::query_as(sql).bind(id).fetch_optional(db).await?;
+    found.ok_or(CommandError::NotFound("customer group"))
+}
+
+/// Does it exist? If so, nobody can delete it until the end of the command.
+pub(crate) async fn keep_group(db: &mut PgConnection, id: i64) -> Result<bool, CommandError> {
+    let sql = "SELECT id FROM customer.customer_group WHERE id = $1 FOR KEY SHARE";
+    let found: Option<i64> = sqlx::query_scalar(sql).bind(id).fetch_optional(db).await?;
+    Ok(found.is_some())
+}
+
+pub(crate) async fn save_group(
+    db: &mut PgConnection,
+    id: i64,
+    version: Version,
+    name: &str,
+) -> Result<(), CommandError> {
+    let sql = "UPDATE customer.customer_group SET version = $2, name = $3 WHERE id = $1";
+    let save = sqlx::query(sql).bind(id).bind(version).bind(name);
+    save.execute(db).await?;
+    Ok(())
+}
+
+pub(crate) async fn has_customers(db: &mut PgConnection, group: i64) -> Result<bool, CommandError> {
+    let sql = "SELECT EXISTS (SELECT FROM customer.account WHERE group_id = $1)";
+    Ok(sqlx::query_scalar(sql).bind(group).fetch_one(db).await?)
+}
+
+pub(crate) async fn delete_group(db: &mut PgConnection, id: i64) -> Result<(), CommandError> {
+    let sql = "DELETE FROM customer.customer_group WHERE id = $1";
+    sqlx::query(sql).bind(id).execute(db).await?;
+    Ok(())
+}
+
+/// Gives the group of each customer that exists. Always in the same order, so that two commands do not block each other.
+pub(crate) async fn lock_customers(
+    db: &mut PgConnection,
+    ids: &[i64],
+) -> Result<Vec<(i64, i64)>, CommandError> {
+    let sql = "SELECT id, group_id FROM customer.account WHERE id = ANY($1)
+         ORDER BY id FOR NO KEY UPDATE";
+    Ok(sqlx::query_as(sql).bind(ids).fetch_all(db).await?)
+}
+
+pub(crate) async fn set_group(
+    db: &mut PgConnection,
+    group: i64,
+    customers: &[i64],
+) -> Result<(), CommandError> {
+    let sql = "UPDATE customer.account SET group_id = $1 WHERE id = ANY($2)";
+    let save = sqlx::query(sql).bind(group).bind(customers);
+    save.execute(db).await?;
+    Ok(())
+}
+
+pub(crate) async fn group_of(
+    db: impl PgExecutor<'_>,
+    customer: i64,
+) -> Result<Option<i64>, CommandError> {
+    let sql = "SELECT group_id FROM customer.account WHERE id = $1";
+    let row = sqlx::query_scalar(sql).bind(customer);
+    Ok(row.fetch_optional(db).await?)
+}
+
+pub(crate) async fn groups(
+    db: impl PgExecutor<'_>,
+    after: Option<i64>,
+    limit: i64,
+) -> Result<Vec<ListedGroup>, CommandError> {
+    let sql = "SELECT id, version, code, name FROM customer.customer_group
+         WHERE id > coalesce($1::bigint, 0) ORDER BY id LIMIT $2";
+    let list = sqlx::query_as(sql).bind(after).bind(limit);
+    Ok(list.fetch_all(db).await?)
+}
+
+pub(crate) async fn customers(
+    db: impl PgExecutor<'_>,
+    (email, group): (Option<&str>, Option<i64>),
+    after: Option<i64>,
+    limit: i64,
+) -> Result<Vec<ListedCustomer>, CommandError> {
+    // Separate conditions, so that PostgreSQL makes a new plan for each search and uses the index that fits.
+    let mut query = QueryBuilder::new(
+        "SELECT id, email, name, group_id, (extract(epoch FROM created_at) * 1000000)::bigint AS created
+         FROM customer.account WHERE id > ",
+    );
+    query.push_bind(after.unwrap_or(0));
+    if let Some(email) = email {
+        query.push(" AND email = ").push_bind(email);
+    }
+    if let Some(group) = group {
+        query.push(" AND group_id = ").push_bind(group);
+    }
+    query.push(" ORDER BY id LIMIT ").push_bind(limit);
+    Ok(query.build_query_as().fetch_all(db).await?)
 }

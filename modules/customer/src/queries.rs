@@ -1,5 +1,7 @@
-use ecomminux_kernel::api::Read;
-use ecomminux_kernel::command::CommandError;
+use std::time::{Duration, SystemTime};
+
+use ecomminux_kernel::api::{Page, PageRequest, Read, Time};
+use ecomminux_kernel::command::{CommandError, Version};
 use serde::{Deserialize, Serialize};
 
 use crate::store;
@@ -19,4 +21,68 @@ pub(crate) async fn me(read: Read<NoInput>) -> Result<Me, CommandError> {
     let customer = customer.ok_or(CommandError::UnknownCaller)?;
     let me = store::me(read.database.read(), customer).await?;
     me.ok_or(CommandError::NotFound("customer"))
+}
+
+#[derive(Serialize, sqlx::FromRow)]
+pub(crate) struct ListedGroup {
+    id: i64,
+    version: Version,
+    code: String,
+    name: String,
+}
+
+pub(crate) async fn list_groups(
+    read: Read<NoInput>,
+    page: PageRequest,
+) -> Result<Page<ListedGroup>, CommandError> {
+    let (after, limit) = (page.after()?, page.one_more());
+    let found = store::groups(read.database.read(), after, limit).await?;
+    Ok(Page::new(found, &page, |group| group.id))
+}
+
+#[derive(Deserialize)]
+pub(crate) struct Search {
+    /// The whole address.
+    email: Option<String>,
+    group: Option<i64>,
+}
+
+#[derive(sqlx::FromRow)]
+pub(crate) struct ListedCustomer {
+    id: i64,
+    email: String,
+    name: String,
+    group_id: i64,
+    /// Microseconds since 1970.
+    created: i64,
+}
+
+#[derive(Serialize)]
+pub(crate) struct ShownCustomer {
+    id: i64,
+    email: String,
+    name: String,
+    group: i64,
+    created_at: Time,
+}
+
+pub(crate) async fn list_customers(
+    read: Read<Search>,
+    page: PageRequest,
+) -> Result<Page<ShownCustomer>, CommandError> {
+    // As it is saved.
+    let email = read.input.email.map(|email| email.trim().to_lowercase());
+    let search = (email.as_deref(), read.input.group);
+    let (after, limit) = (page.after()?, page.one_more());
+    let found = store::customers(read.database.read(), search, after, limit).await?;
+    let shown = found.into_iter().map(|one| ShownCustomer {
+        id: one.id,
+        email: one.email,
+        name: one.name,
+        group: one.group_id,
+        created_at: Time(
+            SystemTime::UNIX_EPOCH + Duration::from_micros(one.created.unsigned_abs()),
+        ),
+    });
+    Ok(Page::new(shown.collect(), &page, |customer| customer.id))
 }

@@ -74,7 +74,7 @@ The folders are described in [Project structure](../docs/guides/project-structur
 | Code | Spec | Done when | Needs | Status |
 |---|---|---|---|---|
 | U1 | [Customer accounts](056-customer-accounts/spec.md) | A shopper can register, sign in and reset a password | F9 | done |
-| U2 | Customer groups | Staff can put customers in groups, such as wholesale | U1 | planned |
+| U2 | [Customer groups](059-customer-groups/spec.md) | Staff can put customers in groups, such as wholesale | U1 | done |
 | U3 | Customer addresses | A customer can save and choose addresses | U1 | planned |
 | P1 | [Base prices](031-base-prices/spec.md) | A variant has a price in each market | F2, C4 | done |
 | P2 | [Price lists](032-price-lists/spec.md) | A quantity or date can have its own price | P1 | done |
