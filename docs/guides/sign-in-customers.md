@@ -43,7 +43,7 @@ curl -X PUT http://127.0.0.1:4000/v1/customer/password -H "Content-Type: applica
   -d '{"code": "...", "password": "another password"}'
 ```
 
-The second answer is a new session. All others of this customer have ended. **Until a module sends messages, nobody gets a code**, see below.
+The second answer is a new session. All others of this customer have ended. **Until you have [set up emails](send-emails.md), nobody gets a code.**
 
 All requests and errors are in the [contract](../../specs/056-customer-accounts/contracts/http.md).
 
@@ -57,8 +57,8 @@ All requests and errors are in the [contract](../../specs/056-customer-accounts/
 
 ## Send the messages
 
-The shop does not know how to send an email. Without a module for it, the log says so, and the job is in `ecomminux jobs list`. Bring your own module with a
-[replacement](replace-a-service.md) for `customer.messenger`:
+The module `email` does it, see [Send emails](send-emails.md). Without it, the log says so, and the job is in `ecomminux jobs list`. For another way, such as an
+SMS, leave it out, and bring your own module with a [replacement](replace-a-service.md) for `customer.messenger`:
 
 ```rust
 impl Messenger for Emails {

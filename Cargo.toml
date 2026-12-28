@@ -21,6 +21,7 @@ catalog = { path = "modules/catalog" }
 checkout = { path = "modules/checkout" }
 customer = { path = "modules/customer" }
 download = { path = "modules/download" }
+email = { path = "modules/email" }
 fulfilment = { path = "modules/fulfilment" }
 invoicing = { path = "modules/invoicing" }
 inventory = { path = "modules/inventory" }
@@ -46,6 +47,8 @@ image = { version = "0.25.10", default-features = false, features = ["gif", "jpe
 imagesize = { version = "0.15.0", default-features = false, features = ["jpeg", "png", "gif", "webp", "heif"] }
 kamadak-exif = "0.6.2"
 humantime = "2"
+# Without `pool`, because each server is a setting. `webpki-roots` has the certificates, because a small container has none.
+lettre = { version = "0.11.27", default-features = false, features = ["builder", "ring", "smtp-transport", "tokio1-rustls", "webpki-roots"] }
 # The same version as in `image`.
 moxcms = "0.8"
 # Without the feature "aws", which would bring a second library for encryption. `ring` is already used.

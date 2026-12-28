@@ -1,0 +1,283 @@
+//! What staff can choose, for the shop, a market or a channel.
+
+use ecomminux_kernel::command::{CommandError, Database};
+use lettre::Address;
+use setting::api::{Declared, PlaceOf, Secret, SecretText, Setting};
+
+use crate::send::Failure;
+
+const PLACES: &[&str] = &["catalog.channel", "catalog.market"];
+
+/// Where the code goes in the link, and the link in the text.
+const CODE: &str = "{code}";
+const LINK: &str = "{link}";
+
+const SERVER: Setting<String> = Setting::text(
+    "email.server",
+    "The name of the mail server, such as smtp.example.com",
+    "",
+    is_server,
+    "Enter the name of a server, without a port",
+)
+.also_for(PLACES);
+
+const PORT: Setting<i64> = Setting::number(
+    "email.port",
+    "The port of the mail server. Usually 587 for starttls, and 465 for tls",
+    587,
+    (1, 65_535),
+)
+.also_for(PLACES);
+
+const ENCRYPTION: Setting<String> = Setting::word(
+    "email.encryption",
+    "How the connection is encrypted. Use none only for a server in your own network",
+    "starttls",
+    &["starttls", "tls", "none"],
+)
+.also_for(PLACES);
+
+const USER: Setting<String> = Setting::text(
+    "email.user",
+    "The user name at the mail server. Empty if it needs none",
+    "",
+    is_line,
+    "Enter at most 200 characters in one line",
+)
+.also_for(PLACES);
+
+const PASSWORD: Secret = Secret::new(
+    "email.password",
+    "The password at the mail server",
+    "ECOMMINUX_EMAIL_PASSWORD",
+)
+.also_for(PLACES);
+
+const SENDER: Setting<String> = Setting::text(
+    "email.sender",
+    "The address that sends the emails. Answers go there too",
+    "",
+    is_address,
+    "Enter an email address",
+)
+.also_for(PLACES);
+
+const SENDER_NAME: Setting<String> = Setting::text(
+    "email.sender_name",
+    "The name that customers see as the sender, such as the name of the shop",
+    "",
+    is_line,
+    "Enter at most 200 characters in one line",
+)
+.also_for(PLACES);
+
+const RESET_LINK: Setting<String> = Setting::text(
+    "email.reset_link",
+    "The page of your website for a new password. Whoever changes it can take over accounts of customers",
+    "",
+    is_link,
+    "Enter an address with https and one {code}, such as https://example.com/password#{code}",
+)
+.also_for(PLACES);
+
+const RESET_SUBJECT: Setting<String> = Setting::text(
+    "email.reset_subject",
+    "The subject of the email for a new password",
+    "Choose a new password",
+    is_subject,
+    "Enter 1 to 200 characters in one line",
+)
+.also_for(PLACES);
+
+const RESET_TEXT: Setting<String> = Setting::text(
+    "email.reset_text",
+    "The text of the email for a new password. {link} is the place for the link",
+    "Somebody has asked for a new password for your account.\n\n\
+     To choose one, open this link within an hour:\n{link}\n\n\
+     If it was not you, ignore this email. Your password stays the same.\n",
+    is_text,
+    "Enter a text with {link} in it",
+)
+.also_for(PLACES);
+
+pub(crate) fn all() -> Vec<Declared> {
+    vec![
+        SERVER.declared(),
+        PORT.declared(),
+        ENCRYPTION.declared(),
+        USER.declared(),
+        PASSWORD.declared(),
+        SENDER.declared(),
+        SENDER_NAME.declared(),
+        RESET_LINK.declared(),
+        RESET_SUBJECT.declared(),
+        RESET_TEXT.declared(),
+    ]
+}
+
+/// How to reach the mail server.
+pub(crate) struct Server {
+    pub(crate) name: String,
+    pub(crate) port: u16,
+    pub(crate) encryption: String,
+    pub(crate) user: String,
+    pub(crate) password: Option<SecretText>,
+}
+
+pub(crate) struct Sender {
+    pub(crate) address: Address,
+    pub(crate) name: String,
+}
+
+/// A text setting that has no useful default.
+async fn needed(
+    setting: &Setting<String>,
+    database: &Database,
+    places: &[PlaceOf],
+) -> Result<String, Failure> {
+    let value = setting.get(database, places).await?;
+    if value.is_empty() {
+        return Err(Failure::NotSet(setting.declared().name()));
+    }
+    Ok(value)
+}
+
+pub(crate) async fn server(database: &Database, places: &[PlaceOf]) -> Result<Server, Failure> {
+    let user = USER.get(database, places).await?;
+    let password = PASSWORD.get(database, places).await?;
+    if !user.is_empty() && password.is_none() {
+        return Err(Failure::NotSet(PASSWORD.declared().name()));
+    }
+    let port = PORT.get(database, places).await?;
+    Ok(Server {
+        name: needed(&SERVER, database, places).await?,
+        port: u16::try_from(port).map_err(|_| CommandError::internal("the port is too large"))?,
+        encryption: ENCRYPTION.get(database, places).await?,
+        user,
+        password,
+    })
+}
+
+pub(crate) async fn sender(database: &Database, places: &[PlaceOf]) -> Result<Sender, Failure> {
+    let address = needed(&SENDER, database, places).await?;
+    let wrong = |_| CommandError::internal("the sender was checked, but is not an address");
+    Ok(Sender {
+        address: address.parse().map_err(wrong)?,
+        name: SENDER_NAME.get(database, places).await?,
+    })
+}
+
+/// The subject and the text for a new password.
+pub(crate) async fn reset(
+    database: &Database,
+    places: &[PlaceOf],
+    code: &str,
+) -> Result<(String, String), Failure> {
+    let link = needed(&RESET_LINK, database, places).await?;
+    let subject = RESET_SUBJECT.get(database, places).await?;
+    let text = RESET_TEXT.get(database, places).await?;
+    Ok((subject, text.replace(LINK, &link.replace(CODE, code))))
+}
+
+/// Without line breaks, which could add lines to an email.
+fn is_line(text: &str) -> bool {
+    text.chars().count() <= 200 && !text.contains(char::is_control)
+}
+
+fn is_subject(text: &str) -> bool {
+    is_line(text) && !text.trim().is_empty()
+}
+
+fn is_text(text: &str) -> bool {
+    let is_wrong = |c: char| c.is_control() && !matches!(c, '\n' | '\r' | '\t');
+    text.contains(LINK) && !text.contains(is_wrong)
+}
+
+fn is_address(text: &str) -> bool {
+    text.parse::<Address>().is_ok()
+}
+
+fn is_server(text: &str) -> bool {
+    let is_part = |part: &str| {
+        let allowed = |c: char| c.is_ascii_alphanumeric() || c == '-';
+        !part.is_empty() && part.chars().all(allowed)
+    };
+    text.len() <= 253 && text.split('.').all(is_part)
+}
+
+/// Whoever reads the code can take the account. So the link needs encryption, except on the own computer, and the code must not
+/// become a part of the name of the server.
+fn is_link(text: &str) -> bool {
+    let own = |rest: &str| ["localhost", "127.0.0.1"].contains(&server_of(rest).0);
+    let rest = match (text.strip_prefix("https://"), text.strip_prefix("http://")) {
+        (Some(rest), _) => rest,
+        (_, Some(rest)) if own(rest) => rest,
+        _ => return false,
+    };
+    let (server, port, page) = split(rest);
+    let is_port = port.is_none_or(|port| port.parse::<u16>().is_ok());
+    let is_wrong =
+        |c: char| c.is_whitespace() || c.is_control() || matches!(c, '\\' | '<' | '>' | '"');
+    is_server(server) && is_port && page.matches(CODE).count() == 1 && !page.contains(is_wrong)
+}
+
+fn server_of(rest: &str) -> (&str, Option<&str>) {
+    let (server, port, _) = split(rest);
+    (server, port)
+}
+
+/// The server, the port and the rest of an address without its `https://`.
+fn split(rest: &str) -> (&str, Option<&str>, &str) {
+    let (server, page) = rest.split_at(rest.find(['/', '?', '#']).unwrap_or(rest.len()));
+    match server.split_once(':') {
+        Some((server, port)) => (server, Some(port), page),
+        None => (server, None, page),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_link_is_safe_and_has_one_code() {
+        for link in [
+            "https://example.com/password#{code}",
+            "https://shop.example.com:8443/fr?reset={code}",
+            "https://example.com#{code}",
+            "http://localhost:3000/password/{code}",
+            "http://127.0.0.1/{code}",
+        ] {
+            assert!(is_link(link), "{link}");
+        }
+        for link in [
+            "",
+            "https://example.com/password",
+            "https://example.com/{code}/{code}",
+            "https://{code}.example.com/",
+            "https://example.com:{code}/",
+            "http://example.com/{code}",
+            "http://localhost.example.com/{code}",
+            "http://localhost@example.com/{code}",
+            "https://shop@example.com/{code}",
+            "https://example.com/{code} x",
+            "https://example.com/\n{code}",
+            "https:///{code}",
+            "javascript:alert('{code}')",
+        ] {
+            assert!(!is_link(link), "{link}");
+        }
+    }
+
+    #[test]
+    fn other_values_cannot_add_lines_to_an_email() {
+        assert!(is_line("") && is_line("Müller & Söhne"));
+        assert!(!is_line("Shop\r\nBcc: a@example.com") && !is_line(&"x".repeat(201)));
+        assert!(is_subject("Neues Passwort") && !is_subject(" ") && !is_subject("a\nb"));
+        assert!(is_text("Hello\n{link}\n") && !is_text("Hello") && !is_text("{link}\u{0}"));
+        assert!(is_address("shop@example.com"));
+        assert!(!is_address("shop") && !is_address("a@example.com\nBcc: b@example.com"));
+        assert!(is_server("smtp.example.com") && is_server("127.0.0.1") && is_server("mail"));
+        assert!(!is_server("smtp.example.com:587") && !is_server("a..b") && !is_server(""));
+    }
+}
