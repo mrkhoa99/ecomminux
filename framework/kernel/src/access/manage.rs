@@ -9,7 +9,7 @@
 use serde::Serialize;
 
 use super::caller::Who;
-use super::key::{fingerprint, random_text};
+use super::key::{START, fingerprint, random_text};
 use super::{Access, AccessKey, MANAGE_ACCESS};
 use crate::command::{Command, CommandError, Problems, Tx, Version};
 
@@ -35,7 +35,7 @@ impl Manager {
         match tx.caller().who() {
             Who::System(_) => Ok(Self::System),
             Who::Staff { id } | Who::App { id, .. } => Ok(Self::Saved(*id)),
-            Who::Agent { .. } | Who::Visitor(_) => {
+            Who::Agent { .. } | Who::Visitor(_) | Who::Customer { .. } => {
                 Err(CommandError::NotAllowed(MANAGE_ACCESS.name().to_owned()))
             }
         }
@@ -655,7 +655,7 @@ impl Command for CreateKey {
         if usable >= MAX_KEYS {
             return Err(CommandError::Conflict("the caller already has two keys"));
         }
-        let text = random_text()?;
+        let text = random_text(START)?;
         let id = sqlx::query_scalar(
             "INSERT INTO kernel.access_key (caller_id, fingerprint, expires_at)
              VALUES ($1, $2, statement_timestamp() + make_interval(days => $3)) RETURNING id",

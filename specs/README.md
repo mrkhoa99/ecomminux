@@ -45,6 +45,7 @@ The folders are described in [Project structure](../docs/guides/project-structur
 | F19 | Staff sign-in | A staff member can sign in, sign out and reset a password | F6, F9 | planned |
 | F20 | Request limits | One caller that sends too much does not slow down the others | F9 | planned |
 | F21 | API description | A program can read which endpoints exist, and a client library is made from it | F9 | planned |
+| F22 | Send emails | Messages of the shop reach a customer through the mail server of the merchant | F8, F12 | planned |
 
 ## Stage 2: catalog and search
 
@@ -72,7 +73,7 @@ The folders are described in [Project structure](../docs/guides/project-structur
 
 | Code | Spec | Done when | Needs | Status |
 |---|---|---|---|---|
-| U1 | Customer accounts | A shopper can register, sign in and reset a password | F9 | planned |
+| U1 | [Customer accounts](056-customer-accounts/spec.md) | A shopper can register, sign in and reset a password | F9 | done |
 | U2 | Customer groups | Staff can put customers in groups, such as wholesale | U1 | planned |
 | U3 | Customer addresses | A customer can save and choose addresses | U1 | planned |
 | P1 | [Base prices](031-base-prices/spec.md) | A variant has a price in each market | F2, C4 | done |

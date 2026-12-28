@@ -44,6 +44,7 @@ The tests also need an S3 server, see [Test with S3](docs/guides/store-files.md#
 - [Show product images](docs/guides/product-images.md): photos for each variant, with texts in other languages
 - [Find products](docs/guides/find-products.md): search, filter and sort products in a storefront, and see why one is missing
 - [Control access](docs/guides/control-access.md)
+- [Sign in customers](docs/guides/sign-in-customers.md): accounts, sessions, and a new password
 - [Read the audit record](docs/guides/read-the-audit-record.md)
 - [Work in the background](docs/guides/work-in-the-background.md): jobs that may be slow or fail
 - [Follow changes](docs/guides/follow-changes.md)

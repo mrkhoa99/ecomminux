@@ -15,6 +15,7 @@ pub(super) enum Who {
     Agent { id: i64, key: i64 },
     System(&'static str),
     Visitor(String),
+    Customer { id: i64, session: i64 },
 }
 
 impl Caller {
@@ -35,6 +36,10 @@ impl Caller {
         Self(Who::Visitor(id.into()))
     }
 
+    pub(super) const fn customer(id: i64, session: i64) -> Self {
+        Self(Who::Customer { id, session })
+    }
+
     pub(super) const fn app(id: i64, key: i64) -> Self {
         Self(Who::App { id, key })
     }
@@ -43,16 +48,26 @@ impl Caller {
         Self(Who::Agent { id, key })
     }
 
-    /// The ID of a staff member, app or agent.
+    /// The ID of a staff member, app or agent. A customer has [`customer_id`](Self::customer_id), because the same number means
+    /// somebody else there.
     pub const fn id(&self) -> Option<i64> {
         match self.0 {
             Who::Staff { id } | Who::App { id, .. } | Who::Agent { id, .. } => Some(id),
-            Who::System(_) | Who::Visitor(_) => None,
+            Who::System(_) | Who::Visitor(_) | Who::Customer { .. } => None,
         }
     }
 
-    pub(crate) const fn is_visitor(&self) -> bool {
-        matches!(self.0, Who::Visitor(_))
+    /// The ID of a customer who has signed in.
+    pub const fn customer_id(&self) -> Option<i64> {
+        match self.0 {
+            Who::Customer { id, .. } => Some(id),
+            _ => None,
+        }
+    }
+
+    /// Everybody on the internet can be one.
+    pub(crate) const fn is_shopper(&self) -> bool {
+        matches!(self.0, Who::Visitor(_) | Who::Customer { .. })
     }
 
     pub(super) const fn who(&self) -> &Who {
@@ -68,6 +83,7 @@ impl fmt::Display for Caller {
             Who::Agent { id, .. } => write!(f, "agent {id}"),
             Who::System(job) => write!(f, "system {job}"),
             Who::Visitor(id) => write!(f, "visitor {id}"),
+            Who::Customer { id, .. } => write!(f, "customer {id}"),
         }
     }
 }

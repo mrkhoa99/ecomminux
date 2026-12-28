@@ -49,7 +49,7 @@ pub struct Answer<T> {
 
 /// What a client sends, if something must be looked up or asked before the transaction of the command, such as the price of a
 /// company for shipping.
-pub trait Prepare: Serialize + Send + Sync {
+pub trait Prepare: Send + Sync {
     type Command: Command;
 
     /// Gives the command. It can run more than once for one request, so it must be safe to repeat. It has 30 seconds.
@@ -93,7 +93,7 @@ impl Database {
         input: &P,
     ) -> Result<Answer<<P::Command as Command>::Output>, CommandError>
     where
-        P: Prepare,
+        P: Prepare + Serialize,
         <P::Command as Command>::Output: Serialize + DeserializeOwned,
     {
         let mut record = Record::new(P::Command::NAME, caller);
@@ -111,7 +111,7 @@ impl Database {
         record: &mut Record,
     ) -> Result<Answer<<P::Command as Command>::Output>, CommandError>
     where
-        P: Prepare,
+        P: Prepare + Serialize,
         <P::Command as Command>::Output: Serialize + DeserializeOwned,
     {
         let name = P::Command::NAME;
@@ -122,9 +122,7 @@ impl Database {
         let command = if self.is_saved(caller, key).await? {
             None
         } else {
-            let prepared = timeout(PREPARE_WITHIN, input.prepare(self, caller)).await;
-            let late = Err(CommandError::Temporary(Temporary::TimeLimit));
-            match prepared.unwrap_or(late) {
+            match self.prepare(caller, input).await {
                 Ok(command) => Some(command),
                 // Another copy of the request can be the reason, because it was faster.
                 Err(_) if self.is_saved(caller, key).await.unwrap_or(false) => None,
@@ -133,6 +131,35 @@ impl Database {
         };
         self.run_once(caller, key, fingerprint, command.as_ref(), record)
             .await
+    }
+
+    async fn prepare<P: Prepare>(
+        &self,
+        caller: &Caller,
+        input: &P,
+    ) -> Result<P::Command, CommandError> {
+        let prepared = timeout(PREPARE_WITHIN, input.prepare(self, caller)).await;
+        prepared.unwrap_or(Err(CommandError::Temporary(Temporary::TimeLimit)))
+    }
+
+    /// Prepares a command and runs it, without a retry key. If a request is sent twice, it is done twice. For answers that must not
+    /// be saved, such as one with a secret.
+    pub async fn prepare_and_execute<P: Prepare>(
+        &self,
+        caller: &Caller,
+        input: &P,
+    ) -> Result<<P::Command as Command>::Output, CommandError> {
+        let name = P::Command::NAME;
+        let mut record = Record::new(name, caller);
+        let work = async {
+            check(self.read(), caller, P::Command::ACCESS, name, CHECK_WITHIN).await?;
+            let command = self.prepare(caller, input).await?;
+            self.try_execute(caller, &command, &mut record).await
+        };
+        let result = work.await;
+        let ending = result.as_ref().map(|_| "saved");
+        self.finish(record, caller, ending).await;
+        result
     }
 
     /// Not from [`read`](Self::read), which can be a little behind one day.

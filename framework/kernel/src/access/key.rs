@@ -2,12 +2,12 @@ use std::fmt;
 
 use sha2::{Digest, Sha256};
 
-use super::{Access, Caller};
+use super::{Access, Caller, session};
 use super::{CHECK_WITHIN, check};
 use crate::command::{CommandError, Database};
 
 /// Helps tools that search for leaked keys.
-const START: &str = "ecomminux_";
+pub(super) const START: &str = "ecomminux_";
 
 /// A new access key. This is the only time that it can be seen, because only its fingerprint is saved.
 ///
@@ -45,11 +45,11 @@ impl fmt::Debug for AccessKey {
 }
 
 /// The start and 32 random bytes from the operating system, as hexadecimal text.
-pub(super) fn random_text() -> Result<String, CommandError> {
+pub(super) fn random_text(start: &str) -> Result<String, CommandError> {
     let mut bytes = [0; 32];
     getrandom::fill(&mut bytes)
         .map_err(|_| CommandError::internal("the operating system gave no random bytes"))?;
-    let mut text = START.to_owned();
+    let mut text = start.to_owned();
     for byte in bytes {
         text += &format!("{byte:02x}");
     }
@@ -62,9 +62,12 @@ pub(super) fn fingerprint(text: &str) -> Vec<u8> {
 }
 
 impl Database {
-    /// The app or agent that an access key belongs to. The error is the same for a key that is
-    /// unknown, expired or cancelled.
+    /// The app or agent that an access key belongs to, or the customer of a [`Session`](super::Session). The error is the same
+    /// for a key that is unknown, expired or cancelled.
     pub async fn caller_of(&self, key: &str) -> Result<Caller, CommandError> {
+        if session::is_session(key) {
+            return self.customer_of(key).await;
+        }
         let found: Option<(i64, i64, bool)> = sqlx::query_as(
             "SELECT c.id, k.id, c.kind = 'agent'
              FROM kernel.access_key k JOIN kernel.caller c ON c.id = k.caller_id

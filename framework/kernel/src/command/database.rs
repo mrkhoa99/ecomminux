@@ -138,8 +138,8 @@ impl Database {
     ) {
         record.finish(result);
         let Err(error) = result else { return };
-        // Anyone can be a visitor, and could fill the storage with failures.
-        if caller.is_visitor() {
+        // Anyone can be a visitor or a customer, and could fill the storage with failures.
+        if caller.is_shopper() {
             return;
         }
         let lost = match error {

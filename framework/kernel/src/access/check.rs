@@ -54,6 +54,9 @@ pub(crate) async fn check(
         Who::App { id, key } | Who::Agent { id, key } => {
             ask(connection, &limit, *id, Some(*key), needs).await?
         }
+        Who::Customer { id, session } => {
+            ask_customer(connection, &limit, *id, *session, needs).await?
+        }
         Who::System(_) | Who::Visitor(_) => Answer {
             known: true,
             declared: is_declared(connection, &limit, needs).await?,
@@ -119,6 +122,33 @@ async fn ask(
         known,
         declared,
         allowed,
+    })
+}
+
+/// A customer never has a permission.
+async fn ask_customer(
+    connection: impl PgExecutor<'_>,
+    limit: &str,
+    id: i64,
+    session: i64,
+    needs: Option<&str>,
+) -> Result<Answer, sqlx::Error> {
+    let (_, known, declared): (String, bool, bool) = sqlx::query_as(
+        "SELECT set_config('transaction_timeout', $1, true),
+             EXISTS (SELECT FROM kernel.session
+                 WHERE id = $2 AND customer_id = $3 AND expires_at > statement_timestamp()),
+             EXISTS (SELECT FROM kernel.permission WHERE name = $4)",
+    )
+    .bind(limit)
+    .bind(session)
+    .bind(id)
+    .bind(needs)
+    .fetch_one(connection)
+    .await?;
+    Ok(Answer {
+        known,
+        declared,
+        allowed: false,
     })
 }
 
