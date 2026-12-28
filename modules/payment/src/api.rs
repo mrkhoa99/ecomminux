@@ -101,6 +101,20 @@ pub async fn cancel(tx: &mut Tx, id: i64) -> Result<MoneyBack, CommandError> {
     crate::cancel::cancel(tx, id).await
 }
 
+/// Takes all money that a provider holds for this payment, and waits up to about 20 seconds for the result. Without held money, it does nothing. Never
+/// call it inside a transaction. It never takes money twice.
+///
+/// It says nothing about the result, because this can change until the next transaction: ask [`has_money`] there. The caller checks who may do it.
+pub async fn take(database: &Database, id: i64) -> Result<(), CommandError> {
+    crate::take::take(database, id).await
+}
+
+/// May the goods leave? Yes if the shop has taken or received money, or the buyer pays at the door. Nobody else can change the payment until the end of
+/// the command.
+pub async fn has_money(tx: &mut Tx, id: i64) -> Result<bool, CommandError> {
+    crate::take::has_money(tx, id).await
+}
+
 /// What became of a move of money, as it is saved.
 pub async fn move_state(database: &Database, id: i64) -> Result<MoveState, CommandError> {
     let found = crate::store::move_state(database.read(), id).await?;

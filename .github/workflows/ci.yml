@@ -51,6 +51,15 @@ jobs:
       AWS_REGION: us-east-1
     steps:
       - uses: actions/checkout@v7
+      # Some tests run several whole shops at once, and 100 connections are not always enough. A service cannot get arguments.
+      - name: Allow more connections to the database
+        env:
+          POSTGRES: ${{ job.services.postgres.id }}
+        run: |
+          docker exec "$POSTGRES" psql -U postgres -c "ALTER SYSTEM SET max_connections = 300"
+          docker restart "$POSTGRES"
+          timeout 60 sh -c 'until docker exec "$POSTGRES" pg_isready -h 127.0.0.1 -U postgres; do sleep 1; done'
+          test "$(docker exec "$POSTGRES" psql -U postgres -Atc "SHOW max_connections")" = 300
       - name: Create the bucket for the tests
         run: >
           curl --fail --silent --show-error --retry 30 --retry-delay 1 --retry-all-errors -X PUT

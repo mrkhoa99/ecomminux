@@ -10,6 +10,7 @@ mod provider;
 mod queries;
 mod settle;
 mod store;
+mod take;
 mod test_provider;
 
 use ecomminux_kernel::access::{Access, Permission};

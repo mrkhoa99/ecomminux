@@ -12,6 +12,7 @@ cart.workspace = true
 catalog.workspace = true
 checkout.workspace = true
 ecomminux-cli.workspace = true
+fulfilment.workspace = true
 inventory.workspace = true
 sales.workspace = true
 payment.workspace = true

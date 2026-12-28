@@ -103,7 +103,7 @@ curl -H "Authorization: Bearer $KEY" http://127.0.0.1:4000/v1/sales/orders
 ## For modules
 
 Follow `sales.order` in the change log. After `created`, `confirmed` and `cancelled` come at most once each. Send goods only after
-`confirmed`, and stop if `cancelled` comes after it.
+`confirmed`, and stop if `cancelled` comes after it. To send them, see [Send parcels](send-parcels.md).
 
 Read the order with `sales::api::order(&database, id)`. It has a name and an address, so check
 `sales::api::VIEW` before you show it to somebody.

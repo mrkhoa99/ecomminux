@@ -26,7 +26,7 @@ tx.run(&ReserveStock { order, market, lines }).await?;
 
 Everything is reserved or nothing. If something is missing, the error names each line, and says how many are available. If your command fails afterwards, nothing is reserved.
 
-**3. Ship** when a parcel leaves. `reserved_stock` says from where:
+**3. Ship** when a parcel leaves. The module `fulfilment` does this, see [Send parcels](send-parcels.md). `reserved_stock` says from where:
 
 ```rust
 for held in reserved_stock(tx.db(), order).await? {

@@ -1,10 +1,12 @@
 //! What other modules can use.
 
-use ecomminux_kernel::access::Permission;
-use ecomminux_kernel::command::{CommandError, Database};
+use ecomminux_kernel::access::{Caller, Permission};
+use ecomminux_kernel::command::{CommandError, Database, Tx};
 
 pub use crate::calculation::OrderAgain;
-pub use crate::cancel::{CancelOrder, CancelOwnOrder, CancelReason, CancelledOrder};
+pub use crate::cancel::{
+    BEFORE_CANCEL, CancelOrder, CancelOwnOrder, CancelReason, CancelledOrder, Cancelling,
+};
 pub use crate::finish::{FinishOrder, PaidOrder, PayOrder};
 pub use crate::place::{PaymentChoice, PlaceOrder, PlacedOrder, SaveOrder};
 pub use crate::recover::{RecoverNow, RecoverOrder};
@@ -30,6 +32,43 @@ pub const ORDER: &str = "sales.order";
 pub async fn order(database: &Database, id: i64) -> Result<Order, CommandError> {
     let found = crate::store::by_id(database.read(), id).await?;
     found.ok_or(CommandError::NotFound("order"))
+}
+
+/// The state and the payment of a locked order.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct LockedOrder {
+    pub state: State,
+    /// `None` if it costs nothing.
+    pub payment: Option<i64>,
+}
+
+/// Nobody else can change this order until the end of the command. Lock it before stock and payments.
+pub async fn lock_order(tx: &mut Tx, id: i64) -> Result<LockedOrder, CommandError> {
+    let found = crate::store::lock(tx.db(), id).await?;
+    let found = found.ok_or(CommandError::NotFound("order"))?;
+    let (state, payment) = (found.state, found.payment);
+    Ok(LockedOrder { state, payment })
+}
+
+/// An order of this caller, by its number for people. For an order of somebody else, the error is the same as for one that does not exist.
+pub async fn own_order(
+    database: &Database,
+    caller: &Caller,
+    number: &str,
+) -> Result<Order, CommandError> {
+    let number = crate::number::read(number);
+    let found = crate::store::by_number(database.read(), &number, &caller.to_string()).await?;
+    found.ok_or(CommandError::NotFound("order"))
+}
+
+/// The IDs of confirmed orders above `after`, the oldest first. For building an index, because it can read many others.
+pub async fn confirmed_orders(
+    database: &Database,
+    after: i64,
+    limit: i64,
+) -> Result<Vec<i64>, CommandError> {
+    crate::store::confirmed(database.read(), after, limit).await
 }
 
 /// Calculates an order again from its own facts, for a caller that may see it. This does not check a permission.
