@@ -1,6 +1,7 @@
 //! What buyers have ordered. Other modules use only [`api`].
 
 pub mod api;
+mod finish;
 mod number;
 mod place;
 mod queries;
@@ -8,6 +9,8 @@ mod store;
 
 use ecomminux_kernel::access::{Access, Permission};
 use ecomminux_kernel::api::{Endpoint, Method};
+use ecomminux_kernel::change::Follower;
+use ecomminux_kernel::job::JobKind;
 use ecomminux_kernel::{Migrator, Module};
 
 /// The module, for the list in `main`.
@@ -35,10 +38,17 @@ impl Module for Orders {
         let view = Access::Needs(&api::VIEW);
         vec![
             Endpoint::prepared::<api::PlaceOrder>(Method::Post, ORDERS),
+            Endpoint::prepared::<api::PayOrder>(Method::Post, "/orders/{number}/payment"),
             Endpoint::read("/orders/{number}", Access::Public, queries::own_order),
             Endpoint::read("/purchases/{order}", view, queries::order),
             Endpoint::list("/purchases", view, queries::list_orders),
         ]
+    }
+    fn followers(&self) -> Vec<Follower> {
+        vec![Follower::of::<finish::FollowPayments>()]
+    }
+    fn jobs(&self) -> Vec<JobKind> {
+        vec![JobKind::of::<finish::FinishJob>()]
     }
     fn migrations(&self) -> Option<Migrator> {
         Some(sqlx::migrate!())

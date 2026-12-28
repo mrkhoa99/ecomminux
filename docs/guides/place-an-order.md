@@ -29,7 +29,29 @@ curl -X POST http://127.0.0.1:4000/v1/order/channels/1/orders \
 The country, the postcode, the shipping method and the codes are those that the guest has chosen before. The cart is empty now, the goods are
 reserved, and the payment has started.
 
-**3. Show the order** with its number:
+**3. Ask for the payment**, and show the guest how it ended. This takes as long as the provider needs, up to 20 seconds:
+
+```bash
+curl -X POST http://127.0.0.1:4000/v1/order/orders/K7M-2QX-94T/payment \
+  -H "Visitor: $GUEST" -H "Idempotency-Key: payment-1" -H "Content-Type: application/json" -d '{}'
+```
+
+```json
+{"id": "1", "number": "K7M-2QX-94T", "state": "confirmed", "reason": null, "url": null}
+```
+
+| `state` | What to do |
+|---|---|
+| `confirmed` | Thank the guest |
+| `cancelled` | Say why, see `reason`. The goods are free again. The guest fills the cart and orders again |
+| `pending` with a `url` | Send the guest there to confirm the payment. Ask again when the guest is back |
+| `pending` without a `url` | Ask again after some seconds |
+
+Use a new key each time, because the same key gives the same answer. You can ask as often as you want: the guest never pays twice.
+
+If the guest closes the page, the shop finishes the order by itself. This needs a program with the role `worker` or `all`.
+
+**4. Show the order** with its number:
 
 ```bash
 curl -H "Visitor: $GUEST" http://127.0.0.1:4000/v1/order/orders/K7M-2QX-94T
@@ -51,7 +73,8 @@ Nothing is saved then: the cart is as before, and no money is taken.
 
 Use a new key only for a new try with another input.
 
-All fields and errors are in the [contract](../../specs/045-place-order/contracts/http.md).
+All fields and errors are in the contracts for [ordering](../../specs/045-place-order/contracts/http.md) and for
+[the payment](../../specs/046-finish-order/contracts/http.md).
 
 ## For staff
 
@@ -65,12 +88,17 @@ curl -H "Authorization: Bearer $KEY" http://127.0.0.1:4000/v1/order/purchases
 
 ## Good to know
 
-- An order is `pending`. What follows from the payment comes with a later version. Until then, the goods stay reserved.
-- The provider is asked about one minute after the order.
+- An order that costs nothing is confirmed at once.
+- If nobody asks for the payment, the shop asks the provider about one minute after the order.
+- An order stays `pending`, and keeps its goods, until the provider gives a result. The shop never guesses.
+- A finished order does not change here any more. Try a declined payment with the token `decline`.
 - An order keeps its names and prices, whatever happens to the products.
 - Only the guest who has ordered can read an order by its number. The number alone opens nothing.
 
 ## For modules
 
-Follow `order.order` in the change log, and read the order with `order::api::order(&database, id)`. It has a name and an address, so check
+Follow `order.order` in the change log. After `created`, either `confirmed` or `cancelled` comes, exactly once. Send goods only after
+`confirmed`.
+
+Read the order with `order::api::order(&database, id)`. It has a name and an address, so check
 `order::api::VIEW` before you show it to somebody.

@@ -59,6 +59,7 @@ async fn an_order_is_saved_with_everything(db: PgPool) {
             "postcode": "75001", "country": "FR", "phone": "+33 1",
         },
         "email": "ada@example.com", "payment": "1", "created_at": null,
+        "cancel_reason": null, "finished_at": null,
     });
     assert_eq!(order, expected);
     assert_eq!(

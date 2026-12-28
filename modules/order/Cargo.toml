@@ -23,6 +23,7 @@ sqlx.workspace = true
 [dev-dependencies]
 axum.workspace = true
 ecomminux-http.workspace = true
+ecomminux-worker.workspace = true
 pricing.workspace = true
 shipping.workspace = true
 tax.workspace = true

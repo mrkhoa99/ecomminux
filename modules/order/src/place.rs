@@ -15,7 +15,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::api::ORDER;
 use crate::number;
-use crate::store::{self, Address, NewLine, NewOrder};
+use crate::store::{self, Address, NewLine, NewOrder, State};
 
 const LONGEST_TEXT: usize = 200;
 const LONGEST_EMAIL: usize = 254;
@@ -268,6 +268,11 @@ impl Command for SaveOrder {
         tx.run(&EmptyCart { channel }).await?;
         tx.run(&ForgetChoices { channel }).await?;
         tx.record(ORDER, id, "created");
+        if self.payment.is_none() {
+            // It costs nothing, so there is no result to wait for.
+            store::finish(tx.db(), id, State::Confirmed).await?;
+            tx.record(ORDER, id, State::Confirmed.word());
+        }
         let number = number::show(&number);
         Ok(PlacedOrder { id, number })
     }

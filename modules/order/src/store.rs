@@ -7,12 +7,36 @@ use checkout::api::Totals;
 use ecomminux_kernel::api::Time;
 use ecomminux_kernel::command::CommandError;
 use ecomminux_kernel::money::{Amount, Currency};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use sqlx::postgres::{PgConnection, PgPool};
 use sqlx::types::Json;
 
 use crate::number;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, sqlx::Type)]
+#[serde(rename_all = "snake_case")]
+#[sqlx(type_name = "text", rename_all = "snake_case")]
+#[non_exhaustive]
+pub enum State {
+    /// The result of the payment is not known. The goods are reserved.
+    Pending,
+    /// It is paid, or costs nothing. The goods are reserved.
+    Confirmed,
+    /// It holds nothing any more.
+    Cancelled,
+}
+
+impl State {
+    /// As it is saved, and in the change log.
+    pub(crate) const fn word(self) -> &'static str {
+        match self {
+            Self::Pending => "pending",
+            Self::Confirmed => "confirmed",
+            Self::Cancelled => "cancelled",
+        }
+    }
+}
 
 /// Where the goods go.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
@@ -35,7 +59,9 @@ pub struct OrderSummary {
     pub id: i64,
     /// For people, such as `K7M-2QX-94T`.
     pub number: String,
-    pub state: String,
+    pub state: State,
+    /// Such as `payment_declined`. `None` unless it is cancelled.
+    pub cancel_reason: Option<String>,
     pub channel: i64,
     pub market: i64,
     /// Before discounts.
@@ -51,6 +77,8 @@ pub struct OrderSummary {
     /// `None` if it costs nothing.
     pub payment: Option<i64>,
     pub created_at: Time,
+    /// When it was confirmed or cancelled.
+    pub finished_at: Option<Time>,
 }
 
 /// An order as it was bought. Later changes of products and prices are not in it.
@@ -184,13 +212,72 @@ pub(crate) async fn set_payment(
     Ok(())
 }
 
+/// The number and the state of an order. Nobody else can change it until the end of the command.
+pub(crate) async fn lock(
+    db: &mut PgConnection,
+    id: i64,
+) -> Result<Option<(String, State)>, CommandError> {
+    let sql = r#"SELECT number, state FROM "order".purchase WHERE id = $1 FOR UPDATE"#;
+    Ok(sqlx::query_as(sql).bind(id).fetch_optional(db).await?)
+}
+
+/// The order must be locked, and pending. The only reason to cancel it now is its payment.
+pub(crate) async fn finish(
+    db: &mut PgConnection,
+    id: i64,
+    state: State,
+) -> Result<(), CommandError> {
+    let sql = r#"UPDATE "order".purchase SET state = $2, finished_at = clock_timestamp(),
+             cancel_reason = CASE $2 WHEN 'cancelled' THEN 'payment_declined' END
+         WHERE id = $1"#;
+    sqlx::query(sql)
+        .bind(id)
+        .bind(state.word())
+        .execute(db)
+        .await?;
+    Ok(())
+}
+
+/// The ID and the payment of an order of this owner.
+pub(crate) async fn payment_of(
+    db: &PgPool,
+    number: &str,
+    owner: &str,
+) -> Result<Option<(i64, Option<i64>)>, CommandError> {
+    let sql = r#"SELECT id, payment_id FROM "order".purchase WHERE number = $1 AND owner = $2"#;
+    let row = sqlx::query_as(sql).bind(number).bind(owner);
+    Ok(row.fetch_optional(db).await?)
+}
+
+pub(crate) async fn payment_of_order(db: &PgPool, id: i64) -> Result<Option<i64>, CommandError> {
+    let sql = r#"SELECT payment_id FROM "order".purchase WHERE id = $1 AND payment_id IS NOT NULL"#;
+    Ok(sqlx::query_scalar(sql).bind(id).fetch_optional(db).await?)
+}
+
+/// The pending orders of these payments.
+pub(crate) async fn orders_of(
+    db: &mut PgConnection,
+    payments: &[i64],
+) -> Result<Vec<i64>, CommandError> {
+    let sql = r#"SELECT id FROM "order".purchase WHERE payment_id = ANY ($1) AND state = 'pending' ORDER BY id"#;
+    Ok(sqlx::query_scalar(sql).bind(payments).fetch_all(db).await?)
+}
+
+/// Some payments of pending orders, above the ID `after`.
+pub(crate) async fn pending(db: &PgPool, after: i64) -> Result<Vec<i64>, CommandError> {
+    let sql = r#"SELECT payment_id FROM "order".purchase WHERE state = 'pending' AND payment_id > $1
+         ORDER BY payment_id LIMIT 500"#;
+    Ok(sqlx::query_scalar(sql).bind(after).fetch_all(db).await?)
+}
+
 #[derive(sqlx::FromRow)]
 struct Row {
     id: i64,
     number: String,
     channel_id: i64,
     market_id: i64,
-    state: String,
+    state: State,
+    cancel_reason: Option<String>,
     currency: String,
     goods: i64,
     discount: i64,
@@ -213,6 +300,7 @@ struct Row {
     taxes: Json<Value>,
     payment_id: Option<i64>,
     created: i64,
+    finished: Option<i64>,
 }
 
 #[derive(sqlx::FromRow)]
@@ -236,11 +324,13 @@ fn currency(row: &Row) -> Result<Currency, CommandError> {
 fn summary(row: &Row) -> Result<OrderSummary, CommandError> {
     let currency = currency(row)?;
     let amount = |minor| Amount::from_minor(minor, currency);
-    let created = Duration::from_micros(row.created.unsigned_abs());
+    let time =
+        |micros: i64| Time(SystemTime::UNIX_EPOCH + Duration::from_micros(micros.unsigned_abs()));
     Ok(OrderSummary {
         id: row.id,
         number: number::show(&row.number),
-        state: row.state.clone(),
+        state: row.state,
+        cancel_reason: row.cancel_reason.clone(),
         channel: row.channel_id,
         market: row.market_id,
         goods: amount(row.goods),
@@ -251,12 +341,14 @@ fn summary(row: &Row) -> Result<OrderSummary, CommandError> {
         prices_include_tax: row.prices_include_tax,
         email: row.email.clone(),
         payment: row.payment_id,
-        created_at: Time(SystemTime::UNIX_EPOCH + created),
+        created_at: time(row.created),
+        finished_at: row.finished.map(time),
     })
 }
 
-/// All columns of a row, and the time of the order in microseconds.
-const SELECT: &str = r#"SELECT p.*, (extract(epoch FROM p.created_at) * 1000000)::bigint AS created FROM "order".purchase p"#;
+/// All columns of a row, and the times in microseconds.
+const SELECT: &str = r#"SELECT p.*, (extract(epoch FROM p.created_at) * 1000000)::bigint AS created,
+    (extract(epoch FROM p.finished_at) * 1000000)::bigint AS finished FROM "order".purchase p"#;
 
 pub(crate) async fn by_id(db: &PgPool, id: i64) -> Result<Option<Order>, CommandError> {
     let sql = sqlx::AssertSqlSafe(format!("{SELECT} WHERE p.id = $1"));

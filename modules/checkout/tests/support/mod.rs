@@ -46,6 +46,7 @@ pub(crate) struct Shop {
     pub(crate) db: PgPool,
     pub(crate) database: Database,
     pub(crate) router: axum::Router,
+    pub(crate) registry: Registry,
 }
 
 struct GiftCards;
@@ -89,6 +90,7 @@ pub(crate) async fn shop_with(db: &PgPool, more: Vec<Box<dyn Module>>) -> Shop {
         db: db.clone(),
         database,
         router,
+        registry,
     };
     if shop.number("SELECT count(*) FROM catalog.market").await > 0 {
         return shop;

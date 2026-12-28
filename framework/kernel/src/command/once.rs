@@ -52,7 +52,7 @@ pub struct Answer<T> {
 pub trait Prepare: Serialize + Send + Sync {
     type Command: Command;
 
-    /// Gives the command. It can run more than once for one request, so it must not change anything. It has 30 seconds.
+    /// Gives the command. It can run more than once for one request, so it must be safe to repeat. It has 30 seconds.
     fn prepare(
         &self,
         database: &Database,
