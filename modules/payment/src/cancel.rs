@@ -159,7 +159,7 @@ pub(crate) async fn list_owed(
     let db = read.database.read();
     let mut found = Vec::new();
     for known in store::owed(db, after, limit).await? {
-        let moves = store::moves(db, &known.payment).await?;
+        let moves = store::moves(db, known.payment.id).await?;
         let money = Money::new(&known, moves);
         let payment = known.payment;
         found.push(OwedPayment { payment, money });

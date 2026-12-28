@@ -279,6 +279,15 @@ pub(crate) async fn orders_of(
     Ok(sqlx::query_scalar(sql).bind(payments).fetch_all(db).await?)
 }
 
+/// The orders of these payments, in any state.
+pub(crate) async fn all_orders_of(
+    db: &mut PgConnection,
+    payments: &[i64],
+) -> Result<Vec<i64>, CommandError> {
+    let sql = "SELECT id FROM sales.purchase WHERE payment_id = ANY ($1) ORDER BY id";
+    Ok(sqlx::query_scalar(sql).bind(payments).fetch_all(db).await?)
+}
+
 /// The state and the payment of any order.
 pub(crate) async fn state_of(db: &PgPool, id: i64) -> Result<(State, Option<i64>), CommandError> {
     let sql = r#"SELECT state, payment_id FROM sales.purchase WHERE id = $1"#;
@@ -406,9 +415,12 @@ fn summary(row: &Row) -> Result<OrderSummary, CommandError> {
 const SELECT: &str = r#"SELECT p.*, (extract(epoch FROM p.created_at) * 1000000)::bigint AS created,
     (extract(epoch FROM p.finished_at) * 1000000)::bigint AS finished FROM sales.purchase p"#;
 
-pub(crate) async fn by_id(db: &PgPool, id: i64) -> Result<Option<Order>, CommandError> {
+pub(crate) async fn by_id(db: &mut PgConnection, id: i64) -> Result<Option<Order>, CommandError> {
     let sql = sqlx::AssertSqlSafe(format!("{SELECT} WHERE p.id = $1"));
-    let row = sqlx::query_as(sql).bind(id).fetch_optional(db).await?;
+    let row = sqlx::query_as(sql)
+        .bind(id)
+        .fetch_optional(&mut *db)
+        .await?;
     with_lines(db, row).await
 }
 
@@ -420,7 +432,8 @@ pub(crate) async fn by_number(
 ) -> Result<Option<Order>, CommandError> {
     let sql = sqlx::AssertSqlSafe(format!("{SELECT} WHERE p.number = $1 AND p.owner = $2"));
     let row = sqlx::query_as(sql).bind(number).bind(owner);
-    with_lines(db, row.fetch_optional(db).await?).await
+    let row = row.fetch_optional(db).await?;
+    with_lines(&mut *db.acquire().await?, row).await
 }
 
 /// The newest first, below the ID `before`.
@@ -452,7 +465,10 @@ pub(crate) async fn add_calculation(
 }
 
 /// `None` for an order from before.
-pub(crate) async fn calculation(db: &PgPool, id: i64) -> Result<Option<Calculation>, CommandError> {
+pub(crate) async fn calculation(
+    db: impl PgExecutor<'_>,
+    id: i64,
+) -> Result<Option<Calculation>, CommandError> {
     let sql = "SELECT record FROM sales.calculation WHERE purchase_id = $1";
     let found: Option<Json<Calculation>> =
         sqlx::query_scalar(sql).bind(id).fetch_optional(db).await?;
@@ -492,7 +508,10 @@ pub(crate) async fn stuck(
     rows.iter().map(summary).collect()
 }
 
-async fn with_lines(db: &PgPool, row: Option<Row>) -> Result<Option<Order>, CommandError> {
+async fn with_lines(
+    db: &mut PgConnection,
+    row: Option<Row>,
+) -> Result<Option<Order>, CommandError> {
     let Some(row) = row else { return Ok(None) };
     let currency = currency(&row)?;
     let summary = summary(&row)?;

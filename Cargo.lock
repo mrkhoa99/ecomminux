@@ -541,6 +541,7 @@ dependencies = [
  "ecomminux-worker",
  "fulfilment",
  "inventory",
+ "invoicing",
  "payment",
  "pricing",
  "promotion",
@@ -1319,6 +1320,31 @@ dependencies = [
  "serde",
  "serde_json",
  "sqlx",
+ "tokio",
+ "tower",
+]
+
+[[package]]
+name = "invoicing"
+version = "0.1.0"
+dependencies = [
+ "axum",
+ "cart",
+ "catalog",
+ "checkout",
+ "ecomminux-http",
+ "ecomminux-kernel",
+ "ecomminux-worker",
+ "inventory",
+ "payment",
+ "pricing",
+ "promotion",
+ "sales",
+ "serde",
+ "serde_json",
+ "shipping",
+ "sqlx",
+ "tax",
  "tokio",
  "tower",
 ]
