@@ -81,6 +81,28 @@ fn move_wishes<'a>(tx: &'a mut Tx, signed_in: &'a GuestSignedIn) -> Moving<'a> {
 }
 ```
 
+## Save addresses
+
+A customer can save up to 50 addresses. The first one is the **usual** one, which comes first in the list. `"usual": true` makes another one it:
+
+```bash
+curl -X POST http://127.0.0.1:4000/v1/customer/addresses -H "Authorization: Bearer $SESSION" \
+  -H "Idempotency-Key: address-1" -H "Content-Type: application/json" \
+  -d '{"address": {"name": "Anna Example", "street": "1 Long Road", "city": "Paris", "postcode": "75001", "country": "FR"}}'
+curl http://127.0.0.1:4000/v1/customer/addresses -H "Authorization: Bearer $SESSION"
+```
+
+`PUT /v1/customer/addresses/1` replaces one, with its `version`, and `DELETE` removes it.
+
+At the checkout, fill in the usual address and offer the others. Then send the chosen one as if somebody had typed it:
+
+1. `country` and `postcode` to the [checkout](show-totals.md), and show the total.
+2. The other fields to the [order](place-an-order.md). They have the same names there.
+
+The order keeps its own copy. So a customer can change or delete an address without changing old orders.
+
+All requests and errors are in the [contract](../../specs/062-customer-addresses/contracts/http.md).
+
 ## Send the messages
 
 The module `email` does it, see [Send emails](send-emails.md). Without it, the log says so, and the job is in `ecomminux jobs list`. For another way, such as an

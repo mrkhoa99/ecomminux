@@ -1,9 +1,10 @@
 use std::time::{Duration, SystemTime};
 
 use ecomminux_kernel::api::{Page, PageRequest, Read, Time};
-use ecomminux_kernel::command::{CommandError, Version};
+use ecomminux_kernel::command::{CommandError, Database, Version};
 use serde::{Deserialize, Serialize};
 
+use crate::address::Address;
 use crate::store;
 
 #[derive(Deserialize)]
@@ -85,4 +86,50 @@ pub(crate) async fn list_customers(
         ),
     });
     Ok(Page::new(shown.collect(), &page, |customer| customer.id))
+}
+
+#[derive(Serialize)]
+pub(crate) struct Addresses {
+    addresses: Vec<ShownAddress>,
+}
+
+#[derive(Serialize)]
+struct ShownAddress {
+    id: i64,
+    version: Version,
+    usual: bool,
+    address: Address,
+}
+
+async fn addresses(database: &Database, customer: i64) -> Result<Addresses, CommandError> {
+    let all = store::addresses(database.read(), customer).await?;
+    let all = all.into_iter().map(|one| ShownAddress {
+        id: one.id,
+        version: one.version,
+        usual: one.usual,
+        address: one.address,
+    });
+    let addresses = all.collect();
+    Ok(Addresses { addresses })
+}
+
+/// Of whoever is signed in.
+pub(crate) async fn own_addresses(read: Read<NoInput>) -> Result<Addresses, CommandError> {
+    let customer = read.caller.customer_id();
+    let customer = customer.ok_or(CommandError::UnknownCaller)?;
+    addresses(&read.database, customer).await
+}
+
+#[derive(Deserialize)]
+pub(crate) struct OneCustomer {
+    id: i64,
+}
+
+/// For staff.
+pub(crate) async fn addresses_of(read: Read<OneCustomer>) -> Result<Addresses, CommandError> {
+    let customer = read.input.id;
+    if !store::account_exists(read.database.read(), customer).await? {
+        return Err(CommandError::NotFound("customer"));
+    }
+    addresses(&read.database, customer).await
 }

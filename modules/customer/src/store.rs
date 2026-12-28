@@ -4,6 +4,7 @@ use ecomminux_kernel::command::{CommandError, Version};
 use sqlx::QueryBuilder;
 use sqlx::postgres::{PgConnection, PgExecutor};
 
+use crate::address::Address;
 use crate::queries::{ListedCustomer, ListedGroup, Me};
 
 /// How many old resets go when a new one comes.
@@ -270,4 +271,92 @@ pub(crate) async fn customers(
     }
     query.push(" ORDER BY id LIMIT ").push_bind(limit);
     Ok(query.build_query_as().fetch_all(db).await?)
+}
+
+#[derive(sqlx::FromRow)]
+pub(crate) struct SavedAddress {
+    pub(crate) id: i64,
+    pub(crate) version: Version,
+    pub(crate) usual: bool,
+    #[sqlx(flatten)]
+    pub(crate) address: Address,
+}
+
+/// All addresses of a customer. Nobody else can change them until the end of the command.
+pub(crate) async fn lock_addresses(
+    db: &mut PgConnection,
+    account: i64,
+) -> Result<Vec<SavedAddress>, CommandError> {
+    let sql = "SELECT id FROM customer.account WHERE id = $1 FOR NO KEY UPDATE";
+    let found: Option<i64> = sqlx::query_scalar(sql)
+        .bind(account)
+        .fetch_optional(&mut *db)
+        .await?;
+    found.ok_or(CommandError::NotFound("customer"))?;
+    addresses(db, account).await
+}
+
+/// The usual one first.
+pub(crate) async fn addresses(
+    db: impl PgExecutor<'_>,
+    account: i64,
+) -> Result<Vec<SavedAddress>, CommandError> {
+    let sql =
+        "SELECT id, version, usual, name, company, street, city, region, postcode, country, phone
+         FROM customer.address WHERE account_id = $1 ORDER BY usual DESC, id";
+    Ok(sqlx::query_as(sql).bind(account).fetch_all(db).await?)
+}
+
+pub(crate) async fn add_address(
+    db: &mut PgConnection,
+    account: i64,
+    new: &Address,
+    usual: bool,
+) -> Result<i64, CommandError> {
+    let sql = "INSERT INTO customer.address
+             (account_id, usual, name, company, street, city, region, postcode, country, phone)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) RETURNING id";
+    let row = sqlx::query_scalar(sql).bind(account).bind(usual);
+    let row = row.bind(&new.name).bind(&new.company).bind(&new.street);
+    let row = row.bind(&new.city).bind(&new.region).bind(&new.postcode);
+    let row = row.bind(&new.country).bind(&new.phone);
+    Ok(row.fetch_one(db).await?)
+}
+
+pub(crate) async fn save_address(
+    db: &mut PgConnection,
+    id: i64,
+    version: Version,
+    new: &Address,
+) -> Result<(), CommandError> {
+    let sql = "UPDATE customer.address SET version = $2, name = $3, company = $4, street = $5,
+             city = $6, region = $7, postcode = $8, country = $9, phone = $10
+         WHERE id = $1";
+    let row = sqlx::query(sql).bind(id).bind(version);
+    let row = row.bind(&new.name).bind(&new.company).bind(&new.street);
+    let row = row.bind(&new.city).bind(&new.region).bind(&new.postcode);
+    row.bind(&new.country).bind(&new.phone).execute(db).await?;
+    Ok(())
+}
+
+/// Does not change the version, because the address stays the same.
+pub(crate) async fn set_usual(
+    db: &mut PgConnection,
+    id: i64,
+    usual: bool,
+) -> Result<(), CommandError> {
+    let sql = "UPDATE customer.address SET usual = $2 WHERE id = $1";
+    sqlx::query(sql).bind(id).bind(usual).execute(db).await?;
+    Ok(())
+}
+
+pub(crate) async fn delete_address(db: &mut PgConnection, id: i64) -> Result<(), CommandError> {
+    let sql = "DELETE FROM customer.address WHERE id = $1";
+    sqlx::query(sql).bind(id).execute(db).await?;
+    Ok(())
+}
+
+pub(crate) async fn account_exists(db: impl PgExecutor<'_>, id: i64) -> Result<bool, CommandError> {
+    let sql = "SELECT EXISTS (SELECT FROM customer.account WHERE id = $1)";
+    Ok(sqlx::query_scalar(sql).bind(id).fetch_one(db).await?)
 }
