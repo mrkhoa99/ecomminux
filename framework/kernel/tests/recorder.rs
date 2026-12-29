@@ -11,6 +11,7 @@ use std::sync::{Arc, Mutex};
 use ecomminux_kernel::access::{Access, Caller, MAINTAIN};
 use ecomminux_kernel::command::{Command, CommandError, Database, RetryKey, Tx};
 use ecomminux_kernel::record::{Ended, Recorder, Recording};
+use ecomminux_kernel::report::{Report, Reporter, Sending};
 use ecomminux_kernel::{Module, Registry, RegistryError, Status, set_up};
 use serde::Serialize;
 use sqlx::PgConnection;
@@ -271,4 +272,26 @@ fn two_recorders_stop_the_start() {
         .unwrap();
     let (first, second) = ("one", "two");
     assert_eq!(error, RegistryError::TwoRecorders { first, second });
+}
+
+#[test]
+fn two_reporters_stop_the_start() {
+    struct Sends(&'static str);
+    impl Reporter for Sends {
+        fn send<'a>(&'a self, _: &'a [Report]) -> Sending<'a> {
+            Box::pin(async { Ok(()) })
+        }
+    }
+    impl Module for Sends {
+        fn name(&self) -> &'static str {
+            self.0
+        }
+        fn reporter(&self) -> Option<Arc<dyn Reporter>> {
+            Some(Arc::new(Self(self.0)))
+        }
+    }
+    let error = Registry::new(vec![Box::new(Sends("one")), Box::new(Sends("two"))]);
+    let (first, second) = ("one", "two");
+    let expected = RegistryError::TwoReporters { first, second };
+    assert_eq!(error.err().unwrap(), expected);
 }

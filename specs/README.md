@@ -16,7 +16,7 @@ a framework that no module uses is a guess.
 2. **First real module:** C1. If the framework is awkward to use, we fix it here.
 3. **Everything else, in map order.** A framework spec is built just before the first module that needs it,
    such as F16 before X1. F7, F10 and F19 are built before staff or agents can change a real shop,
-   and F20 before a shop is open to the internet. F29 comes right after F26.
+   and F20 before a shop is open to the internet.
 
 The folders are described in [Project structure](../docs/guides/project-structure.md).
 
@@ -51,7 +51,7 @@ The folders are described in [Project structure](../docs/guides/project-structur
 | F26 | [Access as a module](069-access-module/spec.md), `access` | Staff, apps, agents, roles and keys belong to a module, and without an answer from it everything is refused | F6, F25 | done |
 | F27 | Sessions in the module `customer` | The framework has no table for sessions of customers | U1, F26 | planned |
 | F28 | List of files as a module, `file` | The framework keeps files, and a module knows which there are | F17 | planned |
-| F29 | Logs and error reports | An operator can choose JSON for the log, and a module can send each error and warning to another service, without private data and without slowing requests | F9 | planned |
+| F29 | [Logs and error reports](070-logs-and-error-reports/spec.md) | An operator can choose JSON for the log, and a module can send each error and warning to another service, without private data and without slowing requests | F9 | done |
 
 ## Stage 2: catalog and search
 

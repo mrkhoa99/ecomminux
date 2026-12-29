@@ -29,6 +29,15 @@ impl Drop for Copy {
 
 impl Copy {
     pub(crate) fn start(url: &str, project: &str, flags: &[&str]) -> Self {
+        Self::start_with(url, project, flags, &[])
+    }
+
+    pub(crate) fn start_with(
+        url: &str,
+        project: &str,
+        flags: &[&str],
+        variables: &[(&str, &str)],
+    ) -> Self {
         let mut process = Command::new(env!("CARGO_BIN_EXE_start-tests"))
             .args(["run", "--listen=127.0.0.1:0", "--ops-listen=127.0.0.1:0"])
             .args(flags)
@@ -39,6 +48,7 @@ impl Copy {
             // A test is many clients with one address. A flag is stronger than this.
             .env("ECOMMINUX_REQUESTS_PER_MINUTE", "0")
             .env("ECOMMINUX_REQUESTS_AT_ONCE", "0")
+            .envs(variables.iter().copied())
             .stderr(Stdio::piped())
             .spawn()
             .unwrap();
@@ -66,6 +76,18 @@ impl Copy {
             Some(line.to_owned())
         });
         line.rsplit(':').next().unwrap().trim().parse().unwrap()
+    }
+
+    /// The same for a log in JSON.
+    pub(crate) fn port_in_json(&self, name: &str) -> u16 {
+        let text = format!("\"message\":\"{name} address open\"");
+        let line = wait_for(&text, || {
+            let log = self.log();
+            let line = log.lines().find(|line| line.contains(&text))?;
+            Some(line.to_owned())
+        });
+        let rest = line.split_once("\"address\":\"127.0.0.1:").unwrap().1;
+        rest.split('"').next().unwrap().parse().unwrap()
     }
 
     pub(crate) fn wait_until_ready(&self) {

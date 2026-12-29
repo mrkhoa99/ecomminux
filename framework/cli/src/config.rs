@@ -8,9 +8,21 @@ use ecomminux_http::{InvalidNetwork, Network};
 use serde::Serialize;
 use sqlx::postgres::PgConnectOptions;
 
+use crate::log::LogFormat;
+
 #[derive(Parser)]
 #[command(version, about = "Runs an ecomminux project")]
 pub(crate) struct Cli {
+    /// How the log is written
+    #[arg(
+        long,
+        global = true,
+        env = "ECOMMINUX_LOG_FORMAT",
+        value_enum,
+        default_value_t
+    )]
+    pub(crate) log_format: LogFormat,
+
     #[command(subcommand)]
     pub(crate) command: Command,
 }

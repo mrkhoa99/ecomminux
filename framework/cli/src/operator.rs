@@ -34,7 +34,7 @@ pub(crate) fn collect(
             } else if command.description().trim().is_empty() {
                 Some("the description is empty")
             } else {
-                problem_of_options(&command)
+                problem_of_options(&command, own)
             };
             if let Some(problem) = problem {
                 return Err(WrongCommand {
@@ -49,10 +49,12 @@ pub(crate) fn collect(
     Ok(all)
 }
 
-fn problem_of_options(command: &OperatorCommand) -> Option<&'static str> {
+fn problem_of_options(command: &OperatorCommand, own: &Command) -> Option<&'static str> {
     let database = DatabaseArgs::augment_args(Command::new("database"));
-    let is_own =
-        |name: &str| name == "help" || database.get_arguments().any(|a| a.get_long() == Some(name));
+    let is_own = |name: &str| {
+        let mut all = database.get_arguments().chain(own.get_arguments());
+        name == "help" || all.any(|option| option.get_long() == Some(name))
+    };
     let options = command.options();
     options.iter().enumerate().find_map(|(place, option)| {
         let name = option.name();
@@ -156,7 +158,7 @@ mod tests {
         assert_eq!(check(|| with(&[SIZE.default("5")])), Ok(1));
         let two: Commands = || vec![command("a-1", "A"), command("b", "B")];
         assert_eq!(check(two), Ok(2));
-        let wrong: [(Commands, &str); 14] = [
+        let wrong: [(Commands, &str); 15] = [
             (|| vec![command("", "A")], "the name needs"),
             (|| vec![command("Count", "A")], "the name needs"),
             (|| vec![command("--count", "A")], "the name needs"),
@@ -171,6 +173,10 @@ mod tests {
             (|| with(&[SIZE, SIZE]), "two options"),
             (
                 || with(&[OperatorOption::new("database-url", "A")]),
+                "an option has the name",
+            ),
+            (
+                || with(&[OperatorOption::new("log-format", "A")]),
                 "an option has the name",
             ),
             (
