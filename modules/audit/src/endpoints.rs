@@ -1,21 +1,23 @@
 //! The audit record over HTTP.
 
+use ecomminux_kernel::access::Access;
+use ecomminux_kernel::api::{Endpoint, Page, PageRequest, Read, Time};
+use ecomminux_kernel::command::{CommandError, Problems};
 use serde::{Deserialize, Serialize};
 
-use super::{Endpoint, Page, PageRequest, Read, Time};
-use crate::access::Access;
-use crate::audit::{AuditChange, AuditEntry, AuditSearch, READ_AUDIT};
-use crate::command::{CommandError, Problems};
+use crate::api::{self, VIEW};
+use crate::operator::record;
+use crate::read::{find_changes, find_entries};
 
-pub(crate) fn kernel_endpoints() -> Vec<Endpoint> {
-    let access = Access::Needs(&READ_AUDIT);
+pub(crate) fn endpoints() -> Vec<Endpoint> {
+    let access = Access::Needs(&VIEW);
     vec![
-        Endpoint::list("/audit", access, entries),
-        Endpoint::list("/audit/{entry}/changes", access, changes),
+        Endpoint::list("/entries", access, entries),
+        Endpoint::list("/entries/{entry}/changes", access, changes),
     ]
 }
 
-/// The same filters as in [`AuditSearch`].
+/// The same filters as in [`api::Search`].
 #[derive(Deserialize)]
 struct Search {
     caller: Option<String>,
@@ -52,26 +54,25 @@ struct Change {
 
 async fn entries(read: Read<Search>, page: PageRequest) -> Result<Page<Entry>, CommandError> {
     let input = read.input;
-    let record = input.record.map(|text| {
-        let (kind, id) = text.rsplit_once(':')?;
-        Some((kind.to_owned(), id.parse().ok()?))
-    });
-    let mut problems = Problems::default();
-    let message = "Enter a kind and an ID, such as catalog.product:12";
-    problems.check(record != Some(None), "record", "invalid", message);
-    problems.into_result()?;
-    let search = AuditSearch {
+    let record = input.record.as_deref().map(record).transpose();
+    let record = record.map_err(|_| {
+        let mut problems = Problems::default();
+        let message = "Enter a kind and an ID, such as catalog.product:12";
+        problems.add("record", "invalid", message);
+        CommandError::Invalid(problems)
+    })?;
+    let search = api::Search {
         caller: input.caller,
         staff: input.staff,
         command: input.command,
-        record: record.flatten(),
+        record,
         result: input.result,
         since: input.since.map(|time| time.0),
         until: input.until.map(|time| time.0),
         before: page.after()?,
         limit: page.limit() + 1,
     };
-    let entries = read.database.find_audit(&search).await?;
+    let entries = find_entries(&read.database, &search).await?;
     let entries = entries.into_iter().map(entry).collect();
     Ok(Page::new(entries, &page, |entry: &Entry| entry.id))
 }
@@ -85,16 +86,13 @@ async fn changes(read: Read<Changes>, page: PageRequest) -> Result<Page<Change>,
     let entry = read.input.entry;
     let skip = page.after()?.unwrap_or(0);
     let limit = i64::from(page.limit());
-    let changes = read
-        .database
-        .find_changes(entry, skip, page.one_more())
-        .await?;
+    let changes = find_changes(&read.database, entry, skip, page.one_more()).await?;
     let changes = changes.into_iter().map(change).collect();
     // Changes have no ID, so the place is their number.
     Ok(Page::new(changes, &page, |_| skip.saturating_add(limit)))
 }
 
-fn entry(entry: AuditEntry) -> Entry {
+fn entry(entry: api::Entry) -> Entry {
     Entry {
         id: entry.id,
         ended_at: Time(entry.ended_at),
@@ -110,7 +108,7 @@ fn entry(entry: AuditEntry) -> Entry {
     }
 }
 
-fn change(change: AuditChange) -> Change {
+fn change(change: api::Change) -> Change {
     Change {
         kind: change.kind,
         record_id: change.record_id,

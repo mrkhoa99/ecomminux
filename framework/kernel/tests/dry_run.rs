@@ -2,6 +2,9 @@
 
 #![allow(clippy::unwrap_used, reason = "a failed unwrap is a failed test")]
 
+#[path = "support/notes.rs"]
+mod notes;
+
 use std::time::Duration;
 
 use ecomminux_kernel::access::{Access, AddStaff, Caller, Permission};
@@ -9,6 +12,7 @@ use ecomminux_kernel::command::{
     Command, CommandError, Database, DryRun, PlannedChange, Problems, Tx, Version,
 };
 use ecomminux_kernel::{Module, Registry, Status, set_up};
+use notes::Notes;
 use sqlx::postgres::PgPool;
 
 static TEST: Caller = Caller::system("test");
@@ -25,8 +29,9 @@ impl Module for Shop {
     }
 }
 
-async fn prepare(db: &PgPool) -> Database {
-    let registry = Registry::new(vec![Box::new(Shop)]).unwrap();
+async fn prepare(db: &PgPool) -> (Database, Notes) {
+    let notes = Notes::default();
+    let registry = Registry::new(vec![Box::new(Shop), Box::new(notes.clone())]).unwrap();
     let options = (*db.connect_options()).clone();
     let status = Status::new(&registry);
     set_up(&registry, &options, &status).await.unwrap();
@@ -38,7 +43,7 @@ async fn prepare(db: &PgPool) -> Database {
     .execute(db)
     .await
     .unwrap();
-    Database::new(options, &registry)
+    (Database::new(options, &registry), notes)
 }
 
 /// Every row of every table. It has no IDs of transactions, because those also grow for a dry run.
@@ -51,7 +56,7 @@ async fn everything(db: &PgPool) -> Vec<String> {
     .fetch_all(db)
     .await
     .unwrap();
-    assert!(tables.len() > 15);
+    assert!(tables.len() > 13);
     let mut all = Vec::new();
     for sql in tables {
         let rows = sqlx::query_scalar::<_, String>(sqlx::AssertSqlSafe(sql));
@@ -127,7 +132,7 @@ impl Command for Rename {
 /// SC-001 and SC-002: the dry run comes first, and then the real one.
 #[sqlx::test]
 async fn it_says_what_happens_and_saves_nothing(db: PgPool) {
-    let database = prepare(&db).await;
+    let (database, notes) = prepare(&db).await;
     let before = everything(&db).await;
     for how in [
         How::Good,
@@ -140,6 +145,7 @@ async fn it_says_what_happens_and_saves_nothing(db: PgPool) {
         let command = AddItem(7, how);
         let dry = database.dry_run(&TEST, &command).await;
         assert_eq!(everything(&db).await, before, "{how:?}");
+        assert!(notes.take().is_empty(), "{how:?}");
         if let How::Good = how {
             let change = |action| PlannedChange {
                 kind: "shop.item",
@@ -152,10 +158,9 @@ async fn it_says_what_happens_and_saves_nothing(db: PgPool) {
         }
         let real = database.execute(&TEST, &command).await;
         assert_eq!(dry.unwrap_err(), real.unwrap_err(), "{how:?}");
-        sqlx::raw_sql("DELETE FROM kernel.audit")
-            .execute(&db)
-            .await
-            .unwrap();
+        // The last thing it hears is the failure, also if a constraint fails after it heard that all is well.
+        let lines = notes.take();
+        assert!(!lines.last().unwrap().ends_with(": saved"), "{lines:?}");
     }
 
     database
@@ -173,25 +178,28 @@ async fn it_says_what_happens_and_saves_nothing(db: PgPool) {
 
 #[sqlx::test]
 async fn it_needs_the_permission(db: PgPool) {
-    let database = prepare(&db).await;
+    let (database, notes) = prepare(&db).await;
     let name = "Bo".to_owned();
     let staff = database.execute(&TEST, &AddStaff { name }).await.unwrap();
-    let count = "SELECT count(*) FROM kernel.audit WHERE result = 'not_allowed'";
-    for (caller, entries) in [(Caller::visitor("a"), 0), (Caller::staff(staff), 1)] {
+    notes.take();
+    for (caller, name) in [
+        (Caller::visitor("a"), "visitor a".to_owned()),
+        (Caller::staff(staff), format!("staff {staff} for {staff}")),
+    ] {
         let refused = database.dry_run(&caller, &AddItem(1, How::Good)).await;
         assert!(
             matches!(refused, Err(CommandError::NotAllowed(_))),
             "{refused:?}"
         );
-        let saved: i64 = sqlx::query_scalar(count).fetch_one(&db).await.unwrap();
-        assert_eq!(saved, entries);
+        let line = format!("shop.add_item by {name}: not_allowed");
+        assert_eq!(notes.take(), [line]);
     }
 }
 
 /// A row that a dry run has locked is free again at once.
 #[sqlx::test]
 async fn it_keeps_no_locks(db: PgPool) {
-    let database = prepare(&db).await;
+    let (database, _) = prepare(&db).await;
     database
         .execute(&TEST, &AddItem(1, How::Good))
         .await

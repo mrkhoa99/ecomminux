@@ -1,7 +1,6 @@
 //! What a module offers to clients. An [`Endpoint`] knows its address and the command or read behind
 //! it, but nothing about HTTP itself. The crate `ecomminux-http` serves the list.
 
-mod audit;
 mod input;
 mod load;
 mod message;
@@ -19,7 +18,6 @@ use serde::de::DeserializeOwned;
 use crate::access::{Access, Caller};
 use crate::command::{Answer, Command, CommandError, Database, Prepare, RetryKey};
 
-pub(crate) use audit::kernel_endpoints;
 pub use input::Input;
 pub(crate) use load::LoadLimits;
 pub use load::{Line, Lines, Load, LoadRequest, LoadResult, Loaded, Loading};

@@ -1,7 +1,7 @@
 # Read the audit record
 
 Each command of staff, apps, agents and the system leaves an **entry**: who ran it, for whom, when, what it changed,
-and the result. Shoppers leave none.
+and the result. Shoppers leave none. The module `audit` keeps the record, so your project needs it in its list of modules.
 
 This guide is for shop owners who look something up, with the help of an operator, and for developers who show the
 record in a page.
@@ -11,7 +11,7 @@ record in a page.
 ```bash
 docker compose up --wait postgres
 export DATABASE_URL=postgres://postgres:postgres@127.0.0.1:54320/postgres
-cargo run -p hello -- audit
+cargo run -p ecomminux -- audit
 ```
 
 It prints one line for each entry, the newest first:
@@ -30,17 +30,27 @@ It prints one line for each entry, the newest first:
 You can use several options together. Times are in UTC. For the next page, add `--before` with the ID of the last
 entry.
 
+## Over HTTP
+
+The caller needs the permission `audit.view`. The filters have the same names as on the command line.
+
+| Address | What it gives |
+|---|---|
+| `GET /v1/audit/entries?staff=3` | Entries in pages, the newest first |
+| `GET /v1/audit/entries/8123/changes` | All changed records of one entry, in pages |
+
 ## In code
 
-The caller needs the permission `kernel.read_audit`:
+The caller needs the same permission:
 
 ```rust
-let search = AuditSearch { staff: Some(3), ..AuditSearch::default() };
-let entries = database.audit(&caller, &search).await?;
+use audit::api::{Search, entries};
+
+let search = Search { staff: Some(3), ..Search::default() };
+let found = entries(&database, &caller, &search).await?;
 ```
 
-An entry has the first 100 changed records, and the number of all of them. `database.audit_changes` gives the
-others.
+An entry has the first 100 changed records, and the number of all of them. `changes_of` gives the others.
 
 ## What the results mean
 
@@ -65,6 +75,31 @@ others.
 
 - You do not write anything for the record. Choose clear words in `tx.record`, because shop owners read them.
 - The input and the output of a command are not in the record. If a module needs old values, it keeps its own history.
-- Nobody can change an entry or remove a chosen one. `database.remove_old_audit(KEEP_AUDIT)` removes those older
-  than 1 year. Until the platform has scheduled jobs (F14), your project must call it.
+- Nobody can change an entry or remove a chosen one. `remove_old_entries(&database, KEEP_ENTRIES)` removes those
+  older than 1 year. Until the platform has scheduled jobs (F14), your project must call it.
 - Somebody with direct access to the database can still change the record.
+
+## Keep the record somewhere else
+
+The framework only says how each command ended. Another module can listen instead of `audit`, for example to send the
+record to another system:
+
+```rust
+impl Module for OwnRecord {
+    fn recorder(&self) -> Option<Arc<dyn Recorder>> { Some(Arc::new(Sender)) }
+}
+```
+
+- `Recorder::saved` runs in the transaction of the command. If it fails, the command is not saved.
+- `Recorder::failed` runs after a failure, and has one second.
+- It hears of every caller, also of shoppers, and decides itself what to keep.
+- A project has one recorder at most. Two stop the start. Without one, the shop runs, and the log warns at each start.
+
+## Update from a version before the module
+
+1. Add `Audit` to the list of modules in `main`. Without it, no new entries are written.
+2. Stop **all** copies of the old version. Their commands fail after the update, because their table has moved.
+3. Start the new version. It moves the old entries, which takes a moment for any size. Roles that could read the record
+   still can.
+
+The addresses `/v1/kernel/audit` and the permission `kernel.read_audit` do not exist any more.

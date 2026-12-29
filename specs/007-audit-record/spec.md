@@ -122,4 +122,5 @@ A shop owner looks for everything that Anna and her agents did last week. Nobody
 - Who approved an agent's action is added by the later agent specs.
 - A restored backup has the record as it was at that time.
 - **Changed by [spec 066](../066-no-shopper-audit/spec.md)**: visitors and customers have no entries, also if their command is saved or repeated.
+- **Changed by [spec 068](../068-audit-module/spec.md)**: the record is the module `audit`, with other tables, addresses and another permission. The entries are the same.
 - The design is our own. Contributors do not look at Medusa's proprietary `audit` module (constitution, principle VIII).

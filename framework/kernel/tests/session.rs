@@ -2,11 +2,15 @@
 
 #![allow(clippy::unwrap_used, reason = "a failed unwrap is a failed test")]
 
+#[path = "support/notes.rs"]
+mod notes;
+
 use std::time::Duration;
 
 use ecomminux_kernel::access::{Access, Caller, MANAGE_ACCESS, Session};
 use ecomminux_kernel::command::{Command, CommandError, Database, Tx};
 use ecomminux_kernel::{Registry, Status, set_up};
+use notes::Notes;
 use sqlx::postgres::PgPool;
 
 static TEST: Caller = Caller::system("test");
@@ -69,7 +73,11 @@ impl Command for Manage {
 }
 
 async fn database(db: &PgPool) -> Database {
-    let registry = Registry::new(vec![]).unwrap();
+    database_with(db, Notes::default()).await
+}
+
+async fn database_with(db: &PgPool, notes: Notes) -> Database {
+    let registry = Registry::new(vec![Box::new(notes)]).unwrap();
     set_up(&registry, &db.connect_options(), &Status::new(&registry))
         .await
         .unwrap();
@@ -85,12 +93,14 @@ async fn sign_in(database: &Database, customer: i64) -> (Caller, String) {
 
 #[sqlx::test]
 async fn a_session_is_a_customer_without_permissions(db: PgPool) {
-    let database = database(&db).await;
+    let notes = Notes::default();
+    let database = database_with(&db, notes.clone()).await;
     // A staff member with the same number is somebody else.
     let add = "INSERT INTO kernel.caller (kind, name) VALUES ('staff', 'Owner');
          INSERT INTO kernel.caller_role SELECT 1, id FROM kernel.role WHERE owner";
     sqlx::raw_sql(add).execute(&db).await.unwrap();
     let (anna, _) = sign_in(&database, 1).await;
+    notes.take();
     assert_eq!(anna.to_string(), "customer 1");
     assert_eq!((anna.id(), anna.customer_id()), (None, Some(1)));
     assert_eq!(Caller::staff(1).customer_id(), None);
@@ -100,10 +110,12 @@ async fn a_session_is_a_customer_without_permissions(db: PgPool) {
     assert_eq!(manage, Err(refused.clone()));
     let read = database.check(&anna, &MANAGE_ACCESS).await;
     assert_eq!(read, Err(refused));
-    // Shoppers are not in the audit record, and nothing they do looks like something of the staff member.
-    let sql = "SELECT count(*) FROM kernel.audit WHERE caller = 'customer 1' OR staff_id = 1";
-    let entries: i64 = sqlx::query_scalar(sql).fetch_one(&db).await.unwrap();
-    assert_eq!(entries, 0);
+    // Nothing of it looks like something of the staff member.
+    let lines = [
+        "test.look by customer 1: saved",
+        "test.manage by customer 1: not_allowed",
+    ];
+    assert_eq!(notes.take(), lines);
 }
 
 #[sqlx::test]

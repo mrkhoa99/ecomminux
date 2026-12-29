@@ -8,6 +8,7 @@ use super::{Command, CommandError, Problems};
 use crate::access::Caller;
 use crate::encryption::Encryption;
 use crate::hook::Hooks;
+use crate::record::{Ended, Recorder};
 use crate::service::Services;
 
 /// The open transaction of a command. Only [`Database::execute`](super::Database::execute) can make
@@ -24,7 +25,7 @@ pub struct Tx {
     entries: Vec<Entry>,
     /// The tags of answers that are not right any more.
     clears: Vec<String>,
-    /// The result for the audit record.
+    /// The result for the recorder.
     result: &'static str,
     /// The command that runs now has said what it changed.
     stated: bool,
@@ -172,74 +173,74 @@ impl Tx {
         )))
     }
 
-    /// Finds errors that the command ignored, and writes the change log and the audit entry. The log
-    /// comes last, when the command holds all of its locks, so its IDs follow the order of the changes
-    /// to a record. Returns the ID of the audit entry, if there is one.
-    pub(super) async fn check(&mut self, command: &str) -> Result<Option<i64>, CommandError> {
+    /// Finds errors that the command ignored, writes the change log, and tells the recorder. The log
+    /// comes after the work of the command, which then holds all of its locks, so its IDs follow the order of the changes
+    /// to a record. Returns the ID of the recorder's entry, if there is one.
+    pub(super) async fn check(
+        &mut self,
+        command: &str,
+        recorder: Option<&dyn Recorder>,
+    ) -> Result<Option<i64>, CommandError> {
         if self.failed {
             return Err(CommandError::internal(
                 "the command ignored a failed nested command or a failed place",
             ));
         }
         self.check_stated(command)?;
-        let audit = self.write_entries(command).await?;
+        let changes = self.planned();
+        let staff = self.write_entries().await?;
+        let entry = match recorder {
+            Some(recorder) => {
+                let ended = Ended {
+                    command,
+                    caller: &self.caller,
+                    staff,
+                    result: self.result,
+                    missing: None,
+                    changes: &changes,
+                };
+                recorder.saved(&mut self.transaction, ended).await?
+            }
+            None => None,
+        };
         // After an ignored database error, `COMMIT` saves nothing and still reports success. This
         // statement fails then. It also runs delayed constraint checks while errors are still clear.
         sqlx::raw_sql("SET CONSTRAINTS ALL IMMEDIATE")
             .execute(self.db())
             .await?;
-        Ok(audit)
+        Ok(entry)
     }
 
-    /// One statement for everything, so that the audit record and the clears cost no extra trip to the
-    /// database.
+    /// One statement for everything, so that the clears and the staff member cost no extra trip to the database.
     ///
-    /// Shoppers have no entry. They send most of the commands of a shop, and nobody asks who has put something into
-    /// their cart. The change log has their changes as those of everybody else.
-    async fn write_entries(&mut self, command: &str) -> Result<Option<i64>, sqlx::Error> {
+    /// Returns the staff member it was done for.
+    async fn write_entries(&mut self) -> Result<Option<i64>, sqlx::Error> {
         let entries = std::mem::take(&mut self.entries);
         let kinds: Vec<_> = entries.iter().map(|entry| entry.kind).collect();
         let records: Vec<_> = entries.iter().map(|entry| entry.record_id).collect();
         let actions: Vec<_> = entries.iter().map(|entry| entry.action).collect();
-        let caller = self.caller.to_string();
         let caller_id = self.caller.id();
-        let has_audit = !self.caller.is_shopper();
-        let result = self.result;
         let mut clears = std::mem::take(&mut self.clears);
         clears.sort_unstable();
         clears.dedup();
         sqlx::query_scalar(
-            "WITH entry AS (
-                 SELECT * FROM unnest($1::text[], $2::bigint[], $3::text[])
-                     WITH ORDINALITY AS entry (kind, record_id, action, position)
-             ), change AS (
+            "WITH change AS (
                  INSERT INTO kernel.change (kind, record_id, action)
-                 SELECT kind, record_id, action FROM entry ORDER BY position
+                 SELECT kind, record_id, action FROM unnest($1::text[], $2::bigint[], $3::text[])
+                     WITH ORDINALITY AS entry (kind, record_id, action, position)
+                 ORDER BY position
              ), clear AS (
-                 INSERT INTO kernel.cache_clear (tags) SELECT $8::text[] WHERE cardinality($8) > 0
-             ), audit AS (
-                 INSERT INTO kernel.audit (command, caller, staff_id, result, changes)
-                 SELECT $4, $5,
-                     (SELECT CASE kind WHEN 'staff' THEN id ELSE works_for END
-                      FROM kernel.caller WHERE id = $6), $7, (SELECT count(*) FROM entry)
-                 WHERE $9
-                 RETURNING id
-             ), audit_change AS (
-                 INSERT INTO kernel.audit_change (audit_id, position, kind, record_id, action)
-                 SELECT audit.id, position, kind, record_id, action FROM audit, entry
+                 INSERT INTO kernel.cache_clear (tags) SELECT $4::text[] WHERE cardinality($4) > 0
              )
-             SELECT id FROM audit",
+             SELECT (SELECT CASE kind WHEN 'staff' THEN id ELSE works_for END
+                     FROM kernel.caller WHERE id = $5)",
         )
         .bind(kinds)
         .bind(records)
         .bind(actions)
-        .bind(command)
-        .bind(caller)
-        .bind(caller_id)
-        .bind(result)
         .bind(clears)
-        .bind(has_audit)
-        .fetch_optional(self.db())
+        .bind(caller_id)
+        .fetch_one(self.db())
         .await
     }
 

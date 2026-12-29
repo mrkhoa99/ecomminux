@@ -5,6 +5,7 @@
 
 use std::collections::{BTreeMap, HashMap};
 use std::net::SocketAddr;
+use std::sync::Arc;
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::Duration;
 
@@ -17,9 +18,11 @@ use ecomminux_kernel::api::{
 };
 use ecomminux_kernel::cache::Cache;
 use ecomminux_kernel::command::{Command, CommandError, Database, Problems, Tx};
+use ecomminux_kernel::record::{Ended, Recorder, Recording};
 use ecomminux_kernel::{Module, Registry, Status, set_up};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
+use sqlx::PgConnection;
 use sqlx::postgres::{PgConnectOptions, PgPool};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::{TcpListener, TcpStream};
@@ -66,9 +69,25 @@ impl Module for Shop {
     }
 }
 
+/// Writes a line in the log for each failure.
+struct Failures;
+
+impl Recorder for Failures {
+    fn saved<'a>(&'a self, _: &'a mut PgConnection, _: Ended<'a>) -> Recording<'a, Option<i64>> {
+        Box::pin(async { Ok(None) })
+    }
+    fn failed<'a>(&'a self, _: &'a PgPool, ended: Ended<'a>, _: Option<i64>) -> Recording<'a, ()> {
+        tracing::info!("the recorder heard of {}", ended.command);
+        Box::pin(async { Ok(()) })
+    }
+}
+
 impl Module for Club {
     fn name(&self) -> &'static str {
         "club"
+    }
+    fn recorder(&self) -> Option<Arc<dyn Recorder>> {
+        Some(Arc::new(Failures))
     }
     fn permissions(&self) -> &'static [Permission] {
         &[JOIN]

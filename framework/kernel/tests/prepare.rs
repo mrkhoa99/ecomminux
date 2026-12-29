@@ -2,6 +2,8 @@
 
 #![allow(clippy::unwrap_used, reason = "a failed unwrap is a failed test")]
 
+#[path = "support/notes.rs"]
+mod notes;
 mod support;
 
 use std::sync::atomic::{AtomicI64, Ordering};
@@ -13,6 +15,7 @@ use ecomminux_kernel::command::{
     Answer, Command, CommandError, Database, Prepare, Problems, RetryKey, Temporary, Tx,
 };
 use ecomminux_kernel::{Module, Registry, Status, set_up};
+use notes::Notes;
 use serde::Serialize;
 use sqlx::postgres::PgPool;
 use support::proxy;
@@ -38,7 +41,10 @@ fn registry() -> Registry {
 }
 
 async fn start(db: &PgPool) -> Database {
-    let registry = registry();
+    start_with(db, registry()).await
+}
+
+async fn start_with(db: &PgPool, registry: Registry) -> Database {
     let status = Status::new(&registry);
     let options = db.connect_options();
     set_up(&registry, &options, &status).await.unwrap();
@@ -178,7 +184,9 @@ async fn a_repeat_is_not_prepared(db: PgPool) {
 
 #[sqlx::test]
 async fn a_failure_does_not_use_up_the_key(db: PgPool) {
-    let database = start(&db).await;
+    let notes = Notes::default();
+    let registry = Registry::new(vec![Box::new(Orders), Box::new(notes.clone())]).unwrap();
+    let database = start_with(&db, registry).await;
     let request = buy(7).but(During::Fail);
     let send = async || database.prepare_once(&TEST, &key("a"), &request).await;
     let failed = Err(CommandError::Conflict("the cart is empty"));
@@ -191,11 +199,10 @@ async fn a_failure_does_not_use_up_the_key(db: PgPool) {
     let wrong = database.prepare_once(&TEST, &key("b"), &request).await;
     assert!(matches!(wrong, Err(CommandError::Invalid(_))), "{wrong:?}");
     assert_eq!(prices(&db).await, [11]);
-    // Failures are in the log for staff, also those of the preparation.
-    let sql =
-        "SELECT count(*) FROM kernel.audit WHERE command = 'order.save' AND result <> 'saved'";
-    let failures: i64 = sqlx::query_scalar(sql).fetch_one(&db).await.unwrap();
-    assert_eq!(failures, 2);
+    // The recorder also hears of the failure of a preparation.
+    let results = ["conflict", "saved", "invalid_input"];
+    let lines = results.map(|result| format!("order.save by system test: {result}"));
+    assert_eq!(notes.take(), lines);
 }
 
 /// Its cart is empty because the same request was faster. "The cart is empty" would be wrong.

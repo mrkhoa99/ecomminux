@@ -6,6 +6,7 @@ use std::process::ExitCode;
 use std::sync::Arc;
 use std::time::Duration;
 
+use audit::Audit;
 use ecomminux_kernel::access::{Access, AddStaff, Caller, MANAGE_ACCESS, Permission};
 use ecomminux_kernel::api::{Endpoint, Method, Read};
 use ecomminux_kernel::cache::Answer;
@@ -428,7 +429,7 @@ fn run_commands() -> ExitCode {
         let options: PgConnectOptions = url.parse().expect("a valid DATABASE_URL");
         let database = Database::new(
             options.application_name("audit test"),
-            &Registry::new(vec![]).expect("an empty list"),
+            &Registry::new(vec![Box::new(Audit)]).expect("a list with one module"),
         );
         let name = "Anna".to_owned();
         let staff = AddStaff { name };
@@ -455,7 +456,7 @@ fn run_command(once: bool) -> ExitCode {
         let url = std::env::var("DATABASE_URL").expect("DATABASE_URL");
         let database = Database::new(
             url.parse().expect("a valid DATABASE_URL"),
-            &Registry::new(vec![]).expect("an empty list"),
+            &Registry::new(vec![Box::new(Audit)]).expect("a list with one module"),
         );
         let caller = Caller::system("test");
         if once {
@@ -538,8 +539,9 @@ fn main() -> ExitCode {
             }
         }
         Ok("files") => modules = vec![Box::new(Pictures)],
+        Ok("record") => modules.push(Box::new(Audit)),
         Ok("board") => modules = vec![Box::new(Board)],
-        Ok("background") => modules = vec![Box::new(Background)],
+        Ok("background") => modules = vec![Box::new(Audit), Box::new(Background)],
         Ok("catalog") => modules = vec![Box::new(catalog::Catalog)],
         Ok("unknown place") => modules.push(Box::new(Joins {
             name: "lost",

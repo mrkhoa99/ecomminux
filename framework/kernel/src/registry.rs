@@ -3,13 +3,14 @@ use std::sync::Arc;
 
 use crate::Module;
 use crate::access::KERNEL_PERMISSIONS;
-use crate::api::{Endpoint, kernel_endpoints};
+use crate::api::Endpoint;
 use crate::change::Follower;
 use crate::encryption::{Encryption, InvalidKeys, KEYS_VARIABLE};
 use crate::file::{Accept, LARGEST_FILE};
 use crate::hook::{Hooks, Place};
 use crate::index::IndexKind;
 use crate::job::JobKind;
+use crate::record::Recorder;
 use crate::service::{Offer, Replacement, Services};
 
 const MAX_NAME_LENGTH: usize = 40;
@@ -134,6 +135,13 @@ pub enum RegistryError {
         follower: &'static str,
         problem: &'static str,
     },
+    #[error(
+        "the modules \"{first}\" and \"{second}\" both keep a record of the commands. Keep one of them"
+    )]
+    TwoRecorders {
+        first: &'static str,
+        second: &'static str,
+    },
     #[error("{InvalidKeys}")]
     InvalidEncryptionKeys,
     #[error("module \"{module}\", index {index:?}: {problem}")]
@@ -158,6 +166,7 @@ pub struct Registry {
     jobs: Vec<JobKind>,
     followers: Vec<Follower>,
     indexes: Vec<IndexKind>,
+    recorder: Option<Arc<dyn Recorder>>,
 }
 
 impl Registry {
@@ -174,6 +183,7 @@ impl Registry {
         let jobs = collect_jobs(&modules)?;
         let followers = collect_followers(&modules)?;
         let indexes = collect_indexes(&modules, &followers)?;
+        let recorder = find_recorder(&modules)?;
         Ok(Self {
             modules,
             hooks,
@@ -183,17 +193,17 @@ impl Registry {
             jobs,
             followers,
             indexes,
+            recorder,
         })
     }
 
-    /// The endpoints of every module, each with the name of the module. The kernel has some too.
+    /// The endpoints of every module, each with the name of the module.
     pub fn endpoints(&self) -> Vec<(&'static str, Endpoint)> {
         let own = |module: &dyn Module| {
             let name = module.name();
             module.endpoints().into_iter().map(move |e| (name, e))
         };
-        let kernel = kernel_endpoints().into_iter().map(|e| ("kernel", e));
-        kernel.chain(self.modules().flat_map(own)).collect()
+        self.modules().flat_map(own).collect()
     }
 
     pub fn modules(&self) -> impl Iterator<Item = &dyn Module> {
@@ -230,6 +240,15 @@ impl Registry {
         &self.indexes
     }
 
+    /// The module that keeps a record of the commands, if there is one.
+    pub fn recorder(&self) -> Option<&Arc<dyn Recorder>> {
+        self.recorder.as_ref()
+    }
+
+    pub(crate) fn shared_recorder(&self) -> Option<Arc<dyn Recorder>> {
+        self.recorder.clone()
+    }
+
     pub(crate) fn shared_hooks(&self) -> Arc<Hooks> {
         Arc::clone(&self.hooks)
     }
@@ -248,6 +267,21 @@ impl Registry {
     pub(crate) fn shared_services(&self) -> Arc<Services> {
         Arc::clone(&self.services)
     }
+}
+
+fn find_recorder(modules: &[Box<dyn Module>]) -> Result<Option<Arc<dyn Recorder>>, RegistryError> {
+    let mut found: Option<(&'static str, Arc<dyn Recorder>)> = None;
+    for module in modules {
+        let Some(recorder) = module.recorder() else {
+            continue;
+        };
+        let second = module.name();
+        if let Some((first, _)) = found {
+            return Err(RegistryError::TwoRecorders { first, second });
+        }
+        found = Some((second, recorder));
+    }
+    Ok(found.map(|(_, recorder)| recorder))
 }
 
 fn read_keys(keys: &str) -> Result<Arc<Encryption>, RegistryError> {

@@ -2,6 +2,7 @@
 
 #![allow(clippy::unwrap_used, reason = "a failed unwrap is a failed test")]
 
+#[path = "../../../framework/kernel/tests/support/mod.rs"]
 mod support;
 
 use std::collections::BTreeSet;
@@ -9,11 +10,12 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
+use audit::Audit;
+use audit::api::{Change, Entry, KEEP_ENTRIES, Search, changes_of, entries, remove_old_entries};
 use ecomminux_kernel::access::{
     Access, AddAgent, AddApp, AddOwner, AddRole, AddStaff, Caller, CancelKey, CreateKey, EditRole,
     GiveRole, MANAGE_ACCESS, RemoveRole, RenewAgent, SwitchOff, SwitchOn, TakeRole,
 };
-use ecomminux_kernel::audit::{AuditChange, AuditEntry, AuditSearch, KEEP_AUDIT};
 use ecomminux_kernel::change::KEEP_CHANGES;
 use ecomminux_kernel::command::{
     Command, CommandError, Database, KEEP_REQUESTS, Problems, RetryKey, Temporary, Tx, Version,
@@ -29,7 +31,7 @@ use support::proxy;
 static TEST: Caller = Caller::system("test");
 
 async fn prepare(db: &PgPool) -> Database {
-    let registry = Registry::new(vec![]).unwrap();
+    let registry = Registry::new(vec![Box::new(Audit)]).unwrap();
     set_up(&registry, &db.connect_options(), &Status::new(&registry))
         .await
         .unwrap();
@@ -44,20 +46,20 @@ async fn number(db: &PgPool, sql: &'static str) -> i64 {
     sqlx::query_scalar(sql).fetch_one(db).await.unwrap()
 }
 
-async fn all(database: &Database) -> Vec<AuditEntry> {
-    find(database, AuditSearch::default()).await
+async fn all(database: &Database) -> Vec<Entry> {
+    find(database, Search::default()).await
 }
 
-async fn find(database: &Database, search: AuditSearch) -> Vec<AuditEntry> {
-    database.audit(&TEST, &search).await.unwrap()
+async fn find(database: &Database, search: Search) -> Vec<Entry> {
+    entries(database, &TEST, &search).await.unwrap()
 }
 
-async fn newest(database: &Database) -> AuditEntry {
+async fn newest(database: &Database) -> Entry {
     all(database).await.remove(0)
 }
 
-fn change(kind: &str, record_id: i64, action: &str) -> AuditChange {
-    AuditChange {
+fn change(kind: &str, record_id: i64, action: &str) -> Change {
+    Change {
         kind: kind.to_owned(),
         record_id,
         action: action.to_owned(),
@@ -179,7 +181,7 @@ async fn people(database: &Database) -> People {
     }
 }
 
-#[sqlx::test]
+#[sqlx::test(migrations = false)]
 async fn every_caller_and_every_result_has_the_right_entry(db: PgPool) {
     let database = prepare(&db).await;
     let people = people(&database).await;
@@ -202,7 +204,7 @@ async fn every_caller_and_every_result_has_the_right_entry(db: PgPool) {
     ];
     for (caller, (text, name, staff)) in people.callers.iter().zip(&who) {
         let is_visitor = text.starts_with("visitor");
-        let is = |entry: &AuditEntry, command: &str, result: &str, missing: Option<&str>| {
+        let is = |entry: &Entry, command: &str, result: &str, missing: Option<&str>| {
             assert_eq!(entry.caller, *text);
             assert_eq!(entry.caller_name.as_deref(), *name);
             assert_eq!(entry.staff, *staff);
@@ -277,8 +279,8 @@ async fn every_caller_and_every_result_has_the_right_entry(db: PgPool) {
     // Indexes and other modules still hear of the two changes of the visitor, as of those of everybody else.
     let changes = "SELECT count(*) FROM kernel.change WHERE kind = 'test.record'";
     assert_eq!(number(&db, changes).await, 2 * 5);
-    let of_visitors = "SELECT (SELECT count(*) FROM kernel.audit WHERE caller LIKE 'visitor%')
-         + (SELECT count(*) FROM kernel.audit_change WHERE audit_id NOT IN (SELECT id FROM kernel.audit))";
+    let of_visitors = "SELECT (SELECT count(*) FROM audit.entry WHERE caller LIKE 'visitor%')
+         + (SELECT count(*) FROM audit.entry_change WHERE entry_id NOT IN (SELECT id FROM audit.entry))";
     assert_eq!(number(&db, of_visitors).await, 0);
 
     // The caller was known, and is switched off before its next command.
@@ -294,7 +296,7 @@ async fn every_caller_and_every_result_has_the_right_entry(db: PgPool) {
     assert_eq!(entry.staff_name.as_deref(), Some("Anna"));
 }
 
-#[sqlx::test]
+#[sqlx::test(migrations = false)]
 async fn one_entry_has_the_changes_of_all_nested_commands(db: PgPool) {
     struct Outer;
     impl Command for Outer {
@@ -310,11 +312,11 @@ async fn one_entry_has_the_changes_of_all_nested_commands(db: PgPool) {
     }
     let database = prepare(&db).await;
     database.execute(&TEST, &Outer).await.unwrap();
-    let entries = all(&database).await;
-    assert_eq!(entries.len(), 1);
-    assert_eq!(entries[0].command, "test.outer");
+    let found = all(&database).await;
+    assert_eq!(found.len(), 1);
+    assert_eq!(found[0].command, "test.outer");
     assert_eq!(
-        entries[0].changes,
+        found[0].changes,
         [
             change("test.record", 1, "made"),
             change("test.record", 2, "made"),
@@ -323,7 +325,7 @@ async fn one_entry_has_the_changes_of_all_nested_commands(db: PgPool) {
     );
 }
 
-#[sqlx::test]
+#[sqlx::test(migrations = false)]
 async fn a_command_with_100000_records_can_be_read_in_parts(db: PgPool) {
     struct Load;
     impl Command for Load {
@@ -344,7 +346,7 @@ async fn a_command_with_100000_records_can_be_read_in_parts(db: PgPool) {
     assert_eq!((entry.changes.len(), entry.change_count), (100, 100_000));
     let mut next = 1;
     for skip in [0, 100, 50_000, 99_950, 100_000] {
-        let part = database.audit_changes(&TEST, entry.id, skip).await.unwrap();
+        let part = changes_of(&database, &TEST, entry.id, skip).await.unwrap();
         next = skip + 1;
         for found in &part {
             assert_eq!(*found, change("test.record", next, "loaded"));
@@ -352,33 +354,36 @@ async fn a_command_with_100000_records_can_be_read_in_parts(db: PgPool) {
         }
     }
     assert_eq!(next, 100_001);
-    let part = database.audit_changes(&TEST, entry.id, 0).await.unwrap();
+    let part = changes_of(&database, &TEST, entry.id, 0).await.unwrap();
     assert_eq!(part, entry.changes);
-    let search = AuditSearch {
+    let search = Search {
         record: Some(("test.record".to_owned(), 77_777)),
-        ..AuditSearch::default()
+        ..Search::default()
     };
     assert_eq!(find(&database, search).await, [entry]);
 }
 
-#[sqlx::test]
+#[sqlx::test(migrations = false)]
 async fn an_entry_is_true_when_the_connection_is_lost_while_saving(db: PgPool) {
     let direct = prepare(&db).await;
     // The first COMMIT does not reach PostgreSQL. The answer to the second is lost.
     let through = proxy(&db.connect_options(), |commit| Some(commit == 1)).await;
     for (id, result) in [(1, "unknown_result"), (2, "saved")] {
         // A new one each time, so that the entry of the failure needs a new connection too.
-        let database = Database::new(through.clone(), &Registry::new(vec![]).unwrap());
+        let database = Database::new(
+            through.clone(),
+            &Registry::new(vec![Box::new(Audit)]).unwrap(),
+        );
         let error = database.execute(&TEST, &make(id)).await.unwrap_err();
         assert_eq!(error, CommandError::UnknownResult);
-        let entries = all(&direct).await;
-        assert_eq!(entries.len(), usize::try_from(id).unwrap(), "{entries:?}");
-        assert_eq!(entries[0].result, result);
+        let found = all(&direct).await;
+        assert_eq!(found.len(), usize::try_from(id).unwrap(), "{found:?}");
+        assert_eq!(found[0].result, result);
     }
     assert_eq!(number(&db, "SELECT sum(id)::bigint FROM made").await, 2);
 }
 
-#[sqlx::test]
+#[sqlx::test(migrations = false)]
 async fn a_command_that_is_tried_again_has_one_entry(db: PgPool) {
     let database = prepare(&db).await;
     let once = End::SqlOnce(KILL, Arc::default());
@@ -390,17 +395,17 @@ async fn a_command_that_is_tried_again_has_one_entry(db: PgPool) {
         .await
         .unwrap_err();
     assert_eq!(error, CommandError::Temporary(Temporary::Unavailable));
-    let entries = all(&database).await;
-    assert_eq!(entries.len(), 2);
-    assert_eq!(entries[0].result, "temporary");
+    let found = all(&database).await;
+    assert_eq!(found.len(), 2);
+    assert_eq!(found[0].result, "temporary");
 }
 
-#[sqlx::test]
+#[sqlx::test(migrations = false)]
 async fn a_caller_that_leaves_cannot_stop_the_entry_of_a_failure(db: PgPool) {
     let database = prepare(&db).await;
     // The entry waits for this lock, and the caller leaves during that time.
     let mut lock = db.begin().await.unwrap();
-    sqlx::raw_sql("LOCK TABLE kernel.audit")
+    sqlx::raw_sql("LOCK TABLE audit.entry")
         .execute(&mut *lock)
         .await
         .unwrap();
@@ -409,7 +414,7 @@ async fn a_caller_that_leaves_cannot_stop_the_entry_of_a_failure(db: PgPool) {
     timeout(Duration::from_millis(200), work).await.unwrap_err();
     lock.commit().await.unwrap();
     for _ in 0..100 {
-        if number(&db, "SELECT count(*) FROM kernel.audit").await > 0 {
+        if number(&db, "SELECT count(*) FROM audit.entry").await > 0 {
             break;
         }
         sleep(Duration::from_millis(20)).await;
@@ -425,10 +430,10 @@ async fn a_caller_that_leaves_cannot_stop_the_entry_of_a_failure(db: PgPool) {
     assert_eq!(number(&db, "SELECT count(*) FROM made").await, 0);
 }
 
-#[sqlx::test]
+#[sqlx::test(migrations = false)]
 async fn a_change_is_not_saved_without_its_entry(db: PgPool) {
     let database = prepare(&db).await;
-    sqlx::raw_sql("ALTER TABLE kernel.audit ADD CHECK (command <> 'test.make')")
+    sqlx::raw_sql("ALTER TABLE audit.entry ADD CHECK (command <> 'test.make')")
         .execute(&db)
         .await
         .unwrap();
@@ -439,7 +444,7 @@ async fn a_change_is_not_saved_without_its_entry(db: PgPool) {
 }
 
 /// What a search should find, without a database. `entries` has the newest first.
-fn model<'a>(entries: &'a [AuditEntry], search: &AuditSearch) -> Vec<&'a AuditEntry> {
+fn model<'a>(entries: &'a [Entry], search: &Search) -> Vec<&'a Entry> {
     let place = search
         .before
         .map(|id| entries.iter().position(|entry| entry.id == id).unwrap() + 1);
@@ -447,7 +452,7 @@ fn model<'a>(entries: &'a [AuditEntry], search: &AuditSearch) -> Vec<&'a AuditEn
         .iter()
         .filter(|entry| {
             let record = |(kind, id): &(String, i64)| {
-                let same = |c: &AuditChange| c.kind == *kind && c.record_id == *id;
+                let same = |c: &Change| c.kind == *kind && c.record_id == *id;
                 entry.changes.iter().any(same)
             };
             search.caller.as_ref().is_none_or(|c| *c == entry.caller)
@@ -462,51 +467,51 @@ fn model<'a>(entries: &'a [AuditEntry], search: &AuditSearch) -> Vec<&'a AuditEn
         .collect()
 }
 
-#[sqlx::test]
+#[sqlx::test(migrations = false)]
 async fn every_filter_finds_what_a_simple_model_finds(db: PgPool) {
     let database = prepare(&db).await;
     people(&database).await;
     // Several entries have the same time, and IDs do not follow the time.
     sqlx::raw_sql(
-        "TRUNCATE kernel.audit CASCADE;
-         INSERT INTO kernel.audit (ended_at, command, caller, staff_id, result, changes)
+        "TRUNCATE audit.entry CASCADE;
+         INSERT INTO audit.entry (ended_at, command, caller, staff_id, result, changes)
          SELECT timestamptz 'epoch' + interval '1 second' * (1000 + i * 7 % 40),
              'test.c' || i % 3, (ARRAY['staff 1', 'app 2', 'agent 3', 'visitor staff 1'])[1 + i % 4],
              CASE WHEN i % 4 IN (0, 2) THEN 1 END,
              (ARRAY['saved', 'repeated', 'conflict'])[1 + i % 5 % 3], 0
          FROM generate_series(1, 300) i;
-         INSERT INTO kernel.audit_change
+         INSERT INTO audit.entry_change
          SELECT id, n, 'test.k' || id % 2, (id + n) % 6, 'edited'
-         FROM kernel.audit, generate_series(1, 2) n WHERE result = 'saved';
-         UPDATE kernel.audit SET changes = 2 WHERE result = 'saved';",
+         FROM audit.entry, generate_series(1, 2) n WHERE result = 'saved';
+         UPDATE audit.entry SET changes = 2 WHERE result = 'saved';",
     )
     .execute(&db)
     .await
     .unwrap();
 
     // All pages together, without any filter.
-    let mut entries: Vec<AuditEntry> = Vec::new();
+    let mut known: Vec<Entry> = Vec::new();
     loop {
-        let search = AuditSearch {
-            before: entries.last().map(|entry| entry.id),
+        let search = Search {
+            before: known.last().map(|entry| entry.id),
             limit: 37,
-            ..AuditSearch::default()
+            ..Search::default()
         };
         let page = find(&database, search).await;
         if page.is_empty() {
             break;
         }
-        entries.extend(page);
-        assert!(entries.len() <= 300, "a page repeats entries");
+        known.extend(page);
+        assert!(known.len() <= 300, "a page repeats entries");
     }
-    assert_eq!(entries.len(), 300);
+    assert_eq!(known.len(), 300);
     assert!(
-        entries
+        known
             .windows(2)
             .all(|two| (two[0].ended_at, two[0].id) > (two[1].ended_at, two[1].id))
     );
     // A visitor with a clever ID does not get the name of a staff member.
-    for entry in &entries {
+    for entry in &known {
         let name = match &*entry.caller {
             "staff 1" => Some("Anna"),
             "app 2" => Some("Stock"),
@@ -521,7 +526,7 @@ async fn every_filter_finds_what_a_simple_model_finds(db: PgPool) {
     let mut found = 0;
     for filters in 0_u32..256 {
         let on = |bit: u32| filters >> bit & 1 == 1;
-        let search = AuditSearch {
+        let search = Search {
             caller: on(0).then_some(text("agent 3")),
             staff: on(1).then_some(1),
             command: on(2).then_some(text("test.c1")),
@@ -529,10 +534,10 @@ async fn every_filter_finds_what_a_simple_model_finds(db: PgPool) {
             result: on(4).then_some(text("saved")),
             since: on(5).then_some(second(1010)),
             until: on(6).then_some(second(1030)),
-            before: on(7).then_some(entries[20].id),
+            before: on(7).then_some(known[20].id),
             limit: 20,
         };
-        let expected: Vec<_> = model(&entries, &search).into_iter().cloned().collect();
+        let expected: Vec<_> = model(&known, &search).into_iter().cloned().collect();
         found += expected.len();
         assert_eq!(
             find(&database, search.clone()).await,
@@ -543,16 +548,16 @@ async fn every_filter_finds_what_a_simple_model_finds(db: PgPool) {
     assert!(found > 500, "{found}");
 
     for limit in [0, 101] {
-        let search = AuditSearch {
+        let search = Search {
             limit,
-            ..AuditSearch::default()
+            ..Search::default()
         };
-        let error = database.audit(&TEST, &search).await.unwrap_err();
+        let error = entries(&database, &TEST, &search).await.unwrap_err();
         assert_eq!(error.kind(), "invalid_input");
     }
 }
 
-#[sqlx::test]
+#[sqlx::test(migrations = false)]
 async fn pages_have_no_gaps_while_new_entries_arrive(db: PgPool) {
     let database = prepare(&db).await;
     for id in 0..60 {
@@ -561,10 +566,10 @@ async fn pages_have_no_gaps_while_new_entries_arrive(db: PgPool) {
     let mut seen = Vec::new();
     let mut before = None;
     loop {
-        let search = AuditSearch {
+        let search = Search {
             before,
             limit: 7,
-            ..AuditSearch::default()
+            ..Search::default()
         };
         let page = find(&database, search).await;
         let Some(last) = page.last() else { break };
@@ -576,38 +581,38 @@ async fn pages_have_no_gaps_while_new_entries_arrive(db: PgPool) {
     assert_eq!(seen, (0..60).rev().collect::<Vec<_>>());
 }
 
-#[sqlx::test]
+#[sqlx::test(migrations = false)]
 async fn only_callers_with_the_permission_can_read(db: PgPool) {
     let database = prepare(&db).await;
     let people = people(&database).await;
     let [staff, _, agent, _, visitor] = &people.callers;
-    let search = AuditSearch::default();
-    let refused = CommandError::NotAllowed("kernel.read_audit".to_owned());
+    let search = Search::default();
+    let refused = CommandError::NotAllowed("audit.view".to_owned());
     for caller in [staff, agent, visitor] {
-        let error = database.audit(caller, &search).await.unwrap_err();
+        let error = entries(&database, caller, &search).await.unwrap_err();
         assert_eq!(error, refused);
-        let error = database.audit_changes(caller, 1, 0).await.unwrap_err();
+        let error = changes_of(&database, caller, 1, 0).await.unwrap_err();
         assert_eq!(error, refused);
     }
     let role = AddRole {
         name: "Auditor".to_owned(),
-        permissions: vec!["kernel.read_audit".to_owned()],
+        permissions: vec!["audit.view".to_owned()],
     };
     let role = database.execute(&TEST, &role).await.unwrap();
     let give = |caller| GiveRole { caller, role };
     // An agent needs it too, and not only its staff member.
     database.execute(&TEST, &give(people.anna)).await.unwrap();
-    database.audit(staff, &search).await.unwrap();
-    database.audit(agent, &search).await.unwrap_err();
+    entries(&database, staff, &search).await.unwrap();
+    entries(&database, agent, &search).await.unwrap_err();
     database.execute(&TEST, &give(people.agent)).await.unwrap();
-    assert!(!database.audit(agent, &search).await.unwrap().is_empty());
+    assert!(!entries(&database, agent, &search).await.unwrap().is_empty());
 }
 
 /// Everything that is in the two tables, for the entries up to an ID.
 async fn dump(db: &PgPool, up_to: i64) -> Vec<String> {
     sqlx::query_scalar(
         "SELECT a::text || coalesce(string_agg(c::text, ' ' ORDER BY c.position), '')
-         FROM kernel.audit a LEFT JOIN kernel.audit_change c ON c.audit_id = a.id
+         FROM audit.entry a LEFT JOIN audit.entry_change c ON c.entry_id = a.id
          WHERE a.id <= $1 GROUP BY a.id ORDER BY a.id",
     )
     .bind(up_to)
@@ -616,7 +621,7 @@ async fn dump(db: &PgPool, up_to: i64) -> Vec<String> {
     .unwrap()
 }
 
-#[sqlx::test]
+#[sqlx::test(migrations = false)]
 async fn an_owner_cannot_change_an_earlier_entry(db: PgPool) {
     let database = prepare(&db).await;
     let people = people(&database).await;
@@ -646,7 +651,7 @@ async fn an_owner_cannot_change_an_earlier_entry(db: PgPool) {
         works_for: caller,
         days: 1
     });
-    let permissions = vec!["kernel.read_audit".to_owned()];
+    let permissions = vec!["audit.view".to_owned()];
     let role = run!(AddRole {
         name: name("R"),
         permissions: permissions.clone(),
@@ -668,25 +673,25 @@ async fn an_owner_cannot_change_an_earlier_entry(db: PgPool) {
     run!(RenewAgent { agent, days: 2 });
     run!(SwitchOff { caller });
     run!(SwitchOn { caller });
-    database.remove_old_audit(KEEP_AUDIT).await.unwrap();
+    remove_old_entries(&database, KEEP_ENTRIES).await.unwrap();
     database.remove_old_changes(KEEP_CHANGES).await.unwrap();
     database.remove_old_requests(KEEP_REQUESTS).await.unwrap();
 
     assert_eq!(dump(&db, last).await, before);
 }
 
-#[sqlx::test]
+#[sqlx::test(migrations = false)]
 async fn clean_up_removes_only_old_entries_while_commands_run(db: PgPool) {
     let database = prepare(&db).await;
     // 25,000 old entries, one of them with more records than a single clean-up removes.
     sqlx::raw_sql(
-        "INSERT INTO kernel.audit (ended_at, command, caller, result, changes)
+        "INSERT INTO audit.entry (ended_at, command, caller, result, changes)
          SELECT now() - interval '366 days' + i * interval '1 second', 'test.old', 'system x',
              'saved', CASE i WHEN 5 THEN 12000 ELSE 1 END
          FROM generate_series(1, 25000) i;
-         INSERT INTO kernel.audit_change
-         SELECT id, n, 'test.record', n, 'made' FROM kernel.audit, generate_series(1, changes) n;
-         INSERT INTO kernel.audit (ended_at, command, caller, result, changes)
+         INSERT INTO audit.entry_change
+         SELECT id, n, 'test.record', n, 'made' FROM audit.entry, generate_series(1, changes) n;
+         INSERT INTO audit.entry (ended_at, command, caller, result, changes)
          VALUES (now() - interval '364 days', 'test.young', 'system x', 'saved', 0);",
     )
     .execute(&db)
@@ -705,24 +710,24 @@ async fn clean_up_removes_only_old_entries_while_commands_run(db: PgPool) {
             }
         });
     }
-    let removed = database.remove_old_audit(KEEP_AUDIT).await.unwrap();
+    let removed = remove_old_entries(&database, KEEP_ENTRIES).await.unwrap();
     done.store(true, Ordering::SeqCst);
     work.join_all().await;
 
     assert_eq!(removed, 25_000);
-    let old = "SELECT count(*) FROM kernel.audit WHERE command = 'test.old'";
+    let old = "SELECT count(*) FROM audit.entry WHERE command = 'test.old'";
     assert_eq!(number(&db, old).await, 0);
-    let young = "SELECT count(*) FROM kernel.audit WHERE command = 'test.young'";
+    let young = "SELECT count(*) FROM audit.entry WHERE command = 'test.young'";
     assert_eq!(number(&db, young).await, 1);
     let made = i64::from(made.load(Ordering::SeqCst));
     assert!(made > 10, "{made}");
-    let new = "SELECT count(*) FROM kernel.audit WHERE command = 'test.make'";
+    let new = "SELECT count(*) FROM audit.entry WHERE command = 'test.make'";
     assert_eq!(number(&db, new).await, made);
-    let changes = "SELECT count(*) FROM kernel.audit_change";
+    let changes = "SELECT count(*) FROM audit.entry_change";
     assert_eq!(number(&db, changes).await, made);
-    let search = AuditSearch {
-        command: Some("kernel.remove_old_audit".to_owned()),
-        ..AuditSearch::default()
+    let search = Search {
+        command: Some("audit.remove_old_entries".to_owned()),
+        ..Search::default()
     };
     let own = find(&database, search).await;
     let who: BTreeSet<_> = own.iter().map(|entry| &*entry.caller).collect();

@@ -347,6 +347,7 @@ async fn an_operator_can_search_the_audit_record(db: PgPool) {
     let run = |args: &[&str]| {
         let output = Command::new(env!("CARGO_BIN_EXE_start-tests"))
             .args(args)
+            .env("TEST_PROJECT", "record")
             .env("DATABASE_URL", url(&db))
             .output()
             .unwrap();
@@ -358,7 +359,7 @@ async fn an_operator_can_search_the_audit_record(db: PgPool) {
     let anna = Caller::staff(id.trim().parse().unwrap());
     let database = Database::new(
         (*db.connect_options()).clone(),
-        &Registry::new(vec![]).unwrap(),
+        &Registry::new(vec![Box::new(audit::Audit)]).unwrap(),
     );
     let name = |name: &str| name.to_owned();
     let staff = AddStaff { name: name("Bo") };
@@ -405,9 +406,59 @@ async fn an_operator_can_search_the_audit_record(db: PgPool) {
         ("--since", "yesterday", 2, "expected a date"),
         ("--record", "product", 2, "expected a kind and an ID"),
         ("--limit", "101", 1, "limit: Enter 1 to 100"),
+        ("--staff", "Bo", 2, "expected a number"),
+        ("--before", "x", 2, "expected a number"),
+        ("--staf", "3", 2, "unexpected argument"),
     ] {
         let (found, _, error) = run(&["audit", option, value]);
         assert_eq!(found, Some(code), "{error}");
         assert!(error.contains(message), "{error}");
+    }
+}
+
+#[test]
+fn the_help_has_the_commands_of_the_modules() {
+    let run = |project: &str, args: &[&str]| {
+        let output = Command::new(env!("CARGO_BIN_EXE_start-tests"))
+            .args(args)
+            .env("TEST_PROJECT", project)
+            .env_remove("DATABASE_URL")
+            .output()
+            .unwrap();
+        let text = |bytes| String::from_utf8(bytes).unwrap();
+        (
+            output.status.code(),
+            text(output.stdout),
+            text(output.stderr),
+        )
+    };
+    let (_, help, _) = run("record", &["--help"]);
+    assert!(
+        help.contains("audit") && help.contains("who did what"),
+        "{help}"
+    );
+    assert!(help.contains("add-owner"), "{help}");
+    let (code, help, _) = run("record", &["audit", "--help"]);
+    assert_eq!(code, Some(0));
+    for part in ["--staff", "--limit", "[default: 50]", "--database-url"] {
+        assert!(help.contains(part), "{part}: {help}");
+    }
+    // A project without the module does not have its command.
+    let (_, help, _) = run("", &["--help"]);
+    assert!(!help.contains("audit"), "{help}");
+    assert_eq!(run("", &["audit"]).0, Some(2));
+}
+
+/// Nobody should find out only when they need the record.
+#[sqlx::test]
+async fn a_project_without_a_record_runs_with_a_warning(db: PgPool) {
+    for (project, warns) in [("", true), ("record", false)] {
+        let copy = Copy::start(&url(&db), project, &[]);
+        copy.wait_until_ready();
+        assert_eq!(
+            copy.log().contains("no module keeps a record"),
+            warns,
+            "{project}"
+        );
     }
 }

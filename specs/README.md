@@ -47,6 +47,10 @@ The folders are described in [Project structure](../docs/guides/project-structur
 | F21 | API description | A program can read which endpoints exist, and a client library is made from it | F9 | planned |
 | F22 | [Send emails](058-send-emails/spec.md), in their own module `email` | Messages of the shop reach a customer through the mail server of the merchant | F8, F12, F13, U1 | done |
 | F23 | [No audit entries of shoppers](066-no-shopper-audit/spec.md) | The audit record has what staff, apps and agents did, and does not grow with every cart | F7 | done |
+| F25 | [Audit as a module](068-audit-module/spec.md), `audit` | The framework has no audit tables, and every entry is still saved together with its change | F7, F23 | done |
+| F26 | Access as a module, `access` | Staff, apps, agents, roles and keys belong to a module, and without an answer from it everything is refused | F6, F25 | planned |
+| F27 | Sessions in the module `customer` | The framework has no table for sessions of customers | U1, F26 | planned |
+| F28 | List of files as a module, `file` | The framework keeps files, and a module knows which there are | F17 | planned |
 
 ## Stage 2: catalog and search
 

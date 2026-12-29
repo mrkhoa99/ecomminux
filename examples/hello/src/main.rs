@@ -1,7 +1,8 @@
-//! A sample project with four small modules. Copy it to start your own.
+//! A sample project with four small modules and the audit record. Copy it to start your own.
 
 use std::process::ExitCode;
 
+use audit::Audit;
 use ecomminux_kernel::{Migrator, Module};
 use hello::casual_greeting::CasualGreeting;
 use hello::people::People;
@@ -25,6 +26,7 @@ fn main() -> ExitCode {
     // `People` is set up first, because the others need it. Otherwise this order counts, for setup and
     // for hooks.
     ecomminux_cli::run(vec![
+        Box::new(Audit),
         Box::new(Greeting),
         Box::new(People),
         Box::new(ShortNames),

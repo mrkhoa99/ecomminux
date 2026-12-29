@@ -6,6 +6,7 @@
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 
+use audit::Audit;
 use axum::body::Body;
 use axum::http::Request;
 use cart::Carts;
@@ -98,6 +99,7 @@ pub(crate) async fn shop(db: &PgPool) -> Shop {
 pub(crate) async fn shop_with(db: &PgPool, sends: bool) -> Shop {
     let mailbox = Arc::<Mailbox>::default();
     let mut modules: Vec<Box<dyn Module>> = vec![
+        Box::new(Audit),
         Box::new(Catalog),
         Box::new(Inventory),
         Box::new(Pricing),

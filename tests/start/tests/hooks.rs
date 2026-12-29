@@ -32,7 +32,8 @@ async fn a_hook_at_a_place_that_will_end_gives_a_warning(db: PgPool) {
     let copy = Copy::start(&url(&db), "hooks", &[]);
     copy.wait_until_ready();
     let log = copy.log();
-    let warnings: Vec<_> = log.lines().filter(|line| line.contains("WARN")).collect();
+    let is_about_hooks = |line: &&str| line.contains("WARN") && line.contains("::hooks");
+    let warnings: Vec<_> = log.lines().filter(is_about_hooks).collect();
     assert_eq!(warnings.len(), 1, "{log}");
     for part in ["\"late\"", "\"first.old_save\"", "\"first.save\""] {
         assert!(warnings[0].contains(part), "{log}");

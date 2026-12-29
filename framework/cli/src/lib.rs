@@ -1,10 +1,10 @@
 //! Starts an ecomminux project. A project's `main` calls [`run`] with its list of modules.
 
-mod audit;
 mod config;
 mod hooks;
 mod indexes;
 mod jobs;
+mod operator;
 mod ops;
 mod services;
 
@@ -16,13 +16,14 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use axum::Router;
-use clap::Parser;
+use clap::{CommandFactory, FromArgMatches};
 use ecomminux_files::{Files, Storage, StorageError};
 use ecomminux_http::{Api, Limits};
 use ecomminux_kernel::access::{AddOwner, Caller};
 use ecomminux_kernel::cache::Cache;
 use ecomminux_kernel::command::{CommandError, Database, Problem};
 use ecomminux_kernel::encryption::new_key;
+use ecomminux_kernel::operator::{Given, OperatorCommand};
 use ecomminux_kernel::{Module, Registry, SetupError, Status, set_up};
 use ecomminux_worker::Worker;
 use sqlx::postgres::{PgConnectOptions, PgConnection};
@@ -34,8 +35,8 @@ use tokio::time::{Instant, sleep, timeout, timeout_at};
 use tracing_subscriber::EnvFilter;
 
 use config::{
-    AddOwnerArgs, AuditArgs, Cli, Command, FilesArgs, FilesCommand, FilesMistake, IndexesCommand,
-    JobsCommand, RunArgs,
+    AddOwnerArgs, Cli, Command, DatabaseArgs, FilesArgs, FilesCommand, FilesMistake,
+    IndexesCommand, JobsCommand, RunArgs,
 };
 use ops::Ops;
 
@@ -90,7 +91,23 @@ fn printed(result: io::Result<()>) -> ExitCode {
 
 /// Reads the settings, sets up the modules and runs until the process is told to stop.
 pub fn run(modules: Vec<Box<dyn Module>>) -> ExitCode {
-    let command = Cli::parse().command;
+    let own = Cli::command();
+    let added = match operator::collect(&modules, &own) {
+        Ok(added) => added,
+        Err(error) => return fail(&error, MISTAKE),
+    };
+    let all = own.subcommands(added.iter().map(operator::for_clap));
+    let matches = all.get_matches();
+    if let Some((name, matches)) = matches.subcommand()
+        && let Some(command) = added.iter().find(|command| command.name() == name)
+    {
+        let given = operator::given(command, matches);
+        let database = DatabaseArgs::from_arg_matches(matches);
+        let database = database.unwrap_or_else(|error| error.exit());
+        return run_added(command, given, &database, modules);
+    }
+    let command = Cli::from_arg_matches(&matches);
+    let command = command.unwrap_or_else(|error| error.exit()).command;
     // Before the registry, because that refuses wrong keys, and this is how to get a right one.
     if matches!(command, Command::NewKey) {
         return match new_key() {
@@ -105,7 +122,6 @@ pub fn run(modules: Vec<Box<dyn Module>>) -> ExitCode {
     let database = match &command {
         Command::Run(args) => &args.database,
         Command::AddOwner(args) => &args.database,
-        Command::Audit(args) => &args.database,
         Command::Files(command) => &command.common().database,
         Command::Jobs(command) => command.database(),
         Command::Indexes(command) => command.database(),
@@ -130,11 +146,7 @@ pub fn run(modules: Vec<Box<dyn Module>>) -> ExitCode {
         Err(error) => return fail(&error, MISTAKE),
     };
 
-    let filter = EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new("info"));
-    tracing_subscriber::fmt()
-        .with_env_filter(filter)
-        .with_writer(io::stderr)
-        .init();
+    start_log();
 
     let result = tokio::runtime::Runtime::new()
         .map_err(RunError::from)
@@ -144,7 +156,6 @@ pub fn run(modules: Vec<Box<dyn Module>>) -> ExitCode {
                 runtime.block_on(start(args, registry, api, files, database))
             }
             Command::AddOwner(args) => runtime.block_on(add_owner(args, registry, database)),
-            Command::Audit(args) => runtime.block_on(show_audit(args, registry, database)),
             Command::Files(command) => {
                 runtime.block_on(look_after_files(command, registry, storages, database))
             }
@@ -159,6 +170,45 @@ pub fn run(modules: Vec<Box<dyn Module>>) -> ExitCode {
         });
     match result {
         Ok(()) => ExitCode::SUCCESS,
+        Err(error) => fail(&error, 1),
+    }
+}
+
+fn start_log() {
+    let filter = EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new("info"));
+    tracing_subscriber::fmt()
+        .with_env_filter(filter)
+        .with_writer(io::stderr)
+        .init();
+}
+
+/// Runs a command that a module has added.
+fn run_added(
+    command: &OperatorCommand,
+    given: Given,
+    args: &DatabaseArgs,
+    modules: Vec<Box<dyn Module>>,
+) -> ExitCode {
+    let registry = match Registry::new(modules) {
+        Ok(registry) => registry,
+        Err(error) => return fail(&error, MISTAKE),
+    };
+    let options = match args.options() {
+        Ok(options) => options,
+        Err(error) => return fail(&error, MISTAKE),
+    };
+    start_log();
+    let work = async {
+        wait_for_database(&options, args.wait()).await?;
+        set_up(&registry, &options, &Status::new(&registry)).await?;
+        let database = Database::new(options, &registry);
+        Ok(command.run(database, given).await?)
+    };
+    let text = tokio::runtime::Runtime::new()
+        .map_err(RunError::from)
+        .and_then(|runtime| runtime.block_on(work));
+    match text {
+        Ok(text) => printed(write!(io::stdout(), "{text}")),
         Err(error) => fail(&error, 1),
     }
 }
@@ -181,24 +231,6 @@ async fn add_owner(
         .execute(&caller, &owner)
         .await?;
     println!("{id}");
-    Ok(())
-}
-
-async fn show_audit(
-    args: AuditArgs,
-    registry: Registry,
-    database: PgConnectOptions,
-) -> Result<(), RunError> {
-    wait_for_database(&database, args.database.wait()).await?;
-    set_up(&registry, &database, &Status::new(&registry)).await?;
-    let caller = Caller::system("audit");
-    let entries = Database::new(database, &registry)
-        .audit(&caller, &args.search())
-        .await?;
-    let mut out = io::stdout().lock();
-    for entry in &entries {
-        writeln!(out, "{}", audit::line(entry))?;
-    }
     Ok(())
 }
 
@@ -311,6 +343,9 @@ async fn start(
     let (stop, stopped) = watch::channel(false);
     hooks::warn(registry.hooks());
     services::tell(registry.services());
+    if registry.recorder().is_none() {
+        tracing::warn!("no module keeps a record of who did what");
+    }
     let mut servers = JoinSet::new();
 
     // Opened first, so an operator can see a start that is slow or waiting.

@@ -57,9 +57,9 @@ async fn a_job_is_saved_with_its_command(db: PgPool) {
     assert_eq!(worker.run_waiting_jobs().await, 2);
     assert_eq!(project.results().await, ["a", "b"]);
     assert_eq!(project.number(JOBS).await, 0);
-    let audit = "SELECT count(*) FROM kernel.audit
-        WHERE command = 'shop.save' AND caller = 'system shop.make'";
-    assert_eq!(project.number(audit).await, 2);
+    let lines = project.notes.take();
+    let saved = "shop.save by system shop.make: saved";
+    assert_eq!(lines.iter().filter(|line| *line == saved).count(), 2);
 }
 
 #[sqlx::test]

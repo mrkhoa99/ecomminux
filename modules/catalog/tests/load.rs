@@ -34,7 +34,7 @@ fn mug(key: &str) -> Value {
 async fn changes(db: &PgPool) -> (i64, i64, i64) {
     sqlx::query_as(
         "SELECT (SELECT sum(version)::bigint FROM catalog.product),
-             (SELECT count(*) FROM kernel.change), (SELECT count(*) FROM kernel.audit)",
+             (SELECT count(*) FROM kernel.change), (SELECT count(*) FROM audit.entry)",
     )
     .fetch_one(db)
     .await

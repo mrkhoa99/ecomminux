@@ -1,3 +1,4 @@
+use std::fmt;
 use std::hash::{BuildHasher, RandomState};
 use std::sync::Arc;
 use std::time::Duration;
@@ -10,12 +11,12 @@ use super::{Command, CommandError, PlannedChange, Problems, Temporary, Tx};
 use crate::Registry;
 use crate::access::{Caller, check};
 use crate::api::LoadLimits;
-use crate::audit::save_failure;
 use crate::cache::Cache;
 use crate::encryption::Encryption;
 use crate::hook::Hooks;
 use crate::index::IndexKind;
 use crate::job::JobKind;
+use crate::record::{Recorder, tell_failure};
 use crate::service::Services;
 
 pub(super) const ATTEMPTS: u32 = 3;
@@ -33,7 +34,7 @@ const READ_CONNECTION_WITHIN: Duration = Duration::from_secs(5);
 
 /// The way to the shop's data: commands to change it, and a read-only pool to read it. Clones share
 /// the same connections.
-#[derive(Clone, Debug)]
+#[derive(Clone)]
 pub struct Database {
     write: PgPool,
     read: PgPool,
@@ -44,6 +45,13 @@ pub struct Database {
     index_names: Arc<[&'static str]>,
     load_limits: LoadLimits,
     cache: Option<Cache>,
+    recorder: Option<Arc<dyn Recorder>>,
+}
+
+impl fmt::Debug for Database {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Database").finish_non_exhaustive()
+    }
 }
 
 /// What a command would do.
@@ -74,6 +82,7 @@ impl Database {
             index_names: registry.indexes().iter().map(IndexKind::name).collect(),
             load_limits: LoadLimits::new(),
             cache: None,
+            recorder: registry.shared_recorder(),
         }
     }
 
@@ -149,7 +158,7 @@ impl Database {
     /// Runs a command with all of its checks and hooks, and then saves nothing. An error is the one that the command
     /// itself would give now.
     ///
-    /// Only a refused permission comes into the audit record, because nothing else has happened.
+    /// The [`Recorder`] hears only of a refused permission, because nothing else has happened.
     pub async fn dry_run<C: Command>(
         &self,
         caller: &Caller,
@@ -168,7 +177,7 @@ impl Database {
         result.map(|output| DryRun { output, changes })
     }
 
-    /// Writes the line in the log, and the audit entry of a failure. A success already has its entry. Shoppers have none.
+    /// Writes the line in the log, and tells the recorder of a failure. It already knows of a success.
     /// `result` has the word for a success, or the error.
     pub(super) async fn finish(
         &self,
@@ -177,17 +186,15 @@ impl Database {
         result: Result<&'static str, &CommandError>,
     ) {
         record.finish(result);
-        let Err(error) = result else { return };
-        // They have no entries, see `Tx::write_entries`.
-        if caller.is_shopper() {
+        let (Err(error), Some(recorder)) = (result, self.recorder.clone()) else {
             return;
-        }
+        };
         let lost = match error {
             CommandError::UnknownResult => record.lost,
             _ => None,
         };
-        let pool = self.write.clone();
-        save_failure(pool, record.command, caller.clone(), error.clone(), lost).await;
+        let (db, caller, error) = (self.write.clone(), caller.clone(), error.clone());
+        tell_failure(recorder, db, record.command, caller, error, lost).await;
     }
 
     pub(super) async fn try_execute<C: Command>(
@@ -246,11 +253,14 @@ impl Database {
             if let Some(planned) = &mut record.planned {
                 *planned = tx.planned();
             }
-            let audit = tx.check(C::NAME).await?;
-            Ok::<_, CommandError>((output, audit))
+            // A dry run changes nothing, so there is nothing to tell.
+            let recorder = self.recorder.as_deref();
+            let recorder = recorder.filter(|_| record.planned.is_none());
+            let entry = tx.check(C::NAME, recorder).await?;
+            Ok::<_, CommandError>((output, entry))
         };
         // Leaving here drops the transaction, and nothing is saved.
-        let (output, audit) = timeout_at(deadline + GRACE, change)
+        let (output, entry) = timeout_at(deadline + GRACE, change)
             .await
             .map_err(too_late)??;
 
@@ -265,7 +275,7 @@ impl Database {
             Err(_) => CommandError::UnknownResult,
         };
         if error == CommandError::UnknownResult {
-            record.lost = audit;
+            record.lost = entry;
         }
         Err(error)
     }
@@ -284,7 +294,7 @@ pub(super) struct Record {
     caller: String,
     started: Instant,
     attempts: u32,
-    /// The audit entry of the last attempt with an unknown result. It may be saved.
+    /// The entry of the recorder for the last attempt with an unknown result. It may be saved.
     lost: Option<i64>,
     /// Only for a dry run: what the last attempt would have changed.
     planned: Option<Vec<PlannedChange>>,

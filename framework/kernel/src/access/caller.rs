@@ -57,6 +57,15 @@ impl Caller {
         }
     }
 
+    /// The [`id`](Self::id) of a caller that was saved as text, such as 12 in `agent 12`.
+    pub fn id_in(text: &str) -> Option<i64> {
+        let (kind, id) = text.split_once(' ')?;
+        let is_number = id.bytes().all(|byte| byte.is_ascii_digit());
+        (matches!(kind, "staff" | "app" | "agent") && is_number)
+            .then(|| id.parse().ok())
+            .flatten()
+    }
+
     /// The ID of a customer who has signed in.
     pub const fn customer_id(&self) -> Option<i64> {
         match self.0 {
@@ -70,8 +79,8 @@ impl Caller {
         matches!(self.0, Who::Visitor(_))
     }
 
-    /// Everybody on the internet can be one.
-    pub(crate) const fn is_shopper(&self) -> bool {
+    /// A visitor or a customer. Everybody on the internet can be one.
+    pub const fn is_shopper(&self) -> bool {
         matches!(self.0, Who::Visitor(_) | Who::Customer { .. })
     }
 
@@ -89,6 +98,38 @@ impl fmt::Display for Caller {
             Who::System(job) => write!(f, "system {job}"),
             Who::Visitor(id) => write!(f, "visitor {id}"),
             Who::Customer { id, .. } => write!(f, "customer {id}"),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_staff_apps_and_agents_have_an_id_in_their_text() {
+        for caller in [Caller::staff(12), Caller::app(12, 1), Caller::agent(12, 1)] {
+            assert_eq!(Caller::id_in(&caller.to_string()), Some(12));
+        }
+        let customer = Caller::customer(12, 1);
+        // A visitor can have any text as its ID.
+        for caller in [
+            customer,
+            Caller::system("staff"),
+            Caller::visitor("staff 12"),
+        ] {
+            assert_eq!(Caller::id_in(&caller.to_string()), None);
+        }
+        for text in [
+            "",
+            "staff",
+            "staff ",
+            "staff x",
+            "staff +1",
+            "staff 1 2",
+            "staff 99999999999999999999",
+        ] {
+            assert_eq!(Caller::id_in(text), None, "{text}");
         }
     }
 }

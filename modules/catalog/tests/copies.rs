@@ -10,6 +10,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::Duration;
 
+use audit::Audit;
 use axum::body::Bytes;
 use catalog::Catalog;
 use catalog::api::{AddCategory, PRODUCT_IMAGE, PlaceProducts};
@@ -73,7 +74,7 @@ async fn studio(db: &PgPool) -> Studio {
 }
 
 fn registry() -> Registry {
-    Registry::new(vec![Box::new(Catalog)]).unwrap()
+    Registry::new(vec![Box::new(Audit), Box::new(Catalog)]).unwrap()
 }
 
 fn image(name: &str) -> Vec<u8> {
@@ -337,7 +338,7 @@ async fn images_from_before_get_copies(db: PgPool) {
         assert_eq!(studio.copies(id).await, [[(60, 40)]], "{id}");
     }
     let by = async |job: &str| -> i64 {
-        let sql = "SELECT count(*) FROM kernel.audit
+        let sql = "SELECT count(*) FROM audit.entry
             WHERE command = 'catalog.connect_copies' AND caller = $1";
         let count = sqlx::query_scalar(sql).bind(format!("system {job}"));
         count.fetch_one(&db).await.unwrap()
