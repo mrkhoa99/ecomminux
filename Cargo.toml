@@ -17,6 +17,7 @@ ecomminux-http = { path = "framework/http" }
 ecomminux-worker = { path = "framework/worker" }
 
 access = { path = "modules/access" }
+second_step = { path = "modules/second_step" }
 audit = { path = "modules/audit" }
 cart = { path = "modules/cart" }
 catalog = { path = "modules/catalog" }

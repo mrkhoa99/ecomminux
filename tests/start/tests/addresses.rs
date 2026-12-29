@@ -27,6 +27,7 @@ fn shop() -> Registry {
         Box::new(sales::Sales),
         Box::new(schedule::Schedules),
         Box::new(search::Search),
+        Box::new(second_step::SecondStep),
         Box::new(setting::Settings),
         Box::new(shipping::Shipping),
         Box::new(tax::Taxes),

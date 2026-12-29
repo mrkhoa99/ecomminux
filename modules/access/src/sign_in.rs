@@ -62,7 +62,7 @@ fn wrong() -> CommandError {
     problem("password", "wrong", message)
 }
 
-fn blocked() -> CommandError {
+pub(crate) fn blocked() -> CommandError {
     let message = "Too many wrong attempts. Wait 15 minutes, or choose a new password";
     problem("password", "blocked", message)
 }

@@ -31,7 +31,7 @@ location / {
 - A program that manages the shop from outside, such as an agent or the system of your warehouse, needs a line with `allow` too.
 - **Staff sign in below `/v1/admin` too.** So those who work from home need a VPN that ends in your office network. Without it, they cannot even sign in.
 - **If you leave it open to the internet,** only passwords, access keys and permissions protect the management. Anybody can then try to sign in, and one stolen
-  password is enough. So first add a second step to the sign-in, see [Make the sign-in of staff stricter](add-a-sign-in-step.md). The platform has none of its own yet.
+  password is enough. So first set `second_step.needed_for` to `everybody`, see [Ask staff for a code from their phone](ask-for-a-code-from-the-phone.md).
   Give each key only what it needs, and an end date.
 - Uploads of large files are below `/v1/admin` as well, so set `client_max_body_size` there.
 

@@ -50,6 +50,7 @@ The tests also need an S3 server, see [Test with S3](docs/guides/store-files.md#
 - [Find products](docs/guides/find-products.md): search, filter and sort products in a storefront, and see why one is missing
 - [Control access](docs/guides/control-access.md)
 - [Manage staff](docs/guides/manage-staff.md): sign in, invite a colleague, and give roles
+- [Ask staff for a code from their phone](docs/guides/ask-for-a-code-from-the-phone.md): a second step after the password
 - [Make the sign-in of staff stricter](docs/guides/add-a-sign-in-step.md): for developers
 - [Sign in customers](docs/guides/sign-in-customers.md): accounts, sessions, and a new password
 - [Customer groups](docs/guides/customer-groups.md): such as wholesale

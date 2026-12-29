@@ -61,7 +61,7 @@ pub(crate) struct EditStaff {
 }
 
 /// Until the end of the command, nobody else can change the staff member.
-async fn lock_staff(tx: &mut Tx, staff: i64) -> Result<(), CommandError> {
+pub(crate) async fn lock_staff(tx: &mut Tx, staff: i64) -> Result<(), CommandError> {
     match lock_caller(tx, staff).await {
         Ok(kind) if kind == "staff" => Ok(()),
         Ok(_) | Err(CommandError::NotFound(_)) => Err(CommandError::NotFound("staff member")),
