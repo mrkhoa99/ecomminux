@@ -7,8 +7,8 @@ mod support;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
+use access::api::{AddApp, AddRole, CreateKey, GiveRole};
 use customer::api::{AddGroup, DeleteGroup, GENERAL, SetGroup, group_of};
-use ecomminux_kernel::access::{AddApp, AddRole, CreateKey, GiveRole};
 use ecomminux_kernel::command::Version;
 use serde_json::{Value, json};
 use sqlx::postgres::PgPool;

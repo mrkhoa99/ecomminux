@@ -16,6 +16,7 @@ ecomminux-files = { path = "framework/files" }
 ecomminux-http = { path = "framework/http" }
 ecomminux-worker = { path = "framework/worker" }
 
+access = { path = "modules/access" }
 audit = { path = "modules/audit" }
 cart = { path = "modules/cart" }
 catalog = { path = "modules/catalog" }

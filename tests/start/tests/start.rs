@@ -2,13 +2,15 @@
 
 mod support;
 
+use access::AccessControl;
 use std::io::{Read, Write as _};
 use std::net::TcpStream;
 use std::process::Command;
 use std::time::Duration;
 
+use access::api::{AddStaff, GiveRole};
 use ecomminux_kernel::Registry;
-use ecomminux_kernel::access::{Access, AddStaff, Caller, GiveRole};
+use ecomminux_kernel::access::{Access, Caller};
 use ecomminux_kernel::command::{self, CommandError, Database, Tx};
 use serde_json::{Value, json};
 use sqlx::postgres::PgPool;
@@ -41,6 +43,7 @@ async fn each_role_reports_itself_and_does_only_its_work(db: PgPool) {
             "modules": [
                 { "name": "first", "state": "ready" },
                 { "name": "second", "state": "ready" },
+                { "name": "access", "state": "ready" },
             ],
             "readers": [],
             "jobs": [],
@@ -320,14 +323,14 @@ async fn an_operator_can_add_the_first_owner(db: PgPool) {
 
     let database = Database::new(
         (*db.connect_options()).clone(),
-        &Registry::new(vec![]).unwrap(),
+        &Registry::new(vec![Box::new(AccessControl)]).unwrap(),
     );
     let anna = Caller::staff(id);
     let staff = AddStaff {
         name: "Bo".to_owned(),
     };
     let bo = database.execute(&anna, &staff).await.unwrap();
-    let role = sqlx::query_scalar("SELECT id FROM kernel.role WHERE owner")
+    let role = sqlx::query_scalar("SELECT id FROM access.role WHERE owner")
         .fetch_one(&db)
         .await
         .unwrap();
@@ -359,7 +362,7 @@ async fn an_operator_can_search_the_audit_record(db: PgPool) {
     let anna = Caller::staff(id.trim().parse().unwrap());
     let database = Database::new(
         (*db.connect_options()).clone(),
-        &Registry::new(vec![Box::new(audit::Audit)]).unwrap(),
+        &Registry::new(vec![Box::new(AccessControl), Box::new(audit::Audit)]).unwrap(),
     );
     let name = |name: &str| name.to_owned();
     let staff = AddStaff { name: name("Bo") };
@@ -371,9 +374,9 @@ async fn an_operator_can_search_the_audit_record(db: PgPool) {
     assert_eq!(code, Some(0), "{error}");
     let lines: Vec<&str> = all.lines().collect();
     let expected = [
-        format!("staff {bo} (Bo)  kernel.add_staff  not_allowed  needs kernel.manage_access"),
-        format!("staff 1 (Anna)  kernel.add_staff  saved  kernel.caller:{bo} created"),
-        "system add_owner  kernel.add_owner  saved  kernel.caller:1 created".to_owned(),
+        format!("staff {bo} (Bo)  access.add_staff  not_allowed  needs access.manage"),
+        format!("staff 1 (Anna)  access.add_staff  saved  access.caller:{bo} created"),
+        "system add_owner  access.add_owner  saved  access.caller:1 created".to_owned(),
     ];
     assert_eq!(lines.len(), 3, "{all}");
     for (line, end) in lines.iter().zip(&expected) {
@@ -382,12 +385,12 @@ async fn an_operator_can_search_the_audit_record(db: PgPool) {
 
     // Each option alone, and the numbers of the lines that it shows.
     let bo = bo.to_string();
-    let record = format!("kernel.caller:{bo}");
+    let record = format!("access.caller:{bo}");
     let first = lines[0].split("  ").next().unwrap();
     for (option, value, shows) in [
         ("--caller", "system add_owner", &[2][..]),
         ("--staff", &bo, &[0]),
-        ("--command", "kernel.add_staff", &[0, 1]),
+        ("--command", "access.add_staff", &[0, 1]),
         ("--record", &record, &[1]),
         ("--result", "not_allowed", &[0]),
         ("--since", "2026-01-01", &[0, 1, 2]),

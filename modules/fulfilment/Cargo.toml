@@ -16,6 +16,7 @@ serde.workspace = true
 sqlx.workspace = true
 
 [dev-dependencies]
+access.workspace = true
 axum.workspace = true
 cart.workspace = true
 catalog.workspace = true

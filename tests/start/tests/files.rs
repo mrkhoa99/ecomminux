@@ -3,6 +3,7 @@
 
 mod support;
 
+use access::AccessControl;
 use std::collections::BTreeSet;
 use std::io::{Read, Write};
 use std::net::TcpStream;
@@ -13,8 +14,9 @@ use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::Duration;
 
+use access::api::{AddApp, AddRole, CreateKey, GiveRole};
 use ecomminux_kernel::Registry;
-use ecomminux_kernel::access::{AddApp, AddRole, Caller, CreateKey, GiveRole};
+use ecomminux_kernel::access::Caller;
 use ecomminux_kernel::command::Database;
 use sqlx::postgres::PgPool;
 use support::{Copy, url};
@@ -173,7 +175,10 @@ fn picture(number: u32) -> Vec<u8> {
 
 async fn access_key(db: &PgPool) -> String {
     let options = (*db.connect_options()).clone();
-    let database = Database::new(options, &Registry::new(vec![]).unwrap());
+    let database = Database::new(
+        options,
+        &Registry::new(vec![Box::new(AccessControl)]).unwrap(),
+    );
     let test = Caller::system("test");
     let name = "Test".to_owned();
     let caller = database.execute(&test, &AddApp { name }).await.unwrap();

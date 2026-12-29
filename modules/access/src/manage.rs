@@ -8,17 +8,23 @@
 
 use serde::Serialize;
 
-use super::caller::Who;
-use super::key::{START, fingerprint, random_text};
-use super::{Access, AccessKey, MANAGE_ACCESS};
-use crate::command::{Command, CommandError, Problems, Tx, Version};
+use crate::key::{AccessKey, START};
+use ecomminux_kernel::access::{Access, Permission};
+use ecomminux_kernel::command::{Command, CommandError, Problems, Tx, Version};
+use ecomminux_kernel::secret::{fingerprint, random_text};
+
+/// Create staff, apps, agents, roles and access keys.
+pub const MANAGE: Permission = Permission::new(
+    "access.manage",
+    "Manage staff, apps, agents and their access",
+);
 
 const MAX_NAME_LENGTH: usize = 100;
 const MAX_DAYS: u16 = 365;
 const MAX_KEYS: i64 = 2;
 
-const CALLER: &str = "kernel.caller";
-const ROLE: &str = "kernel.role";
+const CALLER: &str = "access.caller";
+const ROLE: &str = "access.role";
 
 /// Who runs the command.
 #[derive(Clone, Copy)]
@@ -32,12 +38,13 @@ impl Manager {
     /// Refuses agents. An agent could otherwise create an app, which has no expiry date and no staff
     /// member behind it.
     fn of(tx: &Tx) -> Result<Self, CommandError> {
-        match tx.caller().who() {
-            Who::System(_) => Ok(Self::System),
-            Who::Staff { id } | Who::App { id, .. } => Ok(Self::Saved(*id)),
-            Who::Agent { .. } | Who::Visitor(_) | Who::Customer { .. } => {
-                Err(CommandError::NotAllowed(MANAGE_ACCESS.name().to_owned()))
-            }
+        let caller = tx.caller();
+        if caller.is_system() {
+            return Ok(Self::System);
+        }
+        match caller.id() {
+            Some(id) if !caller.is_agent() => Ok(Self::Saved(id)),
+            _ => Err(CommandError::NotAllowed(MANAGE.name().to_owned())),
         }
     }
 
@@ -58,9 +65,9 @@ impl Manager {
         let missing: Option<String> = sqlx::query_scalar(
             "SELECT given.permission FROM unnest($2::text[]) AS given (permission)
              WHERE NOT EXISTS (
-                 SELECT FROM kernel.caller_role g JOIN kernel.role r ON r.id = g.role_id
+                 SELECT FROM access.caller_role g JOIN access.role r ON r.id = g.role_id
                  WHERE g.caller_id = $1 AND (r.owner OR EXISTS (
-                     SELECT FROM kernel.role_permission p
+                     SELECT FROM access.role_permission p
                      WHERE p.role_id = r.id AND p.permission = given.permission)))
              ORDER BY given.permission LIMIT 1",
         )
@@ -84,7 +91,7 @@ impl Manager {
         self.may_change(tx, target).await?;
         let has: Vec<String> = sqlx::query_scalar(
             "SELECT DISTINCT p.permission
-             FROM kernel.caller_role g JOIN kernel.role_permission p USING (role_id)
+             FROM access.caller_role g JOIN access.role_permission p USING (role_id)
              WHERE g.caller_id = $1",
         )
         .bind(target)
@@ -96,7 +103,7 @@ impl Manager {
 
 async fn is_owner(tx: &mut Tx, caller: i64) -> Result<bool, sqlx::Error> {
     sqlx::query_scalar(
-        "SELECT EXISTS (SELECT FROM kernel.caller_role g JOIN kernel.role r ON r.id = g.role_id
+        "SELECT EXISTS (SELECT FROM access.caller_role g JOIN access.role r ON r.id = g.role_id
              WHERE g.caller_id = $1 AND r.owner)",
     )
     .bind(caller)
@@ -106,7 +113,7 @@ async fn is_owner(tx: &mut Tx, caller: i64) -> Result<bool, sqlx::Error> {
 
 /// Locks a caller, and returns its kind.
 async fn lock_caller(tx: &mut Tx, id: i64) -> Result<String, CommandError> {
-    sqlx::query_scalar("SELECT kind FROM kernel.caller WHERE id = $1 FOR UPDATE")
+    sqlx::query_scalar("SELECT kind FROM access.caller WHERE id = $1 FOR UPDATE")
         .bind(id)
         .fetch_optional(tx.db())
         .await?
@@ -116,7 +123,7 @@ async fn lock_caller(tx: &mut Tx, id: i64) -> Result<String, CommandError> {
 /// Every command that can remove an owner takes this lock first. Without it, two owners could remove
 /// each other at the same moment.
 async fn lock_owner_role(tx: &mut Tx) -> Result<(), sqlx::Error> {
-    sqlx::query("SELECT FROM kernel.role WHERE owner FOR UPDATE")
+    sqlx::query("SELECT FROM access.role WHERE owner FOR UPDATE")
         .execute(tx.db())
         .await?;
     Ok(())
@@ -126,9 +133,9 @@ async fn lock_owner_role(tx: &mut Tx) -> Result<(), sqlx::Error> {
 async fn another_owner_must_stay(tx: &mut Tx, target: i64) -> Result<(), CommandError> {
     let is_last: bool = sqlx::query_scalar(
         "SELECT coalesce(bool_and(c.id = $1), false)
-         FROM kernel.caller c
-         JOIN kernel.caller_role g ON g.caller_id = c.id
-         JOIN kernel.role r ON r.id = g.role_id
+         FROM access.caller c
+         JOIN access.caller_role g ON g.caller_id = c.id
+         JOIN access.role r ON r.id = g.role_id
          WHERE r.owner AND c.active",
     )
     .bind(target)
@@ -160,8 +167,8 @@ pub struct AddStaff {
 }
 
 impl Command for AddStaff {
-    const NAME: &'static str = "kernel.add_staff";
-    const ACCESS: Access = Access::Needs(&MANAGE_ACCESS);
+    const NAME: &'static str = "access.add_staff";
+    const ACCESS: Access = Access::Needs(&MANAGE);
     type Output = i64;
 
     fn validate(&self, problems: &mut Problems) {
@@ -180,8 +187,8 @@ pub struct AddApp {
 }
 
 impl Command for AddApp {
-    const NAME: &'static str = "kernel.add_app";
-    const ACCESS: Access = Access::Needs(&MANAGE_ACCESS);
+    const NAME: &'static str = "access.add_app";
+    const ACCESS: Access = Access::Needs(&MANAGE);
     type Output = i64;
 
     fn validate(&self, problems: &mut Problems) {
@@ -196,7 +203,7 @@ impl Command for AddApp {
 async fn add_caller(tx: &mut Tx, kind: &'static str, name: &str) -> Result<i64, CommandError> {
     Manager::of(tx)?;
     let id =
-        sqlx::query_scalar("INSERT INTO kernel.caller (kind, name) VALUES ($1, $2) RETURNING id")
+        sqlx::query_scalar("INSERT INTO access.caller (kind, name) VALUES ($1, $2) RETURNING id")
             .bind(kind)
             .bind(name)
             .fetch_one(tx.db())
@@ -216,8 +223,8 @@ pub struct AddAgent {
 }
 
 impl Command for AddAgent {
-    const NAME: &'static str = "kernel.add_agent";
-    const ACCESS: Access = Access::Needs(&MANAGE_ACCESS);
+    const NAME: &'static str = "access.add_agent";
+    const ACCESS: Access = Access::Needs(&MANAGE);
     type Output = i64;
 
     fn validate(&self, problems: &mut Problems) {
@@ -228,9 +235,9 @@ impl Command for AddAgent {
     async fn run(&self, tx: &mut Tx) -> Result<i64, CommandError> {
         Manager::of(tx)?;
         let id: Option<i64> = sqlx::query_scalar(
-            "INSERT INTO kernel.caller (kind, name, works_for, expires_at)
+            "INSERT INTO access.caller (kind, name, works_for, expires_at)
              SELECT 'agent', $1, id, statement_timestamp() + make_interval(days => $3)
-             FROM kernel.caller WHERE id = $2 AND kind = 'staff'
+             FROM access.caller WHERE id = $2 AND kind = 'staff'
              RETURNING id",
         )
         .bind(&self.name)
@@ -251,8 +258,8 @@ pub struct AddOwner {
 }
 
 impl Command for AddOwner {
-    const NAME: &'static str = "kernel.add_owner";
-    const ACCESS: Access = Access::Needs(&MANAGE_ACCESS);
+    const NAME: &'static str = "access.add_owner";
+    const ACCESS: Access = Access::Needs(&MANAGE);
     type Output = i64;
 
     fn validate(&self, problems: &mut Problems) {
@@ -260,7 +267,7 @@ impl Command for AddOwner {
     }
 
     async fn run(&self, tx: &mut Tx) -> Result<i64, CommandError> {
-        let role = sqlx::query_scalar("SELECT id FROM kernel.role WHERE owner")
+        let role = sqlx::query_scalar("SELECT id FROM access.role WHERE owner")
             .fetch_one(tx.db())
             .await?;
         let name = self.name.clone();
@@ -277,8 +284,8 @@ pub struct SwitchOff {
 }
 
 impl Command for SwitchOff {
-    const NAME: &'static str = "kernel.switch_off";
-    const ACCESS: Access = Access::Needs(&MANAGE_ACCESS);
+    const NAME: &'static str = "access.switch_off";
+    const ACCESS: Access = Access::Needs(&MANAGE);
     type Output = ();
 
     async fn run(&self, tx: &mut Tx) -> Result<(), CommandError> {
@@ -287,7 +294,7 @@ impl Command for SwitchOff {
         lock_caller(tx, self.caller).await?;
         manager.may_change(tx, self.caller).await?;
         another_owner_must_stay(tx, self.caller).await?;
-        sqlx::query("UPDATE kernel.caller SET active = false WHERE id = $1")
+        sqlx::query("UPDATE access.caller SET active = false WHERE id = $1")
             .bind(self.caller)
             .execute(tx.db())
             .await?;
@@ -303,15 +310,15 @@ pub struct SwitchOn {
 }
 
 impl Command for SwitchOn {
-    const NAME: &'static str = "kernel.switch_on";
-    const ACCESS: Access = Access::Needs(&MANAGE_ACCESS);
+    const NAME: &'static str = "access.switch_on";
+    const ACCESS: Access = Access::Needs(&MANAGE);
     type Output = ();
 
     async fn run(&self, tx: &mut Tx) -> Result<(), CommandError> {
         let manager = Manager::of(tx)?;
         lock_caller(tx, self.caller).await?;
         manager.may_enable(tx, self.caller).await?;
-        sqlx::query("UPDATE kernel.caller SET active = true WHERE id = $1")
+        sqlx::query("UPDATE access.caller SET active = true WHERE id = $1")
             .bind(self.caller)
             .execute(tx.db())
             .await?;
@@ -329,8 +336,8 @@ pub struct RenewAgent {
 }
 
 impl Command for RenewAgent {
-    const NAME: &'static str = "kernel.renew_agent";
-    const ACCESS: Access = Access::Needs(&MANAGE_ACCESS);
+    const NAME: &'static str = "access.renew_agent";
+    const ACCESS: Access = Access::Needs(&MANAGE);
     type Output = ();
 
     fn validate(&self, problems: &mut Problems) {
@@ -344,7 +351,7 @@ impl Command for RenewAgent {
         }
         manager.may_enable(tx, self.agent).await?;
         sqlx::query(
-            "UPDATE kernel.caller
+            "UPDATE access.caller
              SET expires_at = statement_timestamp() + make_interval(days => $2) WHERE id = $1",
         )
         .bind(self.agent)
@@ -365,8 +372,8 @@ pub struct AddRole {
 }
 
 impl Command for AddRole {
-    const NAME: &'static str = "kernel.add_role";
-    const ACCESS: Access = Access::Needs(&MANAGE_ACCESS);
+    const NAME: &'static str = "access.add_role";
+    const ACCESS: Access = Access::Needs(&MANAGE);
     type Output = i64;
 
     fn validate(&self, problems: &mut Problems) {
@@ -377,7 +384,7 @@ impl Command for AddRole {
         let manager = Manager::of(tx)?;
         must_be_declared(tx, &self.permissions, &[]).await?;
         manager.must_have(tx, &self.permissions).await?;
-        let id = sqlx::query_scalar("INSERT INTO kernel.role (name) VALUES ($1) RETURNING id")
+        let id = sqlx::query_scalar("INSERT INTO access.role (name) VALUES ($1) RETURNING id")
             .bind(&self.name)
             .fetch_one(tx.db())
             .await
@@ -400,8 +407,8 @@ pub struct EditRole {
 }
 
 impl Command for EditRole {
-    const NAME: &'static str = "kernel.edit_role";
-    const ACCESS: Access = Access::Needs(&MANAGE_ACCESS);
+    const NAME: &'static str = "access.edit_role";
+    const ACCESS: Access = Access::Needs(&MANAGE);
     type Output = Version;
 
     fn validate(&self, problems: &mut Problems) {
@@ -417,14 +424,14 @@ impl Command for EditRole {
         let mut added = self.permissions.clone();
         added.retain(|name| !before.contains(name));
         manager.must_have(tx, &added).await?;
-        sqlx::query("UPDATE kernel.role SET name = $2, version = $3 WHERE id = $1")
+        sqlx::query("UPDATE access.role SET name = $2, version = $3 WHERE id = $1")
             .bind(self.role)
             .bind(&self.name)
             .bind(next)
             .execute(tx.db())
             .await
             .map_err(name_is_taken)?;
-        sqlx::query("DELETE FROM kernel.role_permission WHERE role_id = $1")
+        sqlx::query("DELETE FROM access.role_permission WHERE role_id = $1")
             .bind(self.role)
             .execute(tx.db())
             .await?;
@@ -441,14 +448,14 @@ pub struct RemoveRole {
 }
 
 impl Command for RemoveRole {
-    const NAME: &'static str = "kernel.remove_role";
-    const ACCESS: Access = Access::Needs(&MANAGE_ACCESS);
+    const NAME: &'static str = "access.remove_role";
+    const ACCESS: Access = Access::Needs(&MANAGE);
     type Output = ();
 
     async fn run(&self, tx: &mut Tx) -> Result<(), CommandError> {
         Manager::of(tx)?;
         lock_normal_role(tx, self.role).await?;
-        sqlx::query("DELETE FROM kernel.role WHERE id = $1")
+        sqlx::query("DELETE FROM access.role WHERE id = $1")
             .bind(self.role)
             .execute(tx.db())
             .await?;
@@ -460,7 +467,7 @@ impl Command for RemoveRole {
 /// Locks a role that is not the owner role, and returns its version.
 async fn lock_normal_role(tx: &mut Tx, id: i64) -> Result<Version, CommandError> {
     let role: Option<(Version, bool)> =
-        sqlx::query_as("SELECT version, owner FROM kernel.role WHERE id = $1 FOR UPDATE")
+        sqlx::query_as("SELECT version, owner FROM access.role WHERE id = $1 FOR UPDATE")
             .bind(id)
             .fetch_optional(tx.db())
             .await?;
@@ -472,7 +479,7 @@ async fn lock_normal_role(tx: &mut Tx, id: i64) -> Result<Version, CommandError>
 }
 
 async fn permissions_of_role(tx: &mut Tx, role: i64) -> Result<Vec<String>, sqlx::Error> {
-    sqlx::query_scalar("SELECT permission FROM kernel.role_permission WHERE role_id = $1")
+    sqlx::query_scalar("SELECT permission FROM access.role_permission WHERE role_id = $1")
         .bind(role)
         .fetch_all(tx.db())
         .await
@@ -484,11 +491,7 @@ async fn must_be_declared(
     permissions: &[String],
     known: &[String],
 ) -> Result<(), CommandError> {
-    let declared: Vec<String> =
-        sqlx::query_scalar("SELECT name FROM kernel.permission WHERE name = ANY ($1)")
-            .bind(permissions)
-            .fetch_all(tx.db())
-            .await?;
+    let declared = tx.declared_permissions(permissions).await?;
     let mut problems = Problems::default();
     for (index, name) in permissions.iter().enumerate() {
         if !declared.contains(name) && !known.contains(name) {
@@ -508,7 +511,7 @@ async fn save_permissions(
     permissions: &[String],
 ) -> Result<(), sqlx::Error> {
     sqlx::query(
-        "INSERT INTO kernel.role_permission (role_id, permission)
+        "INSERT INTO access.role_permission (role_id, permission)
          SELECT DISTINCT $1::bigint, name FROM unnest($2::text[]) name",
     )
     .bind(role)
@@ -535,15 +538,15 @@ pub struct GiveRole {
 }
 
 impl Command for GiveRole {
-    const NAME: &'static str = "kernel.give_role";
-    const ACCESS: Access = Access::Needs(&MANAGE_ACCESS);
+    const NAME: &'static str = "access.give_role";
+    const ACCESS: Access = Access::Needs(&MANAGE);
     type Output = ();
 
     async fn run(&self, tx: &mut Tx) -> Result<(), CommandError> {
         let manager = Manager::of(tx)?;
         // The role cannot be edited or removed until this is saved.
         let owner: bool =
-            sqlx::query_scalar("SELECT owner FROM kernel.role WHERE id = $1 FOR SHARE")
+            sqlx::query_scalar("SELECT owner FROM access.role WHERE id = $1 FOR SHARE")
                 .bind(self.role)
                 .fetch_optional(tx.db())
                 .await?
@@ -559,7 +562,7 @@ impl Command for GiveRole {
         let gets = permissions_of_role(tx, self.role).await?;
         manager.must_have(tx, &gets).await?;
         let given = sqlx::query(
-            "INSERT INTO kernel.caller_role (caller_id, role_id) VALUES ($1, $2)
+            "INSERT INTO access.caller_role (caller_id, role_id) VALUES ($1, $2)
              ON CONFLICT DO NOTHING",
         )
         .bind(self.caller)
@@ -579,13 +582,13 @@ pub struct TakeRole {
 }
 
 impl Command for TakeRole {
-    const NAME: &'static str = "kernel.take_role";
-    const ACCESS: Access = Access::Needs(&MANAGE_ACCESS);
+    const NAME: &'static str = "access.take_role";
+    const ACCESS: Access = Access::Needs(&MANAGE);
     type Output = ();
 
     async fn run(&self, tx: &mut Tx) -> Result<(), CommandError> {
         let manager = Manager::of(tx)?;
-        let owner: bool = sqlx::query_scalar("SELECT owner FROM kernel.role WHERE id = $1")
+        let owner: bool = sqlx::query_scalar("SELECT owner FROM access.role WHERE id = $1")
             .bind(self.role)
             .fetch_optional(tx.db())
             .await?
@@ -599,7 +602,7 @@ impl Command for TakeRole {
             another_owner_must_stay(tx, self.caller).await?;
         }
         let taken =
-            sqlx::query("DELETE FROM kernel.caller_role WHERE caller_id = $1 AND role_id = $2")
+            sqlx::query("DELETE FROM access.caller_role WHERE caller_id = $1 AND role_id = $2")
                 .bind(self.caller)
                 .bind(self.role)
                 .execute(tx.db())
@@ -627,8 +630,8 @@ pub struct CreateKey {
 }
 
 impl Command for CreateKey {
-    const NAME: &'static str = "kernel.create_key";
-    const ACCESS: Access = Access::Needs(&MANAGE_ACCESS);
+    const NAME: &'static str = "access.create_key";
+    const ACCESS: Access = Access::Needs(&MANAGE);
     type Output = AccessKey;
 
     fn validate(&self, problems: &mut Problems) {
@@ -645,7 +648,7 @@ impl Command for CreateKey {
         // Whoever has the key can act as this caller.
         manager.may_enable(tx, self.caller).await?;
         let usable: i64 = sqlx::query_scalar(
-            "SELECT count(*) FROM kernel.access_key
+            "SELECT count(*) FROM access.access_key
              WHERE caller_id = $1 AND cancelled_at IS NULL
                  AND (expires_at IS NULL OR expires_at > statement_timestamp())",
         )
@@ -657,7 +660,7 @@ impl Command for CreateKey {
         }
         let text = random_text(START)?;
         let id = sqlx::query_scalar(
-            "INSERT INTO kernel.access_key (caller_id, fingerprint, expires_at)
+            "INSERT INTO access.access_key (caller_id, fingerprint, expires_at)
              VALUES ($1, $2, statement_timestamp() + make_interval(days => $3)) RETURNING id",
         )
         .bind(self.caller)
@@ -678,20 +681,20 @@ pub struct CancelKey {
 }
 
 impl Command for CancelKey {
-    const NAME: &'static str = "kernel.cancel_key";
-    const ACCESS: Access = Access::Needs(&MANAGE_ACCESS);
+    const NAME: &'static str = "access.cancel_key";
+    const ACCESS: Access = Access::Needs(&MANAGE);
     type Output = ();
 
     async fn run(&self, tx: &mut Tx) -> Result<(), CommandError> {
         Manager::of(tx)?;
-        let caller = sqlx::query_scalar("SELECT caller_id FROM kernel.access_key WHERE id = $1")
+        let caller = sqlx::query_scalar("SELECT caller_id FROM access.access_key WHERE id = $1")
             .bind(self.key)
             .fetch_optional(tx.db())
             .await?
             .ok_or(CommandError::NotFound("access key"))?;
         lock_caller(tx, caller).await?;
         let cancelled = sqlx::query(
-            "UPDATE kernel.access_key SET cancelled_at = clock_timestamp()
+            "UPDATE access.access_key SET cancelled_at = clock_timestamp()
              WHERE id = $1 AND cancelled_at IS NULL",
         )
         .bind(self.key)

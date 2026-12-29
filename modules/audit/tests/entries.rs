@@ -5,17 +5,19 @@
 #[path = "../../../framework/kernel/tests/support/mod.rs"]
 mod support;
 
+use access::AccessControl;
 use std::collections::BTreeSet;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
+use access::api::{
+    AddAgent, AddApp, AddOwner, AddRole, AddStaff, CancelKey, CreateKey, EditRole, GiveRole,
+    MANAGE, RemoveRole, RenewAgent, SwitchOff, SwitchOn, TakeRole,
+};
 use audit::Audit;
 use audit::api::{Change, Entry, KEEP_ENTRIES, Search, changes_of, entries, remove_old_entries};
-use ecomminux_kernel::access::{
-    Access, AddAgent, AddApp, AddOwner, AddRole, AddStaff, Caller, CancelKey, CreateKey, EditRole,
-    GiveRole, MANAGE_ACCESS, RemoveRole, RenewAgent, SwitchOff, SwitchOn, TakeRole,
-};
+use ecomminux_kernel::access::{Access, Caller};
 use ecomminux_kernel::change::KEEP_CHANGES;
 use ecomminux_kernel::command::{
     Command, CommandError, Database, KEEP_REQUESTS, Problems, RetryKey, Temporary, Tx, Version,
@@ -31,7 +33,7 @@ use support::proxy;
 static TEST: Caller = Caller::system("test");
 
 async fn prepare(db: &PgPool) -> Database {
-    let registry = Registry::new(vec![Box::new(Audit)]).unwrap();
+    let registry = Registry::new(vec![Box::new(AccessControl), Box::new(Audit)]).unwrap();
     set_up(&registry, &db.connect_options(), &Status::new(&registry))
         .await
         .unwrap();
@@ -129,7 +131,7 @@ struct Manage;
 
 impl Command for Manage {
     const NAME: &'static str = "test.manage";
-    const ACCESS: Access = Access::Needs(&MANAGE_ACCESS);
+    const ACCESS: Access = Access::Needs(&MANAGE);
     type Output = ();
     async fn run(&self, tx: &mut Tx) -> Result<(), CommandError> {
         tx.nothing_to_record();
@@ -250,7 +252,7 @@ async fn every_caller_and_every_result_has_the_right_entry(db: PgPool) {
             assert_eq!(manage.unwrap_err().kind(), "not_allowed");
             assert_eq!(all(&database).await.len(), expect(failures.len() + 1));
             if !is_visitor {
-                let missing = Some("kernel.manage_access");
+                let missing = Some("access.manage");
                 is(
                     &newest(&database).await,
                     "test.manage",
@@ -372,7 +374,7 @@ async fn an_entry_is_true_when_the_connection_is_lost_while_saving(db: PgPool) {
         // A new one each time, so that the entry of the failure needs a new connection too.
         let database = Database::new(
             through.clone(),
-            &Registry::new(vec![Box::new(Audit)]).unwrap(),
+            &Registry::new(vec![Box::new(AccessControl), Box::new(Audit)]).unwrap(),
         );
         let error = database.execute(&TEST, &make(id)).await.unwrap_err();
         assert_eq!(error, CommandError::UnknownResult);

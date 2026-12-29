@@ -3,17 +3,19 @@
 #![allow(dead_code, reason = "not every test file needs everything")]
 #![allow(clippy::unwrap_used, reason = "a failed unwrap is a failed test")]
 
+use access::AccessControl;
 use std::collections::{HashMap, VecDeque};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 
+use access::api::{AddApp, AddRole, CreateKey, GiveRole};
 use audit::Audit;
 use axum::body::Body;
 use axum::http::Request;
 use catalog::Catalog;
 use catalog::api::{AddChannel, AddMarket};
 use ecomminux_http::Api;
-use ecomminux_kernel::access::{Access, AddApp, AddRole, Caller, CreateKey, GiveRole};
+use ecomminux_kernel::access::{Access, Caller};
 use ecomminux_kernel::api::{Input, Message};
 use ecomminux_kernel::command::{Command, CommandError, Database, Temporary, Tx};
 use ecomminux_kernel::hook::Hook;
@@ -355,8 +357,12 @@ pub(crate) async fn shop_with(
     more: impl FnOnce(Arc<Bank>) -> Vec<Box<dyn Module>>,
 ) -> Shop {
     let bank = Bank::new();
-    let mut modules: Vec<Box<dyn Module>> =
-        vec![Box::new(Audit), Box::new(Payments), Box::new(Catalog)];
+    let mut modules: Vec<Box<dyn Module>> = vec![
+        Box::new(AccessControl),
+        Box::new(Audit),
+        Box::new(Payments),
+        Box::new(Catalog),
+    ];
     modules.extend(more(Arc::clone(&bank)));
     let registry = Registry::new(modules).unwrap();
     let options = db.connect_options();

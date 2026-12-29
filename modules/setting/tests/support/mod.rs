@@ -2,12 +2,14 @@
 
 #![allow(dead_code, reason = "each test program uses only a part")]
 
+use access::AccessControl;
 use std::sync::atomic::{AtomicU64, Ordering};
 
+use access::api::{AddApp, AddRole, CreateKey, GiveRole};
 use axum::body::Body;
 use axum::http::Request;
 use ecomminux_http::Api;
-use ecomminux_kernel::access::{AddApp, AddRole, Caller, CreateKey, GiveRole};
+use ecomminux_kernel::access::Caller;
 use ecomminux_kernel::command::{CommandError, Database};
 use ecomminux_kernel::hook::Hook;
 use ecomminux_kernel::{Module, Registry, Status, set_up};
@@ -97,7 +99,11 @@ pub(crate) async fn start_with_keys(db: &PgPool, keys: &str) -> Client {
 }
 
 async fn start_with(db: &PgPool, permissions: &[&str], keys: &str) -> Client {
-    let modules: Vec<Box<dyn Module>> = vec![Box::new(Settings), Box::new(Shop(all()))];
+    let modules: Vec<Box<dyn Module>> = vec![
+        Box::new(AccessControl),
+        Box::new(Settings),
+        Box::new(Shop(all())),
+    ];
     let registry = Registry::new(modules)
         .unwrap()
         .with_encryption_keys(keys)

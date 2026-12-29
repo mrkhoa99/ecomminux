@@ -2,12 +2,14 @@
 //! `command` or `command once`, it runs one slow command instead, and with `audit` it runs commands until
 //! it is killed.
 
+use access::AccessControl;
 use std::process::ExitCode;
 use std::sync::Arc;
 use std::time::Duration;
 
+use access::api::{AddStaff, MANAGE};
 use audit::Audit;
-use ecomminux_kernel::access::{Access, AddStaff, Caller, MANAGE_ACCESS, Permission};
+use ecomminux_kernel::access::{Access, Caller, Permission};
 use ecomminux_kernel::api::{Endpoint, Method, Read};
 use ecomminux_kernel::cache::Answer;
 use ecomminux_kernel::change::{Change, Follow, Follower};
@@ -412,7 +414,7 @@ struct Manage;
 
 impl Command for Manage {
     const NAME: &'static str = "test.manage";
-    const ACCESS: Access = Access::Needs(&MANAGE_ACCESS);
+    const ACCESS: Access = Access::Needs(&MANAGE);
     type Output = ();
 
     async fn run(&self, tx: &mut Tx) -> Result<(), CommandError> {
@@ -429,7 +431,8 @@ fn run_commands() -> ExitCode {
         let options: PgConnectOptions = url.parse().expect("a valid DATABASE_URL");
         let database = Database::new(
             options.application_name("audit test"),
-            &Registry::new(vec![Box::new(Audit)]).expect("a list with one module"),
+            &Registry::new(vec![Box::new(AccessControl), Box::new(Audit)])
+                .expect("a list with two modules"),
         );
         let name = "Anna".to_owned();
         let staff = AddStaff { name };
@@ -456,7 +459,8 @@ fn run_command(once: bool) -> ExitCode {
         let url = std::env::var("DATABASE_URL").expect("DATABASE_URL");
         let database = Database::new(
             url.parse().expect("a valid DATABASE_URL"),
-            &Registry::new(vec![Box::new(Audit)]).expect("a list with one module"),
+            &Registry::new(vec![Box::new(AccessControl), Box::new(Audit)])
+                .expect("a list with one module"),
         );
         let caller = Caller::system("test");
         if once {
@@ -549,5 +553,6 @@ fn main() -> ExitCode {
         })),
         _ => {}
     }
+    modules.push(Box::new(AccessControl));
     ecomminux_cli::run(modules)
 }

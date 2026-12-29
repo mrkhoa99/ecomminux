@@ -4,12 +4,13 @@
 
 mod support;
 
+use access::AccessControl;
+use access::api::{AddApp, AddRole, CreateKey, GiveRole};
 use axum::body::{Body, to_bytes};
 use axum::http::Request;
 use ecomminux_files::{Files, Storage};
 use ecomminux_http::Api;
 use ecomminux_kernel::Registry;
-use ecomminux_kernel::access::{AddApp, AddRole, CreateKey, GiveRole};
 use serde_json::{Value, json};
 use sqlx::postgres::PgPool;
 use support::{Shop, TEST, shop, t_shirt};
@@ -549,7 +550,8 @@ async fn an_app_sends_photos_and_shows_them(db: PgPool) {
     let mut shop = shop(&db).await;
     let folder = std::env::temp_dir().join(format!("catalog-{}", std::process::id()));
     std::fs::create_dir_all(&folder).unwrap();
-    let registry = Registry::new(vec![Box::new(catalog::Catalog)]).unwrap();
+    let registry =
+        Registry::new(vec![Box::new(AccessControl), Box::new(catalog::Catalog)]).unwrap();
     let storage = Storage::new(folder.to_str().unwrap(), None).unwrap();
     let api = Api::new(&registry).unwrap();
     let api = api.with_files(Files::new(&registry, storage));

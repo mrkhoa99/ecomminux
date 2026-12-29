@@ -19,7 +19,6 @@ use axum::Router;
 use clap::{CommandFactory, FromArgMatches};
 use ecomminux_files::{Files, Storage, StorageError};
 use ecomminux_http::{Api, Limits};
-use ecomminux_kernel::access::{AddOwner, Caller};
 use ecomminux_kernel::cache::Cache;
 use ecomminux_kernel::command::{CommandError, Database, Problem};
 use ecomminux_kernel::encryption::new_key;
@@ -35,8 +34,8 @@ use tokio::time::{Instant, sleep, timeout, timeout_at};
 use tracing_subscriber::EnvFilter;
 
 use config::{
-    AddOwnerArgs, Cli, Command, DatabaseArgs, FilesArgs, FilesCommand, FilesMistake,
-    IndexesCommand, JobsCommand, RunArgs,
+    Cli, Command, DatabaseArgs, FilesArgs, FilesCommand, FilesMistake, IndexesCommand, JobsCommand,
+    RunArgs,
 };
 use ops::Ops;
 
@@ -121,7 +120,6 @@ pub fn run(modules: Vec<Box<dyn Module>>) -> ExitCode {
     };
     let database = match &command {
         Command::Run(args) => &args.database,
-        Command::AddOwner(args) => &args.database,
         Command::Files(command) => &command.common().database,
         Command::Jobs(command) => command.database(),
         Command::Indexes(command) => command.database(),
@@ -155,7 +153,6 @@ pub fn run(modules: Vec<Box<dyn Module>>) -> ExitCode {
                 let files = storages.0.map(|storage| Files::new(&registry, storage));
                 runtime.block_on(start(args, registry, api, files, database))
             }
-            Command::AddOwner(args) => runtime.block_on(add_owner(args, registry, database)),
             Command::Files(command) => {
                 runtime.block_on(look_after_files(command, registry, storages, database))
             }
@@ -216,22 +213,6 @@ fn run_added(
 fn fail(error: &dyn std::error::Error, code: u8) -> ExitCode {
     eprintln!("error: {error}");
     ExitCode::from(code)
-}
-
-async fn add_owner(
-    args: AddOwnerArgs,
-    registry: Registry,
-    database: PgConnectOptions,
-) -> Result<(), RunError> {
-    wait_for_database(&database, args.database.wait()).await?;
-    set_up(&registry, &database, &Status::new(&registry)).await?;
-    let caller = Caller::system("add_owner");
-    let owner = AddOwner { name: args.name };
-    let id = Database::new(database, &registry)
-        .execute(&caller, &owner)
-        .await?;
-    println!("{id}");
-    Ok(())
 }
 
 async fn look_after_jobs(

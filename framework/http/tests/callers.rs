@@ -5,11 +5,10 @@
 
 mod support;
 
-use ecomminux_kernel::access::{AddApp, CancelKey, CreateKey, SwitchOff};
 use ecomminux_kernel::command::{CommandError, Database};
 use serde_json::json;
 use sqlx::postgres::PgPool;
-use support::{AddItem, Answer, EDIT, JOIN, Request, Server, TEST, VIEW, request, start};
+use support::{AddItem, Answer, EDIT, JOIN, Request, Server, VIEW, gate, request, start};
 
 async fn count(db: &PgPool) -> i64 {
     sqlx::query_scalar("SELECT count(*) FROM shop.item")
@@ -97,17 +96,14 @@ async fn http_decides_like_the_command(db: PgPool) {
         compare(&server, Some(&app), &format!("app {set}")).await;
     }
     // An agent never has more than its staff member.
-    let staff = server.staff().await;
-    let agent = server.agent(staff).await;
-    let key = server.key(agent).await;
-    let both = server.role(&["shop.edit", "shop.view", "club.join"]).await;
-    compare(&server, Some(&key), "agent without a role").await;
-    server.give(agent, both).await;
-    compare(&server, Some(&key), "agent of staff without a role").await;
-    server.give(staff, both).await;
+    let staff = gate::staff(&db, &[]).await;
+    let (agent, key) = gate::agent(&db, staff, &[]).await;
+    compare(&server, Some(&key), "agent without a permission").await;
+    gate::allow(&db, agent, &all).await;
+    compare(&server, Some(&key), "agent of staff without a permission").await;
+    gate::allow(&db, staff, &all).await;
     compare(&server, Some(&key), "agent").await;
-    let off = SwitchOff { caller: staff };
-    server.database.execute(&TEST, &off).await.unwrap();
+    gate::switch_off(&db, staff).await;
     compare(&server, Some(&key), "agent of staff that is switched off").await;
 }
 
@@ -115,22 +111,15 @@ async fn http_decides_like_the_command(db: PgPool) {
 async fn a_key_that_does_not_work_is_always_refused(db: PgPool) {
     let server = start(&db).await;
     let good = server.app(&["shop.view"]).await;
-    let name = "Old".to_owned();
-    let app = server.database.execute(&TEST, &AddApp { name }).await;
-    let caller = app.unwrap();
-    let create = CreateKey { caller, days: None };
-    let cancelled = server.database.execute(&TEST, &create).await.unwrap();
-    let cancel = CancelKey {
-        key: cancelled.id(),
-    };
-    server.database.execute(&TEST, &cancel).await.unwrap();
+    let (app, cancelled) = gate::app(&db, &["shop.view"]).await;
+    gate::switch_off(&db, app).await;
     let visitor = visitor(&server).await;
 
     let bearer = |key: &str| format!("Bearer {key}");
     let changed = format!("{}x", &good[..good.len() - 1]);
     let two = format!("{good} {good}");
     for header in [
-        bearer(cancelled.reveal()),
+        bearer(&cancelled),
         bearer(&changed),
         bearer(""),
         bearer(&two),

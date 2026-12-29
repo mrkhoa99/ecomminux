@@ -4,12 +4,14 @@
 
 #![allow(clippy::unwrap_used, reason = "a failed unwrap is a failed test")]
 
+use access::AccessControl;
 use std::io::Write;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+use access::api::{AddApp, CancelKey, CreateKey};
 use audit::Audit;
-use ecomminux_kernel::access::{Access, AddApp, Caller, CancelKey, CreateKey};
+use ecomminux_kernel::access::{Access, Caller};
 use ecomminux_kernel::command::{Command, CommandError, Database, Problems, RetryKey, Tx};
 use ecomminux_kernel::{Registry, Status, set_up};
 use serde::Serialize;
@@ -77,7 +79,7 @@ async fn entries(db: &PgPool) -> i64 {
 
 #[sqlx::test(migrations = false)]
 async fn the_log_has_what_the_audit_record_cannot_have(db: PgPool) {
-    let registry = Registry::new(vec![Box::new(Audit)]).unwrap();
+    let registry = Registry::new(vec![Box::new(AccessControl), Box::new(Audit)]).unwrap();
     set_up(&registry, &db.connect_options(), &Status::new(&registry))
         .await
         .unwrap();

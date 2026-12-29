@@ -3,16 +3,18 @@
 #![allow(dead_code, reason = "not every test file needs everything")]
 #![allow(clippy::unwrap_used, reason = "a failed unwrap is a failed test")]
 
+use access::AccessControl;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, SystemTime};
 
+use access::api::{AddApp, AddRole, CreateKey, GiveRole};
 use axum::body::Body;
 use axum::http::Request;
 use catalog::Catalog;
 use catalog::api::{AddCategory, AddMarket, CreateProduct, PlaceProducts, SetProductState};
 use customer::Customers;
 use ecomminux_http::Api;
-use ecomminux_kernel::access::{AddApp, AddRole, Caller, CreateKey, GiveRole};
+use ecomminux_kernel::access::Caller;
 use ecomminux_kernel::api::{Input, Time};
 use ecomminux_kernel::command::{Command, CommandError, Database};
 use ecomminux_kernel::{Registry, Status, set_up};
@@ -38,6 +40,7 @@ pub(crate) struct Shop {
 /// Europe is the market 1 with the euro, and Japan is 2 with the yen.
 pub(crate) async fn shop(db: &PgPool) -> Shop {
     let registry = Registry::new(vec![
+        Box::new(AccessControl),
         Box::new(Promotions),
         Box::new(Pricing),
         Box::new(Customers),

@@ -7,10 +7,9 @@ mod support;
 
 use std::time::Duration;
 
-use ecomminux_kernel::access::SwitchOff;
 use serde_json::{Value, json};
 use sqlx::postgres::PgPool;
-use support::{Answer, Request, TEST, request, start};
+use support::{Answer, Request, gate, request, start};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpStream;
 
@@ -244,10 +243,7 @@ async fn a_caller_can_lose_the_permission(db: PgPool) {
     let mut seen = String::new();
     read_until(&mut stream, &mut seen, "\"line\":1").await;
     let caller = server.database.caller_of(&key).await.unwrap();
-    let off = SwitchOff {
-        caller: caller.id().unwrap(),
-    };
-    server.database.execute(&TEST, &off).await.unwrap();
+    gate::switch_off(&db, caller.id().unwrap()).await;
     stream.write_all(rest.as_bytes()).await.unwrap();
     read_until(&mut stream, &mut seen, "\"end\"").await;
     assert_eq!(seen.matches("\"unknown_caller\"").count(), 2, "{seen}");

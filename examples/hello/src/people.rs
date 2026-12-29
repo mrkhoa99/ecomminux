@@ -242,10 +242,12 @@ async fn list_people(
 
 #[cfg(test)]
 mod tests {
+    use access::AccessControl;
+    use access::api::{AddApp, AddRole, AddStaff, CreateKey, GiveRole};
     use axum::body::{Body, to_bytes};
     use axum::http::{Request, StatusCode};
     use ecomminux_http::Api;
-    use ecomminux_kernel::access::{AddApp, AddRole, AddStaff, Caller, CreateKey, GiveRole};
+    use ecomminux_kernel::access::Caller;
     use ecomminux_kernel::command::{Database, RetryKey};
     use ecomminux_kernel::{Registry, Status, set_up};
     use sqlx::postgres::PgPool;
@@ -258,7 +260,7 @@ mod tests {
 
     /// Sets up the module in the empty database of a test.
     async fn database(db: &PgPool) -> Database {
-        let registry = Registry::new(vec![Box::new(People)]).unwrap();
+        let registry = Registry::new(vec![Box::new(AccessControl), Box::new(People)]).unwrap();
         let options = db.connect_options();
         set_up(&registry, &options, &Status::new(&registry))
             .await
@@ -332,7 +334,7 @@ mod tests {
 
     /// Sends a request to the module without a network.
     async fn send(database: &Database, request: Request<Body>) -> (StatusCode, String) {
-        let registry = Registry::new(vec![Box::new(People)]).unwrap();
+        let registry = Registry::new(vec![Box::new(AccessControl), Box::new(People)]).unwrap();
         let router = Api::new(&registry).unwrap().router(database.clone());
         let answer = router.oneshot(request).await.unwrap();
         let status = answer.status();
@@ -417,7 +419,12 @@ mod tests {
         let answer = send(&database, list).await;
         assert_eq!(answer, (StatusCode::OK, expected.to_owned()));
         // Another module can replace the greeting.
-        let casual = Registry::new(vec![Box::new(People), Box::new(CasualGreeting)]).unwrap();
+        let casual = Registry::new(vec![
+            Box::new(AccessControl),
+            Box::new(People),
+            Box::new(CasualGreeting),
+        ])
+        .unwrap();
         let casual = Database::new((*db.connect_options()).clone(), &casual);
         for (database, text) in [(&database, "Hello Anna"), (&casual, "Hi Anna!")] {
             let greeting = Request::get("/v1/people/people/1/greeting")

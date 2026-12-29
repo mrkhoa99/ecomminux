@@ -68,7 +68,8 @@ export DATABASE_URL=postgres://postgres:postgres@127.0.0.1:54320/postgres
 cargo run -p hello -- add-owner --name "Anna"
 ```
 
-An owner can do everything. The other changes are commands, in `ecomminux_kernel::access`. This connects an agent
+`add-owner` belongs to the module `access`, so the module must be in the list in `main`. An owner can do everything. The
+other changes are commands, in `access::api`. This connects an agent
 that works for Anna for 30 days:
 
 ```rust
@@ -88,6 +89,32 @@ An agent needs a permission itself, and so does the staff member it works for.
 
 **Before you give an app more access,** replace its key if somebody else may have a copy. Whoever has the key also
 gets what you give the app later.
+
+## Without the module
+
+The framework keeps no list of staff, apps, agents, roles or keys. It asks the module before each command and each read that is
+not public. Without the module, with an error, or without an answer in time, the caller is refused. Shoppers do not need the
+module, so a shop without it still sells, and the log warns at each start.
+
+A project can bring its own list instead, for example from another system. Its module gives a `Gatekeeper`:
+
+```rust
+impl Module for OwnStaff {
+    fn gatekeeper(&self) -> Option<Arc<dyn Gatekeeper>> { Some(Arc::new(Desk)) }
+}
+```
+
+- `Gatekeeper::ask` runs in the transaction of the command. It must not change anything, and it must ask again each time.
+- It is never asked about visitors, customers and the system.
+- A project has one gatekeeper at most. Two stop the start.
+
+## Update from a version before the module
+
+1. Add `AccessControl` to the list of modules in `main`. Without it, all staff, apps and agents are refused.
+2. Stop **all** copies of the old version. Their commands fail after the update, because their tables have moved.
+3. Start the new version. Everybody keeps their ID, roles and keys.
+4. In your own code, take the commands from `access::api`. The permission `kernel.manage_access` is now `access.manage`, and
+   commands such as `kernel.add_staff` are now `access.add_staff`. Old entries of the audit record keep the old names.
 
 ## Rules
 

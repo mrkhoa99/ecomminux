@@ -2,7 +2,10 @@
 
 #![allow(clippy::unwrap_used, reason = "a failed unwrap is a failed test")]
 
-use ecomminux_kernel::access::{Access, AddRole, AddStaff, Caller, GiveRole, Permission};
+#[path = "support/gate.rs"]
+mod gate;
+
+use ecomminux_kernel::access::{Access, Caller, Permission};
 use ecomminux_kernel::command::{Command, CommandError, Database, Tx};
 use ecomminux_kernel::file::{Accept, File, FileKind, FileType, MB};
 use ecomminux_kernel::{Module, Registry, Status, set_up};
@@ -66,7 +69,7 @@ impl Command for UseAndFail {
 }
 
 async fn database(db: &PgPool) -> Database {
-    let registry = Registry::new(vec![Box::new(Shop)]).unwrap();
+    let registry = Registry::new(vec![Box::new(Shop), Box::new(gate::Gate)]).unwrap();
     let options = db.connect_options();
     set_up(&registry, &options, &Status::new(&registry))
         .await
@@ -153,19 +156,12 @@ async fn a_file_is_kept_while_it_is_used(db: PgPool) {
 #[sqlx::test]
 async fn only_a_complete_file_of_the_same_kind_and_caller_is_used(db: PgPool) {
     let database = database(&db).await;
-    let staff = AddStaff { name: "Bo".into() };
-    let bo = Caller::staff(database.execute(&TEST, &staff).await.unwrap());
+    gate::create(&db).await;
+    let bo = Caller::staff(gate::staff(&db, &[]).await);
     let refused = database.begin_file(&bo, &PHOTO, "a.png").await;
     let missing = CommandError::NotAllowed("shop.edit".into());
     assert_eq!(refused.unwrap_err(), missing);
-    let role = AddRole {
-        name: "Editor".into(),
-        permissions: vec!["shop.edit".into()],
-    };
-    let role = database.execute(&TEST, &role).await.unwrap();
-    let caller = bo.id().unwrap();
-    let give = GiveRole { caller, role };
-    database.execute(&TEST, &give).await.unwrap();
+    gate::allow(&db, bo.id().unwrap(), &["shop.edit"]).await;
 
     let unfinished = database.begin_file(&bo, &PHOTO, "a.png").await.unwrap().id;
     assert!(is_refused(

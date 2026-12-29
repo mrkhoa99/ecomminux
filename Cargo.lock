@@ -3,6 +3,19 @@
 version = 4
 
 [[package]]
+name = "access"
+version = "0.1.0"
+dependencies = [
+ "audit",
+ "ecomminux-kernel",
+ "serde",
+ "sqlx",
+ "tokio",
+ "tracing",
+ "tracing-subscriber",
+]
+
+[[package]]
 name = "adler2"
 version = "2.0.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -124,6 +137,7 @@ checksum = "1505bd5d3d116872e7271a6d4e16d81d0c8570876c8de68093a09ac269d8aac0"
 name = "audit"
 version = "0.1.0"
 dependencies = [
+ "access",
  "axum",
  "ecomminux-http",
  "ecomminux-kernel",
@@ -272,6 +286,7 @@ checksum = "776dfebd015e2d8732c684a2c71003674ccb49457b539b9e82151ba38e96dd7c"
 name = "cart"
 version = "0.1.0"
 dependencies = [
+ "access",
  "axum",
  "catalog",
  "customer",
@@ -290,6 +305,7 @@ dependencies = [
 name = "catalog"
 version = "0.1.0"
 dependencies = [
+ "access",
  "audit",
  "axum",
  "ecomminux-files",
@@ -337,6 +353,7 @@ dependencies = [
 name = "checkout"
 version = "0.1.0"
 dependencies = [
+ "access",
  "axum",
  "cart",
  "catalog",
@@ -532,6 +549,7 @@ dependencies = [
 name = "customer"
 version = "0.1.0"
 dependencies = [
+ "access",
  "argon2",
  "audit",
  "axum",
@@ -603,6 +621,7 @@ checksum = "1aaf95b3e5c8f23aa320147307562d361db0ae0d51242340f558153b4eb2439b"
 name = "download"
 version = "0.1.0"
 dependencies = [
+ "access",
  "axum",
  "cart",
  "catalog",
@@ -630,6 +649,7 @@ dependencies = [
 name = "ecomminux"
 version = "0.1.0"
 dependencies = [
+ "access",
  "audit",
  "axum",
  "cart",
@@ -771,6 +791,7 @@ dependencies = [
 name = "email"
 version = "0.1.0"
 dependencies = [
+ "access",
  "axum",
  "catalog",
  "customer",
@@ -917,6 +938,7 @@ dependencies = [
 name = "fulfilment"
 version = "0.1.0"
 dependencies = [
+ "access",
  "axum",
  "cart",
  "catalog",
@@ -1126,6 +1148,7 @@ checksum = "2304e00983f87ffb38b55b444b5e3b60a884b5d30c0fca7d82fe33449bbe55ea"
 name = "hello"
 version = "0.1.0"
 dependencies = [
+ "access",
  "audit",
  "axum",
  "ecomminux-cli",
@@ -1458,6 +1481,7 @@ dependencies = [
 name = "inventory"
 version = "0.1.0"
 dependencies = [
+ "access",
  "axum",
  "catalog",
  "ecomminux-http",
@@ -1473,6 +1497,7 @@ dependencies = [
 name = "invoicing"
 version = "0.1.0"
 dependencies = [
+ "access",
  "axum",
  "cart",
  "catalog",
@@ -1924,6 +1949,7 @@ dependencies = [
 name = "payment"
 version = "0.1.0"
 dependencies = [
+ "access",
  "audit",
  "axum",
  "catalog",
@@ -1993,6 +2019,7 @@ dependencies = [
 name = "pricing"
 version = "0.1.0"
 dependencies = [
+ "access",
  "axum",
  "catalog",
  "customer",
@@ -2018,6 +2045,7 @@ dependencies = [
 name = "promotion"
 version = "0.1.0"
 dependencies = [
+ "access",
  "axum",
  "catalog",
  "customer",
@@ -2268,6 +2296,7 @@ checksum = "9774ba4a74de5f7b1c1451ed6cd5285a32eddb5cccb8cc655a4e50009e06477f"
 name = "sales"
 version = "0.1.0"
 dependencies = [
+ "access",
  "axum",
  "cart",
  "catalog",
@@ -2307,6 +2336,7 @@ checksum = "94143f37725109f92c262ed2cf5e59bce7498c01bcc1502d7b9afe439a4e9f49"
 name = "search"
 version = "0.1.0"
 dependencies = [
+ "access",
  "axum",
  "catalog",
  "customer",
@@ -2420,6 +2450,7 @@ dependencies = [
 name = "setting"
 version = "0.1.0"
 dependencies = [
+ "access",
  "axum",
  "ecomminux-http",
  "ecomminux-kernel",
@@ -2467,6 +2498,7 @@ dependencies = [
 name = "shipping"
 version = "0.1.0"
 dependencies = [
+ "access",
  "axum",
  "catalog",
  "customer",
@@ -2739,6 +2771,7 @@ checksum = "6ce2be8dc25455e1f91df71bfa12ad37d7af1092ae736f3a6cd0e37bc7810596"
 name = "start-tests"
 version = "0.1.0"
 dependencies = [
+ "access",
  "audit",
  "axum",
  "bytes",
@@ -2822,6 +2855,7 @@ dependencies = [
 name = "tax"
 version = "0.1.0"
 dependencies = [
+ "access",
  "axum",
  "catalog",
  "customer",

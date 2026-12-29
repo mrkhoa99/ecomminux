@@ -19,6 +19,7 @@ tokio = { workspace = true, features = ["time"] }
 tracing.workspace = true
 
 [dev-dependencies]
+access.workspace = true
 axum.workspace = true
 ecomminux-http.workspace = true
 ecomminux-worker.workspace = true

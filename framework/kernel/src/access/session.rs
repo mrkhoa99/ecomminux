@@ -3,8 +3,8 @@ use std::time::{Duration, SystemTime};
 
 use super::Caller;
 use super::caller::Who;
-use super::key::{fingerprint, random_text};
 use crate::command::{CommandError, Database, Tx};
+use crate::secret::{fingerprint, random_text};
 
 /// Not the start of an access key, so that one look at the text says where to search.
 const START: &str = "ecomminux_customer_";

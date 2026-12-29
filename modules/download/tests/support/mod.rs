@@ -81,7 +81,7 @@ pub(crate) async fn ready(db: &PgPool, mut more: Vec<Box<dyn Module>>) -> Ready 
     ];
     let staff = key(&shop, &permissions).await;
     // So that a test can make one more.
-    let rename = "UPDATE kernel.role SET name = 'staff' WHERE name = 'viewer'";
+    let rename = "UPDATE access.role SET name = 'staff' WHERE name = 'viewer'";
     sqlx::raw_sql(rename).execute(db).await.unwrap();
     Ready {
         shop: Arc::new(shop),

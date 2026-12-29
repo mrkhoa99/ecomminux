@@ -4,7 +4,7 @@
 
 mod support;
 
-use ecomminux_kernel::access::{AddApp, AddRole, CreateKey, GiveRole};
+use access::api::{AddApp, AddRole, CreateKey, GiveRole};
 use serde_json::{Value, json};
 use sqlx::postgres::PgPool;
 use support::{Shop, TEST, mistake, session, shop};

@@ -68,6 +68,9 @@ async fn set_up_all(registry: &Registry, pool: &PgPool, status: &Status) -> Resu
     save_permissions(KERNEL_PERMISSIONS, pool)
         .await
         .map_err(|error| explain(KERNEL, error.into()))?;
+    if registry.shared_gatekeeper().is_none() {
+        tracing::warn!("no module knows staff, apps and agents, so they are all refused");
+    }
     for module in registry.modules() {
         status.set(module.name(), ModuleState::SettingUp);
         if let Some(migrator) = module.migrations() {

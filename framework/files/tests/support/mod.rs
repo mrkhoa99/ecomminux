@@ -1,5 +1,8 @@
 //! A sample module behind a real address, a small client, and ways to break a storage.
 
+#[path = "../../../kernel/tests/support/gate.rs"]
+mod gate;
+
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
@@ -8,9 +11,7 @@ use std::time::Duration;
 
 use ecomminux_files::{Files, Problem, Storage, StorageError};
 use ecomminux_http::Api;
-use ecomminux_kernel::access::{
-    Access, AddApp, AddRole, Caller, CreateKey, GiveRole, Permission, TakeRole,
-};
+use ecomminux_kernel::access::{Access, Permission};
 use ecomminux_kernel::api::{Endpoint, Method, Read};
 use ecomminux_kernel::command::{Command, CommandError, Database, Tx};
 use ecomminux_kernel::file::{Accept, FileKind, FileType, MB};
@@ -43,7 +44,6 @@ pub(crate) fn film(size: usize) -> Vec<u8> {
     film
 }
 
-static TEST: Caller = Caller::system("test");
 static NUMBER: AtomicU32 = AtomicU32::new(0);
 
 const EDIT: Permission = Permission::new("shop.edit", "Edit");
@@ -211,7 +211,6 @@ pub(crate) struct Server {
 #[derive(Clone)]
 pub(crate) struct App {
     id: i64,
-    role: i64,
     pub(crate) key: String,
 }
 
@@ -222,7 +221,7 @@ pub(crate) struct Kept {
 }
 
 fn registry() -> Registry {
-    Registry::new(vec![Box::new(Shop)]).unwrap()
+    Registry::new(vec![Box::new(Shop), Box::new(gate::Gate)]).unwrap()
 }
 
 pub(crate) async fn start(db: &PgPool, place: Where) -> Server {
@@ -235,8 +234,8 @@ pub(crate) async fn start(db: &PgPool, place: Where) -> Server {
         .execute(db)
         .await
         .unwrap();
-    let database = Database::new(options.clone(), &registry);
-    let editor = add_app(&database, &["shop.edit"]).await;
+    gate::create(db).await;
+    let editor = add_app(db, &["shop.edit"]).await;
     serve(options, db.clone(), place, editor).await
 }
 
@@ -270,40 +269,9 @@ async fn serve(options: PgConnectOptions, db: PgPool, place: Where, editor: App)
     }
 }
 
-/// A busy computer can reach the time limit of a command. Then every client may try again.
-async fn execute<C: Command>(database: &Database, command: &C) -> C::Output {
-    for _ in 0..5 {
-        match database.execute(&TEST, command).await {
-            Err(CommandError::Temporary(cause)) => println!("again: {cause}"),
-            result => return result.unwrap(),
-        }
-    }
-    panic!("{} never succeeded", C::NAME);
-}
-
-async fn add_app(database: &Database, permissions: &[&str]) -> App {
-    let number = NUMBER.fetch_add(1, Ordering::Relaxed);
-    let app = AddApp {
-        name: "Test".to_owned(),
-    };
-    let id = execute(database, &app).await;
-    let role = AddRole {
-        name: format!("role {number}"),
-        permissions: permissions.iter().map(|&p| p.to_owned()).collect(),
-    };
-    let role = execute(database, &role).await;
-    let give = GiveRole { caller: id, role };
-    execute(database, &give).await;
-    let create = CreateKey {
-        caller: id,
-        days: None,
-    };
-    let key = execute(database, &create).await;
-    App {
-        id,
-        role,
-        key: key.reveal().to_owned(),
-    }
+async fn add_app(db: &PgPool, permissions: &[&str]) -> App {
+    let (id, key) = gate::app(db, permissions).await;
+    App { id, key }
 }
 
 impl Drop for Server {
@@ -321,19 +289,15 @@ impl Server {
     }
 
     pub(crate) async fn app(&self, permissions: &[&str]) -> String {
-        add_app(&self.database, permissions).await.key
+        add_app(&self.db, permissions).await.key
     }
 
     pub(crate) async fn app_with_role(&self, permissions: &[&str]) -> App {
-        add_app(&self.database, permissions).await
+        add_app(&self.db, permissions).await
     }
 
     pub(crate) async fn take_role(&self, app: &App) {
-        let take = TakeRole {
-            caller: app.id,
-            role: app.role,
-        };
-        self.database.execute(&TEST, &take).await.unwrap();
+        gate::allow(&self.db, app.id, &[]).await;
     }
 
     pub(crate) async fn send(&self, request: &Request) -> Answer {
@@ -670,7 +634,7 @@ impl Server {
     pub(crate) async fn many(&self, callers: usize, each: usize) -> Vec<i64> {
         let mut apps = Vec::new();
         for _ in 0..callers {
-            apps.push(add_app(&self.database, &["shop.edit"]).await);
+            apps.push(add_app(&self.db, &["shop.edit"]).await);
         }
         let work = apps.iter().enumerate().map(|(caller, app)| async move {
             let mut used = Vec::new();

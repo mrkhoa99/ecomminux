@@ -119,4 +119,5 @@ A shop owner creates staff members and roles. Nobody can use this to gain more a
 - Limiting staff to certain websites is not included. It needs the markets and channels of C4.
 - After an old backup is restored, access is as it was at that time. Keys cancelled since then work again until somebody cancels them.
 - A permission can only allow. There is no "deny" rule, because a mix of both is hard to understand.
+- **Changed by [spec 069](../069-access-module/spec.md)**: staff, apps, agents, roles and keys belong to the module `access`. The rules are the same.
 - The design is our own. Contributors do not look at Medusa's proprietary `rbac` module (constitution, principle VIII).

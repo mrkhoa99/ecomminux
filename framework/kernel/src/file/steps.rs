@@ -4,7 +4,7 @@
 use std::time::Duration;
 
 use super::{File, FileKind, Row, copies};
-use crate::access::{Access, Caller, MAINTAIN, check};
+use crate::access::{Access, Caller, MAINTAIN};
 use crate::command::{Command, CommandError, Database, Problems, Tx};
 
 /// How long a file without any use is kept.
@@ -148,7 +148,7 @@ impl Command for BeginFile<'_> {
         tx.nothing_to_record();
         let caller = tx.caller().clone();
         let access = Access::Needs(self.kind.permission());
-        check(tx.db(), &caller, access, Self::NAME, Self::LIMIT).await?;
+        tx.check_caller(access, Self::NAME, Self::LIMIT).await?;
         let id = sqlx::query_scalar(
             "INSERT INTO kernel.file (key, kind, sender, name) VALUES ($1, $2, $3, $4) RETURNING id",
         )

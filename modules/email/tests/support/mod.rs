@@ -3,16 +3,18 @@
 #![allow(dead_code, reason = "not every test file needs everything")]
 #![allow(clippy::unwrap_used, reason = "a failed unwrap is a failed test")]
 
+use access::AccessControl;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 
+use access::api::{AddApp, AddRole, CreateKey, GiveRole};
 use axum::body::Body;
 use axum::http::Request;
 use catalog::Catalog;
 use catalog::api::{AddChannel, AddMarket, EditChannel, EditMarket};
 use customer::Customers;
 use ecomminux_http::Api;
-use ecomminux_kernel::access::{AddApp, AddRole, Caller, CreateKey, GiveRole};
+use ecomminux_kernel::access::Caller;
 use ecomminux_kernel::api::Input;
 use ecomminux_kernel::command::{Command, Database};
 use ecomminux_kernel::encryption::new_key;
@@ -185,6 +187,7 @@ pub(crate) struct Shop {
 /// The channels 1 and 2 are open. The account of Anna exists. No setting is set.
 pub(crate) async fn empty_shop(db: &PgPool) -> Shop {
     let modules: Vec<Box<dyn Module>> = vec![
+        Box::new(AccessControl),
         Box::new(Settings),
         Box::new(Catalog),
         Box::new(Customers),

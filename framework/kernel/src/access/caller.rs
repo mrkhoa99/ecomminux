@@ -57,6 +57,14 @@ impl Caller {
         }
     }
 
+    /// The ID of the access key that an app or agent has used.
+    pub(super) const fn key(&self) -> Option<i64> {
+        match self.0 {
+            Who::App { key, .. } | Who::Agent { key, .. } => Some(key),
+            _ => None,
+        }
+    }
+
     /// The [`id`](Self::id) of a caller that was saved as text, such as 12 in `agent 12`.
     pub fn id_in(text: &str) -> Option<i64> {
         let (kind, id) = text.split_once(' ')?;
@@ -72,6 +80,16 @@ impl Caller {
             Who::Customer { id, .. } => Some(id),
             _ => None,
         }
+    }
+
+    /// The platform itself.
+    pub const fn is_system(&self) -> bool {
+        matches!(self.0, Who::System(_))
+    }
+
+    /// An AI agent, which works for a staff member.
+    pub const fn is_agent(&self) -> bool {
+        matches!(self.0, Who::Agent { .. })
     }
 
     /// Somebody who has not signed in.
