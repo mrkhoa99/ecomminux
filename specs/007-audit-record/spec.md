@@ -121,4 +121,5 @@ A shop owner looks for everything that Anna and her agents did last week. Nobody
 - The endpoints for the admin come with F9, and the page in the admin comes later. Until F13, the keeping time is chosen in code, and until F14, an operator or the project's code starts the clean-up.
 - Who approved an agent's action is added by the later agent specs.
 - A restored backup has the record as it was at that time.
+- **Changed by [spec 066](../066-no-shopper-audit/spec.md)**: visitors and customers have no entries, also if their command is saved or repeated.
 - The design is our own. Contributors do not look at Medusa's proprietary `audit` module (constitution, principle VIII).

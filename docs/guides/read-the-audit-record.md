@@ -1,7 +1,10 @@
 # Read the audit record
 
-Each command leaves an **entry**: who ran it, for whom, when, what it changed, and the result. This guide is for
-shop owners who look something up, with the help of an operator, and for developers who show the record in a page.
+Each command of staff, apps, agents and the system leaves an **entry**: who ran it, for whom, when, what it changed,
+and the result. Shoppers leave none.
+
+This guide is for shop owners who look something up, with the help of an operator, and for developers who show the
+record in a page.
 
 ## On the command line
 
@@ -52,7 +55,8 @@ others.
 
 ## What is only in the program's log
 
-- Failed commands of visitors. Otherwise anyone on the internet could fill the shop's storage.
+- Everything that shoppers do, signed in or not. It would be most of the record, and nobody asks for it: what they
+  ordered is in the order.
 - Access keys that are unknown, expired or cancelled.
 - Commands whose caller left before there was a result (`caller_left`).
 - Failed commands whose entry could not be saved, for example because the database was not available.
