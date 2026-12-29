@@ -53,7 +53,7 @@ async fn person(
             }
             2 => {
                 let who = Some(("Authorization", &*ready.staff));
-                let address = format!("sales/orders/{}/cancel", order.id);
+                let address = format!("admin/sales/orders/{}/cancel", order.id);
                 let reason = json!({"reason": "other"});
                 let shop = &ready.shop;
                 let (status, answer) = shop.request(who, "POST", &address, None, &reason).await;

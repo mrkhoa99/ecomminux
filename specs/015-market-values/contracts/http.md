@@ -5,15 +5,15 @@ and [C4](../../013-markets-channels/contracts/http.md), and follows the same rul
 
 | Request | Permission | Answer |
 |---|---|---|
-| `POST /v1/catalog/languages` | `catalog.manage_markets` | `{"id": "2", "version": "1"}` |
-| `PATCH /v1/catalog/languages/{id}` | `catalog.manage_markets` | the same, with the new version |
-| `DELETE /v1/catalog/languages/{id}` | `catalog.manage_markets` | `{"id": "2"}` |
-| `GET /v1/catalog/languages` | `catalog.view` | a page |
-| `PATCH /v1/catalog/products/{id}/special-values` | `catalog.edit` | `{"id": "9", "version": "41"}`, with the ID of the product |
-| `GET /v1/catalog/products/{id}/special-values` | `catalog.view` | a page with all special values |
-| `GET /v1/catalog/products/{id}/values?channel=eu_web&language=fr` | `catalog.view` | what a reader gets, and where it comes from |
-| `GET /v1/catalog/channels/{channel}/products?language=fr` | `catalog.view` | as before, but with the names for this channel and language |
-| `GET /v1/catalog/products?without_name_in=fr` | `catalog.view` | products that have no French name for everywhere |
+| `POST /v1/admin/catalog/languages` | `catalog.manage_markets` | `{"id": "2", "version": "1"}` |
+| `PATCH /v1/admin/catalog/languages/{id}` | `catalog.manage_markets` | the same, with the new version |
+| `DELETE /v1/admin/catalog/languages/{id}` | `catalog.manage_markets` | `{"id": "2"}` |
+| `GET /v1/admin/catalog/languages` | `catalog.view` | a page |
+| `PATCH /v1/admin/catalog/products/{id}/special-values` | `catalog.edit` | `{"id": "9", "version": "41"}`, with the ID of the product |
+| `GET /v1/admin/catalog/products/{id}/special-values` | `catalog.view` | a page with all special values |
+| `GET /v1/admin/catalog/products/{id}/values?channel=eu_web&language=fr` | `catalog.view` | what a reader gets, and where it comes from |
+| `GET /v1/admin/catalog/channels/{channel}/products?language=fr` | `catalog.view` | as before, but with the names for this channel and language |
+| `GET /v1/admin/catalog/products?without_name_in=fr` | `catalog.view` | products that have no French name for everywhere |
 
 ## Languages
 

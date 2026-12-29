@@ -4,12 +4,12 @@ It adds to the [contract of C1](../../010-products/contracts/http.md), and follo
 
 | Request | Permission | Answer |
 |---|---|---|
-| `POST /v1/catalog/markets`, `POST /v1/catalog/channels` | `catalog.manage_markets` | `{"id": "1", "version": "1"}` |
-| `PATCH /v1/catalog/markets/{id}`, `PATCH /v1/catalog/channels/{channel}` | `catalog.manage_markets` | the same, with the new version |
-| `PUT /v1/catalog/offers` | `catalog.edit` | `{"changed": 2}` |
-| `GET /v1/catalog/markets`, `GET /v1/catalog/channels` | `catalog.view` | a page |
-| `GET /v1/catalog/channels/{channel}/products` | `catalog.view` | a page of active products that the channel offers |
-| `GET /v1/catalog/products/{id}/offers` | `catalog.view` | every market and channel, with the result |
+| `POST /v1/admin/catalog/markets`, `POST /v1/admin/catalog/channels` | `catalog.manage_markets` | `{"id": "1", "version": "1"}` |
+| `PATCH /v1/admin/catalog/markets/{id}`, `PATCH /v1/admin/catalog/channels/{channel}` | `catalog.manage_markets` | the same, with the new version |
+| `PUT /v1/admin/catalog/offers` | `catalog.edit` | `{"changed": 2}` |
+| `GET /v1/admin/catalog/markets`, `GET /v1/admin/catalog/channels` | `catalog.view` | a page |
+| `GET /v1/admin/catalog/channels/{channel}/products` | `catalog.view` | a page of active products that the channel offers |
+| `GET /v1/admin/catalog/products/{id}/offers` | `catalog.view` | every market and channel, with the result |
 
 ## Markets and channels
 

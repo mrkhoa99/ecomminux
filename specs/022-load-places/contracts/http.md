@@ -1,6 +1,6 @@
 # Contract: HTTP
 
-It adds fields to a line of [`POST /v1/catalog/sources/{source}/products`](../../019-bulk-changes/contracts/http.md). The
+It adds fields to a line of [`POST /v1/admin/catalog/sources/{source}/products`](../../019-bulk-changes/contracts/http.md). The
 line must be on one line in the file:
 
 ```json

@@ -72,11 +72,15 @@ async fn keys_and_visitors_are_not_in_the_log_or_the_database(db: PgPool) {
     assert_eq!(done.status, 200);
     let refused = [
         basket.clone().header("Visitor", &visitor),
-        request("GET", "/v1/shop/items?name=bo@example.com"),
-        request("GET", format!("/v1/shop/items?key={key}&visitor={visitor}")).key(&key),
+        request("GET", "/v1/admin/shop/items?name=bo@example.com"),
+        request(
+            "GET",
+            format!("/v1/admin/shop/items?key={key}&visitor={visitor}"),
+        )
+        .key(&key),
         request("GET", format!("/v1/shop/{visitor}/{key}")),
-        request("GET", "/v1/shop/items").key(&format!("{key}x")),
-        request("POST", "/v1/shop/items")
+        request("GET", "/v1/admin/shop/items").key(&format!("{key}x")),
+        request("POST", "/v1/admin/shop/items")
             .key(&key)
             .retry("a")
             .json(&json!({"name": 5, "x": key})),
@@ -89,7 +93,7 @@ async fn keys_and_visitors_are_not_in_the_log_or_the_database(db: PgPool) {
         assert!(!answer.text.contains(&visitor) && !answer.text.contains(&key));
         failed.push(answer.request_id().to_owned());
     }
-    let broken = request("PUT", "/v1/shop/broken")
+    let broken = request("PUT", "/v1/admin/shop/broken")
         .key(&key)
         .retry("b")
         .json(&json!({"how": "internal"}));
@@ -111,7 +115,7 @@ async fn keys_and_visitors_are_not_in_the_log_or_the_database(db: PgPool) {
         1,
         "the log explains an internal error once"
     );
-    assert_eq!(lines("address=\"/v1/shop/broken\""), 1);
+    assert_eq!(lines("address=\"/v1/admin/shop/broken\""), 1);
     // The recorder hears of a failure in its own task, and that still belongs to the request.
     assert_eq!(lines("the recorder heard of shop.break"), 1);
     // SQL statements at the lowest level have values of commands. Those lines are not ours.

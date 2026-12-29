@@ -39,8 +39,8 @@ a message that names the module.
 
 | Before | After |
 |---|---|
-| `GET /v1/kernel/audit` | `GET /v1/audit/entries` |
-| `GET /v1/kernel/audit/{entry}/changes` | `GET /v1/audit/entries/{entry}/changes` |
+| `GET /v1/kernel/audit` | `GET /v1/admin/audit/entries` |
+| `GET /v1/kernel/audit/{entry}/changes` | `GET /v1/admin/audit/entries/{entry}/changes` |
 
 ## On the command line
 

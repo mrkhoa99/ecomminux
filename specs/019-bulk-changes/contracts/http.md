@@ -4,7 +4,7 @@ The general rules are in the [HTTP API rules](../../008-http-api-rules/spec.md).
 
 ## Load products
 
-`POST /v1/catalog/sources/{source}/products` needs the permission `catalog.edit`. `{source}` is the program that the
+`POST /v1/admin/catalog/sources/{source}/products` needs the permission `catalog.edit`. `{source}` is the program that the
 products come from, such as `erp`.
 
 - The header `Content-Type` is `application/jsonl`.
@@ -21,7 +21,7 @@ products come from, such as `erp`.
 | `key` | Required. The name of the product in the source |
 | `type` | The ID of a product type |
 | `state` | `draft` or `active` |
-| The others | As in `POST /v1/catalog/products` |
+| The others | As in `POST /v1/admin/catalog/products` |
 
 What a missing field means is in the [data model](../data-model.md#what-a-line-changes).
 
@@ -54,5 +54,5 @@ Before the load begins, the answer can be an error as everywhere else: 401, 403,
 
 ## Find a product by its key
 
-- `GET /v1/catalog/products?source=erp&key=A-1001` gives a list with one product or none.
-- `GET /v1/catalog/products/{id}` also has `"keys": {"erp": "A-1001"}`.
+- `GET /v1/admin/catalog/products?source=erp&key=A-1001` gives a list with one product or none.
+- `GET /v1/admin/catalog/products/{id}` also has `"keys": {"erp": "A-1001"}`.

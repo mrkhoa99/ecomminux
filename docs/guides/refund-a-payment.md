@@ -2,14 +2,14 @@
 
 This guide is for staff who look after the money. It shows how to give a buyer money back, all or a part, and how to take money that is only held.
 
-You need the `id` of the payment. An order has it in `payment_now`, see [Pay later](pay-later.md), and `/v1/payment/payments` lists all.
+You need the `id` of the payment. An order has it in `payment_now`, see [Pay later](pay-later.md), and `/v1/admin/payment/payments` lists all.
 
 ## Give money back
 
 **1. Look at the money.** The key needs `payment.view`:
 
 ```bash
-curl -H "Authorization: Bearer $KEY" http://127.0.0.1:4000/v1/payment/payments/1/money
+curl -H "Authorization: Bearer $KEY" http://127.0.0.1:4000/v1/admin/payment/payments/1/money
 ```
 
 | Field | Meaning |
@@ -24,7 +24,7 @@ curl -H "Authorization: Bearer $KEY" http://127.0.0.1:4000/v1/payment/payments/1
 **2. Refund.** The key needs `payment.refund`:
 
 ```bash
-curl -X POST http://127.0.0.1:4000/v1/payment/payments/1/refunds \
+curl -X POST http://127.0.0.1:4000/v1/admin/payment/payments/1/refunds \
   -H "Authorization: Bearer $KEY" -H "Idempotency-Key: refund-1" -H "Content-Type: application/json" \
   -d '{"amount": {"amount": "5.00", "currency": "EUR"}, "note": "One shirt came back"}'
 ```
@@ -63,7 +63,7 @@ Some providers only hold the money when the buyer orders. The payment is `approv
 `payment.capture`:
 
 ```bash
-curl -X POST http://127.0.0.1:4000/v1/payment/payments/2/capture \
+curl -X POST http://127.0.0.1:4000/v1/admin/payment/payments/2/capture \
   -H "Authorization: Bearer $KEY" -H "Idempotency-Key: capture-2" -H "Content-Type: application/json" \
   -d '{"amount": {"amount": "12.00", "currency": "EUR"}}'
 ```

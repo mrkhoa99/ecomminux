@@ -48,7 +48,7 @@ pub enum Method {
 /// One address that clients can call.
 ///
 /// It is below the version and the name of the module. `/products/{id}` in the module `catalog` is
-/// `/v1/catalog/products/{id}`, and `{id}` fills the input field `id`.
+/// `/v1/admin/catalog/products/{id}`, and `{id}` fills the input field `id`. Without `/admin`, if it is public.
 #[derive(Clone)]
 pub struct Endpoint {
     method: Method,
@@ -93,7 +93,7 @@ pub struct Until {
 
 /// A request that the server has checked.
 pub struct Request {
-    /// With the version, the module and the names of the fields, such as `/v1/catalog/products/{id}`.
+    /// With the version, the module and the names of the fields, such as `/v1/admin/catalog/products/{id}`.
     pub address: Arc<str>,
     pub database: Database,
     pub caller: Caller,

@@ -48,7 +48,7 @@ ecomminux_cli::run(vec![Box::new(Catalog), Box::new(gift_cards::GiftCards)])
 cargo run --bin ecomminux -- hooks
 ```
 
-Staff can now create a variant with `"delivery": "gift_card"`, and `GET /v1/catalog/delivery-kinds` shows the new kind.
+Staff can now create a variant with `"delivery": "gift_card"`, and `GET /v1/admin/catalog/delivery-kinds` shows the new kind.
 
 ## Good to know
 

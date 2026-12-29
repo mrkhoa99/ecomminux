@@ -2,7 +2,7 @@
 
 ## Refund
 
-`POST /v1/payment/payments/{payment}/refunds`, with `payment.refund`:
+`POST /v1/admin/payment/payments/{payment}/refunds`, with `payment.refund`:
 
 ```json
 {"amount": {"amount": "10.00", "currency": "EUR"}, "note": "One shirt came back"}
@@ -22,7 +22,7 @@ asked a moment later.
 
 ## Take money that is held
 
-`POST /v1/payment/payments/{payment}/capture`, with `payment.capture`, and an `amount` as above. The answer is `{"id": "2"}`.
+`POST /v1/admin/payment/payments/{payment}/capture`, with `payment.capture`, and an `amount` as above. The answer is `{"id": "2"}`.
 
 | Problem | Status |
 |---|---|
@@ -31,7 +31,7 @@ asked a moment later.
 
 ## See the money
 
-`GET /v1/payment/payments/{payment}/money`, with `payment.view`:
+`GET /v1/admin/payment/payments/{payment}/money`, with `payment.view`:
 
 ```json
 {

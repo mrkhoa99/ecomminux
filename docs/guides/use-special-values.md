@@ -9,7 +9,7 @@ You need a key with the permissions `catalog.manage_markets`, `catalog.view` and
 **1. Use another name in one market:**
 
 ```bash
-curl -X PATCH http://127.0.0.1:4000/v1/catalog/products/9/special-values \
+curl -X PATCH http://127.0.0.1:4000/v1/admin/catalog/products/9/special-values \
   -H "Authorization: Bearer $KEY" -H "Idempotency-Key: couch-1" -H "Content-Type: application/json" \
   -d '{"market": "2", "name": "Couch"}'
 ```
@@ -17,11 +17,11 @@ curl -X PATCH http://127.0.0.1:4000/v1/catalog/products/9/special-values \
 **2. Add languages.** The first one is the main language, in which your normal values are:
 
 ```bash
-curl -X POST http://127.0.0.1:4000/v1/catalog/languages \
+curl -X POST http://127.0.0.1:4000/v1/admin/catalog/languages \
   -H "Authorization: Bearer $KEY" -H "Idempotency-Key: add-en" -H "Content-Type: application/json" \
   -d '{"code": "en", "name": "English"}'
 
-curl -X POST http://127.0.0.1:4000/v1/catalog/languages \
+curl -X POST http://127.0.0.1:4000/v1/admin/catalog/languages \
   -H "Authorization: Bearer $KEY" -H "Idempotency-Key: add-fr" -H "Content-Type: application/json" \
   -d '{"code": "fr", "name": "French"}'
 ```
@@ -29,17 +29,17 @@ curl -X POST http://127.0.0.1:4000/v1/catalog/languages \
 **3. Translate a product**, and see which ones have no French name yet:
 
 ```bash
-curl -X PATCH http://127.0.0.1:4000/v1/catalog/products/9/special-values \
+curl -X PATCH http://127.0.0.1:4000/v1/admin/catalog/products/9/special-values \
   -H "Authorization: Bearer $KEY" -H "Idempotency-Key: couch-2" -H "Content-Type: application/json" \
   -d '{"language": "fr", "name": "Canapé"}'
 
-curl -H "Authorization: Bearer $KEY" "http://127.0.0.1:4000/v1/catalog/products?without_name_in=fr"
+curl -H "Authorization: Bearer $KEY" "http://127.0.0.1:4000/v1/admin/catalog/products?without_name_in=fr"
 ```
 
 **4. Read what a shopper gets**, and where each value comes from:
 
 ```bash
-curl -H "Authorization: Bearer $KEY" "http://127.0.0.1:4000/v1/catalog/products/9/values?channel=eu_web&language=fr"
+curl -H "Authorization: Bearer $KEY" "http://127.0.0.1:4000/v1/admin/catalog/products/9/values?channel=eu_web&language=fr"
 ```
 
 All requests are in the [contract](../../specs/015-market-values/contracts/http.md).

@@ -5,7 +5,7 @@ The names are final when this spec is done.
 ## A change
 
 ```http
-POST /v1/people/people
+POST /v1/admin/people/people
 Authorization: Bearer ecomminux_4f...
 Idempotency-Key: 7f3c-91aa
 Content-Type: application/json

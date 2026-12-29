@@ -20,7 +20,7 @@ async fn add(shop: &Shop, body: Value) -> String {
 
 /// Runs a scheduled job of this module by hand.
 async fn start(shop: &Shop, name: &str) {
-    let address = format!("/v1/schedule/schedules/{name}/run");
+    let address = format!("/v1/admin/schedule/schedules/{name}/run");
     let (status, answer) = shop.send_as(&shop.key, "POST", &address, json!({})).await;
     assert_eq!(status, 200, "{answer}");
 }
@@ -151,7 +151,7 @@ async fn staff_look_after_saved_ones(db: PgPool) {
     // Without a new address, the old one stays. The new caller counts from now on.
     let (app, other) = add_app(&shop.database, ALL).await;
     let edit = json!({"name": "Shelf", "load": PRODUCTS, "fields": erp(), "nightly": false, "version": "1"});
-    let to = format!("/v1/import/saved/{id}");
+    let to = format!("/v1/admin/import/saved/{id}");
     let edited = shop.send_as(&other, "PUT", &to, edit.clone()).await;
     assert_eq!(edited.0, 200, "{edited:?}");
     assert_eq!(shop.send_as(&other, "PUT", &to, edit).await.0, 409);
@@ -182,7 +182,12 @@ async fn staff_look_after_saved_ones(db: PgPool) {
 
     // Imports alone are not enough to save one for products.
     let (_, weak) = add_app(&shop.database, &["import.edit"]).await;
-    let add = shop.send_as(&weak, "POST", "/v1/import/saved", saved("Weak", &address));
+    let add = shop.send_as(
+        &weak,
+        "POST",
+        "/v1/admin/import/saved",
+        saved("Weak", &address),
+    );
     assert_eq!(add.await.0, 403);
 }
 

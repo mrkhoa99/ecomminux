@@ -11,7 +11,7 @@ result, the order is confirmed or cancelled. This needs a program with the role 
 With a key that has `sales.view`, the oldest first:
 
 ```bash
-curl -H "Authorization: Bearer $KEY" http://127.0.0.1:4000/v1/sales/stuck-orders
+curl -H "Authorization: Bearer $KEY" http://127.0.0.1:4000/v1/admin/sales/stuck-orders
 ```
 
 `payment_now` shows what is known about the payment:
@@ -29,7 +29,7 @@ More about payments is in [Take payments](take-payments.md#if-a-payment-stays-op
 After a repair, nobody has to wait for an hour. The key needs `sales.edit`:
 
 ```bash
-curl -X POST http://127.0.0.1:4000/v1/sales/orders/12/recover \
+curl -X POST http://127.0.0.1:4000/v1/admin/sales/orders/12/recover \
   -H "Authorization: Bearer $KEY" -H "Idempotency-Key: recover-12-1" -H "Content-Type: application/json" -d '{}'
 ```
 

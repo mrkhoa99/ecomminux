@@ -52,7 +52,7 @@ async fn nothing_personal_is_kept(db: PgPool) {
             _ => shop.try_again().await,
         }
         let trial = shop
-            .send(Some(&key), "POST", "email/trials", json!({}))
+            .send(Some(&key), "POST", "admin/email/trials", json!({}))
             .await;
         texts.push(trial.1.to_string());
         let jobs: Vec<String> = sqlx::query_scalar("SELECT j::text FROM kernel.job j")

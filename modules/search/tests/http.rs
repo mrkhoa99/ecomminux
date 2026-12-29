@@ -16,7 +16,7 @@ use support::{shop, work};
 async fn staff_see_what_the_index_has(db: PgPool) {
     let shop = shop(&db).await;
     let key = shop.app("catalog.view").await;
-    let address = "/search/products/1";
+    let address = "/admin/search/products/1";
     let (status, _) = shop.get(Some(&key), address).await;
     assert_eq!(status, 503);
     let mut indexer = shop.indexer().await;

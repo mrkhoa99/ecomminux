@@ -110,7 +110,7 @@ The [contract](../../specs/028-filter-counts/contracts/http.md) has the details.
 You need a key with the permission `catalog.view`, see [Control access](control-access.md).
 
 ```bash
-curl -H "Authorization: Bearer $KEY" http://127.0.0.1:4000/v1/search/products/1
+curl -H "Authorization: Bearer $KEY" http://127.0.0.1:4000/v1/admin/search/products/1
 ```
 
 ```json
@@ -129,9 +129,9 @@ There is one look for each channel and language. A `place` of `null` means that 
 If the lists say that there is no such **channel**, the channel or its market is closed. If only a product is missing, ask what
 the index has, as above. If the answer is `404`, check these in this order:
 
-1. Is the product `active`? See `GET /v1/catalog/products/1`.
+1. Is the product `active`? See `GET /v1/admin/catalog/products/1`.
 2. Is one of its variants `for_sale`? It is in the same answer.
-3. Does a channel offer it? See `GET /v1/catalog/products/1/offers`.
+3. Does a channel offer it? See `GET /v1/admin/catalog/products/1/offers`.
 
 If all of this is right, look at `readers` and `indexes` in `/status` on the operator address. Does `search.products` have
 changes that wait for long? Is a worker running?

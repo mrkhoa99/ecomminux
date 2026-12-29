@@ -4,7 +4,7 @@ The general rules are in the [HTTP API rules](../../008-http-api-rules/spec.md).
 
 ## Rates of a country
 
-`PUT /v1/tax/countries/FR` replaces all of them. The first time, there is no `version`.
+`PUT /v1/admin/tax/countries/FR` replaces all of them. The first time, there is no `version`.
 
 ```json
 {
@@ -30,11 +30,11 @@ The general rules are in the [HTTP API rules](../../008-http-api-rules/spec.md).
 | 422 `rates[0].starts_at`: `invalid`, `repeated` | Before 1970 or after 2200. The same class and start twice |
 | 404, 409 | A version, but no rates. No version although there are rates, or changed since they were read |
 
-`GET /v1/tax/countries/FR` gives `{"country": "FR", "version": "2", "rates": [...]}`, sorted by class and start. `GET /v1/tax/countries` is a list with `limit` and `after`.
+`GET /v1/admin/tax/countries/FR` gives `{"country": "FR", "version": "2", "rates": [...]}`, sorted by class and start. `GET /v1/admin/tax/countries` is a list with `limit` and `after`.
 
 ## Settings of a market
 
-`PUT /v1/tax/markets/1` with `{"version": "1", "prices_include_tax": true, "shipping_class": "standard"}`. Without `shipping_class`, shipping goes with the goods. The
+`PUT /v1/admin/tax/markets/1` with `{"version": "1", "prices_include_tax": true, "shipping_class": "standard"}`. Without `shipping_class`, shipping goes with the goods. The
 answer is `{"version": "2"}`. `GET` gives all fields.
 
 | Error | When |
@@ -45,18 +45,18 @@ answer is `{"version": "2"}`. `GET` gives all fields.
 
 ## Classes of products
 
-`PUT /v1/tax/products` with `{"class": "books", "products": ["7", "8"]}`, up to 1,000. The answer is how many have changed, such as `{"changed": 2}`. The class `standard` takes another one away.
+`PUT /v1/admin/tax/products` with `{"class": "books", "products": ["7", "8"]}`, up to 1,000. The answer is how many have changed, such as `{"changed": 2}`. The class `standard` takes another one away.
 
 | Error | When |
 |---|---|
 | 422 `class`: `unknown` | Not `standard`, and no country has it |
 | 422 `products`: `invalid`, `unknown` | Not 1 to 1,000, or one does not exist |
 
-`GET /v1/tax/products?products=7,8` gives `{"products": [{"product": "7", "class": "books"}]}`. Those that are standard are left out.
+`GET /v1/admin/tax/products?products=7,8` gives `{"products": [{"product": "7", "class": "books"}]}`. Those that are standard are left out.
 
 ## Try it
 
-`GET /v1/tax/markets/1/tax?lines=11:2,12:1&country=FR&shipping=4.90&at=2027-07-01T00:00:00Z`
+`GET /v1/admin/tax/markets/1/tax?lines=11:2,12:1&country=FR&shipping=4.90&at=2027-07-01T00:00:00Z`
 
 `shipping` and `at` are optional.
 

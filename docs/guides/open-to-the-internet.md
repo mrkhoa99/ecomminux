@@ -9,6 +9,30 @@ send nothing.
 
 Open only the public address (`ECOMMINUX_LISTEN`). The operator address (`ECOMMINUX_OPS_LISTEN`) must stay private.
 
+## Close the management
+
+Every request that needs a permission is below `/v1/admin`, such as changing prices, coupon codes and settings. Shoppers and storefronts never need it. So
+let only your office, your VPN and your own programs through:
+
+```nginx
+location ~ ^/v[0-9]+/admin/ {
+    allow 203.0.113.0/24;   # the office
+    deny all;
+    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+    proxy_pass http://127.0.0.1:4000;
+}
+location / {
+    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+    proxy_pass http://127.0.0.1:4000;
+}
+```
+
+- This is a second lock. The platform still checks the permission of each request.
+- A program that manages the shop from outside, such as an agent or the system of your warehouse, needs a line with `allow` too.
+- **Staff who work from home** need a VPN that ends in your office network. Without it, they reach nothing below `/v1/admin`.
+- **If you leave it open to the internet,** only the access keys and permissions protect the management. Give each key only what it needs, and an end date.
+- Uploads of large files are below `/v1/admin` as well, so set `client_max_body_size` there.
+
 ## Name your proxies
 
 Behind a proxy, all requests come from one machine. The proxy says in the header `X-Forwarded-For` who has sent them. The platform believes only machines that you name:

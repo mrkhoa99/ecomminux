@@ -360,7 +360,7 @@ impl Server {
     }
 
     async fn sent_by(&self, key: &str, kind: &str, body: &[u8]) -> i64 {
-        let request = request("POST", format!("/v1/shop/files/{kind}"))
+        let request = request("POST", format!("/v1/admin/shop/files/{kind}"))
             .key(key)
             .header("File-Name", "a")
             .body(body);
@@ -385,7 +385,7 @@ impl Server {
 
     async fn use_by(&self, key: &str, kind: &str, file: i64) -> Result<(), String> {
         let body = json!({ "kind": kind, "file": file.to_string(), "fail": false });
-        let answer = self.change(key, "/v1/shop/uses", &body).await;
+        let answer = self.change(key, "/v1/admin/shop/uses", &body).await;
         if answer.status == 200 {
             Ok(())
         } else {
@@ -395,7 +395,9 @@ impl Server {
 
     pub(crate) async fn use_and_fail(&self, kind: &str, file: i64) {
         let body = json!({ "kind": kind, "file": file.to_string(), "fail": true });
-        let answer = self.change(&self.editor.key, "/v1/shop/uses", &body).await;
+        let answer = self
+            .change(&self.editor.key, "/v1/admin/shop/uses", &body)
+            .await;
         assert_eq!(answer.error(), (409, "conflict".into()));
     }
 
@@ -405,7 +407,7 @@ impl Server {
 
     async fn release_by(&self, key: &str, kind: &str, file: i64) {
         let body = json!({ "kind": kind, "file": file.to_string() });
-        let answer = self.change(key, "/v1/shop/releases", &body).await;
+        let answer = self.change(key, "/v1/admin/shop/releases", &body).await;
         assert_eq!(answer.status, 200, "{}", answer.text());
     }
 

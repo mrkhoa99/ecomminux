@@ -45,16 +45,16 @@ async fn person(shop: Arc<Shop>, staff: String, seed: u64, goods: Vec<String>) -
                         json!({"location": "1", "lines": [{"variant": variant, "quantity": quantity}]})
                     }
                 };
-                (0, format!("fulfilment/orders/{order}/parcels"), body)
+                (0, format!("admin/fulfilment/orders/{order}/parcels"), body)
             }
             3 | 4 => {
                 let parcel = 1 + random.below(300);
                 let body = json!({"restock": true});
-                (1, format!("fulfilment/parcels/{parcel}/return"), body)
+                (1, format!("admin/fulfilment/parcels/{parcel}/return"), body)
             }
             _ => {
                 let body = json!({"reason": "other"});
-                (2, format!("sales/orders/{order}/cancel"), body)
+                (2, format!("admin/sales/orders/{order}/cancel"), body)
             }
         };
         let who = Some(("Authorization", &*staff));

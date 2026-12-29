@@ -9,11 +9,11 @@ You need a key with the permissions `catalog.manage_categories` and `catalog.edi
 **1. Add two categories.** The second one goes inside the first, which has the ID 1 here:
 
 ```bash
-curl -X POST http://127.0.0.1:4000/v1/catalog/categories \
+curl -X POST http://127.0.0.1:4000/v1/admin/catalog/categories \
   -H "Authorization: Bearer $KEY" -H "Idempotency-Key: add-clothing" -H "Content-Type: application/json" \
   -d '{"name": "Clothing", "visible": true}'
 
-curl -X POST http://127.0.0.1:4000/v1/catalog/categories \
+curl -X POST http://127.0.0.1:4000/v1/admin/catalog/categories \
   -H "Authorization: Bearer $KEY" -H "Idempotency-Key: add-men" -H "Content-Type: application/json" \
   -d '{"name": "Men", "visible": true, "parent": "1"}'
 ```
@@ -21,7 +21,7 @@ curl -X POST http://127.0.0.1:4000/v1/catalog/categories \
 **2. Put products in it.** They appear in this order, before all others:
 
 ```bash
-curl -X PATCH http://127.0.0.1:4000/v1/catalog/categories/2/products \
+curl -X PATCH http://127.0.0.1:4000/v1/admin/catalog/categories/2/products \
   -H "Authorization: Bearer $KEY" -H "Idempotency-Key: sort-men" -H "Content-Type: application/json" \
   -d '{"put": ["9", "4"], "position": "first"}'
 ```
@@ -29,8 +29,8 @@ curl -X PATCH http://127.0.0.1:4000/v1/catalog/categories/2/products \
 **3. Read the tree**, and then the products:
 
 ```bash
-curl -H "Authorization: Bearer $KEY" http://127.0.0.1:4000/v1/catalog/categories
-curl -H "Authorization: Bearer $KEY" "http://127.0.0.1:4000/v1/catalog/categories/1/products?inside=true"
+curl -H "Authorization: Bearer $KEY" http://127.0.0.1:4000/v1/admin/catalog/categories
+curl -H "Authorization: Bearer $KEY" "http://127.0.0.1:4000/v1/admin/catalog/categories/1/products?inside=true"
 ```
 
 All requests are in the [contract](../../specs/012-categories/contracts/http.md).

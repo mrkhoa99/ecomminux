@@ -540,6 +540,6 @@ async fn an_older_index_is_not_searched(db: PgPool) {
     assert_eq!(status, 503);
     // Staff can still see what it has.
     let key = shop.app("catalog.view").await;
-    let (status, _) = shop.get(Some(&key), "/search/products/1").await;
+    let (status, _) = shop.get(Some(&key), "/admin/search/products/1").await;
     assert_eq!(status, 200);
 }

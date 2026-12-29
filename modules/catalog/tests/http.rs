@@ -44,7 +44,7 @@ async fn send(
 ) -> (u16, Value) {
     let mut request = Request::builder()
         .method(method)
-        .uri(format!("/v1/catalog{address}"));
+        .uri(format!("/v1/admin/catalog{address}"));
     if let Some(key) = key {
         request = request.header("Authorization", format!("Bearer {key}"));
     }
@@ -567,7 +567,7 @@ async fn an_app_sends_photos_and_shows_them(db: PgPool) {
     );
     let photo = std::fs::read(photo).unwrap();
     let upload = async |key: &str| {
-        let request = Request::post("/v1/catalog/files/product_image")
+        let request = Request::post("/v1/admin/catalog/files/product_image")
             .header("Authorization", format!("Bearer {key}"))
             .header("File-Name", "red.jpg")
             .body(Body::from(photo.clone()));
@@ -633,7 +633,7 @@ async fn an_app_loads_a_file(db: PgPool) {
     let view = app(&shop, &["catalog.view"]).await;
     let edit = app(&shop, &["catalog.edit"]).await;
     let load = async |key: Option<&str>, source: &str, file: &str| {
-        let mut request = Request::post(format!("/v1/catalog/sources/{source}/products"))
+        let mut request = Request::post(format!("/v1/admin/catalog/sources/{source}/products"))
             .header("Content-Type", "application/jsonl");
         if let Some(key) = key {
             request = request.header("Authorization", format!("Bearer {key}"));

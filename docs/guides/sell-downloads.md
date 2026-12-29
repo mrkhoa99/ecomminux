@@ -9,14 +9,14 @@ This guide is for staff who sell files, such as books and music, and for people 
 **2. Send each file.** The key needs `download.edit`. The answer has its `id`:
 
 ```bash
-curl -X POST http://127.0.0.1:4000/v1/download/files/product_file \
+curl -X POST http://127.0.0.1:4000/v1/admin/download/files/product_file \
   -H "Authorization: Bearer $KEY" -H "File-Name: book.pdf" --data-binary @book.pdf
 ```
 
 **3. Give them to the variant** within a day, with the same key:
 
 ```bash
-curl -X PUT http://127.0.0.1:4000/v1/download/variants/7 \
+curl -X PUT http://127.0.0.1:4000/v1/admin/download/variants/7 \
   -H "Authorization: Bearer $KEY" -H "Idempotency-Key: book-1" -H "Content-Type: application/json" \
   -d '{"files": ["12"], "downloads": 5, "days": 30}'
 ```
@@ -31,8 +31,8 @@ Do step 3 before you put the product on sale. Otherwise, buyers find an empty li
 ## Help a buyer
 
 ```bash
-curl -H "Authorization: Bearer $KEY" http://127.0.0.1:4000/v1/download/orders/12/files     # with `download.view`
-curl -X POST http://127.0.0.1:4000/v1/download/orders/12/renewal \
+curl -H "Authorization: Bearer $KEY" http://127.0.0.1:4000/v1/admin/download/orders/12/files     # with `download.view`
+curl -X POST http://127.0.0.1:4000/v1/admin/download/orders/12/renewal \
   -H "Authorization: Bearer $KEY" -H "Idempotency-Key: renew-12-1" -H "Content-Type: application/json" -d '{}'   # with `download.renew`
 ```
 

@@ -2,10 +2,10 @@
 
 ## Send a file
 
-`POST /v1/<module>/files/<kind>`, such as `/v1/people/files/photo`. The body is the file itself.
+`POST /v1/<module>/files/<kind>`, such as `/v1/admin/people/files/photo`. The body is the file itself.
 
 ```bash
-curl -X POST http://127.0.0.1:4000/v1/people/files/photo \
+curl -X POST http://127.0.0.1:4000/v1/admin/people/files/photo \
   -H "Authorization: Bearer $KEY" -H "File-Name: anna.jpg" --data-binary @anna.jpg
 ```
 

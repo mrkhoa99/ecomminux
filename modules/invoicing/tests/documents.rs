@@ -78,7 +78,7 @@ impl Ready {
     }
 
     async fn set_seller(&self, market: i64, changes: Value) -> (u16, Value) {
-        let address = format!("invoicing/markets/{market}/seller");
+        let address = format!("admin/invoicing/markets/{market}/seller");
         self.staff("PUT", &address, seller(changes)).await
     }
 
@@ -106,7 +106,7 @@ impl Ready {
     }
 
     async fn cancel(&self, order: i64) {
-        let address = format!("sales/orders/{order}/cancel");
+        let address = format!("admin/sales/orders/{order}/cancel");
         let answer = self
             .staff("POST", &address, json!({"reason": "other"}))
             .await;
@@ -114,7 +114,7 @@ impl Ready {
     }
 
     async fn documents(&self, order: i64) -> Vec<Value> {
-        let address = format!("invoicing/orders/{order}/documents");
+        let address = format!("admin/invoicing/orders/{order}/documents");
         let (status, answer) = self.staff("GET", &address, Value::Null).await;
         assert_eq!(status, 200, "{answer}");
         answer["documents"].as_array().unwrap().clone()
@@ -131,7 +131,7 @@ impl Ready {
     }
 
     async fn waiting(&self) -> Vec<String> {
-        let address = "invoicing/waiting-orders";
+        let address = "admin/invoicing/waiting-orders";
         let (_, answer) = self.staff("GET", address, Value::Null).await;
         let items = answer["items"].as_array().unwrap().iter();
         items
@@ -244,7 +244,9 @@ async fn every_confirmed_order_has_the_next_number(db: PgPool) {
         ["1 created", "2 created", "3 created"]
     );
     // The newest first.
-    let (_, list) = own.staff("GET", "invoicing/documents", Value::Null).await;
+    let (_, list) = own
+        .staff("GET", "admin/invoicing/documents", Value::Null)
+        .await;
     assert_eq!(list["items"][0]["number"], "INV-3");
     // The follower builds everything again, and there is nothing new.
     sqlx::raw_sql("DELETE FROM kernel.reader")
@@ -426,7 +428,7 @@ async fn orders_wait_for_the_seller(db: PgPool) {
         [first, second].map(|id| id.to_string())
     );
     assert_eq!(
-        own.staff("GET", "invoicing/markets/1/seller", Value::Null)
+        own.staff("GET", "admin/invoicing/markets/1/seller", Value::Null)
             .await
             .0,
         404
@@ -498,7 +500,7 @@ async fn the_seller(db: PgPool) {
     );
     assert_eq!(own.set_seller(1, json!({"version": "1"})).await.0, 409);
     let (_, read) = own
-        .staff("GET", "invoicing/markets/1/seller", Value::Null)
+        .staff("GET", "admin/invoicing/markets/1/seller", Value::Null)
         .await;
     assert_eq!(
         read,
@@ -585,16 +587,16 @@ async fn who_sees_documents(db: PgPool) {
         (404, 404, &nobodys["detail"])
     );
     assert_eq!(
-        own.staff("GET", "invoicing/orders/99/documents", Value::Null)
+        own.staff("GET", "admin/invoicing/orders/99/documents", Value::Null)
             .await
             .0,
         404
     );
     for address in [
-        "invoicing/documents".to_owned(),
-        "invoicing/waiting-orders".to_owned(),
-        "invoicing/markets/1/seller".to_owned(),
-        format!("invoicing/orders/{id}/documents"),
+        "admin/invoicing/documents".to_owned(),
+        "admin/invoicing/waiting-orders".to_owned(),
+        "admin/invoicing/markets/1/seller".to_owned(),
+        format!("admin/invoicing/orders/{id}/documents"),
     ] {
         let (status, _) = own.shop.send(ANNA, "GET", &address, Value::Null).await;
         assert!(matches!(status, 401 | 403), "{address}: {status}");
@@ -607,7 +609,7 @@ async fn only_some_staff_set_the_seller(db: PgPool) {
     let shop = shop_with(&db, more, true).await;
     let viewer = key(&shop, &["invoicing.view", "sales.view"]).await;
     let who = Some(("Authorization", &*viewer));
-    let address = "invoicing/markets/1/seller";
+    let address = "admin/invoicing/markets/1/seller";
     let answer = shop
         .request(who, "PUT", address, None, &seller(json!({})))
         .await;

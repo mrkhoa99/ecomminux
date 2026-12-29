@@ -161,7 +161,7 @@ impl Shop {
         static NEXT: AtomicU64 = AtomicU64::new(0);
         let mut request = Request::builder()
             .method(method)
-            .uri(format!("/v1/promotion{address}"))
+            .uri(format!("/v1/admin/promotion{address}"))
             .header("Authorization", format!("Bearer {key}"));
         if method != "GET" {
             let next = NEXT.fetch_add(1, Ordering::Relaxed);

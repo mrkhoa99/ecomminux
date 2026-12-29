@@ -33,7 +33,7 @@ pub trait Module: Send + Sync + 'static {
         &[]
     }
 
-    /// What clients can call, below `/v1/<module>`.
+    /// What clients can call, below `/v1/<module>`, or below `/v1/admin/<module>` if it needs a permission.
     fn endpoints(&self) -> Vec<Endpoint> {
         Vec::new()
     }
@@ -61,7 +61,7 @@ pub trait Module: Send + Sync + 'static {
         Vec::new()
     }
 
-    /// The kinds of files that the module accepts. Clients send them to `/v1/<module>/files/<kind>`.
+    /// The kinds of files that the module accepts. Clients send them to `/v1/admin/<module>/files/<kind>`.
     fn file_kinds(&self) -> Vec<Accept> {
         Vec::new()
     }

@@ -4,12 +4,12 @@ All of it follows the rules of [F9](../../008-http-api-rules/contracts/http.md):
 
 | Request | Permission | Answer |
 |---|---|---|
-| `POST /v1/catalog/products` | `catalog.edit` | `{"id": "12", "version": "1"}` |
-| `PATCH /v1/catalog/products/{id}` | `catalog.edit` | the same, with the new version |
-| `PUT /v1/catalog/products/{id}/state` | `catalog.edit` | the same |
-| `GET /v1/catalog/products/{id}` | `catalog.view` | the whole product |
-| `GET /v1/catalog/products` | `catalog.view` | a page: `id`, `name`, `state`, `version` |
-| `GET /v1/catalog/delivery-kinds` | `catalog.view` | a page: `name`, `description`, `shipped` |
+| `POST /v1/admin/catalog/products` | `catalog.edit` | `{"id": "12", "version": "1"}` |
+| `PATCH /v1/admin/catalog/products/{id}` | `catalog.edit` | the same, with the new version |
+| `PUT /v1/admin/catalog/products/{id}/state` | `catalog.edit` | the same |
+| `GET /v1/admin/catalog/products/{id}` | `catalog.view` | the whole product |
+| `GET /v1/admin/catalog/products` | `catalog.view` | a page: `id`, `name`, `state`, `version` |
+| `GET /v1/admin/catalog/delivery-kinds` | `catalog.view` | a page: `name`, `description`, `shipped` |
 
 ## Create
 

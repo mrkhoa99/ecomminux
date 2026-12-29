@@ -1,6 +1,6 @@
 # HTTP Contract: Settings
 
-`GET /v1/setting/settings`, with `setting.view`:
+`GET /v1/admin/setting/settings`, with `setting.view`:
 
 ```json
 {"settings": [
@@ -18,10 +18,10 @@
 
 | Request, with `setting.edit` | Body | Answer |
 |---|---|---|
-| `PUT /v1/setting/settings/{name}` | `value`, and `place` for one place. `version` if there is a value here already | `{"version": "8"}` |
-| `DELETE /v1/setting/settings/{name}` | `version`, and `place`. Also for a secret | `null` |
-| `PUT /v1/setting/secrets/{name}`, without `Idempotency-Key` | `value`, and `place` for one place. `version` if there is one here already | `{"version": "9"}` |
-| `POST /v1/setting/secrets/encrypt-again` | `{}` | `{"count": 1}`, how many had another key |
+| `PUT /v1/admin/setting/settings/{name}` | `value`, and `place` for one place. `version` if there is a value here already | `{"version": "8"}` |
+| `DELETE /v1/admin/setting/settings/{name}` | `version`, and `place`. Also for a secret | `null` |
+| `PUT /v1/admin/setting/secrets/{name}`, without `Idempotency-Key` | `value`, and `place` for one place. `version` if there is one here already | `{"version": "9"}` |
+| `POST /v1/admin/setting/secrets/encrypt-again` | `{}` | `{"count": 1}`, how many had another key |
 
 | Problem | Status |
 |---|---|

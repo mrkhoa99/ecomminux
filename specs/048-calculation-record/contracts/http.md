@@ -4,7 +4,7 @@ The general rules are in the [HTTP API rules](../../008-http-api-rules/spec.md).
 
 ## Calculate an order again
 
-`GET /v1/sales/orders/12/calculation`, with `sales.view`.
+`GET /v1/admin/sales/orders/12/calculation`, with `sales.view`.
 
 ```json
 {

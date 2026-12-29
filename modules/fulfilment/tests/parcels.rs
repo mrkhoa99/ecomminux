@@ -159,18 +159,18 @@ impl Ready {
     }
 
     async fn send(&self, order: i64, body: Value) -> (u16, Value) {
-        let address = format!("fulfilment/orders/{order}/parcels");
+        let address = format!("admin/fulfilment/orders/{order}/parcels");
         self.staff("POST", &address, body).await
     }
 
     async fn cancel(&self, order: i64) -> (u16, Value) {
-        let address = format!("sales/orders/{order}/cancel");
+        let address = format!("admin/sales/orders/{order}/cancel");
         let reason = json!({"reason": "not_accepted"});
         self.staff("POST", &address, reason).await
     }
 
     async fn back(&self, parcel: i64, restock: bool) -> u16 {
-        let address = format!("fulfilment/parcels/{parcel}/return");
+        let address = format!("admin/fulfilment/parcels/{parcel}/return");
         let body = json!({"restock": restock});
         self.staff("POST", &address, body).await.0
     }
@@ -178,7 +178,7 @@ impl Ready {
     /// The orders with something to send.
     async fn open(&self) -> Vec<String> {
         let (status, answer) = self
-            .staff("GET", "fulfilment/open-orders", Value::Null)
+            .staff("GET", "admin/fulfilment/open-orders", Value::Null)
             .await;
         assert_eq!(status, 200, "{answer}");
         let items = answer["items"].as_array().unwrap().iter();
@@ -213,7 +213,7 @@ async fn an_order_in_several_parcels(db: PgPool) {
     let some = json!({"location": "1", "lines": [{"variant": shirt, "quantity": 2}], "carrier": " DHL ", "tracking": "JD01"});
     assert_eq!(own.send(id, some).await, (200, json!({"id": "1"})));
     assert_eq!(own.stock(shirt, 1).await, "998 1");
-    let address = format!("fulfilment/orders/{id}/parcels");
+    let address = format!("admin/fulfilment/orders/{id}/parcels");
     let (_, now) = own.staff("GET", &address, Value::Null).await;
     let one = &now["parcels"][0];
     assert_eq!(
@@ -378,7 +378,7 @@ async fn orders_without_a_capture(db: PgPool) {
     let (transfer, _) = own.order(&[(&own.shirt, 1)], "bank_transfer").await;
     let amount = json!({"amount": support::euro("35.00")});
     let received = own
-        .staff("POST", "payment/payments/2/receive", amount)
+        .staff("POST", "admin/payment/payments/2/receive", amount)
         .await;
     assert_eq!(received.0, 200, "{}", received.1);
     follow(&own.shop).await;
@@ -411,14 +411,22 @@ async fn buyers_follow_their_parcels(db: PgPool) {
         .await;
     let right = json!({"carrier": "DHL", "tracking": "right"});
     assert_eq!(
-        own.staff("PUT", "fulfilment/parcels/1", right.clone())
+        own.staff("PUT", "admin/fulfilment/parcels/1", right.clone())
             .await
             .0,
         200
     );
-    assert_eq!(own.staff("PUT", "fulfilment/parcels/9", right).await.0, 404);
+    assert_eq!(
+        own.staff("PUT", "admin/fulfilment/parcels/9", right)
+            .await
+            .0,
+        404
+    );
     let long = json!({"carrier": "x".repeat(201)});
-    assert_eq!(own.staff("PUT", "fulfilment/parcels/1", long).await.0, 422);
+    assert_eq!(
+        own.staff("PUT", "admin/fulfilment/parcels/1", long).await.0,
+        422
+    );
     let (_, answer) = look(ANNA).await;
     let one = &answer["parcels"][0];
     assert_eq!(
@@ -434,8 +442,8 @@ async fn buyers_follow_their_parcels(db: PgPool) {
     assert_eq!(same, 404);
     // Guests see nothing of staff.
     for address in [
-        "fulfilment/open-orders".to_owned(),
-        format!("fulfilment/orders/{id}/parcels"),
+        "admin/fulfilment/open-orders".to_owned(),
+        format!("admin/fulfilment/orders/{id}/parcels"),
     ] {
         let (status, _) = own.shop.send(ANNA, "GET", &address, Value::Null).await;
         assert!(matches!(status, 401 | 403), "{status}");
@@ -450,13 +458,13 @@ async fn each_part_has_its_permission(db: PgPool) {
     for (method, address, body) in [
         (
             "POST",
-            "fulfilment/orders/1/parcels",
+            "admin/fulfilment/orders/1/parcels",
             json!({"location": "1"}),
         ),
-        ("PUT", "fulfilment/parcels/1", json!({})),
+        ("PUT", "admin/fulfilment/parcels/1", json!({})),
         (
             "POST",
-            "fulfilment/parcels/1/return",
+            "admin/fulfilment/parcels/1/return",
             json!({"restock": true}),
         ),
     ] {

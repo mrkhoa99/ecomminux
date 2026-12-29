@@ -23,7 +23,7 @@ async fn the_answer_has_the_changes(db: PgPool) {
     let server = start(&db).await;
     let key = server.app(&["shop.edit"]).await;
     let add = || {
-        let add = request("POST", "/v1/shop/items").key(&key);
+        let add = request("POST", "/v1/admin/shop/items").key(&key);
         add.json(&json!({"name": "mug"}))
     };
     // With and without a retry key, which stays free.
@@ -51,7 +51,9 @@ async fn the_answer_has_the_changes(db: PgPool) {
 
     // The errors are the same.
     let rename = |name: &str| {
-        let rename = request("PATCH", "/v1/shop/items/99").key(&key).retry("b");
+        let rename = request("PATCH", "/v1/admin/shop/items/99")
+            .key(&key)
+            .retry("b");
         rename.json(&json!({ "name": name }))
     };
     let (tried, real) = (
@@ -61,10 +63,10 @@ async fn the_answer_has_the_changes(db: PgPool) {
     assert_eq!(tried.error(), (404, "not_found".to_owned()));
     assert_eq!(tried.error(), real.error());
     let wrong = server
-        .send(dry(request("POST", "/v1/shop/items").key(&key)))
+        .send(dry(request("POST", "/v1/admin/shop/items").key(&key)))
         .await;
     assert_eq!(wrong.status, 422);
-    let visitor = dry(request("POST", "/v1/shop/items").json(&json!({"name": "a"})));
+    let visitor = dry(request("POST", "/v1/admin/shop/items").json(&json!({"name": "a"})));
     assert_eq!(
         server.send(visitor).await.error(),
         (401, "not_allowed".to_owned())
@@ -81,7 +83,7 @@ async fn it_is_never_ignored(db: PgPool) {
     let server = start(&db).await;
     let key = server.app(&["shop.edit", "shop.view"]).await;
     let add = || {
-        let add = request("POST", "/v1/shop/items").key(&key).retry("a");
+        let add = request("POST", "/v1/admin/shop/items").key(&key).retry("a");
         add.json(&json!({"name": "mug"}))
     };
     for value in ["", "1", "yes", "True", "true, true"] {
@@ -90,10 +92,10 @@ async fn it_is_never_ignored(db: PgPool) {
     }
     let twice = add().header("Dry-Run", "false").header("Dry-Run", "true");
     assert_eq!(server.send(twice).await.error().0, 400);
-    let load = request("POST", "/v1/shop/shelves/a/items").key(&key);
+    let load = request("POST", "/v1/admin/shop/shelves/a/items").key(&key);
     let load = load.header("Content-Type", "application/jsonl");
     for one in [
-        request("POST", "/v1/shop/secrets").key(&key),
+        request("POST", "/v1/admin/shop/secrets").key(&key),
         load.bytes(b"{\"key\": \"a\"}\n"),
     ] {
         let answer = server.send(dry(one)).await;
@@ -108,7 +110,7 @@ async fn it_is_never_ignored(db: PgPool) {
         .await,
         0
     );
-    let read = dry(request("GET", "/v1/shop/items").key(&key));
+    let read = dry(request("GET", "/v1/admin/shop/items").key(&key));
     let read = server.send(read).await;
     assert_eq!(
         (read.status, &read.json()["items"]),

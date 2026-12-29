@@ -18,6 +18,7 @@ use axum::middleware::from_fn;
 use axum::routing::{MethodFilter, on, post};
 use ecomminux_files::Files;
 use ecomminux_kernel::Registry;
+use ecomminux_kernel::access::Access;
 use ecomminux_kernel::api::{Endpoint, Method};
 use ecomminux_kernel::command::Database;
 use ecomminux_kernel::file::FileKind;
@@ -56,6 +57,13 @@ pub enum ApiError {
     },
     #[error("two endpoints have the address \"{address}\" for the method {method:?}")]
     Duplicate { method: Method, address: String },
+}
+
+/// Everything that needs a permission is below `/v1/admin`, so that a proxy can close it with one rule. The module has no say
+/// in it, because one that forgets it would leave its management open to the internet.
+fn join(version: u16, needs_permission: bool, module: &str, address: &str) -> String {
+    let admin = if needs_permission { "/admin" } else { "" };
+    format!("/v{version}{admin}/{module}{address}")
 }
 
 /// The checked endpoints of a project.
@@ -100,7 +108,8 @@ impl Api {
         for kind in file_kinds {
             for version in 1..=newest {
                 let (module, name) = kind.name().split_once('.').unwrap_or_default();
-                let address = format!("/v{version}/{module}/files/{name}");
+                // Sending a file always needs a permission.
+                let address = join(version, true, module, &format!("/files/{name}"));
                 seen.insert((Method::Post, address.clone()));
                 kinds.push((kind, address));
             }
@@ -115,6 +124,7 @@ impl Api {
                 address,
                 newest,
             };
+            let needs_permission = matches!(endpoint.access(), Access::Needs(_));
             let since = endpoint.first_version();
             let (last, deprecated) = match endpoint.last_version() {
                 None => (newest, None),
@@ -127,7 +137,7 @@ impl Api {
                 return Err(invalid);
             }
             for version in since..=last {
-                let address = format!("/v{version}/{module}{address}");
+                let address = join(version, needs_permission, module, address);
                 let route = route(&address);
                 let method = endpoint.method();
                 if !seen.insert((method, route.clone())) {
@@ -161,6 +171,30 @@ impl Api {
             limits: None,
             newest,
         })
+    }
+
+    /// Every request that the server answers, with its method. Reading a file is there only with
+    /// [`with_files`](Self::with_files).
+    pub fn requests(&self) -> Vec<(Method, String, Access)> {
+        let visitors = (1..=self.newest).map(|version| {
+            let address = format!("/v{version}/kernel/visitors");
+            (Method::Post, address, Access::Public)
+        });
+        let served = self.served.iter().map(|one| {
+            let endpoint = &one.endpoint;
+            (
+                endpoint.method(),
+                one.address.to_string(),
+                endpoint.access(),
+            )
+        });
+        let kinds = self.kinds.iter().map(|(kind, address)| {
+            let access = Access::Needs(kind.permission());
+            (Method::Post, address.clone(), access)
+        });
+        let file = (Method::Get, file::ADDRESS.to_owned(), Access::Public);
+        let file = self.files.is_some().then_some(file);
+        visitors.chain(served).chain(kinds).chain(file).collect()
     }
 
     /// The server, for the public address.

@@ -51,6 +51,8 @@ The folders are described in [Project structure](../docs/guides/project-structur
 | F26 | [Access as a module](069-access-module/spec.md), `access` | Staff, apps, agents, roles and keys belong to a module, and without an answer from it everything is refused | F6, F25 | done |
 | F27 | [Sessions in the module `customer`](071-customer-sessions/spec.md) | The framework has no table for sessions of customers | U1, F26 | done |
 | F29 | [Logs and error reports](070-logs-and-error-reports/spec.md) | An operator can choose JSON for the log, and a module can send each error and warning to another service, without private data and without slowing requests | F9 | done |
+| F30 | Second step at staff sign-in, in its own module | After the password, a staff member enters a code from their phone. A setting says whether this is off, free to choose, or needed for everybody or for some roles. A lost phone locks nobody out for good. It uses only the places that every developer can use. Before a shop opens `/v1/admin` to the internet | F19 | planned |
+| F31 | Security review | Before the first real shop, the whole platform is checked for ways to get in, to get more permissions and to read private data. Each finding is fixed, or is on this map | F19, F30, C18 | planned |
 
 ## Stage 2: catalog and search
 
@@ -120,7 +122,7 @@ The folders are described in [Project structure](../docs/guides/project-structur
 | N1 | [Invoices and credit notes](054-invoices/spec.md), in their own module `invoicing` | An invoice never changes, and its numbers have no gaps | O4, Y3 | done |
 | C15 | [Imports in the background](074-background-imports/spec.md), in their own module `import` | A worker loads a file that staff upload or that the shop fetches at a fixed time, and staff see the progress and the refused lines | C7, F6, F14 | done |
 | C17 | [Channels by their code](075-channel-codes/spec.md) | Every request of a client names a channel by its code, such as `fr`, and never by its ID. A new shop has the channel `default`, which counts if a request names none. Anybody can look up an open channel | C4, O2 | done |
-| C18 | Addresses for staff | Every request that needs a permission is below `/v1/admin`, so a shop can block it from the internet. Settings, coupon codes and all other management stay closed for customers and visitors | C17 | planned |
+| C18 | [Addresses for staff](076-staff-addresses/spec.md) | Every request that needs a permission is below `/v1/admin`, so a shop can block it from the internet. Settings, coupon codes and all other management stay closed for customers and visitors | C17 | done |
 | C16 | Time zones for markets and channels | A daily job can run once for each channel at its local time, and an invoice shows the day of its market | F14, C17, N1 | planned |
 | C8 | [Downloadable products](055-downloads/spec.md), in their own module `download` | A buyer can download a file after payment, within its limits | C1, F17, O2 | done |
 

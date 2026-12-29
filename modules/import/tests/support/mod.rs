@@ -214,7 +214,7 @@ impl Shop {
     pub(crate) async fn upload_body(&self, body: Body) -> Value {
         let request = Request::builder()
             .method("POST")
-            .uri("/v1/import/files/file")
+            .uri("/v1/admin/import/files/file")
             .header("Authorization", format!("Bearer {}", self.key))
             .header("File-Name", "products.jsonl")
             .body(body);
@@ -261,8 +261,13 @@ impl Shop {
     }
 
     pub(crate) async fn send(&self, method: &str, address: &str, body: Value) -> (u16, Value) {
-        self.send_as(&self.key, method, &format!("/v1/import{address}"), body)
-            .await
+        self.send_as(
+            &self.key,
+            method,
+            &format!("/v1/admin/import{address}"),
+            body,
+        )
+        .await
     }
 
     pub(crate) async fn send_as(
@@ -287,7 +292,7 @@ impl Shop {
     pub(crate) async fn load_directly(&self, bytes: Vec<u8>) -> Vec<Value> {
         let request = Request::builder()
             .method("POST")
-            .uri("/v1/catalog/sources/erp/products")
+            .uri("/v1/admin/catalog/sources/erp/products")
             .header("Authorization", format!("Bearer {}", self.key))
             .header("Content-Type", "application/jsonl")
             .body(Body::from(bytes));

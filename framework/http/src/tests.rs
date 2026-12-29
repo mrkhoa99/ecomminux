@@ -1,8 +1,9 @@
 #![allow(clippy::unwrap_used, reason = "a failed unwrap is a failed test")]
 
-use ecomminux_kernel::access::Access;
+use ecomminux_kernel::access::{Access, Permission};
 use ecomminux_kernel::api::Read;
 use ecomminux_kernel::command::CommandError;
+use ecomminux_kernel::file::{FileType, MB};
 use serde::Deserialize;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::{TcpListener, TcpStream};
@@ -124,4 +125,45 @@ async fn an_old_version_keeps_working_and_says_so() {
     }
     assert!(!get("/v2/shop/a/7").await.contains("deprecation"));
     assert!(get("/v3/shop/same").await.starts_with("HTTP/1.1 404"));
+}
+
+const VIEW: Permission = Permission::new("shop.view", "See everything");
+const PHOTO: FileKind = FileKind::new("shop.photo", &VIEW, &[FileType::Any], MB);
+
+#[test]
+fn the_permission_decides_about_the_address() {
+    let staff = |address| {
+        let read = |_: Read<Nothing>| async { Ok::<_, CommandError>(1) };
+        Endpoint::read(address, Access::Needs(&VIEW), read)
+    };
+    // The same words for both groups are two addresses.
+    let both = vec![
+        ("shop", staff("/a")),
+        ("shop", endpoint("/a", "")),
+        // A module cannot get there by itself.
+        ("shop", endpoint("/admin/b", "")),
+        ("shop", staff("/c").until(1, "2027-06-01")),
+    ];
+    let api = Api::with_version(both, vec![PHOTO], 2).unwrap();
+    let found = api.requests().into_iter();
+    let mut found: Vec<_> = found
+        .map(|(_, address, access)| (address, access))
+        .collect();
+    found.sort_by(|a, b| a.0.cmp(&b.0));
+    let (needs, public) = (Access::Needs(&VIEW), Access::Public);
+    let expected = [
+        ("/v1/admin/shop/a", needs),
+        ("/v1/admin/shop/c", needs),
+        ("/v1/admin/shop/files/photo", needs),
+        ("/v1/kernel/visitors", public),
+        ("/v1/shop/a", public),
+        ("/v1/shop/admin/b", public),
+        ("/v2/admin/shop/a", needs),
+        ("/v2/admin/shop/files/photo", needs),
+        ("/v2/kernel/visitors", public),
+        ("/v2/shop/a", public),
+        ("/v2/shop/admin/b", public),
+    ];
+    let expected = expected.map(|(address, access)| (address.to_owned(), access));
+    assert_eq!(found, expected);
 }

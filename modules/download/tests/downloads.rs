@@ -253,7 +253,7 @@ async fn no_file_without_money(db: PgPool) {
     let payment = "SELECT max(id) FROM payment.payment";
     let payment = ready.shop.number(payment).await;
     let staff = Some(("Authorization", &*ready.staff));
-    let receive = format!("payment/payments/{payment}/receive");
+    let receive = format!("admin/payment/payments/{payment}/receive");
     let (status, answer) = ready
         .shop
         .request(
@@ -271,7 +271,7 @@ async fn no_file_without_money(db: PgPool) {
     ready.next_day().await;
     let renewal = format!("orders/{}/renewal", order.id);
     assert_eq!(ready.staff("POST", &renewal, json!({})).await.0, 200);
-    let refunds = format!("payment/payments/{payment}/refunds");
+    let refunds = format!("admin/payment/payments/{payment}/refunds");
     for (amount, expected) in [("4", 200), ("6", 409)] {
         let refund = json!({"amount": euro(amount), "note": "sorry"});
         let (status, answer) = ready
@@ -302,7 +302,7 @@ async fn a_cancelled_order_gives_nothing(db: PgPool) {
     let anna = ("Visitor", ANNA);
     let staff = Some(("Authorization", &*ready.staff));
     let cancel = async |id: &str| {
-        let address = format!("sales/orders/{id}/cancel");
+        let address = format!("admin/sales/orders/{id}/cancel");
         let reason = json!({"reason": "other"});
         let answer = ready
             .shop
@@ -544,8 +544,8 @@ async fn staff_set_the_files(db: PgPool) {
     let viewer = key(&ready.shop, &["download.view"]).await;
     let viewer = ("Authorization", &*viewer);
     assert_eq!(ready.read(viewer, &file, None).await.0, 404);
-    let own = format!("download/orders/{}", order.id);
-    let set = format!("download/{address}");
+    let own = format!("admin/download/orders/{}", order.id);
+    let set = format!("admin/download/{address}");
     for (who, method, address, expected) in [
         (viewer, "GET", set.clone(), 200),
         (viewer, "GET", format!("{own}/files"), 200),

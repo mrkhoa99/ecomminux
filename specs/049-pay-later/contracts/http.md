@@ -4,7 +4,7 @@ The general rules are in the [HTTP API rules](../../008-http-api-rules/spec.md).
 
 ## Offer it
 
-`PUT /v1/payment/markets/1`, with `payment.edit`. Two providers are always there: `cash_on_delivery` and `bank_transfer`.
+`PUT /v1/admin/payment/markets/1`, with `payment.edit`. Two providers are always there: `cash_on_delivery` and `bank_transfer`.
 
 ```json
 {"methods": [
@@ -38,7 +38,7 @@ After the end of the time, the order is `cancelled`, and the reason of the payme
 
 ## The money is there
 
-`POST /v1/payment/payments/7/receive`, with `payment.receive`:
+`POST /v1/admin/payment/payments/7/receive`, with `payment.receive`:
 
 ```json
 {"amount": {"amount": "35.00", "currency": "EUR"}, "reference": "2027-01-03 No. 118"}
@@ -54,4 +54,4 @@ After the end of the time, the order is `cancelled`, and the reason of the payme
 
 ## Orders that wait for money
 
-`GET /v1/sales/unpaid-orders`, with `sales.view`. The oldest payment first, and each order has `payment_now`.
+`GET /v1/admin/sales/unpaid-orders`, with `sales.view`. The oldest payment first, and each order has `payment_now`.

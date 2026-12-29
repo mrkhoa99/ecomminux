@@ -2,7 +2,7 @@
 
 ## For staff
 
-`GET /v1/pricing/markets/{market}/variants/{variant}/price?quantity=10`
+`GET /v1/admin/pricing/markets/{market}/variants/{variant}/price?quantity=10`
 
 New in the [answer](../../032-price-lists/contracts/http.md) are `total` and `reasons`:
 

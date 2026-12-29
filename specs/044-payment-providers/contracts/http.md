@@ -15,7 +15,7 @@ The list is empty if staff have not set any. 404 for an unknown or closed channe
 
 ## Providers of the shop
 
-`GET /v1/payment/providers`
+`GET /v1/admin/payment/providers`
 
 ```json
 {"providers": [{"provider": "test", "description": "Takes no money. For trying the shop", "test": true}]}
@@ -23,7 +23,7 @@ The list is empty if staff have not set any. 404 for an unknown or closed channe
 
 ## Methods of a market
 
-`PUT /v1/payment/markets/1` replaces all of them. The first time, there is no `version`.
+`PUT /v1/admin/payment/markets/1` replaces all of them. The first time, there is no `version`.
 
 ```json
 {"version": "1", "methods": [{"provider": "test", "name": "Test card"}]}
@@ -45,7 +45,7 @@ The list is empty if staff have not set any. 404 for an unknown or closed channe
 
 ## Try a payment
 
-`POST /v1/payment/trials`. A worker makes the payment a moment later.
+`POST /v1/admin/payment/trials`. A worker makes the payment a moment later.
 
 ```json
 {"market": "1", "provider": "test", "token": "approve", "amount": {"amount": "12.00", "currency": "EUR"}}
@@ -72,7 +72,7 @@ The list is empty if staff have not set any. 404 for an unknown or closed channe
 
 ## Payments
 
-`GET /v1/payment/payments/7`
+`GET /v1/admin/payment/payments/7`
 
 ```json
 {
@@ -83,4 +83,4 @@ The list is empty if staff have not set any. 404 for an unknown or closed channe
 }
 ```
 
-`GET /v1/payment/payments` is a list with `limit` and `after`, the newest first.
+`GET /v1/admin/payment/payments` is a list with `limit` and `after`, the newest first.

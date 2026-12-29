@@ -8,7 +8,7 @@ You need a key with the permissions `inventory.view`, `inventory.edit` and `inve
 **1. Add a location.** Its code never changes, because files use it:
 
 ```bash
-curl -X POST http://127.0.0.1:4000/v1/inventory/locations \
+curl -X POST http://127.0.0.1:4000/v1/admin/inventory/locations \
   -H "Authorization: Bearer $KEY" -H "Idempotency-Key: location-1" -H "Content-Type: application/json" \
   -d '{"code": "paris", "name": "Warehouse in Paris"}'
 ```
@@ -16,7 +16,7 @@ curl -X POST http://127.0.0.1:4000/v1/inventory/locations \
 **2. Enter a count** of up to 1,000 variants. Either all are saved or none:
 
 ```bash
-curl -X PUT http://127.0.0.1:4000/v1/inventory/locations/1/levels \
+curl -X PUT http://127.0.0.1:4000/v1/admin/inventory/locations/1/levels \
   -H "Authorization: Bearer $KEY" -H "Idempotency-Key: count-1" -H "Content-Type: application/json" \
   -d '{"levels": [{"variant": "11", "quantity": 12}]}'
 ```
@@ -24,7 +24,7 @@ curl -X PUT http://127.0.0.1:4000/v1/inventory/locations/1/levels \
 **3. Correct it** when something happens. `change` is below zero to take pieces away:
 
 ```bash
-curl -X POST http://127.0.0.1:4000/v1/inventory/locations/1/changes \
+curl -X POST http://127.0.0.1:4000/v1/admin/inventory/locations/1/changes \
   -H "Authorization: Bearer $KEY" -H "Idempotency-Key: change-1" -H "Content-Type: application/json" \
   -d '{"changes": [{"variant": "11", "change": -2}], "reason": "damaged", "note": "Water"}'
 ```
@@ -34,7 +34,7 @@ The reason is `received` or `returned` to add, `damaged` or `lost` to take away,
 **4. Read the levels** of a product, with their versions:
 
 ```bash
-curl -H "Authorization: Bearer $KEY" http://127.0.0.1:4000/v1/inventory/products/4/levels
+curl -H "Authorization: Bearer $KEY" http://127.0.0.1:4000/v1/admin/inventory/products/4/levels
 ```
 
 To count again, send the `version` that you have read. If the level has changed since then, the answer is `409`. Read it again, and look at the shelf again.
@@ -42,7 +42,7 @@ To count again, send the `version` that you have read. If the level has changed 
 **5. See what happened**, the newest first:
 
 ```bash
-curl -H "Authorization: Bearer $KEY" http://127.0.0.1:4000/v1/inventory/variants/11/changes
+curl -H "Authorization: Bearer $KEY" http://127.0.0.1:4000/v1/admin/inventory/variants/11/changes
 ```
 
 Who did it is in the [audit record](read-the-audit-record.md).
@@ -52,7 +52,7 @@ Who did it is in the [audit record](read-the-audit-record.md).
 Nothing can be sold before a market has locations. The first choice is first:
 
 ```bash
-curl -X PUT http://127.0.0.1:4000/v1/inventory/markets/2/locations \
+curl -X PUT http://127.0.0.1:4000/v1/admin/inventory/markets/2/locations \
   -H "Authorization: Bearer $KEY" -H "Idempotency-Key: market-1" -H "Content-Type: application/json" \
   -d '{"locations": ["1", "2"]}'
 ```
@@ -68,7 +68,7 @@ cat > stock.jsonl <<END
 {"sku": "TS-S", "levels": {"paris": 12, "lyon": 0}}
 {"sku": "TS-M", "levels": {"paris": 7}}
 END
-curl -X POST http://127.0.0.1:4000/v1/inventory/levels \
+curl -X POST http://127.0.0.1:4000/v1/admin/inventory/levels \
   -H "Authorization: Bearer $KEY" -H "Content-Type: application/jsonl" --data-binary @stock.jsonl
 ```
 
@@ -80,7 +80,7 @@ The answer has a result for each line, as in [Load products](load-products.md). 
 - **No level is not zero.** It means that nobody has counted the variant there.
 - **The file wins over staff.** It has no versions.
 - **A level is what is on the shelf**, with the pieces that orders have reserved. Count and send those too. `reserved` says how many they are.
-- **You can count less than is reserved.** Then nothing more is sold, and `GET /v1/inventory/locations/1/variants/11/reservations` has the orders that wait for the pieces.
+- **You can count less than is reserved.** Then nothing more is sold, and `GET /v1/admin/inventory/locations/1/variants/11/reservations` has the orders that wait for the pieces.
 - Shoppers do not see levels.
 
 ## For developers of modules

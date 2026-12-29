@@ -10,20 +10,20 @@ product with the option value "Red". The French text needs the language French, 
 **1. Send each photo.** It can be a JPEG, PNG, WebP, AVIF or GIF file of up to 20 MB. The answer has its ID:
 
 ```bash
-curl -X POST http://127.0.0.1:4000/v1/catalog/files/product_image \
+curl -X POST http://127.0.0.1:4000/v1/admin/catalog/files/product_image \
   -H "Authorization: Bearer $KEY" -H "File-Name: red.jpg" --data-binary @red.jpg
 ```
 
 **2. Read the product.** You need the ID of "Red" in `options`, and the `version` inside `images`:
 
 ```bash
-curl -H "Authorization: Bearer $KEY" http://127.0.0.1:4000/v1/catalog/products/1
+curl -H "Authorization: Bearer $KEY" http://127.0.0.1:4000/v1/admin/catalog/products/1
 ```
 
 **3. Save the images,** in the order in which to show them. The first one is the main image:
 
 ```bash
-curl -X PUT http://127.0.0.1:4000/v1/catalog/products/1/images \
+curl -X PUT http://127.0.0.1:4000/v1/admin/catalog/products/1/images \
   -H "Authorization: Bearer $KEY" -H "Idempotency-Key: images-1" -H "Content-Type: application/json" \
   -d '{"version": "1", "images": [{"file": "1", "linked_to": ["3"], "text": "Red T-shirt from the front", "translations": {"fr": "T-shirt rouge, de face"}}]}'
 ```
@@ -31,8 +31,8 @@ curl -X PUT http://127.0.0.1:4000/v1/catalog/products/1/images \
 **4. Show them.** The first request is for staff. The second one has the texts in the language of the reader:
 
 ```bash
-curl -H "Authorization: Bearer $KEY" http://127.0.0.1:4000/v1/catalog/products/1
-curl -H "Authorization: Bearer $KEY" "http://127.0.0.1:4000/v1/catalog/products/1/values?language=fr"
+curl -H "Authorization: Bearer $KEY" http://127.0.0.1:4000/v1/admin/catalog/products/1
+curl -H "Authorization: Bearer $KEY" "http://127.0.0.1:4000/v1/admin/catalog/products/1/values?language=fr"
 ```
 
 **5. Load a small copy.** After a few seconds, each image also has `copies`. A browser can choose the best one by itself:

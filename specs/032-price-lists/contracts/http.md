@@ -4,7 +4,7 @@ The general rules are in the [HTTP API rules](../../008-http-api-rules/spec.md).
 
 ## Lists
 
-`POST /v1/pricing/price-lists` adds a list, and `PUT /v1/pricing/price-lists/{id}` replaces its name and period.
+`POST /v1/admin/pricing/price-lists` adds a list, and `PUT /v1/admin/pricing/price-lists/{id}` replaces its name and period.
 
 ```json
 {"market": "1", "name": "Weekend", "starts_at": "2027-01-08T00:00:00Z", "ends_at": "2027-01-11T00:00:00Z"}
@@ -15,7 +15,7 @@ The general rules are in the [HTTP API rules](../../008-http-api-rules/spec.md).
 - The answer is `{"id": "3", "version": "1"}`.
 - Errors: 404, 409 `conflict`, 422 `market`: `unknown`, `name`: `required`, `too_long`, `invalid`, `starts_at`: `invalid`, `running`, `ends_at`: `invalid`.
 
-`GET /v1/pricing/price-lists?market=1` is a list with `limit` and `after`. `market` is optional.
+`GET /v1/admin/pricing/price-lists?market=1` is a list with `limit` and `after`. `market` is optional.
 
 ```json
 {"items": [{"id": "3", "version": "1", "market": "1", "name": "Weekend", "starts_at": "2027-01-08T00:00:00Z", "ends_at": null}], "next": null}
@@ -23,7 +23,7 @@ The general rules are in the [HTTP API rules](../../008-http-api-rules/spec.md).
 
 ## Prices of a list
 
-`PUT /v1/pricing/price-lists/{id}/prices` works like [setting base prices](../../031-base-prices/contracts/http.md#set-prices), with a quantity:
+`PUT /v1/admin/pricing/price-lists/{id}/prices` works like [setting base prices](../../031-base-prices/contracts/http.md#set-prices), with a quantity:
 
 ```json
 {"prices": [
@@ -34,11 +34,11 @@ The general rules are in the [HTTP API rules](../../008-http-api-rules/spec.md).
 
 Without `quantity`, it is 1. The answer is `{"prices": [{"variant": "11", "quantity": 10, "version": "12"}, …]}`. New errors: 404 for an unknown list, and 422 `prices[0].quantity`: `invalid`.
 
-`GET /v1/pricing/price-lists/{id}/prices` is a list, sorted by variant and quantity, with `variant`, `quantity`, `price` and `version`.
+`GET /v1/admin/pricing/price-lists/{id}/prices` is a list, sorted by variant and quantity, with `variant`, `quantity`, `price` and `version`.
 
 ## The price that counts
 
-`GET /v1/pricing/markets/{market}/variants/{variant}/price?quantity=1&at=2027-01-09T12:00:00Z`
+`GET /v1/admin/pricing/markets/{market}/variants/{variant}/price?quantity=1&at=2027-01-09T12:00:00Z`
 
 ```json
 {"price": {"amount": "7.00", "currency": "EUR"}, "list": "3", "former": {"amount": "9.00", "currency": "EUR"}}

@@ -495,9 +495,12 @@ impl Shop {
         body: Option<&Value>,
     ) -> (u16, Value) {
         static NEXT: AtomicU64 = AtomicU64::new(0);
+        // The rest is for staff.
+        let is_public = address.starts_with("/channels/");
+        let group = if is_public { "" } else { "/admin" };
         let mut request = Request::builder()
             .method(method)
-            .uri(format!("/v1/payment{address}"));
+            .uri(format!("/v1{group}/payment{address}"));
         if !key.is_empty() {
             request = request.header("Authorization", format!("Bearer {key}"));
         }

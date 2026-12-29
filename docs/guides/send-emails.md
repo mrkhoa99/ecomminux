@@ -9,7 +9,7 @@ You need a key with `setting.edit`, and `ECOMMINUX_ENCRYPTION_KEYS` for the pass
 
 ```bash
 set_it() {
-  curl -X PUT "http://127.0.0.1:4000/v1/setting/settings/$1" -H "Authorization: Bearer $KEY" \
+  curl -X PUT "http://127.0.0.1:4000/v1/admin/setting/settings/$1" -H "Authorization: Bearer $KEY" \
     -H "Idempotency-Key: $(uuidgen)" -H "Content-Type: application/json" -d "{\"value\": \"$2\"}"
 }
 set_it email.server smtp.example.com
@@ -18,7 +18,7 @@ set_it email.sender shop@example.com
 set_it email.sender_name "My shop"
 set_it email.reset_link "https://example.com/password#{code}"
 
-curl -X PUT http://127.0.0.1:4000/v1/setting/secrets/email.password \
+curl -X PUT http://127.0.0.1:4000/v1/admin/setting/secrets/email.password \
   -H "Authorization: Bearer $KEY" -H "Content-Type: application/json" -d '{"value": "..."}'
 ```
 
@@ -38,7 +38,7 @@ website. `email.reset_subject` and `email.reset_text` change the words. The text
 With a key that has `email.send_trial`:
 
 ```bash
-curl -X POST http://127.0.0.1:4000/v1/email/trials -H "Authorization: Bearer $KEY" \
+curl -X POST http://127.0.0.1:4000/v1/admin/email/trials -H "Authorization: Bearer $KEY" \
   -H "Idempotency-Key: trial-1" -H "Content-Type: application/json" -d '{}'
 ```
 

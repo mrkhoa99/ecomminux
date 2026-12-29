@@ -84,10 +84,10 @@ All fields and errors are in the contracts for [ordering](../../specs/045-place-
 A key with `sales.view` reads all orders, the newest first:
 
 ```bash
-curl -H "Authorization: Bearer $KEY" http://127.0.0.1:4000/v1/sales/orders
+curl -H "Authorization: Bearer $KEY" http://127.0.0.1:4000/v1/admin/sales/orders
 ```
 
-`/v1/sales/orders/1` has everything about one of them.
+`/v1/admin/sales/orders/1` has everything about one of them.
 
 ## Good to know
 

@@ -5,10 +5,10 @@ It adds to the contracts of [C1](../../010-products/contracts/http.md), [C5](../
 
 | Request | Permission | Answer |
 |---|---|---|
-| `POST /v1/catalog/files/product_image` | `catalog.edit` | the file with its ID, as in F17. Images also have `width` and `height` |
-| `PUT /v1/catalog/products/{id}/images` | `catalog.edit` | `{"id": "1", "version": "4", "images": ["7", "5"]}` |
-| `GET /v1/catalog/products/{id}/images` | `catalog.view` | the images with the texts in all languages, to edit them |
-| `GET /v1/catalog/products?without_image_text_in=fr` | `catalog.view` | products with an image that has no French text. The main language is allowed too |
+| `POST /v1/admin/catalog/files/product_image` | `catalog.edit` | the file with its ID, as in F17. Images also have `width` and `height` |
+| `PUT /v1/admin/catalog/products/{id}/images` | `catalog.edit` | `{"id": "1", "version": "4", "images": ["7", "5"]}` |
+| `GET /v1/admin/catalog/products/{id}/images` | `catalog.view` | the images with the texts in all languages, to edit them |
+| `GET /v1/admin/catalog/products?without_image_text_in=fr` | `catalog.view` | products with an image that has no French text. The main language is allowed too |
 
 ## Save the images
 

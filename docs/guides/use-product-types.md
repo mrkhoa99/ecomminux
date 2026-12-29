@@ -9,7 +9,7 @@ You need a key with the permissions `catalog.manage_attributes`, `catalog.view` 
 **1. Make a type:**
 
 ```bash
-curl -X POST http://127.0.0.1:4000/v1/catalog/product-types \
+curl -X POST http://127.0.0.1:4000/v1/admin/catalog/product-types \
   -H "Authorization: Bearer $KEY" -H "Idempotency-Key: add-shoes" -H "Content-Type: application/json" \
   -d '{"name": "Shoes", "attributes": ["material", "sole"], "options": [{"name": "Size", "values": ["36", "37"]}]}'
 ```
@@ -17,7 +17,7 @@ curl -X POST http://127.0.0.1:4000/v1/catalog/product-types \
 **2. Create a product with it.** It gets the option "Size", so you only send the variants:
 
 ```bash
-curl -X POST http://127.0.0.1:4000/v1/catalog/products \
+curl -X POST http://127.0.0.1:4000/v1/admin/catalog/products \
   -H "Authorization: Bearer $KEY" -H "Idempotency-Key: add-boot" -H "Content-Type: application/json" \
   -d '{"name": "Boot", "type": "1", "variants": [{"sku": "BOOT-36", "values": {"Size": "36"}}]}'
 ```
@@ -25,7 +25,7 @@ curl -X POST http://127.0.0.1:4000/v1/catalog/products \
 **3. List the products of the type:**
 
 ```bash
-curl -H "Authorization: Bearer $KEY" "http://127.0.0.1:4000/v1/catalog/products?type=1"
+curl -H "Authorization: Bearer $KEY" "http://127.0.0.1:4000/v1/admin/catalog/products?type=1"
 ```
 
 All requests are in the [contract](../../specs/014-product-types/contracts/http.md).

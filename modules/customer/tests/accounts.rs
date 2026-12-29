@@ -341,11 +341,11 @@ async fn a_changed_text_is_nobody(db: PgPool) {
 async fn a_customer_has_no_permission(db: PgPool) {
     let shop = shop(&db).await;
     let own = session(shop.register(ANNA).await);
-    let audit = shop.send(Some(&own), "GET", "audit/entries", Value::Null);
+    let audit = shop.send(Some(&own), "GET", "admin/audit/entries", Value::Null);
     let (status, answer) = audit.await;
     assert_eq!((status, &answer["code"]), (403, &json!("not_allowed")));
     let market = json!({"code": "us", "name": "US", "currency": "USD", "countries": ["US"]});
-    let change = shop.send(Some(&own), "POST", "catalog/markets", market);
+    let change = shop.send(Some(&own), "POST", "admin/catalog/markets", market);
     assert_eq!(change.await.0, 403);
 }
 

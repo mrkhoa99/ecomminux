@@ -2,7 +2,7 @@
 
 ## Staff
 
-`POST /v1/sales/orders/{order}/cancel`, with `sales.cancel`:
+`POST /v1/admin/sales/orders/{order}/cancel`, with `sales.cancel`:
 
 ```json
 {"reason": "not_available"}
@@ -29,11 +29,11 @@ An order that is cancelled already: 409.
 
 ## Money that is not back yet
 
-`GET /v1/payment/owed-payments`, with `payment.view`. A list, the oldest first. Each item is the payment, with its `money` as in Y3.
+`GET /v1/admin/payment/owed-payments`, with `payment.view`. A list, the oldest first. Each item is the payment, with its `money` as in Y3.
 
 ## Let held money go again
 
-`POST /v1/payment/payments/{payment}/release` with `{}` and `payment.refund`, after a release was refused. Only for a cancelled payment with held money, otherwise 409.
+`POST /v1/admin/payment/payments/{payment}/release` with `{}` and `payment.refund`, after a release was refused. Only for a cancelled payment with held money, otherwise 409.
 
 ## Changes
 

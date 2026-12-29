@@ -53,10 +53,10 @@ async fn pages_have_everything_once_while_the_list_grows(db: PgPool) {
     let key = server.app(&["shop.view"]).await;
     fill(&db, 250).await;
     for limit in ["", "limit=1", "limit=50", "limit=100", "limit=99"] {
-        let ids = all(&server, &key, &format!("/v1/shop/items?{limit}")).await;
+        let ids = all(&server, &key, &format!("/v1/admin/shop/items?{limit}")).await;
         assert_eq!(ids, (1..=250).collect::<Vec<_>>(), "{limit}");
     }
-    let odd = all(&server, &key, "/v1/shop/items?name=item%201&limit=25").await;
+    let odd = all(&server, &key, "/v1/admin/shop/items?name=item%201&limit=25").await;
     assert_eq!(odd.len(), 125);
 
     // New items arrive while a client reads the list.
@@ -77,7 +77,7 @@ async fn pages_have_everything_once_while_the_list_grows(db: PgPool) {
         })
     };
     for _ in 0..5 {
-        let mut ids = all(&server, &key, "/v1/shop/items?limit=7").await;
+        let mut ids = all(&server, &key, "/v1/admin/shop/items?limit=7").await;
         assert!(
             ids.is_sorted_by(|a, b| a < b),
             "twice or in the wrong order"
@@ -94,23 +94,30 @@ async fn a_changed_place_is_an_input_error(db: PgPool) {
     let server = start(&db).await;
     let key = server.app(&["shop.view"]).await;
     fill(&db, 5).await;
-    let page = get(&server, &key, "/v1/shop/items?limit=2").await.json();
+    let page = get(&server, &key, "/v1/admin/shop/items?limit=2")
+        .await
+        .json();
     let next = page["next"].as_str().unwrap();
     let short = &next[..next.len() - 1];
     for address in [
-        format!("/v1/shop/items?after={next}&name=a"),
-        format!("/v1/shop/items?after={next}ff"),
-        format!("/v1/shop/items?after={next}41"),
-        format!("/v1/shop/items?after={short}"),
-        "/v1/shop/items?after=1".to_owned(),
-        "/v1/shop/items?after=".to_owned(),
+        format!("/v1/admin/shop/items?after={next}&name=a"),
+        format!("/v1/admin/shop/items?after={next}ff"),
+        format!("/v1/admin/shop/items?after={next}41"),
+        format!("/v1/admin/shop/items?after={short}"),
+        "/v1/admin/shop/items?after=1".to_owned(),
+        "/v1/admin/shop/items?after=".to_owned(),
     ] {
         let answer = get(&server, &key, &address).await;
         assert_eq!(answer.error(), (422, "invalid_input".into()), "{address}");
         assert_eq!(answer.problems(), [("after".into(), "invalid".into())]);
     }
     for limit in ["0", "101", "x", ""] {
-        let answer = get(&server, &key, &format!("/v1/shop/items?limit={limit}")).await;
+        let answer = get(
+            &server,
+            &key,
+            &format!("/v1/admin/shop/items?limit={limit}"),
+        )
+        .await;
         assert_eq!(answer.problems(), [("limit".into(), "invalid".into())]);
     }
 }

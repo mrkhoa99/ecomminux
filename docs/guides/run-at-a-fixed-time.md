@@ -40,22 +40,22 @@ Reading needs the permission `schedule.view`, and everything else `schedule.edit
 
 ```bash
 # What is there, when it comes next, and how the last run went
-curl -H "Authorization: Bearer $KEY" http://127.0.0.1:4000/v1/schedule/schedules
+curl -H "Authorization: Bearer $KEY" http://127.0.0.1:4000/v1/admin/schedule/schedules
 
 # What has failed in the last 30 days, and why
-curl -H "Authorization: Bearer $KEY" "http://127.0.0.1:4000/v1/schedule/runs?state=failed"
+curl -H "Authorization: Bearer $KEY" "http://127.0.0.1:4000/v1/admin/schedule/runs?state=failed"
 
 # Another time. Without "at", the usual one counts again
-curl -X PUT http://127.0.0.1:4000/v1/schedule/schedules/schedule.remove_old_changes \
+curl -X PUT http://127.0.0.1:4000/v1/admin/schedule/schedules/schedule.remove_old_changes \
   -H "Authorization: Bearer $KEY" -H "Idempotency-Key: $(uuidgen)" -H "Content-Type: application/json" \
   -d '{"enabled": true, "at": "03:15", "version": "1"}'
 
 # Now
-curl -X POST http://127.0.0.1:4000/v1/schedule/schedules/schedule.remove_old_changes/run \
+curl -X POST http://127.0.0.1:4000/v1/admin/schedule/schedules/schedule.remove_old_changes/run \
   -H "Authorization: Bearer $KEY" -H "Idempotency-Key: $(uuidgen)" -H "Content-Type: application/json" -d '{}'
 
 # The time zone of the shop
-curl -X PUT http://127.0.0.1:4000/v1/schedule/time-zone \
+curl -X PUT http://127.0.0.1:4000/v1/admin/schedule/time-zone \
   -H "Authorization: Bearer $KEY" -H "Idempotency-Key: $(uuidgen)" -H "Content-Type: application/json" \
   -d '{"name": "Europe/Paris", "version": "1"}'
 ```

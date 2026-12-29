@@ -23,7 +23,7 @@ Needs no key.
 {"code": "fr", "name": "France", "currency": "EUR", "languages": [{"code": "fr", "main": true}, {"code": "en", "main": false}]}
 ```
 
-## Changed: `PATCH /v1/catalog/markets/{id}`
+## Changed: `PATCH /v1/admin/catalog/markets/{id}`
 
 - `currency`: 422 `in_use` if there is already a price, a promotion, a shipping method or an order.
 - `rest`: `true` for all countries that no other market has. 422 if another market has it.

@@ -13,7 +13,7 @@ use support::{Answer, Request, gate, request, start};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpStream;
 
-const ADDRESS: &str = "/v1/shop/shelves/a/items";
+const ADDRESS: &str = "/v1/admin/shop/shelves/a/items";
 
 fn load(key: &str, file: &str) -> Request {
     let load = request("POST", ADDRESS).key(key);
@@ -133,7 +133,7 @@ async fn a_wrong_request_is_refused_before_the_file(db: PgPool) {
     assert_eq!(refused(json).await, error(415, "wrong_content_type"));
     let retry = load(&edit, &file).retry("1");
     assert_eq!(refused(retry).await, error(400, "retry_key_not_supported"));
-    let wrong = load(&edit, &file).at("/v1/shop/shelves/B/items");
+    let wrong = load(&edit, &file).at("/v1/admin/shop/shelves/B/items");
     assert_eq!(refused(wrong).await, error(422, "invalid_input"));
     let query = load(&edit, &file).at(&format!("{ADDRESS}?a=1"));
     assert_eq!(refused(query).await, error(422, "invalid_input"));
@@ -266,7 +266,7 @@ async fn only_eight_loads_run_at_the_same_time(db: PgPool) {
     let answer = server.send(load(&key, &item("x"))).await;
     assert_eq!(answer.error(), (503, "temporary".to_owned()));
     // Others are not in the way.
-    let add = request("POST", "/v1/shop/items").key(&key).retry("1");
+    let add = request("POST", "/v1/admin/shop/items").key(&key).retry("1");
     let add = server.send(add.json(&json!({"name": "a"}))).await;
     assert_eq!(add.status, 200);
     drop(open_loads);

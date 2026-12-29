@@ -147,12 +147,12 @@ pub(crate) const BOTH: &[&str] = &["setting.view", "setting.edit"];
 
 impl Client {
     pub(crate) async fn send(&self, method: &str, name: &str, body: Value) -> (u16, Value) {
-        let address = format!("/v1/setting/settings{name}");
+        let address = format!("/v1/admin/setting/settings{name}");
         self.send_to(method, &address, body).await
     }
 
     pub(crate) async fn save_secret(&self, body: Value) -> (u16, Value) {
-        let address = "/v1/setting/secrets/shop.password";
+        let address = "/v1/admin/setting/secrets/shop.password";
         self.send_to("PUT", address, body).await
     }
 

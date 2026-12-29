@@ -2,16 +2,16 @@
 
 ## Staff
 
-- `POST /v1/download/files/product_file`, with `download.edit`: sends a file, see [Store files](../../../docs/guides/store-files.md).
-- `PUT /v1/download/variants/{variant}`, with `download.edit`. The answer is `{"version": "1"}`:
+- `POST /v1/admin/download/files/product_file`, with `download.edit`: sends a file, see [Store files](../../../docs/guides/store-files.md).
+- `PUT /v1/admin/download/variants/{variant}`, with `download.edit`. The answer is `{"version": "1"}`:
 
 ```json
 {"version": null, "files": ["12", "13"], "downloads": 5, "days": 30}
 ```
 
-- `GET /v1/download/variants/{variant}`, with `download.view`: `version`, `files`, `downloads` and `days`.
-- `GET /v1/download/orders/{order}/files`, with `download.view`: `files` as for the buyer, and `started` with `file` and `at`.
-- `POST /v1/download/orders/{order}/renewal`, with `download.renew`: the limits begin again.
+- `GET /v1/admin/download/variants/{variant}`, with `download.view`: `version`, `files`, `downloads` and `days`.
+- `GET /v1/admin/download/orders/{order}/files`, with `download.view`: `files` as for the buyer, and `started` with `file` and `at`.
+- `POST /v1/admin/download/orders/{order}/renewal`, with `download.renew`: the limits begin again.
 
 | Problem | Status |
 |---|---|

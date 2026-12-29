@@ -4,7 +4,7 @@ It adds to the [contract of stock levels](../../037-stock-levels/contracts/http.
 
 ## Locations of a market
 
-`GET /v1/inventory/markets/{market}/locations` answers `{"version": "1", "locations": ["1", "2"]}`. `version` is `null` if nobody has set them.
+`GET /v1/admin/inventory/markets/{market}/locations` answers `{"version": "1", "locations": ["1", "2"]}`. `version` is `null` if nobody has set them.
 
 `PUT` to the same address with `{"version": "1", "locations": ["2", "1"]}` needs `inventory.manage_locations`, and answers `{"version": "2"}`. `version` is missing the first time.
 
@@ -20,7 +20,7 @@ Entries of the history have `order`, which is `null` for all but `shipped`.
 
 ## Who holds the pieces
 
-`GET /v1/inventory/locations/{id}/variants/{variant}/reservations` is a list with `limit` and `after`: `{"order": "70", "quantity": 3}`.
+`GET /v1/admin/inventory/locations/{id}/variants/{variant}/reservations` is a list with `limit` and `after`: `{"order": "70", "quantity": 3}`.
 
 ## Errors
 
