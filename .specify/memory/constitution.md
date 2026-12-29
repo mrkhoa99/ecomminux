@@ -18,7 +18,7 @@ Rationale: a small spec can be read, reviewed and rejected in one sitting.
 - Modules MAY use the framework. The framework MUST NOT use a module.
 - Modules MUST announce changes through the change log, not by calling subscribers.
 - The framework MAY use the database only for tools that every module needs: transactions, safe retries,
-  the change log, jobs, indexes, the cache and the setup of modules.
+  the change log, jobs, indexes, the cache, the list of stored files and the setup of modules.
 - Features that people manage, and their tables, MUST belong to modules. If the framework needs such a
   feature, it defines a contract, and a module fulfils it.
 
@@ -108,4 +108,4 @@ An amendment needs a pull request that explains the reason and lists the affecte
 maintainer's approval. Versions follow semantic versioning: MAJOR for removing or redefining a
 principle, MINOR for adding one, PATCH for wording.
 
-**Version**: 1.3.0 | **Ratified**: 2026-12-24 | **Last Amended**: 2026-12-29
+**Version**: 1.3.1 | **Ratified**: 2026-12-24 | **Last Amended**: 2026-12-29
