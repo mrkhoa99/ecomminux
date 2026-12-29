@@ -3,6 +3,7 @@
 
 pub mod api;
 mod code;
+mod for_steps;
 mod gate;
 mod key;
 mod login;

@@ -78,4 +78,5 @@ cargo run -p hello -- staff-code --id 1 --email new@example.com   # also changes
 - Staff are never deleted, only switched off, because the audit record names them.
 - A customer and a staff member with the same address are two accounts.
 - Signing in from outside your office depends on your proxy, see [Close the management](open-to-the-internet.md#close-the-management).
-- A company can ask for more than a password, see [Make the sign-in of staff stricter](add-a-sign-in-step.md).
+- A shop can ask for more than a password, see [Ask staff for a code from their phone](ask-for-a-code-from-the-phone.md).
+- A developer can add other steps and rules, see [Make the sign-in of staff stricter](add-a-sign-in-step.md).

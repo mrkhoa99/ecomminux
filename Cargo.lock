@@ -678,6 +678,7 @@ dependencies = [
  "sales",
  "schedule",
  "search",
+ "second_step",
  "serde",
  "serde_json",
  "setting",
@@ -2400,6 +2401,28 @@ dependencies = [
 ]
 
 [[package]]
+name = "second_step"
+version = "0.1.0"
+dependencies = [
+ "access",
+ "audit",
+ "axum",
+ "ecomminux-http",
+ "ecomminux-kernel",
+ "ecomminux-worker",
+ "getrandom 0.4.4",
+ "ring",
+ "serde",
+ "serde_json",
+ "setting",
+ "sqlx",
+ "tokio",
+ "tower",
+ "tracing",
+ "tracing-subscriber",
+]
+
+[[package]]
 name = "security-framework"
 version = "3.7.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2844,6 +2867,7 @@ dependencies = [
  "sales",
  "schedule",
  "search",
+ "second_step",
  "serde",
  "serde_json",
  "setting",

@@ -56,6 +56,12 @@ pub(crate) async fn lock(db: &mut PgConnection, staff: i64) -> Result<Option<Log
     Ok(sqlx::query_as(sql).bind(staff).fetch_optional(db).await?)
 }
 
+pub(crate) async fn is_blocked(db: impl PgExecutor<'_>, staff: i64) -> Result<bool, CommandError> {
+    let sql = "SELECT EXISTS (SELECT FROM access.login WHERE caller_id = $1 AND failures >= 10
+             AND failed_at > clock_timestamp() - interval '15 minutes')";
+    Ok(sqlx::query_scalar(sql).bind(staff).fetch_one(db).await?)
+}
+
 /// Says false, and counts nothing, if the login is blocked already.
 pub(crate) async fn count_failure(db: &mut PgConnection, staff: i64) -> Result<bool, CommandError> {
     let sql = "UPDATE access.login SET failed_at = clock_timestamp(), failures = CASE

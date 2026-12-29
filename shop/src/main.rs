@@ -20,6 +20,7 @@ use promotion::Promotions;
 use sales::Sales;
 use schedule::Schedules;
 use search::Search;
+use second_step::SecondStep;
 use setting::Settings;
 use shipping::Shipping;
 use tax::Taxes;
@@ -31,6 +32,7 @@ fn main() -> ExitCode {
         Box::new(Schedules),
         Box::new(Imports),
         Box::new(Settings),
+        Box::new(SecondStep),
         Box::new(Catalog),
         Box::new(Inventory),
         Box::new(Pricing),
