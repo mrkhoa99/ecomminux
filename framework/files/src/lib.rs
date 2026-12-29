@@ -331,6 +331,13 @@ impl FileWork for Files {
     ) -> Doing<'a, Fetched> {
         Box::pin(self.fetch_from(work, kind, address))
     }
+
+    fn clean<'a>(&'a self, database: &'a Database) -> Doing<'a, u64> {
+        Box::pin(async move {
+            let removed = Self::clean(self, database).await;
+            removed.map_err(StorageError::into_command_error)
+        })
+    }
 }
 
 fn check_start(kind: &FileKind, start: &[u8]) -> Result<FileType, CommandError> {

@@ -23,6 +23,20 @@ ECOMMINUX_LOG_FORMAT=json ecomminux run
 `--log-format json` does the same. Panics are in the log too, with their place in the code. With `RUST_BACKTRACE=1`, they
 also have the way to it.
 
+## Have the scheduled jobs in a file
+
+```bash
+ECOMMINUX_SCHEDULE_LOG=/var/log/ecomminux/schedule.log ecomminux run
+```
+
+This file has every line of the [scheduled jobs](run-at-a-fixed-time.md), and nothing else. The usual log has them too.
+
+- The program only adds lines, and never removes any. So look at its size from time to time. If you move it away, start the
+  program again, or it goes on writing to the old one.
+- It has the format that you chose above. `RUST_LOG` does not change what is in it.
+- Copies of the program on one machine can share a file. On several machines, each has its own.
+- The program does not start if it cannot write the file.
+
 ## Find a request
 
 Each request has an ID. The client gets it in the header `request-id`, and an error has it as `request_id`. In the log, each line

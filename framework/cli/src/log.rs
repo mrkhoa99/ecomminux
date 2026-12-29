@@ -1,14 +1,19 @@
 //! The log of the program, as text or as JSON.
 
 use std::backtrace::{Backtrace, BacktraceStatus};
+use std::fs::File;
 use std::io;
 use std::panic::PanicHookInfo;
+use std::path::Path;
 use std::sync::Arc;
 
 use clap::ValueEnum;
 use ecomminux_kernel::Registry;
-use tracing_subscriber::filter::{EnvFilter, LevelFilter};
+use ecomminux_kernel::job::FOLLOWED;
+use tracing::Subscriber;
+use tracing_subscriber::filter::{EnvFilter, LevelFilter, dynamic_filter_fn};
 use tracing_subscriber::layer::SubscriberExt;
+use tracing_subscriber::registry::LookupSpan;
 use tracing_subscriber::util::SubscriberInitExt;
 use tracing_subscriber::{Layer, fmt};
 
@@ -28,24 +33,37 @@ const SHOWN: &str = "ecomminux_cli::shown";
 
 /// The log of a command for operators. They see errors themselves, so nothing is reported.
 pub(crate) fn start(format: LogFormat) {
-    start_with(format, None);
+    start_with(format, None, None);
 }
 
-/// The log of the running shop.
-pub(crate) fn start_and_report(format: LogFormat, registry: &Registry) -> Option<Reports> {
+/// Opens the file for the log of the scheduled jobs. New lines come after the old ones, and nothing is ever removed.
+pub(crate) fn open_file(path: &Path) -> io::Result<File> {
+    if let Some(folder) = path.parent() {
+        std::fs::create_dir_all(folder)?;
+    }
+    // Each line is written at once, so several copies of the program can share the file.
+    File::options().create(true).append(true).open(path)
+}
+
+/// The log of the running shop. `file` gets the lines of the scheduled jobs.
+pub(crate) fn start_and_report(
+    format: LogFormat,
+    registry: &Registry,
+    file: Option<File>,
+) -> Option<Reports> {
     let Some(reporter) = registry.reporter() else {
-        start_with(format, None);
+        start_with(format, None, file);
         return None;
     };
     let crates = registry.modules().map(|module| module.source());
     match reports(Arc::clone(reporter), crates) {
         Ok((listener, reports)) => {
             let listener = listener.with_filter(LevelFilter::WARN);
-            start_with(format, Some(listener));
+            start_with(format, Some(listener), file);
             Some(reports)
         }
         Err(error) => {
-            start_with(format, None);
+            start_with(format, None, file);
             tracing::error!(%error, "errors are not reported, because there is no thread for it");
             None
         }
@@ -58,7 +76,26 @@ type Listener = tracing_subscriber::filter::Filtered<
     tracing_subscriber::Registry,
 >;
 
-fn start_with(format: LogFormat, listener: Option<Listener>) {
+/// Only the lines of followed jobs. `RUST_LOG` does not change it, so that a quiet log does not make this one empty.
+fn lines_of_jobs<S>(format: LogFormat, file: File) -> impl Layer<S>
+where
+    S: Subscriber + for<'a> LookupSpan<'a>,
+{
+    let is_followed = dynamic_filter_fn(|line, context| {
+        // This filter lets no other span through, so the current one is of a job.
+        line.target() == FOLLOWED || (line.is_event() && context.lookup_current().is_some())
+    });
+    let lines = fmt::layer().with_ansi(false).with_writer(file);
+    let lines = match format {
+        LogFormat::Json => lines.json().with_current_span(false).boxed(),
+        LogFormat::Text => lines.boxed(),
+    };
+    lines
+        .with_filter(LevelFilter::INFO)
+        .with_filter(is_followed)
+}
+
+fn start_with(format: LogFormat, listener: Option<Listener>, file: Option<File>) {
     let filter = EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new("info"));
     let lines = fmt::layer().with_writer(io::stderr);
     let lines = match format {
@@ -74,6 +111,8 @@ fn start_with(format: LogFormat, listener: Option<Listener>) {
     };
     tracing_subscriber::registry()
         .with(listener)
+        // Before the other one: both share the text of the spans, and a file must not have codes for colours.
+        .with(file.map(|file| lines_of_jobs(format, file)))
         .with(lines)
         .init();
     let before = std::panic::take_hook();

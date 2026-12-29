@@ -9,9 +9,10 @@ use crate::encryption::{Encryption, InvalidKeys, KEYS_VARIABLE};
 use crate::file::{Accept, LARGEST_FILE};
 use crate::hook::{Hooks, Place};
 use crate::index::IndexKind;
-use crate::job::JobKind;
+use crate::job::{JobFollower, JobKind};
 use crate::record::Recorder;
 use crate::report::Reporter;
+use crate::round::Round;
 use crate::service::{Offer, Replacement, Services};
 
 const MAX_NAME_LENGTH: usize = 40;
@@ -130,6 +131,17 @@ pub enum RegistryError {
         job: &'static str,
         problem: &'static str,
     },
+    #[error("module \"{module}\", round {round:?}: {problem}")]
+    WrongRound {
+        module: &'static str,
+        round: &'static str,
+        problem: &'static str,
+    },
+    #[error("module \"{module}\": {problem}")]
+    Refused {
+        module: &'static str,
+        problem: String,
+    },
     #[error("module \"{module}\", follower {follower:?}: {problem}")]
     WrongFollower {
         module: &'static str,
@@ -165,6 +177,13 @@ pub enum RegistryError {
         first: &'static str,
         second: &'static str,
     },
+    #[error(
+        "module \"{first}\" and module \"{second}\" both follow jobs: a project can have only one such module"
+    )]
+    TwoJobFollowers {
+        first: &'static str,
+        second: &'static str,
+    },
     #[error("{InvalidKeys}")]
     InvalidEncryptionKeys,
     #[error("module \"{module}\", index {index:?}: {problem}")]
@@ -189,6 +208,8 @@ pub struct Registry {
     jobs: Vec<JobKind>,
     followers: Vec<Follower>,
     indexes: Vec<IndexKind>,
+    rounds: Vec<Round>,
+    job_follower: Option<Arc<dyn JobFollower>>,
     recorder: Option<Arc<dyn Recorder>>,
     guards: Guards,
     reporter: Option<Arc<dyn Reporter>>,
@@ -206,6 +227,7 @@ impl Registry {
         let encryption = read_keys(&std::env::var(KEYS_VARIABLE).unwrap_or_default())?;
         let file_kinds = collect_file_kinds(&modules)?;
         let jobs = collect_jobs(&modules)?;
+        let rounds = collect_rounds(&modules)?;
         let followers = collect_followers(&modules)?;
         let indexes = collect_indexes(&modules, &followers)?;
         let recorder = only_one(&modules, |module| module.recorder())
@@ -218,21 +240,34 @@ impl Registry {
             gatekeeper,
             sessions,
         };
+        let job_follower = only_one(&modules, |module| module.follower_of_jobs())
+            .map_err(|(first, second)| RegistryError::TwoJobFollowers { first, second })?;
         let reporter = only_one(&modules, |module| module.reporter())
             .map_err(|(first, second)| RegistryError::TwoReporters { first, second })?;
-        Ok(Self {
+        let registry = Self {
             modules,
             hooks,
             services,
             encryption,
             file_kinds,
             jobs,
+            rounds,
+            job_follower,
             followers,
             indexes,
             recorder,
             guards,
             reporter,
-        })
+        };
+        for module in &registry.modules {
+            let module = module.as_ref();
+            let refused = |problem| RegistryError::Refused {
+                module: module.name(),
+                problem,
+            };
+            module.check(&registry).map_err(refused)?;
+        }
+        Ok(registry)
     }
 
     /// The endpoints of every module, each with the name of the module.
@@ -266,6 +301,15 @@ impl Registry {
     /// The jobs of every module.
     pub fn jobs(&self) -> &[JobKind] {
         &self.jobs
+    }
+
+    /// What every module does again and again on a worker.
+    pub fn rounds(&self) -> &[Round] {
+        &self.rounds
+    }
+
+    pub(crate) fn shared_job_follower(&self) -> Option<Arc<dyn JobFollower>> {
+        self.job_follower.clone()
     }
 
     /// The followers of every module.
@@ -614,6 +658,30 @@ fn collect_jobs(modules: &[Box<dyn Module>]) -> Result<Vec<JobKind>, RegistryErr
                 });
             }
             all.push(job);
+        }
+    }
+    Ok(all)
+}
+
+fn collect_rounds(modules: &[Box<dyn Module>]) -> Result<Vec<Round>, RegistryError> {
+    let mut all: Vec<Round> = Vec::new();
+    for module in modules {
+        for round in module.rounds() {
+            let problem = if !is_name_of(module.name(), round.name()) {
+                Some(WRONG_NAME)
+            } else if all.iter().any(|other| other.name() == round.name()) {
+                Some(TWICE)
+            } else {
+                round.problem()
+            };
+            if let Some(problem) = problem {
+                return Err(RegistryError::WrongRound {
+                    module: module.name(),
+                    round: round.name(),
+                    problem,
+                });
+            }
+            all.push(round);
         }
     }
     Ok(all)
@@ -1022,6 +1090,45 @@ mod tests {
         ];
         for (jobs, followers, expected) in cases {
             let message = check(jobs, followers);
+            assert!(message.contains(expected), "{message}");
+        }
+    }
+
+    #[test]
+    fn a_wrong_round_or_project_is_named() {
+        use std::time::Duration;
+
+        struct Shop(Vec<Round>, bool);
+        impl Module for Shop {
+            fn name(&self) -> &'static str {
+                "shop"
+            }
+            fn rounds(&self) -> Vec<Round> {
+                self.0.clone()
+            }
+            fn check(&self, registry: &Registry) -> Result<(), String> {
+                assert_eq!(registry.modules().count(), 1);
+                if self.1 {
+                    Ok(())
+                } else {
+                    Err("it is closed".to_owned())
+                }
+            }
+        }
+        let check = |rounds, fits| match Registry::new(vec![Box::new(Shop(rounds, fits))]) {
+            Ok(registry) => format!("{:?}", registry.rounds()),
+            Err(error) => error.to_string(),
+        };
+        let round = |name, ms| Round::new(name, Duration::from_millis(ms), |_| async { Ok(()) });
+        let good = || round("shop.look", 1000);
+        assert_eq!(check(vec![good()], true), "[Round(shop.look)]");
+        for (rounds, fits, expected) in [
+            (vec![good(), good()], true, "listed twice"),
+            (vec![round("other.look", 1000)], true, "other.look"),
+            (vec![round("shop.look", 999)], true, "at least one second"),
+            (vec![good()], false, "module \"shop\": it is closed"),
+        ] {
+            let message = check(rounds, fits);
             assert!(message.contains(expected), "{message}");
         }
     }

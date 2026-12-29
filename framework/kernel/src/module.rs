@@ -8,10 +8,12 @@ use crate::change::Follower;
 use crate::file::Accept;
 use crate::hook::{Hook, Place};
 use crate::index::IndexKind;
-use crate::job::JobKind;
+use crate::job::{JobFollower, JobKind};
 use crate::operator::OperatorCommand;
 use crate::record::Recorder;
+use crate::registry::Registry;
 use crate::report::Reporter;
+use crate::round::Round;
 use crate::service::{Offer, Replacement};
 
 /// A named part of the platform with its own storage.
@@ -70,6 +72,17 @@ pub trait Module: Send + Sync + 'static {
         Vec::new()
     }
 
+    /// Is told how the jobs go that were added with [`Tx::add_followed_job`](crate::command::Tx::add_followed_job). Two modules
+    /// with one stop the start.
+    fn follower_of_jobs(&self) -> Option<Arc<dyn JobFollower>> {
+        None
+    }
+
+    /// What every worker does again and again.
+    fn rounds(&self) -> Vec<Round> {
+        Vec::new()
+    }
+
     /// The work that the module does for every change of some records.
     fn followers(&self) -> Vec<Follower> {
         Vec::new()
@@ -110,6 +123,12 @@ pub trait Module: Send + Sync + 'static {
     /// What operators can type after the name of the program, such as `audit`.
     fn operator_commands(&self) -> Vec<OperatorCommand> {
         Vec::new()
+    }
+
+    /// Looks at the whole project before it starts, for example at what other modules have added at the places of this one.
+    /// An error stops the start, and should name what is wrong.
+    fn check(&self, _registry: &Registry) -> Result<(), String> {
+        Ok(())
     }
 
     /// The module's storage changes, usually `Some(sqlx::migrate!())`.

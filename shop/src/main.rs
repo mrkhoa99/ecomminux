@@ -17,6 +17,7 @@ use payment::Payments;
 use pricing::Pricing;
 use promotion::Promotions;
 use sales::Sales;
+use schedule::Schedules;
 use search::Search;
 use setting::Settings;
 use shipping::Shipping;
@@ -26,6 +27,7 @@ fn main() -> ExitCode {
     ecomminux_cli::run(vec![
         Box::new(AccessControl),
         Box::new(Audit),
+        Box::new(Schedules),
         Box::new(Settings),
         Box::new(Catalog),
         Box::new(Inventory),

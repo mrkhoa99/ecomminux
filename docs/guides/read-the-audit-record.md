@@ -75,8 +75,8 @@ An entry has the first 100 changed records, and the number of all of them. `chan
 
 - You do not write anything for the record. Choose clear words in `tx.record`, because shop owners read them.
 - The input and the output of a command are not in the record. If a module needs old values, it keeps its own history.
-- Nobody can change an entry or remove a chosen one. `remove_old_entries(&database, KEEP_ENTRIES)` removes those
-  older than 1 year. Until the platform has scheduled jobs (F14), your project must call it.
+- Nobody can change an entry or remove a chosen one. Those older than 1 year are removed
+  [every night](run-at-a-fixed-time.md#what-the-platform-removes-every-night). To keep them all, switch `schedule.remove_old_audit` off.
 - Somebody with direct access to the database can still change the record.
 
 ## Keep the record somewhere else

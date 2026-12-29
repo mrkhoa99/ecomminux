@@ -15,7 +15,7 @@ use crate::cache::Cache;
 use crate::encryption::Encryption;
 use crate::hook::Hooks;
 use crate::index::IndexKind;
-use crate::job::JobKind;
+use crate::job::{JobFollower, JobKind};
 use crate::record::{Failure, Recorder, tell_failure};
 use crate::service::Services;
 
@@ -46,6 +46,7 @@ pub struct Database {
     load_limits: LoadLimits,
     cache: Option<Cache>,
     recorder: Option<Arc<dyn Recorder>>,
+    job_follower: Option<Arc<dyn JobFollower>>,
     guards: Guards,
 }
 
@@ -84,6 +85,7 @@ impl Database {
             load_limits: LoadLimits::new(),
             cache: None,
             recorder: registry.shared_recorder(),
+            job_follower: registry.shared_job_follower(),
             guards: registry.shared_guards(),
         }
     }
@@ -97,6 +99,10 @@ impl Database {
 
     pub(crate) fn cache(&self) -> Option<&Cache> {
         self.cache.as_ref()
+    }
+
+    pub(crate) fn job_follower(&self) -> Option<&dyn JobFollower> {
+        self.job_follower.as_deref()
     }
 
     pub(crate) fn gatekeeper(&self) -> Option<&dyn Gatekeeper> {

@@ -1,6 +1,7 @@
 //! Work that a command leaves behind, for a worker to do a moment later. The job is saved with the
 //! command, so there is never one without the other.
 
+mod follow;
 mod look;
 mod steps;
 
@@ -18,6 +19,7 @@ use crate::access::{Access, Caller};
 use crate::command::{Command, CommandError, Database, Problems, Tx};
 use crate::file::{Fetched, FileKind, FileWork};
 
+pub use follow::{FOLLOWED, Following, JobEvent, JobFollower};
 pub use look::{GivenUpJob, JobStatus};
 pub use steps::{Failure, TakenJob};
 
@@ -103,6 +105,14 @@ impl Work {
         self.files()?.fetch(self, kind, address).await
     }
 
+    /// Removes the files that nothing has used for a day, and returns how many. A project without files has none.
+    pub async fn remove_unused_files(&self) -> Result<u64, CommandError> {
+        match self.files.as_deref() {
+            Some(files) => files.clean(&self.database).await,
+            None => Ok(0),
+        }
+    }
+
     fn files(&self) -> Result<&dyn FileWork, CommandError> {
         let files = self.files.as_deref();
         files.ok_or_else(|| CommandError::internal("the worker has no files"))
@@ -139,11 +149,54 @@ impl<C: Command> Command for FinishWith<'_, C> {
 
     async fn run(&self, tx: &mut Tx) -> Result<C::Output, CommandError> {
         let output = tx.run(self.command).await?;
-        if !steps::delete(tx.db(), self.work.id, self.work.attempts).await? {
+        let (work, follower) = (self.work, self.work.database.job_follower());
+        if !steps::end(tx.db(), follower, work.id, work.attempts).await? {
             return Err(CommandError::Conflict("another worker has this job now"));
         }
         Ok(output)
     }
+}
+
+/// A job of any kind, for a module that adds the jobs of others.
+#[derive(Clone, Debug)]
+pub struct AnyJob {
+    kind: &'static str,
+    /// `None` if it cannot be written as JSON.
+    input: Option<Value>,
+}
+
+impl AnyJob {
+    pub fn of<J: Job>(job: &J) -> Self {
+        Self {
+            kind: J::NAME,
+            input: serde_json::to_value(job).ok(),
+        }
+    }
+
+    pub fn kind(&self) -> &'static str {
+        self.kind
+    }
+
+    /// Why it could never be added, if so.
+    pub fn problem(&self) -> Option<&'static str> {
+        match &self.input {
+            None => Some("cannot write it as JSON"),
+            Some(input) if input.to_string().len() > LARGEST_INPUT => {
+                Some("it is larger than 64 KB")
+            }
+            Some(_) => None,
+        }
+    }
+}
+
+/// The answer of [`Tx::start_job_now`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum StartNow {
+    /// It was waiting. A worker takes it as soon as one has a place.
+    Soon,
+    Running,
+    /// It has ended, or was given up.
+    Ended,
 }
 
 type Run = fn(Arc<Work>, Value) -> Pin<Box<dyn Future<Output = Result<(), CommandError>> + Send>>;
@@ -232,21 +285,50 @@ impl Tx {
         job: &J,
         pause: Duration,
     ) -> Result<i64, CommandError> {
-        let wrong = |problem| CommandError::internal(format!("the job {}: {problem}", J::NAME));
-        if !self.job_kinds().contains(&J::NAME) {
+        self.add(&AnyJob::of(job), pause, false).await
+    }
+
+    /// Adds a job whose type is not known here. The [`JobFollower`] of the project is told how it goes.
+    pub async fn add_followed_job(&mut self, job: &AnyJob) -> Result<i64, CommandError> {
+        self.add(job, Duration::ZERO, true).await
+    }
+
+    /// Lets a waiting job begin without the rest of its pause.
+    pub async fn start_job_now(&mut self, id: i64) -> Result<StartNow, CommandError> {
+        // It waits for a worker that is taking the job at this moment.
+        let find = sqlx::query_scalar("SELECT state FROM kernel.job WHERE id = $1 FOR UPDATE");
+        let state: Option<String> = find.bind(id).fetch_optional(self.db()).await?;
+        match state.as_deref() {
+            Some("waiting") => {}
+            Some("running") => return Ok(StartNow::Running),
+            _ => return Ok(StartNow::Ended),
+        }
+        let sql = "UPDATE kernel.job SET next_at = least(next_at, now()) WHERE id = $1";
+        sqlx::query(sql).bind(id).execute(self.db()).await?;
+        Ok(StartNow::Soon)
+    }
+
+    async fn add(
+        &mut self,
+        job: &AnyJob,
+        pause: Duration,
+        followed: bool,
+    ) -> Result<i64, CommandError> {
+        let wrong = |problem| CommandError::internal(format!("the job {}: {problem}", job.kind));
+        if !self.job_kinds().contains(&job.kind) {
             // It would wait for ever.
             return Err(wrong("no module of the project lists it"));
         }
-        let input = serde_json::to_value(job).map_err(|_| wrong("cannot write it as JSON"))?;
-        if input.to_string().len() > LARGEST_INPUT {
-            return Err(wrong("it is larger than 64 KB"));
+        if let Some(problem) = job.problem() {
+            return Err(wrong(problem));
         }
-        let sql = "INSERT INTO kernel.job (kind, input, next_at)
-             VALUES ($1, $2, now() + make_interval(secs => $3)) RETURNING id";
+        let sql = "INSERT INTO kernel.job (kind, input, next_at, followed)
+             VALUES ($1, $2, now() + make_interval(secs => $3), $4) RETURNING id";
         let id = sqlx::query_scalar(sql)
-            .bind(J::NAME)
-            .bind(input)
+            .bind(job.kind)
+            .bind(&job.input)
             .bind(pause.as_secs_f64())
+            .bind(followed)
             .fetch_one(self.db())
             .await?;
         Ok(id)

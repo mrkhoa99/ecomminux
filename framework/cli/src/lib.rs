@@ -64,6 +64,8 @@ enum RunError {
     Command(#[from] CommandError),
     #[error("cannot use the file storage {name}: {source}")]
     Storage { name: String, source: StorageError },
+    #[error("cannot write the log of the scheduled jobs: {0}")]
+    ScheduleLog(#[source] io::Error),
     #[error(transparent)]
     Files(#[from] StorageError),
     #[error("{0} files are missing or damaged")]
@@ -149,8 +151,13 @@ pub fn run(modules: Vec<Box<dyn Module>>) -> ExitCode {
     };
 
     let is_shop = matches!(command, Command::Run(_));
-    let reports = if is_shop {
-        log::start_and_report(format, &registry)
+    let reports = if let Command::Run(args) = &command {
+        let file = args.schedule_log.as_deref().map(log::open_file);
+        let file = match file.transpose() {
+            Ok(file) => file,
+            Err(error) => return fail(&RunError::ScheduleLog(error), MISTAKE),
+        };
+        log::start_and_report(format, &registry, file)
     } else {
         log::start(format);
         None

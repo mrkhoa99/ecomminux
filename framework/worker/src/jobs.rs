@@ -2,10 +2,11 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use ecomminux_kernel::command::{CommandError, Database, Temporary};
-use ecomminux_kernel::job::{Failure, JobKind, TakenJob, Work};
+use ecomminux_kernel::job::{FOLLOWED, Failure, JobKind, TakenJob, Work};
 use tokio::sync::{OwnedSemaphorePermit, Semaphore, watch};
 use tokio::task::{JoinHandle, JoinSet};
 use tokio::time::{Instant, sleep, sleep_until, timeout};
+use tracing::{Instrument, Span};
 
 use crate::{Worker, longer};
 
@@ -117,7 +118,13 @@ async fn start_next(
             keep: worker.keep,
             until: taken_at + worker.keep,
         };
-        running.spawn(attempt.run(job, stopped.clone(), permit));
+        let span = if job.followed {
+            tracing::info_span!(target: FOLLOWED, "followed_job", job = job.kind)
+        } else {
+            Span::none()
+        };
+        let attempt = attempt.run(job, stopped.clone(), permit);
+        running.spawn(attempt.instrument(span));
     }
     Ok(count)
 }
@@ -159,6 +166,10 @@ impl Attempt {
         _place: OwnedSemaphorePermit,
     ) {
         let started = Instant::now();
+        if job.followed {
+            let (name, attempts) = (self.kind.name(), self.attempts);
+            tracing::info!(job = name, id = self.id, attempts, "job begins");
+        }
         let is_too_often =
             u32::try_from(self.attempts).is_ok_and(|attempts| attempts > self.kind.attempts());
         let ending = if is_too_often {
@@ -184,7 +195,8 @@ impl Attempt {
     async fn work(&mut self, job: TakenJob, mut stopped: watch::Receiver<bool>) -> Ending {
         let (kind, work) = (self.kind, Arc::clone(&self.work));
         let limited = async move { timeout(kind.limit(), kind.run(work, job.input)).await };
-        let task = tokio::spawn(async move { limited.await.ok() });
+        // What the job writes to the log belongs to its span.
+        let task = tokio::spawn(async move { limited.await.ok() }.in_current_span());
         let mut task = Task(task);
         let stop = async move {
             // An error means that the sender is gone, which also means stop.

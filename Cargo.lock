@@ -669,6 +669,7 @@ dependencies = [
  "pricing",
  "promotion",
  "sales",
+ "schedule",
  "search",
  "serde",
  "serde_json",
@@ -2327,6 +2328,24 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "9d6a5ee0111f29595ffb95fc780133e0761a4482075b081b45b35a75aa526078"
 
 [[package]]
+name = "schedule"
+version = "0.1.0"
+dependencies = [
+ "access",
+ "audit",
+ "axum",
+ "ecomminux-http",
+ "ecomminux-kernel",
+ "ecomminux-worker",
+ "serde",
+ "serde_json",
+ "sqlx",
+ "tokio",
+ "tower",
+ "tracing",
+]
+
+[[package]]
 name = "scopeguard"
 version = "1.2.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2780,6 +2799,7 @@ dependencies = [
  "ecomminux-files",
  "ecomminux-kernel",
  "futures-util",
+ "schedule",
  "serde",
  "serde_json",
  "sqlx",

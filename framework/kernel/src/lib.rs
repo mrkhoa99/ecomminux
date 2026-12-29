@@ -17,6 +17,7 @@ mod panic;
 pub mod record;
 mod registry;
 pub mod report;
+mod round;
 pub mod secret;
 pub mod service;
 mod setup;
@@ -26,6 +27,7 @@ pub use module::Module;
 #[doc(hidden)]
 pub use panic::without_panic;
 pub use registry::{Registry, RegistryError};
+pub use round::Round;
 pub use setup::{SetupError, set_up};
 pub use sqlx::migrate::Migrator;
 pub use status::{ModuleState, ModuleStatus, Status};
