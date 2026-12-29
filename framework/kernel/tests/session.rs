@@ -100,17 +100,10 @@ async fn a_session_is_a_customer_without_permissions(db: PgPool) {
     assert_eq!(manage, Err(refused.clone()));
     let read = database.check(&anna, &MANAGE_ACCESS).await;
     assert_eq!(read, Err(refused));
-    // The entry is not one of the staff member, and a stranger cannot fill the record with failures.
-    let entries: Vec<(String, Option<i64>, String)> = sqlx::query_as(
-        "SELECT command, staff_id, result FROM kernel.audit WHERE caller = 'customer 1'",
-    )
-    .fetch_all(&db)
-    .await
-    .unwrap();
-    assert_eq!(
-        entries,
-        [("test.look".to_owned(), None, "saved".to_owned())]
-    );
+    // Shoppers are not in the audit record, and nothing they do looks like something of the staff member.
+    let sql = "SELECT count(*) FROM kernel.audit WHERE caller = 'customer 1' OR staff_id = 1";
+    let entries: i64 = sqlx::query_scalar(sql).fetch_one(&db).await.unwrap();
+    assert_eq!(entries, 0);
 }
 
 #[sqlx::test]

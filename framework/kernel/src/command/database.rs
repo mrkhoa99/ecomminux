@@ -168,7 +168,7 @@ impl Database {
         result.map(|output| DryRun { output, changes })
     }
 
-    /// Writes the line in the log, and the audit entry of a failure. A success already has its entry.
+    /// Writes the line in the log, and the audit entry of a failure. A success already has its entry. Shoppers have none.
     /// `result` has the word for a success, or the error.
     pub(super) async fn finish(
         &self,
@@ -178,7 +178,7 @@ impl Database {
     ) {
         record.finish(result);
         let Err(error) = result else { return };
-        // Anyone can be a visitor or a customer, and could fill the storage with failures.
+        // They have no entries, see `Tx::write_entries`.
         if caller.is_shopper() {
             return;
         }
@@ -265,7 +265,7 @@ impl Database {
             Err(_) => CommandError::UnknownResult,
         };
         if error == CommandError::UnknownResult {
-            record.lost = Some(audit);
+            record.lost = audit;
         }
         Err(error)
     }

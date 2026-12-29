@@ -46,6 +46,7 @@ The folders are described in [Project structure](../docs/guides/project-structur
 | F20 | [Request limits](063-request-limits/spec.md) | One caller that sends too much does not slow down the others | F9 | done |
 | F21 | API description | A program can read which endpoints exist, and a client library is made from it | F9 | planned |
 | F22 | [Send emails](058-send-emails/spec.md), in their own module `email` | Messages of the shop reach a customer through the mail server of the merchant | F8, F12, F13, U1 | done |
+| F23 | [No audit entries of shoppers](066-no-shopper-audit/spec.md) | The audit record has what staff, apps and agents did, and does not grow with every cart | F7 | done |
 
 ## Stage 2: catalog and search
 

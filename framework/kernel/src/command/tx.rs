@@ -174,8 +174,8 @@ impl Tx {
 
     /// Finds errors that the command ignored, and writes the change log and the audit entry. The log
     /// comes last, when the command holds all of its locks, so its IDs follow the order of the changes
-    /// to a record. Returns the ID of the audit entry.
-    pub(super) async fn check(&mut self, command: &str) -> Result<i64, CommandError> {
+    /// to a record. Returns the ID of the audit entry, if there is one.
+    pub(super) async fn check(&mut self, command: &str) -> Result<Option<i64>, CommandError> {
         if self.failed {
             return Err(CommandError::internal(
                 "the command ignored a failed nested command or a failed place",
@@ -193,13 +193,17 @@ impl Tx {
 
     /// One statement for everything, so that the audit record and the clears cost no extra trip to the
     /// database.
-    async fn write_entries(&mut self, command: &str) -> Result<i64, sqlx::Error> {
+    ///
+    /// Shoppers have no entry. They send most of the commands of a shop, and nobody asks who has put something into
+    /// their cart. The change log has their changes as those of everybody else.
+    async fn write_entries(&mut self, command: &str) -> Result<Option<i64>, sqlx::Error> {
         let entries = std::mem::take(&mut self.entries);
         let kinds: Vec<_> = entries.iter().map(|entry| entry.kind).collect();
         let records: Vec<_> = entries.iter().map(|entry| entry.record_id).collect();
         let actions: Vec<_> = entries.iter().map(|entry| entry.action).collect();
         let caller = self.caller.to_string();
         let caller_id = self.caller.id();
+        let has_audit = !self.caller.is_shopper();
         let result = self.result;
         let mut clears = std::mem::take(&mut self.clears);
         clears.sort_unstable();
@@ -215,9 +219,10 @@ impl Tx {
                  INSERT INTO kernel.cache_clear (tags) SELECT $8::text[] WHERE cardinality($8) > 0
              ), audit AS (
                  INSERT INTO kernel.audit (command, caller, staff_id, result, changes)
-                 VALUES ($4, $5,
+                 SELECT $4, $5,
                      (SELECT CASE kind WHEN 'staff' THEN id ELSE works_for END
-                      FROM kernel.caller WHERE id = $6), $7, (SELECT count(*) FROM entry))
+                      FROM kernel.caller WHERE id = $6), $7, (SELECT count(*) FROM entry)
+                 WHERE $9
                  RETURNING id
              ), audit_change AS (
                  INSERT INTO kernel.audit_change (audit_id, position, kind, record_id, action)
@@ -233,7 +238,8 @@ impl Tx {
         .bind(caller_id)
         .bind(result)
         .bind(clears)
-        .fetch_one(self.db())
+        .bind(has_audit)
+        .fetch_optional(self.db())
         .await
     }
 

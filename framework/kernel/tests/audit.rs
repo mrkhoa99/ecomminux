@@ -218,12 +218,18 @@ async fn every_caller_and_every_result_has_the_right_entry(db: PgPool) {
             assert!(age.unwrap_or_default() < Duration::from_secs(60));
         };
 
+        let before = all(&database).await.len();
         database.execute(caller, &make(7)).await.unwrap();
-        let entry = newest(&database).await;
-        is(&entry, "test.make", "saved", None);
-        assert_eq!(entry.changes, [change("test.record", 7, "made")]);
-
         let count = all(&database).await.len();
+        if is_visitor {
+            assert_eq!(count, before);
+        } else {
+            assert_eq!(count, before + 1);
+            let entry = newest(&database).await;
+            is(&entry, "test.make", "saved", None);
+            assert_eq!(entry.changes, [change("test.record", 7, "made")]);
+        }
+
         let expect = |added: usize| count + if is_visitor { 0 } else { added };
         for (n, (id, end, kind)) in failures.iter().enumerate() {
             let error = database.execute(caller, &ending(*id, end.clone())).await;
@@ -256,13 +262,24 @@ async fn every_caller_and_every_result_has_the_right_entry(db: PgPool) {
         let key = RetryKey::new("same").unwrap();
         for result in ["saved", "repeated"] {
             database.execute_once(caller, &key, &make(8)).await.unwrap();
-            is(&newest(&database).await, "test.make", result, None);
+            if !is_visitor {
+                is(&newest(&database).await, "test.make", result, None);
+            }
         }
         let reused = database.execute_once(caller, &key, &make(9)).await;
         assert_eq!(reused.unwrap_err(), CommandError::KeyReused);
-        let last = if is_visitor { "repeated" } else { "key_reused" };
-        is(&newest(&database).await, "test.make", last, None);
+        if is_visitor {
+            assert_eq!(all(&database).await.len(), count);
+        } else {
+            is(&newest(&database).await, "test.make", "key_reused", None);
+        }
     }
+    // Indexes and other modules still hear of the two changes of the visitor, as of those of everybody else.
+    let changes = "SELECT count(*) FROM kernel.change WHERE kind = 'test.record'";
+    assert_eq!(number(&db, changes).await, 2 * 5);
+    let of_visitors = "SELECT (SELECT count(*) FROM kernel.audit WHERE caller LIKE 'visitor%')
+         + (SELECT count(*) FROM kernel.audit_change WHERE audit_id NOT IN (SELECT id FROM kernel.audit))";
+    assert_eq!(number(&db, of_visitors).await, 0);
 
     // The caller was known, and is switched off before its next command.
     let switch_off = SwitchOff { caller: anna };

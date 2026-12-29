@@ -65,7 +65,7 @@ The options have the names of the fields above. A date without a time means the 
 
 ## Promises
 
-1. A saved change has exactly one `saved` entry, and a `saved` entry always has a saved change.
+1. A saved change has exactly one `saved` entry, except for shoppers ([spec 066](../../066-no-shopper-audit/spec.md)), and a `saved` entry always has a saved change.
 2. An entry never changes. There is no function to change one, or to remove a chosen one.
 3. The input and the output of a command are never in an entry.
 4. A command is not refused because the entry of a *failed* command cannot be saved. A *successful* command is not saved without its entry.

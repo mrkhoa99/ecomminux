@@ -128,8 +128,9 @@ async fn a_customer_has_one_cart_on_all_devices(db: PgPool) {
     assert_eq!(lines(Some(&laptop)).await, 1);
     assert_eq!(lines(Some(&ben)).await, 0);
     assert_eq!(lines(None).await, 0);
+    // What shoppers do is not in the audit record.
     let audit = "SELECT caller FROM kernel.audit WHERE command = 'cart.add_line'";
-    assert_eq!(shop.texts(audit).await, ["customer 1"]);
+    assert!(shop.texts(audit).await.is_empty());
 }
 
 // Story 2
