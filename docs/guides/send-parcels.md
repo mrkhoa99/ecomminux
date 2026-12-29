@@ -7,13 +7,13 @@ This guide is for staff who pack and send orders, and for people who build a sto
 **1. See what waits**, the oldest order first. The key needs `fulfilment.view`:
 
 ```bash
-curl -H "Authorization: Bearer $KEY" http://127.0.0.1:4000/v1/fulfilment/open-orders
+curl -H "Authorization: Bearer $KEY" http://127.0.0.1:4000/v1/admin/fulfilment/open-orders
 ```
 
 **2. See what to pack, and from where:**
 
 ```bash
-curl -H "Authorization: Bearer $KEY" http://127.0.0.1:4000/v1/fulfilment/orders/12/parcels
+curl -H "Authorization: Bearer $KEY" http://127.0.0.1:4000/v1/admin/fulfilment/orders/12/parcels
 ```
 
 `to_send` has each variant with its location and pieces. `parcels` has what has left already.
@@ -21,7 +21,7 @@ curl -H "Authorization: Bearer $KEY" http://127.0.0.1:4000/v1/fulfilment/orders/
 **3. Send it** when the parcel leaves. The key needs `fulfilment.send`:
 
 ```bash
-curl -X POST http://127.0.0.1:4000/v1/fulfilment/orders/12/parcels \
+curl -X POST http://127.0.0.1:4000/v1/admin/fulfilment/orders/12/parcels \
   -H "Authorization: Bearer $KEY" -H "Idempotency-Key: parcel-12-1" -H "Content-Type: application/json" \
   -d '{"location": "1", "carrier": "DHL", "tracking": "JD0146"}'
 ```
@@ -37,7 +37,7 @@ The stock goes down at once. `carrier` and `tracking` are optional, and the buye
 This replaces both fields:
 
 ```bash
-curl -X PUT http://127.0.0.1:4000/v1/fulfilment/parcels/3 \
+curl -X PUT http://127.0.0.1:4000/v1/admin/fulfilment/parcels/3 \
   -H "Authorization: Bearer $KEY" -H "Idempotency-Key: edit-3-1" -H "Content-Type: application/json" \
   -d '{"carrier": "DHL", "tracking": "JD0147"}'
 ```
@@ -45,7 +45,7 @@ curl -X PUT http://127.0.0.1:4000/v1/fulfilment/parcels/3 \
 ## A parcel comes back
 
 ```bash
-curl -X POST http://127.0.0.1:4000/v1/fulfilment/parcels/3/return \
+curl -X POST http://127.0.0.1:4000/v1/admin/fulfilment/parcels/3/return \
   -H "Authorization: Bearer $KEY" -H "Idempotency-Key: return-3" -H "Content-Type: application/json" -d '{"restock": true}'
 ```
 

@@ -22,9 +22,27 @@ tracing.workspace = true
 [dev-dependencies]
 axum.workspace = true
 bytes.workspace = true
+cart.workspace = true
+checkout.workspace = true
+customer.workspace = true
+download.workspace = true
 ecomminux-files.workspace = true
+ecomminux-http.workspace = true
+email.workspace = true
+fulfilment.workspace = true
 futures-util.workspace = true
+import.workspace = true
+inventory.workspace = true
+invoicing.workspace = true
+payment.workspace = true
+pricing.workspace = true
+promotion.workspace = true
+sales.workspace = true
+search.workspace = true
 serde_json.workspace = true
+setting.workspace = true
+shipping.workspace = true
+tax.workspace = true
 tokio = { workspace = true, features = ["net"] }
 
 [lints]

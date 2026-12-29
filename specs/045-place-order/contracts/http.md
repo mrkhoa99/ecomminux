@@ -44,7 +44,7 @@ The country and the postcode are those chosen in the checkout. `payment` is not 
 
 ## Read orders as staff
 
-`GET /v1/sales/orders/12` and `GET /v1/sales/orders`, with `sales.view`. The list has `limit` and `after`, the newest first.
+`GET /v1/admin/sales/orders/12` and `GET /v1/admin/sales/orders`, with `sales.view`. The list has `limit` and `after`, the newest first.
 
 ```json
 {

@@ -15,7 +15,7 @@ impl Module for People {
 }
 ```
 
-The address is below the version and the name of the module: `/v1/people/people/{id}`.
+The address is below the version and the name of the module: `/v1/admin/people/people/{id}`.
 
 | Function | Use |
 |---|---|

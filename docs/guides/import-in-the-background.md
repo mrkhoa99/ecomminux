@@ -9,11 +9,11 @@ as `catalog.edit`.
 ## Import a file
 
 ```bash
-curl -X POST http://127.0.0.1:4000/v1/import/files/file \
+curl -X POST http://127.0.0.1:4000/v1/admin/import/files/file \
   -H "Authorization: Bearer $KEY" -H "File-Name: products.jsonl" --data-binary @products.jsonl
 
 # With the ID from the answer
-curl -X POST http://127.0.0.1:4000/v1/import/imports \
+curl -X POST http://127.0.0.1:4000/v1/admin/import/imports \
   -H "Authorization: Bearer $KEY" -H "Idempotency-Key: $(uuidgen)" -H "Content-Type: application/json" \
   -d '{"load": "catalog.load_product", "fields": {"source": "erp"}, "file": "17"}'
 ```
@@ -24,9 +24,9 @@ be imported in your shop, and which fields each needs.
 ## Look at it
 
 ```bash
-curl -H "Authorization: Bearer $KEY" http://127.0.0.1:4000/v1/import/imports/1
-curl -H "Authorization: Bearer $KEY" http://127.0.0.1:4000/v1/import/imports/1/refused
-curl -X POST http://127.0.0.1:4000/v1/import/imports/1/cancel \
+curl -H "Authorization: Bearer $KEY" http://127.0.0.1:4000/v1/admin/import/imports/1
+curl -H "Authorization: Bearer $KEY" http://127.0.0.1:4000/v1/admin/import/imports/1/refused
+curl -X POST http://127.0.0.1:4000/v1/admin/import/imports/1/cancel \
   -H "Authorization: Bearer $KEY" -H "Idempotency-Key: $(uuidgen)" -H "Content-Type: application/json" -d '{}'
 ```
 
@@ -41,7 +41,7 @@ curl -X POST http://127.0.0.1:4000/v1/import/imports/1/cancel \
 ## Every night
 
 ```bash
-curl -X POST http://127.0.0.1:4000/v1/import/saved \
+curl -X POST http://127.0.0.1:4000/v1/admin/import/saved \
   -H "Authorization: Bearer $KEY" -H "Idempotency-Key: $(uuidgen)" -H "Content-Type: application/json" \
   -d '{"name": "Warehouse", "load": "inventory.load_stock", "address": "https://erp.example.com/stock.jsonl", "nightly": true}'
 ```

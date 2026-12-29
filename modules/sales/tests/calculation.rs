@@ -45,7 +45,7 @@ async fn order(shop: &Shop) -> String {
 
 async fn again(shop: &Shop, key: &str, id: i64) -> (u16, Value) {
     let who = Some(("Authorization", key));
-    let address = format!("sales/orders/{id}/calculation");
+    let address = format!("admin/sales/orders/{id}/calculation");
     shop.request(who, "GET", &address, None, &Value::Null).await
 }
 
@@ -55,7 +55,7 @@ async fn is_the_same(shop: &Shop, key: &str, id: i64) -> Value {
     assert_eq!((status, &answer["same"]), (200, &json!(true)), "{answer}");
     assert_eq!(answer["differences"], json!([]));
     let who = Some(("Authorization", key));
-    let address = format!("sales/orders/{id}");
+    let address = format!("admin/sales/orders/{id}");
     let (_, order) = shop.request(who, "GET", &address, None, &Value::Null).await;
     for part in [
         "goods",
@@ -400,7 +400,7 @@ async fn buyers_do_not_see_the_facts(db: PgPool) {
             "{secret}"
         );
     }
-    let address = "sales/orders/1/calculation";
+    let address = "admin/sales/orders/1/calculation";
     assert_eq!(shop.send(ANNA, "GET", address, Value::Null).await.0, 401);
     let none = shop.app("without").await;
     assert_eq!(again(&shop, &format!("Bearer {none}"), 1).await.0, 403);

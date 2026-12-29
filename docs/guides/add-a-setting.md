@@ -60,8 +60,8 @@ In a command, use `SENDER.get_in(tx, &places)`. The value of the first place cou
 You need a key with `setting.view` and `setting.edit`:
 
 ```bash
-curl -H "Authorization: Bearer $KEY" http://127.0.0.1:4000/v1/setting/settings
-curl -X PUT http://127.0.0.1:4000/v1/setting/settings/email.sender \
+curl -H "Authorization: Bearer $KEY" http://127.0.0.1:4000/v1/admin/setting/settings
+curl -X PUT http://127.0.0.1:4000/v1/admin/setting/settings/email.sender \
   -H "Authorization: Bearer $KEY" -H "Idempotency-Key: sender-1" -H "Content-Type: application/json" \
   -d '{"place": "catalog.channel:1", "value": "shop@example.com"}'
 ```
@@ -73,7 +73,7 @@ It counts for everything that starts afterwards. To change it again, send the `v
 The operator needs a key once, see [Encrypt a secret](encrypt-a-secret.md). Then staff send the password, without an `Idempotency-Key`:
 
 ```bash
-curl -X PUT http://127.0.0.1:4000/v1/setting/secrets/email.password \
+curl -X PUT http://127.0.0.1:4000/v1/admin/setting/secrets/email.password \
   -H "Authorization: Bearer $KEY" -H "Content-Type: application/json" -d '{"value": "..."}'
 ```
 

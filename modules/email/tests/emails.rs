@@ -11,7 +11,7 @@ use serde_json::{Value, json};
 use sqlx::postgres::PgPool;
 use support::{ANNA, Mood, empty_shop, shop};
 
-const TRIAL: &str = "email/trials";
+const TRIAL: &str = "admin/email/trials";
 
 #[sqlx::test]
 async fn a_customer_chooses_a_new_password_with_the_email(db: PgPool) {

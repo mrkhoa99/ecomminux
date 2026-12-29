@@ -245,7 +245,7 @@ async fn staff_see_and_try_a_stuck_order(db: PgPool) {
         all.map(|one| one["id"].as_str().unwrap().to_owned())
             .collect()
     };
-    let (status, list) = request("GET", "sales/stuck-orders").await;
+    let (status, list) = request("GET", "admin/sales/stuck-orders").await;
     assert_eq!(status, 200, "{list}");
     assert_eq!(ids(&list), ["1", "2", "3"]);
     let first = &list["items"][0];
@@ -256,33 +256,40 @@ async fn staff_see_and_try_a_stuck_order(db: PgPool) {
         !list.to_string().contains("approve"),
         "the token is a secret"
     );
-    let (_, page) = request("GET", "sales/stuck-orders?limit=2").await;
+    let (_, page) = request("GET", "admin/sales/stuck-orders?limit=2").await;
     assert_eq!(ids(&page), ["1", "2"]);
     let next = page["next"].as_str().unwrap();
-    let (_, page) = request("GET", &format!("sales/stuck-orders?limit=2&after={next}")).await;
+    let (_, page) = request(
+        "GET",
+        &format!("admin/sales/stuck-orders?limit=2&after={next}"),
+    )
+    .await;
     assert_eq!(ids(&page), ["3"]);
 
     // The bank is still silent.
     bank.asked();
-    let (status, answer) = request("POST", "sales/orders/2/recover").await;
+    let (status, answer) = request("POST", "admin/sales/orders/2/recover").await;
     assert_eq!((status, &answer["state"]), (200, &json!("pending")));
     assert_eq!(bank.asked(), 1);
     bank.set(DECLINES);
-    let (_, answer) = request("POST", "sales/orders/2/recover").await;
+    let (_, answer) = request("POST", "admin/sales/orders/2/recover").await;
     let end = (&answer["id"], &answer["state"], &answer["reason"]);
     assert_eq!(end, (&json!("2"), &json!("cancelled"), &json!("expired")));
     assert_eq!(state(&shop, 2).await, "cancelled payment_declined 0 0");
-    let (_, again) = request("POST", "sales/orders/2/recover").await;
+    let (_, again) = request("POST", "admin/sales/orders/2/recover").await;
     assert_eq!(again, answer);
     assert_eq!(
-        ids(&request("GET", "sales/stuck-orders").await.1),
+        ids(&request("GET", "admin/sales/stuck-orders").await.1),
         ["1", "3"]
     );
-    assert_eq!(request("POST", "sales/orders/99/recover").await.0, 404);
+    assert_eq!(
+        request("POST", "admin/sales/orders/99/recover").await.0,
+        404
+    );
 
     // A payment that is gone does not hide the order.
     sql(&shop, "DELETE FROM payment.payment WHERE id = 1").await;
-    let (status, list) = request("GET", "sales/stuck-orders").await;
+    let (status, list) = request("GET", "admin/sales/stuck-orders").await;
     assert_eq!(
         (status, &list["items"][0]["payment_now"]),
         (200, &Value::Null)
@@ -294,7 +301,7 @@ async fn only_some_staff_may_try(db: PgPool) {
     let (shop, bank, shirt) = with_bank(&db).await;
     order(&shop, &shirt, "bank").await;
     let reader = viewer(&shop).await;
-    let try_it = "sales/orders/1/recover";
+    let try_it = "admin/sales/orders/1/recover";
     let who = Some(("Authorization", &*reader));
     assert_eq!(
         shop.request(who, "POST", try_it, None, &Value::Null)
@@ -304,7 +311,7 @@ async fn only_some_staff_may_try(db: PgPool) {
     );
     assert_eq!(shop.send(ANNA, "POST", try_it, Value::Null).await.0, 401);
     assert_eq!(
-        shop.send(ANNA, "GET", "sales/stuck-orders", Value::Null)
+        shop.send(ANNA, "GET", "admin/sales/stuck-orders", Value::Null)
             .await
             .0,
         401

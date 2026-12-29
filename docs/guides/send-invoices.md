@@ -7,7 +7,7 @@ This guide is for staff who look after invoices, and for people who build a stor
 Until then, buyers can order, but their orders wait for an invoice. The key needs `invoicing.edit`:
 
 ```bash
-curl -X PUT http://127.0.0.1:4000/v1/invoicing/markets/2/seller \
+curl -X PUT http://127.0.0.1:4000/v1/admin/invoicing/markets/2/seller \
   -H "Authorization: Bearer $KEY" -H "Idempotency-Key: seller-1" -H "Content-Type: application/json" \
   -d '{"name": "Shirts Ltd", "street": "2 Port Street", "city": "Lyon", "postcode": "69001", "country": "FR",
        "tax_number": "FR12345678901", "invoice_prefix": "INV-", "credit_prefix": "CN-"}'
@@ -36,9 +36,9 @@ A document never changes, and nobody can delete it. To correct an invoice, [refu
 ## Read them
 
 ```bash
-curl -H "Authorization: Bearer $KEY" http://127.0.0.1:4000/v1/invoicing/documents            # all, the newest first
-curl -H "Authorization: Bearer $KEY" http://127.0.0.1:4000/v1/invoicing/orders/12/documents  # of one order
-curl -H "Authorization: Bearer $KEY" http://127.0.0.1:4000/v1/invoicing/waiting-orders       # without an invoice yet
+curl -H "Authorization: Bearer $KEY" http://127.0.0.1:4000/v1/admin/invoicing/documents            # all, the newest first
+curl -H "Authorization: Bearer $KEY" http://127.0.0.1:4000/v1/admin/invoicing/orders/12/documents  # of one order
+curl -H "Authorization: Bearer $KEY" http://127.0.0.1:4000/v1/admin/invoicing/waiting-orders       # without an invoice yet
 ```
 
 The key needs `invoicing.view`. The last list is empty if every market has a seller.

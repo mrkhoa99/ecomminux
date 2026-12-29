@@ -4,7 +4,7 @@ The general rules are in the [HTTP API rules](../../008-http-api-rules/spec.md).
 
 ## Promotions
 
-`POST /v1/promotion/promotions` adds one, and `PUT /v1/promotion/promotions/{id}` replaces everything except the market.
+`POST /v1/admin/promotion/promotions` adds one, and `PUT /v1/admin/promotion/promotions/{id}` replaces everything except the market.
 
 ```json
 {
@@ -39,11 +39,11 @@ The general rules are in the [HTTP API rules](../../008-http-api-rules/spec.md).
 | 422 `starts_at`, `ends_at`: `invalid` | |
 | 404, 409 | Unknown promotion, or changed since it was read |
 
-`GET /v1/promotion/promotions/{id}` gives one with all fields. `GET /v1/promotion/promotions?market=1` is a list with `limit` and `after`, without `products` and `categories`.
+`GET /v1/admin/promotion/promotions/{id}` gives one with all fields. `GET /v1/admin/promotion/promotions?market=1` is a list with `limit` and `after`, without `products` and `categories`.
 
 ## Try a cart
 
-`GET /v1/promotion/markets/{market}/discounts?lines=11:2,12:1&at=2027-01-09T12:00:00Z`
+`GET /v1/admin/promotion/markets/{market}/discounts?lines=11:2,12:1&at=2027-01-09T12:00:00Z`
 
 `lines` has up to 100 variants with their quantities. Without `at`, it is now.
 

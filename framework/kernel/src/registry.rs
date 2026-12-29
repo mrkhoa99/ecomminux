@@ -413,11 +413,11 @@ fn check_names(modules: &[Box<dyn Module>]) -> Result<(), RegistryError> {
     Ok(())
 }
 
-/// Names become part of SQL text, so this is also a security check.
+/// Names become part of SQL text, so this is also a security check. `/v1/admin` has the requests of staff.
 fn is_valid_name(name: &str) -> bool {
     is_word(name)
         && !name.starts_with("pg_")
-        && !["public", "information_schema", "kernel"].contains(&name)
+        && !["public", "information_schema", "kernel", "admin"].contains(&name)
 }
 
 fn is_word(name: &str) -> bool {
@@ -852,6 +852,7 @@ mod tests {
             "pg_cart",
             "information_schema",
             "kernel",
+            "admin",
             LONG,
         ] {
             let error = names(vec![Fake(name, &[])]).unwrap_err();

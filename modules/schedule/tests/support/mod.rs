@@ -185,7 +185,7 @@ impl Shop {
 
     pub(crate) async fn send(&self, method: &str, address: &str, body: Value) -> (u16, Value) {
         static NEXT: AtomicU64 = AtomicU64::new(0);
-        let address = format!("/v1/schedule{address}");
+        let address = format!("/v1/admin/schedule{address}");
         let mut request = Request::builder().method(method).uri(address);
         request = request.header("Authorization", format!("Bearer {}", self.key));
         let mut sent = Body::empty();

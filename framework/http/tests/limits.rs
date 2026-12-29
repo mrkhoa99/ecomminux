@@ -35,7 +35,7 @@ async fn too_many_are_refused_before_any_work(db: PgPool) {
     let (server, limits) = start(&db, 60, 0).await;
     let key = server.app(&["shop.edit"]).await;
     let add = |n: u32| {
-        let add = request("POST", "/v1/shop/items")
+        let add = request("POST", "/v1/admin/shop/items")
             .key(&key)
             .retry(&n.to_string());
         from("1.1.1.1", add.json(&json!({"name": "a"})))
@@ -60,7 +60,10 @@ async fn too_many_are_refused_before_any_work(db: PgPool) {
     // An address that does not exist, a wrong key and a new visitor count as well.
     for (sender, one) in [
         ("3.3.3.1", request("GET", "/v1/nothing")),
-        ("3.3.3.2", request("GET", "/v1/shop/items").key("wrong")),
+        (
+            "3.3.3.2",
+            request("GET", "/v1/admin/shop/items").key("wrong"),
+        ),
         ("3.3.3.3", request("POST", "/v1/kernel/visitors")),
         ("3.3.3.4", request("POST", "/v1/shop/messages/bank")),
     ] {
@@ -78,12 +81,20 @@ async fn too_many_are_refused_before_any_work(db: PgPool) {
 async fn an_expensive_endpoint_counts_more(db: PgPool) {
     let (server, _) = start(&db, 60, 0).await;
     let key = server.app(&["shop.edit"]).await;
-    let secret = || from("1.1.1.1", request("POST", "/v1/shop/secrets").key(&key));
+    let secret = || {
+        from(
+            "1.1.1.1",
+            request("POST", "/v1/admin/shop/secrets").key(&key),
+        )
+    };
     // Each one counts as 5.
     assert_eq!(server.send(secret()).await.status, 200);
     assert_eq!(server.send(secret()).await.status, 200);
     refused(&server.send(secret()).await);
-    let other = from("2.2.2.2", request("POST", "/v1/shop/secrets").key(&key));
+    let other = from(
+        "2.2.2.2",
+        request("POST", "/v1/admin/shop/secrets").key(&key),
+    );
     assert_eq!(server.send(other).await.status, 200);
 }
 
@@ -94,7 +105,9 @@ async fn a_greedy_sender_does_not_slow_down_the_others(db: PgPool) {
     let key = server.app(&["shop.edit"]).await;
     let add = |sender: String, n: u32, wait: u32| {
         let retry = format!("{sender} {n}");
-        let add = request("POST", "/v1/shop/items").key(&key).retry(&retry);
+        let add = request("POST", "/v1/admin/shop/items")
+            .key(&key)
+            .retry(&retry);
         from(&sender, add.json(&json!({"name": "a", "wait_ms": wait})))
     };
     let mut greedy = JoinSet::new();
@@ -127,7 +140,9 @@ async fn a_greedy_sender_does_not_slow_down_the_others(db: PgPool) {
 async fn nobody_keeps_a_place_for_ever(db: PgPool) {
     let (server, _) = start(&db, 0, 1).await;
     let key = server.app(&["shop.edit"]).await;
-    let slow = request("POST", "/v1/shop/items").key(&key).retry("slow");
+    let slow = request("POST", "/v1/admin/shop/items")
+        .key(&key)
+        .retry("slow");
     let slow = from("1.1.1.1", slow.json(&json!({"name": "a", "wait_ms": 200})));
     let panic = from("1.1.1.1", request("GET", "/v1/shop/broken/panic"));
     for _ in 0..3 {

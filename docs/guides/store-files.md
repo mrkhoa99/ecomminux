@@ -18,7 +18,7 @@ pub const PHOTO: FileKind = FileKind::new(
 );
 ```
 
-**2. List it** in the module. This also adds the address `/v1/people/files/photo`, where clients send files:
+**2. List it** in the module. This also adds the address `/v1/admin/people/files/photo`, where clients send files:
 
 ```rust
 fn file_kinds(&self) -> Vec<Accept> {
@@ -56,12 +56,12 @@ async fn may_read_contract(read: Read<i64>) -> Result<bool, CommandError> {
 The person must exist.
 
 ```bash
-curl -X POST http://127.0.0.1:4000/v1/people/files/photo \
+curl -X POST http://127.0.0.1:4000/v1/admin/people/files/photo \
   -H "Authorization: Bearer $KEY" -H "File-Name: anna.jpg" --data-binary @anna.jpg
-curl -X PUT http://127.0.0.1:4000/v1/people/people/1/photo \
+curl -X PUT http://127.0.0.1:4000/v1/admin/people/people/1/photo \
   -H "Authorization: Bearer $KEY" -H "Idempotency-Key: photo-1" -H "Content-Type: application/json" \
   -d '{"photo": "1"}'
-curl -H "Authorization: Bearer $KEY" http://127.0.0.1:4000/v1/people/people
+curl -H "Authorization: Bearer $KEY" http://127.0.0.1:4000/v1/admin/people/people
 ```
 
 The last answer has the address of the photo. It works without a key.

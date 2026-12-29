@@ -402,7 +402,7 @@ mod tests {
 
         // It is sent twice, but it adds one person.
         for _ in 0..2 {
-            let add = Request::post("/v1/people/people")
+            let add = Request::post("/v1/admin/people/people")
                 .header("Authorization", &bearer)
                 .header("Idempotency-Key", "7f3c-91aa")
                 .header("Content-Type", "application/json")
@@ -411,7 +411,7 @@ mod tests {
             let answer = send(&database, add).await;
             assert_eq!(answer, (StatusCode::OK, r#""1""#.to_owned()));
         }
-        let list = Request::get("/v1/people/people")
+        let list = Request::get("/v1/admin/people/people")
             .header("Authorization", &bearer)
             .body(Body::empty())
             .unwrap();
@@ -427,7 +427,7 @@ mod tests {
         .unwrap();
         let casual = Database::new((*db.connect_options()).clone(), &casual);
         for (database, text) in [(&database, "Hello Anna"), (&casual, "Hi Anna!")] {
-            let greeting = Request::get("/v1/people/people/1/greeting")
+            let greeting = Request::get("/v1/admin/people/people/1/greeting")
                 .header("Authorization", &bearer)
                 .body(Body::empty())
                 .unwrap();

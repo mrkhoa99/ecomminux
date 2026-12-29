@@ -4,7 +4,7 @@ The general rules are in the [HTTP API rules](../../008-http-api-rules/spec.md).
 
 ## Set prices
 
-`PUT /v1/pricing/markets/{market}/base-prices`
+`PUT /v1/admin/pricing/markets/{market}/base-prices`
 
 ```json
 {"prices": [
@@ -30,7 +30,7 @@ The answer has the new versions in the same order: `{"prices": [{"variant": "11"
 
 ## Read the prices of a product
 
-`GET /v1/pricing/products/{id}/base-prices`
+`GET /v1/admin/pricing/products/{id}/base-prices`
 
 ```json
 {"variants": [
@@ -43,7 +43,7 @@ The answer has the new versions in the same order: `{"prices": [{"variant": "11"
 
 ## Missing prices
 
-`GET /v1/pricing/markets/{market}/missing-prices` is a list, with `limit` and `after`.
+`GET /v1/admin/pricing/markets/{market}/missing-prices` is a list, with `limit` and `after`.
 
 ```json
 {"items": [{"variant": "12", "product": "4", "sku": "TS-M"}], "next": null}
@@ -51,7 +51,7 @@ The answer has the new versions in the same order: `{"prices": [{"variant": "11"
 
 ## Load a file
 
-`POST /v1/pricing/base-prices` works like [loading products](../../019-bulk-changes/contracts/http.md#the-answer): `application/jsonl`, one line for each SKU, and a result for each.
+`POST /v1/admin/pricing/base-prices` works like [loading products](../../019-bulk-changes/contracts/http.md#the-answer): `application/jsonl`, one line for each SKU, and a result for each.
 
 ```json
 {"sku": "TS-S", "prices": {"eu": {"amount": "19.90", "currency": "EUR"}, "jp": {"amount": "3200", "currency": "JPY"}}}

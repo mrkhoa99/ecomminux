@@ -63,6 +63,9 @@ const NOT_IN_NAME: &AsciiSet = &CONTROLS
     .add(b'{')
     .add(b'}');
 
+/// Where everybody reads a file.
+pub(crate) const ADDRESS: &str = "/files/{key}";
+
 pub(crate) fn router(files: Files, kinds: Vec<(FileKind, String)>, database: Database) -> Router {
     let mut router = Router::new();
     let shared = Arc::new((files, database));
@@ -78,7 +81,6 @@ pub(crate) fn router(files: Files, kinds: Vec<(FileKind, String)>, database: Dat
         let route = post(handler).layer(DefaultBodyLimit::disable());
         router = router.route(&address, route);
     }
-    let address = "/files/{key}";
     let handler = move |key: Result<Path<String>, PathRejection>,
                         method: Method,
                         headers: HeaderMap| async move {
@@ -86,9 +88,9 @@ pub(crate) fn router(files: Files, kinds: Vec<(FileKind, String)>, database: Dat
         // An address that is not text cannot be the key of a file.
         let key = key.map(|Path(key)| key).unwrap_or_default();
         let answer = read(files, database, &key, &method, &headers).await;
-        with_address(answer, address.into())
+        with_address(answer, ADDRESS.into())
     };
-    router.route(address, get(handler))
+    router.route(ADDRESS, get(handler))
 }
 
 /// The log must not have the key of a file, because whoever has it can read a public file.

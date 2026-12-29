@@ -39,7 +39,7 @@ const DEPRECATION: HeaderName = HeaderName::from_static("deprecation");
 /// An endpoint in one version of the API.
 pub(crate) struct Served {
     pub(crate) endpoint: Endpoint,
-    /// Such as `/v1/catalog/products/{id}`.
+    /// Such as `/v1/admin/catalog/products/{id}`.
     pub(crate) address: Arc<str>,
     /// The address without the names of the fields.
     pub(crate) route: String,

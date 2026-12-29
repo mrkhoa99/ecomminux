@@ -230,14 +230,14 @@ async fn permissions_count_all_the_time(db: PgPool) {
     assert_eq!(shop.send("POST", "/imports", body.clone()).await.0, 403);
     // Somebody else cannot use the file.
     let (_, other) = add_app(&shop.database, ALL).await;
-    let start = shop.send_as(&other, "POST", "/v1/import/imports", body);
+    let start = shop.send_as(&other, "POST", "/v1/admin/import/imports", body);
     assert_eq!(start.await.0, 422);
     let (_, viewer) = add_app(&shop.database, &["import.view", "catalog.edit"]).await;
     let body = json!({"load": PRODUCTS, "fields": erp(), "address": "https://a.example/b"});
-    let start = shop.send_as(&viewer, "POST", "/v1/import/imports", body);
+    let start = shop.send_as(&viewer, "POST", "/v1/admin/import/imports", body);
     assert_eq!(start.await.0, 403);
     let (_, nobody) = add_app(&shop.database, &["catalog.edit"]).await;
-    let read = shop.send_as(&nobody, "GET", "/v1/import/imports", Value::Null);
+    let read = shop.send_as(&nobody, "GET", "/v1/admin/import/imports", Value::Null);
     assert_eq!(read.await.0, 403);
 }
 

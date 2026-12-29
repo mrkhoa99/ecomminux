@@ -1,6 +1,6 @@
 # Contract: over HTTP
 
-Below `/v1/schedule`. Reading needs `schedule.view`, everything else `schedule.edit` and an `Idempotency-Key`.
+Below `/v1/admin/schedule`. Reading needs `schedule.view`, everything else `schedule.edit` and an `Idempotency-Key`.
 
 | Request | What it does |
 |---|---|

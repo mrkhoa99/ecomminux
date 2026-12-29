@@ -5,7 +5,7 @@ This guide is for developers of clients and agents. Before a client changes the 
 **1. Send the change with the header `Dry-Run: true`:**
 
 ```bash
-curl -X DELETE http://127.0.0.1:4000/v1/customer/groups/5 \
+curl -X DELETE http://127.0.0.1:4000/v1/admin/customer/groups/5 \
   -H "Authorization: Bearer $KEY" -H "Content-Type: application/json" -H "Dry-Run: true" -d '{"version": "1"}'
 ```
 

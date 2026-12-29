@@ -9,7 +9,7 @@ By hand, with a market and a product, see [Sell in markets](../../docs/guides/se
 
 ```bash
 echo '{"sku": "TS-S", "prices": {"eu": {"amount": "19.90", "currency": "EUR"}}}' > prices.jsonl
-curl -X POST http://127.0.0.1:4000/v1/pricing/base-prices -H "Authorization: Bearer $KEY" \
+curl -X POST http://127.0.0.1:4000/v1/admin/pricing/base-prices -H "Authorization: Bearer $KEY" \
   -H "Content-Type: application/jsonl" --data-binary @prices.jsonl
-curl -H "Authorization: Bearer $KEY" http://127.0.0.1:4000/v1/pricing/markets/1/missing-prices
+curl -H "Authorization: Bearer $KEY" http://127.0.0.1:4000/v1/admin/pricing/markets/1/missing-prices
 ```

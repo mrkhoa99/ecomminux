@@ -93,7 +93,7 @@ pub(crate) async fn ready(db: &PgPool, mut more: Vec<Box<dyn Module>>) -> Ready 
 impl Ready {
     /// Sends a file, and gives its ID.
     pub(crate) async fn upload(&self, name: &str, bytes: &str) -> String {
-        let request = Request::post("/v1/download/files/product_file")
+        let request = Request::post("/v1/admin/download/files/product_file")
             .header("Authorization", &self.staff)
             .header("File-Name", name)
             .body(Body::from(bytes.to_owned()));
@@ -107,7 +107,7 @@ impl Ready {
 
     pub(crate) async fn staff(&self, method: &str, address: &str, body: Value) -> (u16, Value) {
         let who = Some(("Authorization", &*self.staff));
-        let address = format!("download/{address}");
+        let address = format!("admin/download/{address}");
         self.shop.request(who, method, &address, None, &body).await
     }
 

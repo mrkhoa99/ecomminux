@@ -4,11 +4,11 @@ The general rules are in the [HTTP API rules](../../008-http-api-rules/spec.md).
 
 ## Promotions
 
-`POST /v1/promotion/promotions` also takes `"needs_code": true`. `PUT` does not know this field. All answers with promotions have it.
+`POST /v1/admin/promotion/promotions` also takes `"needs_code": true`. `PUT` does not know this field. All answers with promotions have it.
 
 ## Codes
 
-`POST /v1/promotion/promotions/{id}/coupons` adds 1 to 1,000 codes with the same limit. Either all are saved or none.
+`POST /v1/admin/promotion/promotions/{id}/coupons` adds 1 to 1,000 codes with the same limit. Either all are saved or none.
 
 ```json
 {"codes": ["EARLY", "summer-10"], "uses": 100}
@@ -20,13 +20,13 @@ The general rules are in the [HTTP API rules](../../008-http-api-rules/spec.md).
 
 `uses` is 1 to 1,000,000,000. Without it, there is no limit.
 
-`PUT /v1/promotion/coupons/{id}` replaces `uses` and `stopped`. It needs the `version`. Without `uses`, there is no limit any more.
+`PUT /v1/admin/promotion/coupons/{id}` replaces `uses` and `stopped`. It needs the `version`. Without `uses`, there is no limit any more.
 
 ```json
 {"version": "1", "uses": 200, "stopped": false}
 ```
 
-`GET /v1/promotion/promotions/{id}/coupons` is a list with `limit` and `after`:
+`GET /v1/admin/promotion/promotions/{id}/coupons` is a list with `limit` and `after`:
 
 ```json
 {"id": "1", "version": "1", "code": "EARLY", "uses": 100, "used": 17, "stopped": false}
@@ -42,7 +42,7 @@ The general rules are in the [HTTP API rules](../../008-http-api-rules/spec.md).
 
 ## Try a cart
 
-`GET /v1/promotion/markets/{market}/discounts?lines=11:2&codes=early,WELCOME` takes up to 10 codes. The answer has two new parts:
+`GET /v1/admin/promotion/markets/{market}/discounts?lines=11:2&codes=early,WELCOME` takes up to 10 codes. The answer has two new parts:
 
 ```json
 {

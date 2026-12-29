@@ -43,7 +43,7 @@ with_both!(
 
 async fn a_photo_is_sent_used_and_shown(server: Server, _: PgPool) {
     let key = server.editor.key.clone();
-    let photo = request("POST", "/v1/shop/files/photo")
+    let photo = request("POST", "/v1/admin/shop/files/photo")
         .key(&key)
         .header("File-Name", "..%2F%C3%A9%20%22a%22.png")
         // The platform looks at the content, not at this.
@@ -133,7 +133,7 @@ async fn a_large_file_and_its_parts(server: Server, _: PgPool) {
 async fn wrong_files_are_refused_and_not_kept(server: Server, _: PgPool) {
     let key = server.editor.key.clone();
     let photo = |body: &[u8]| {
-        request("POST", "/v1/shop/files/photo")
+        request("POST", "/v1/admin/shop/files/photo")
             .key(&key)
             .header("File-Name", "photo.jpg")
             .body(body)
@@ -168,7 +168,9 @@ async fn wrong_files_are_refused_and_not_kept(server: Server, _: PgPool) {
     );
     invalid(server.send(&photo(PDF)).await, "file", "wrong_type");
     let named = |name: Option<&str>| {
-        let photo = request("POST", "/v1/shop/files/photo").key(&key).body(PNG);
+        let photo = request("POST", "/v1/admin/shop/files/photo")
+            .key(&key)
+            .body(PNG);
         match name {
             Some(name) => photo.header("File-Name", name),
             None => photo,
@@ -189,7 +191,7 @@ async fn wrong_files_are_refused_and_not_kept(server: Server, _: PgPool) {
     let other = server.app(&["shop.view"]).await;
     let code = |status, code: &str| (status, code.to_owned());
     let by = |key: &str| {
-        request("POST", "/v1/shop/files/photo")
+        request("POST", "/v1/admin/shop/files/photo")
             .key(key)
             .header("File-Name", "a")
             .body(PNG)
@@ -202,7 +204,7 @@ async fn wrong_files_are_refused_and_not_kept(server: Server, _: PgPool) {
         server.send(&by("wrong")).await.error(),
         code(401, "unknown_caller")
     );
-    let nobody = request("POST", "/v1/shop/files/photo")
+    let nobody = request("POST", "/v1/admin/shop/files/photo")
         .header("File-Name", "a")
         .body(PNG);
     assert_eq!(server.send(&nobody).await.error(), code(401, "not_allowed"));
@@ -212,12 +214,14 @@ async fn wrong_files_are_refused_and_not_kept(server: Server, _: PgPool) {
     let dry = photo(PNG).header("Dry-Run", "true");
     let refused = code(400, "dry_run_not_supported");
     assert_eq!(server.send(&dry).await.error(), refused);
-    let unknown = request("POST", "/v1/shop/files/song").key(&key).body(PNG);
+    let unknown = request("POST", "/v1/admin/shop/files/song")
+        .key(&key)
+        .body(PNG);
     assert_eq!(
         server.send(&unknown).await.error(),
         code(404, "unknown_address")
     );
-    let method = request("GET", "/v1/shop/files/photo");
+    let method = request("GET", "/v1/admin/shop/files/photo");
     assert_eq!(
         server.send(&method).await.error(),
         code(405, "wrong_method")
@@ -258,7 +262,7 @@ async fn a_broken_connection_leaves_nothing(server: Server, _: PgPool) {
     let key = server.editor.key.clone();
     for (part, chunked) in [(20, false), (9_000_000, false), (9_000_000, true)] {
         let film = film(11_000_000);
-        let mut upload = request("POST", "/v1/shop/files/film")
+        let mut upload = request("POST", "/v1/admin/shop/files/film")
             .key(&key)
             .header("File-Name", "a.mp4")
             .body(&film);
@@ -347,7 +351,7 @@ async fn harmful_files_cannot_run(server: Server, _: PgPool) {
             let content = [start, PAGE].concat();
             let mut accepted = None;
             for kind in ["photo", "film"] {
-                let file = request("POST", format!("/v1/shop/files/{kind}"))
+                let file = request("POST", format!("/v1/admin/shop/files/{kind}"))
                     .key(&key)
                     .header("File-Name", name)
                     .body(&content);
@@ -437,7 +441,7 @@ async fn files_are_checked_and_copied(server: Server, _: PgPool) {
 async fn a_stopped_upload_is_removed(server: Server, _: PgPool) {
     let key = server.editor.key.clone();
     let film = film(11_000_000);
-    let upload = request("POST", "/v1/shop/files/film")
+    let upload = request("POST", "/v1/admin/shop/files/film")
         .key(&key)
         .header("File-Name", "a.mp4")
         .body(&film);
@@ -490,7 +494,7 @@ async fn a_storage_that_fails_does_not_stop_the_rest(db: PgPool) {
     server.use_file("shop.photo", id).await.unwrap();
     let address = server.address(id).await;
     let key = server.editor.key.clone();
-    let photo = request("POST", "/v1/shop/files/photo")
+    let photo = request("POST", "/v1/admin/shop/files/photo")
         .key(&key)
         .header("File-Name", "a")
         .body(PNG);
@@ -530,7 +534,7 @@ async fn a_client_that_stops_sending_is_given_up(db: PgPool) {
     let server = start(&db, Where::Folder).await;
     let key = server.editor.key.clone();
     let film = film(1_000_000);
-    let upload = request("POST", "/v1/shop/files/film")
+    let upload = request("POST", "/v1/admin/shop/files/film")
         .key(&key)
         .header("File-Name", "a")
         .body(&film);

@@ -10,13 +10,13 @@ The general rules are in the [HTTP API rules](../../008-http-api-rules/spec.md).
 
 ## Locations
 
-`POST /v1/inventory/locations` with `{"code": "paris", "name": "Warehouse in Paris"}`, and `PUT /v1/inventory/locations/{id}` with `{"version": "1", "name": "Paris"}`, answer `{"id": "1", "version": "1"}`.
+`POST /v1/admin/inventory/locations` with `{"code": "paris", "name": "Warehouse in Paris"}`, and `PUT /v1/admin/inventory/locations/{id}` with `{"version": "1", "name": "Paris"}`, answer `{"id": "1", "version": "1"}`.
 
-`GET /v1/inventory/locations` is a list with `limit` and `after`: `{"id": "1", "version": "1", "code": "paris", "name": "Paris"}`.
+`GET /v1/admin/inventory/locations` is a list with `limit` and `after`: `{"id": "1", "version": "1", "code": "paris", "name": "Paris"}`.
 
 ## Counts
 
-`PUT /v1/inventory/locations/{id}/levels` sets 1 to 1,000 levels:
+`PUT /v1/admin/inventory/locations/{id}/levels` sets 1 to 1,000 levels:
 
 ```json
 {"levels": [{"variant": "11", "quantity": 12, "version": "3"}, {"variant": "12", "quantity": 0}], "note": "Inventory 2027"}
@@ -30,7 +30,7 @@ The general rules are in the [HTTP API rules](../../008-http-api-rules/spec.md).
 
 ## Corrections
 
-`POST /v1/inventory/locations/{id}/changes` changes 1 to 1,000 levels, and has the same answer:
+`POST /v1/admin/inventory/locations/{id}/changes` changes 1 to 1,000 levels, and has the same answer:
 
 ```json
 {"changes": [{"variant": "11", "change": -2}], "reason": "damaged", "note": "Water"}
@@ -40,15 +40,15 @@ The general rules are in the [HTTP API rules](../../008-http-api-rules/spec.md).
 
 ## Reading
 
-`GET /v1/inventory/products/{id}/levels`:
+`GET /v1/admin/inventory/products/{id}/levels`:
 
 ```json
 {"variants": [{"id": "11", "sku": "TS-S", "levels": [{"location": "1", "quantity": 12, "version": "4"}]}]}
 ```
 
-`GET /v1/inventory/locations/{id}/levels` is a list with `limit` and `after`: `{"variant": "11", "product": "4", "sku": "TS-S", "quantity": 12, "version": "4"}`.
+`GET /v1/admin/inventory/locations/{id}/levels` is a list with `limit` and `after`: `{"variant": "11", "product": "4", "sku": "TS-S", "quantity": 12, "version": "4"}`.
 
-`GET /v1/inventory/variants/{variant}/changes?location=1` is a list with `limit` and `after`, the newest first. `location` is optional:
+`GET /v1/admin/inventory/variants/{variant}/changes?location=1` is a list with `limit` and `after`, the newest first. `location` is optional:
 
 ```json
 {"id": "9", "location": "1", "change": -2, "quantity": 10, "reason": "damaged", "note": "Water", "at": "2027-01-08T09:30:00.123456Z"}
@@ -56,7 +56,7 @@ The general rules are in the [HTTP API rules](../../008-http-api-rules/spec.md).
 
 ## Files
 
-`POST /v1/inventory/levels` loads lines of JSON, as in [bulk changes](../../019-bulk-changes/contracts/http.md):
+`POST /v1/admin/inventory/levels` loads lines of JSON, as in [bulk changes](../../019-bulk-changes/contracts/http.md):
 
 ```json
 {"sku": "TS-S", "levels": {"paris": 12, "lyon": 0}}

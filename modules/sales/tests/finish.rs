@@ -14,8 +14,8 @@ use payment::api::{Answer, Answering, Ask, Provider, SetMethods, add_provider, s
 use serde_json::{Value, json};
 use sqlx::postgres::PgPool;
 use support::{
-    ANNA, BEN, Shop, body, follow, log, pay, place, read_own, saved, shop, shop_with, state, with,
-    work,
+    ANNA, BEN, Shop, body, euro, follow, log, pay, place, placed, read_own, saved, shop, shop_with,
+    state, with, work,
 };
 use tokio::task::JoinSet;
 
@@ -372,4 +372,32 @@ async fn a_notice_finishes_the_order(db: PgPool) {
     worker.run_waiting_jobs().await;
     assert_eq!(state(&shop, 1).await, "confirmed 1 1");
     assert_eq!(log(&shop).await, ["1 created", "1 confirmed"]);
+}
+
+/// As if a proxy let nobody from the internet manage the shop.
+#[sqlx::test]
+async fn a_guest_buys_without_the_addresses_of_staff(db: PgPool) {
+    use axum::extract::Request;
+    use axum::http::StatusCode;
+    use axum::middleware::{Next, from_fn};
+    use axum::response::IntoResponse;
+
+    let mut shop = shop(&db).await;
+    let mug = shop.sold("MUG", "30", json!({})).await;
+    let proxy = async |request: Request, next: Next| {
+        if request.uri().path().starts_with("/v1/admin/") {
+            return StatusCode::FORBIDDEN.into_response();
+        }
+        next.run(request).await
+    };
+    shop.router = shop.router.layer(from_fn(proxy));
+    let staff = shop.send(ANNA, "GET", "admin/sales/orders", Value::Null);
+    assert_eq!(staff.await.0, 403);
+
+    shop.put_in(ANNA, &mug, 1).await;
+    shop.to_paris(ANNA).await;
+    let number = placed(&shop, ANNA, "35.00").await;
+    assert_eq!(pay(&shop, ANNA, &number).await.0, 200);
+    let (status, order) = read_own(&shop, ANNA, &number).await;
+    assert_eq!((status, &order["total"]), (200, &euro("35.00")), "{order}");
 }

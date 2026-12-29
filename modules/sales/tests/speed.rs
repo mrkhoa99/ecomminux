@@ -82,7 +82,7 @@ async fn a_large_order(db: PgPool) {
     let staff = key(&shop, &["sales.cancel"]).await;
     let mut cancels = Vec::new();
     for id in confirmed {
-        let address = format!("sales/orders/{id}/cancel");
+        let address = format!("admin/sales/orders/{id}/cancel");
         let who = Some(("Authorization", &*staff));
         let reason = json!({"reason": "other"});
         let begin = Instant::now();

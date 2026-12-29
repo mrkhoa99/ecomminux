@@ -8,7 +8,7 @@ You need a key with `shipping.view` and `shipping.edit`, and a market with count
 **1. Set the weights** of your variants in grams, with the packaging:
 
 ```bash
-curl -X PUT http://127.0.0.1:4000/v1/shipping/weights \
+curl -X PUT http://127.0.0.1:4000/v1/admin/shipping/weights \
   -H "Authorization: Bearer $KEY" -H "Idempotency-Key: weights-1" -H "Content-Type: application/json" \
   -d '{"weights": [{"variant": "11", "grams": 350}]}'
 ```
@@ -18,7 +18,7 @@ You can skip this if your prices do not depend on the weight.
 **2. Add a method.** This one costs EUR 4.90 up to 1 kg and EUR 7.90 up to 10 kg, and is free from EUR 50.00 on:
 
 ```bash
-curl -X POST http://127.0.0.1:4000/v1/shipping/methods \
+curl -X POST http://127.0.0.1:4000/v1/admin/shipping/methods \
   -H "Authorization: Bearer $KEY" -H "Idempotency-Key: method-1" -H "Content-Type: application/json" \
   -d '{"market": "2", "code": "standard", "name": "Standard", "active": true,
     "free_from": {"amount": "50.00", "currency": "EUR"},
@@ -32,7 +32,7 @@ For one price at any weight, send `"rates": [{"price": {"amount": "5.00", "curre
 
 ```bash
 curl -H "Authorization: Bearer $KEY" \
-  "http://127.0.0.1:4000/v1/shipping/markets/2/rates?lines=11:2&country=FR&postcode=75001"
+  "http://127.0.0.1:4000/v1/admin/shipping/markets/2/rates?lines=11:2&country=FR&postcode=75001"
 ```
 
 `methods` has what a buyer can choose. `others` says why the rest is not offered:

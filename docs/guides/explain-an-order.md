@@ -6,7 +6,7 @@ calculates it again from them.
 With a key that has `sales.view`:
 
 ```bash
-curl -H "Authorization: Bearer $KEY" http://127.0.0.1:4000/v1/sales/orders/12/calculation
+curl -H "Authorization: Bearer $KEY" http://127.0.0.1:4000/v1/admin/sales/orders/12/calculation
 ```
 
 - `same` is `true` if the new result is the one of the order. Otherwise, `differences` names the parts, such as `tax`.

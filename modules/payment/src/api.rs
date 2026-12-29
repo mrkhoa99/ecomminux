@@ -97,7 +97,7 @@ pub async fn refund(tx: &mut Tx, new: &NewRefund) -> Result<SavedMove, CommandEr
 /// The shop does not want the money of this payment any more, because what it is for is cancelled. Everything that was taken goes back, and what is held is
 /// let go. This is also true for money that comes later. It is saved with the command, and a second time changes nothing.
 ///
-/// This does not check a permission. The payments whose money is not back yet are in `/v1/payment/owed-payments`.
+/// This does not check a permission. The payments whose money is not back yet are in `/v1/admin/payment/owed-payments`.
 pub async fn cancel(tx: &mut Tx, id: i64) -> Result<MoneyBack, CommandError> {
     crate::cancel::cancel(tx, id).await
 }

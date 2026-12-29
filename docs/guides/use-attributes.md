@@ -9,7 +9,7 @@ You need a key with the permissions `catalog.manage_attributes` and `catalog.edi
 **1. Add an attribute.** The code and the kind never change, so choose them with care:
 
 ```bash
-curl -X POST http://127.0.0.1:4000/v1/catalog/attributes \
+curl -X POST http://127.0.0.1:4000/v1/admin/catalog/attributes \
   -H "Authorization: Bearer $KEY" -H "Idempotency-Key: add-material" -H "Content-Type: application/json" \
   -d '{"code": "material", "name": "Material", "owner": "product", "kind": "choice",
        "choices": [{"code": "cotton", "name": "Cotton"}, {"code": "wool", "name": "Wool"}]}'
@@ -18,7 +18,7 @@ curl -X POST http://127.0.0.1:4000/v1/catalog/attributes \
 **2. Set it on a product.** Send the version that you have read, and only the values that change:
 
 ```bash
-curl -X PATCH http://127.0.0.1:4000/v1/catalog/products/1 \
+curl -X PATCH http://127.0.0.1:4000/v1/admin/catalog/products/1 \
   -H "Authorization: Bearer $KEY" -H "Idempotency-Key: set-material" -H "Content-Type: application/json" \
   -d '{"version": "1", "attributes": {"material": "wool"}}'
 ```
@@ -40,7 +40,7 @@ All rules and requests are in the [contract](../../specs/011-custom-attributes/c
 
 ## Good to know
 
-- **Show names, save codes.** A product has the code `wool`. The name "Wool" is in `GET /v1/catalog/attributes`, and staff
+- **Show names, save codes.** A product has the code `wool`. The name "Wool" is in `GET /v1/admin/catalog/attributes`, and staff
   can change it at any time.
 - **Hide what is not public.** `"public": false` means that shoppers may not see the attribute. If you build a page for
   shoppers, leave these out yourself: the API for staff and apps shows all of them.

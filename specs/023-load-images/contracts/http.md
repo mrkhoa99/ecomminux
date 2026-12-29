@@ -1,6 +1,6 @@
 # Contract: HTTP
 
-## In a line of `POST /v1/catalog/sources/{source}/products`
+## In a line of `POST /v1/admin/catalog/sources/{source}/products`
 
 ```json
 {
@@ -23,7 +23,7 @@ are there. `"images": []` removes all of them. Images that staff have added stay
 | An option or value that the product does not have | `images[0].linked_to.Colour` | `unknown` |
 | A wrong text or language | as in C6 | as in C6 |
 
-## `GET /v1/catalog/sources/{source}/missing-images`
+## `GET /v1/admin/catalog/sources/{source}/missing-images`
 
 Needs `catalog.view`. A list with pages.
 

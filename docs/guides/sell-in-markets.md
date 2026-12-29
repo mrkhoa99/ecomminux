@@ -12,11 +12,11 @@ A new shop has a market and a channel with the code `default`, both closed. The 
 market has. The main language is English. For one website, you need no more:
 
 ```bash
-curl -X PATCH http://127.0.0.1:4000/v1/catalog/markets/1 \
+curl -X PATCH http://127.0.0.1:4000/v1/admin/catalog/markets/1 \
   -H "Authorization: Bearer $KEY" -H "Idempotency-Key: open-1" -H "Content-Type: application/json" \
   -d '{"version": "1", "currency": "EUR", "open": true}'
 
-curl -X PATCH http://127.0.0.1:4000/v1/catalog/channels/default \
+curl -X PATCH http://127.0.0.1:4000/v1/admin/catalog/channels/default \
   -H "Authorization: Bearer $KEY" -H "Idempotency-Key: open-2" -H "Content-Type: application/json" \
   -d '{"version": "1", "open": true}'
 ```
@@ -31,11 +31,11 @@ If your shop has other channels and does not need this one, leave it closed.
 **1. Add a market with a channel.** The codes never change, so choose them with care:
 
 ```bash
-curl -X POST http://127.0.0.1:4000/v1/catalog/markets \
+curl -X POST http://127.0.0.1:4000/v1/admin/catalog/markets \
   -H "Authorization: Bearer $KEY" -H "Idempotency-Key: add-eu" -H "Content-Type: application/json" \
   -d '{"code": "eu", "name": "Europe", "currency": "EUR", "countries": ["DE", "FR"]}'
 
-curl -X POST http://127.0.0.1:4000/v1/catalog/channels \
+curl -X POST http://127.0.0.1:4000/v1/admin/catalog/channels \
   -H "Authorization: Bearer $KEY" -H "Idempotency-Key: add-eu-web" -H "Content-Type: application/json" \
   -d '{"code": "eu_web", "name": "EU website", "market": "2"}'
 ```
@@ -43,11 +43,11 @@ curl -X POST http://127.0.0.1:4000/v1/catalog/channels \
 **2. Take a product out of the market**, but keep it on the website:
 
 ```bash
-curl -X PUT http://127.0.0.1:4000/v1/catalog/offers \
+curl -X PUT http://127.0.0.1:4000/v1/admin/catalog/offers \
   -H "Authorization: Bearer $KEY" -H "Idempotency-Key: heater-1" -H "Content-Type: application/json" \
   -d '{"market": "2", "products": ["9"], "offered": "no"}'
 
-curl -X PUT http://127.0.0.1:4000/v1/catalog/offers \
+curl -X PUT http://127.0.0.1:4000/v1/admin/catalog/offers \
   -H "Authorization: Bearer $KEY" -H "Idempotency-Key: heater-2" -H "Content-Type: application/json" \
   -d '{"channel": "eu_web", "products": ["9"], "offered": "yes"}'
 ```
@@ -55,14 +55,14 @@ curl -X PUT http://127.0.0.1:4000/v1/catalog/offers \
 **3. Check the result**, and then open both. A new market or channel is closed:
 
 ```bash
-curl -H "Authorization: Bearer $KEY" http://127.0.0.1:4000/v1/catalog/channels/eu_web/products
-curl -H "Authorization: Bearer $KEY" http://127.0.0.1:4000/v1/catalog/products/9/offers
+curl -H "Authorization: Bearer $KEY" http://127.0.0.1:4000/v1/admin/catalog/channels/eu_web/products
+curl -H "Authorization: Bearer $KEY" http://127.0.0.1:4000/v1/admin/catalog/products/9/offers
 
-curl -X PATCH http://127.0.0.1:4000/v1/catalog/markets/2 \
+curl -X PATCH http://127.0.0.1:4000/v1/admin/catalog/markets/2 \
   -H "Authorization: Bearer $KEY" -H "Idempotency-Key: open-eu" -H "Content-Type: application/json" \
   -d '{"version": "1", "open": true}'
 
-curl -X PATCH http://127.0.0.1:4000/v1/catalog/channels/eu_web \
+curl -X PATCH http://127.0.0.1:4000/v1/admin/catalog/channels/eu_web \
   -H "Authorization: Bearer $KEY" -H "Idempotency-Key: open-eu-web" -H "Content-Type: application/json" \
   -d '{"version": "1", "open": true}'
 ```

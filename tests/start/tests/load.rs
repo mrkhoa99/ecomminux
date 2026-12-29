@@ -69,7 +69,7 @@ fn begin(port: u16, key: &str, file: &str) -> Option<TcpStream> {
     stream.set_read_timeout(limit).ok()?;
     let length = file.len();
     let head = format!(
-        "POST /v1/catalog/sources/erp/products HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\
+        "POST /v1/admin/catalog/sources/erp/products HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\
          Authorization: Bearer {key}\r\nContent-Type: application/jsonl\r\n\
          Content-Length: {length}\r\n\r\n"
     );

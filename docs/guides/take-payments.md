@@ -10,13 +10,13 @@ You need a key with `payment.view` and `payment.edit`, and a market.
 **1. See which providers the shop has:**
 
 ```bash
-curl -H "Authorization: Bearer $KEY" http://127.0.0.1:4000/v1/payment/providers
+curl -H "Authorization: Bearer $KEY" http://127.0.0.1:4000/v1/admin/payment/providers
 ```
 
 **2. Choose what a market offers**, in the order for buyers:
 
 ```bash
-curl -X PUT http://127.0.0.1:4000/v1/payment/markets/2 \
+curl -X PUT http://127.0.0.1:4000/v1/admin/payment/markets/2 \
   -H "Authorization: Bearer $KEY" -H "Idempotency-Key: methods-1" -H "Content-Type: application/json" \
   -d '{"methods": [{"provider": "test", "name": "Test card"}]}'
 ```
@@ -28,7 +28,7 @@ Buyers see them at `/v1/payment/channels/eu_web`, without a key. A new shop offe
 **3. Try a payment:**
 
 ```bash
-curl -X POST http://127.0.0.1:4000/v1/payment/trials \
+curl -X POST http://127.0.0.1:4000/v1/admin/payment/trials \
   -H "Authorization: Bearer $KEY" -H "Idempotency-Key: trial-1" -H "Content-Type: application/json" \
   -d '{"market": "2", "provider": "test", "token": "approve", "amount": {"amount": "12.00", "currency": "EUR"}}'
 ```
@@ -36,7 +36,7 @@ curl -X POST http://127.0.0.1:4000/v1/payment/trials \
 **4. Look at the result** a second later, with the `id` of the answer:
 
 ```bash
-curl -H "Authorization: Bearer $KEY" http://127.0.0.1:4000/v1/payment/payments/1
+curl -H "Authorization: Bearer $KEY" http://127.0.0.1:4000/v1/admin/payment/payments/1
 ```
 
 Try other tokens too:

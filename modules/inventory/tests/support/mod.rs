@@ -210,7 +210,7 @@ impl Shop {
         static NEXT: AtomicU64 = AtomicU64::new(0);
         let mut request = Request::builder()
             .method(method)
-            .uri(format!("/v1/inventory{address}"))
+            .uri(format!("/v1/admin/inventory{address}"))
             .header("Authorization", format!("Bearer {key}"));
         if method != "GET" {
             request = request.header("Content-Type", kind);

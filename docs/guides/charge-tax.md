@@ -9,7 +9,7 @@ You need a key with `tax.view` and `tax.edit`, and a market.
 **1. Set the rates of each country** you sell to. All rates of a country are saved together:
 
 ```bash
-curl -X PUT http://127.0.0.1:4000/v1/tax/countries/FR \
+curl -X PUT http://127.0.0.1:4000/v1/admin/tax/countries/FR \
   -H "Authorization: Bearer $KEY" -H "Idempotency-Key: rates-1" -H "Content-Type: application/json" \
   -d '{"rates": [{"class": "standard", "percent": "20"}, {"class": "books", "percent": "5.5"}]}'
 ```
@@ -19,7 +19,7 @@ curl -X PUT http://127.0.0.1:4000/v1/tax/countries/FR \
 **2. Say whether the prices of the market include tax**, and how shipping is taxed:
 
 ```bash
-curl -X PUT http://127.0.0.1:4000/v1/tax/markets/2 \
+curl -X PUT http://127.0.0.1:4000/v1/admin/tax/markets/2 \
   -H "Authorization: Bearer $KEY" -H "Idempotency-Key: market-1" -H "Content-Type: application/json" \
   -d '{"prices_include_tax": true, "shipping_class": "standard"}'
 ```
@@ -29,7 +29,7 @@ Without `shipping_class`, shipping has the rates of the goods, in proportion to 
 **3. Give products a class** if they are not standard:
 
 ```bash
-curl -X PUT http://127.0.0.1:4000/v1/tax/products \
+curl -X PUT http://127.0.0.1:4000/v1/admin/tax/products \
   -H "Authorization: Bearer $KEY" -H "Idempotency-Key: books-1" -H "Content-Type: application/json" \
   -d '{"class": "books", "products": ["7", "8"]}'
 ```
@@ -38,7 +38,7 @@ curl -X PUT http://127.0.0.1:4000/v1/tax/products \
 
 ```bash
 curl -H "Authorization: Bearer $KEY" \
-  "http://127.0.0.1:4000/v1/tax/markets/2/tax?lines=11:2&country=FR&shipping=4.90"
+  "http://127.0.0.1:4000/v1/admin/tax/markets/2/tax?lines=11:2&country=FR&shipping=4.90"
 ```
 
 `net` is without tax, and `gross` with it. The buyer pays `gross`. All fields and errors are in the

@@ -414,7 +414,7 @@ impl Declared {
             Form::Secret(variable) => (
                 false,
                 format!(
-                    "This is a secret. Save it at /v1/setting/secrets, or set the variable {variable}"
+                    "This is a secret. Save it at /v1/admin/setting/secrets, or set the variable {variable}"
                 ),
             ),
         };

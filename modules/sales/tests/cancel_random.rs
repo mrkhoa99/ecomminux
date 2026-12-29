@@ -261,18 +261,18 @@ async fn the_shop_keeps_nothing_of_cancelled_orders(db: PgPool) {
                     pay(&shop, &guest, &number).await;
                 }
                 2 => {
-                    let address = format!("payment/payments/{order}/capture");
+                    let address = format!("admin/payment/payments/{order}/capture");
                     let status = staff(&shop, &staff_key, address, json!({"amount": part})).await;
                     assert!(matches!(status, 200 | 409), "{status}");
                     captures += i32::from(status == 200);
                 }
                 3 => {
-                    let address = format!("payment/payments/{order}/refunds");
+                    let address = format!("admin/payment/payments/{order}/refunds");
                     let status = staff(&shop, &staff_key, address, json!({"amount": part})).await;
                     assert!(matches!(status, 200 | 409 | 422), "{status}");
                 }
                 4 => {
-                    let address = format!("sales/orders/{order}/cancel");
+                    let address = format!("admin/sales/orders/{order}/cancel");
                     let status =
                         staff(&shop, &staff_key, address, json!({"reason": "other"})).await;
                     assert!(matches!(status, 200 | 409), "{status}");

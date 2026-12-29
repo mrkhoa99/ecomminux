@@ -4,10 +4,10 @@ It adds to the [contract of C1](../../010-products/contracts/http.md), and follo
 
 | Request | Permission | Answer |
 |---|---|---|
-| `POST /v1/catalog/attributes` | `catalog.manage_attributes` | `{"id": "5", "version": "1"}` |
-| `PATCH /v1/catalog/attributes/{id}` | `catalog.manage_attributes` | the same, with the new version |
-| `GET /v1/catalog/attributes/{id}` | `catalog.view` | one attribute |
-| `GET /v1/catalog/attributes` | `catalog.view` | a page of whole attributes |
+| `POST /v1/admin/catalog/attributes` | `catalog.manage_attributes` | `{"id": "5", "version": "1"}` |
+| `PATCH /v1/admin/catalog/attributes/{id}` | `catalog.manage_attributes` | the same, with the new version |
+| `GET /v1/admin/catalog/attributes/{id}` | `catalog.view` | one attribute |
+| `GET /v1/admin/catalog/attributes` | `catalog.view` | a page of whole attributes |
 
 ## Add an attribute
 

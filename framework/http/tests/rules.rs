@@ -15,16 +15,16 @@ use support::{Answer, Request, request, start};
 use tokio::io::AsyncWriteExt;
 
 const CHANGES: [(&str, &str); 6] = [
-    ("POST", "/v1/shop/items"),
-    ("PATCH", "/v1/shop/items/1"),
+    ("POST", "/v1/admin/shop/items"),
+    ("PATCH", "/v1/admin/shop/items/1"),
     ("POST", "/v1/shop/baskets"),
-    ("POST", "/v1/shop/secrets"),
-    ("PUT", "/v1/shop/broken"),
-    ("POST", "/v1/club/members"),
+    ("POST", "/v1/admin/shop/secrets"),
+    ("PUT", "/v1/admin/shop/broken"),
+    ("POST", "/v1/admin/club/members"),
 ];
 const READS: [&str; 4] = [
-    "/v1/shop/items",
-    "/v1/shop/items/1",
+    "/v1/admin/shop/items",
+    "/v1/admin/shop/items/1",
     "/v1/shop/public/1",
     "/v1/shop/broken/panic",
 ];
@@ -47,7 +47,7 @@ async fn every_wrong_request_gets_the_same_form(db: PgPool) {
     };
 
     for (method, address) in CHANGES {
-        let without_retry_key = address == "/v1/shop/secrets";
+        let without_retry_key = address == "/v1/admin/shop/secrets";
         // A complete request, except for the body.
         let good = || {
             let request = request(method, address).key(&key);
@@ -90,7 +90,9 @@ async fn every_wrong_request_gets_the_same_form(db: PgPool) {
             }
         }
     }
-    let secret = request("POST", "/v1/shop/secrets").key(&key).retry("x");
+    let secret = request("POST", "/v1/admin/shop/secrets")
+        .key(&key)
+        .retry("x");
     let answer = server.send(secret).await;
     check(answer, 400, "retry_key_not_supported");
 
@@ -125,7 +127,7 @@ async fn every_wrong_request_gets_the_same_form(db: PgPool) {
     let answer = server.send(request("GET", "/v1/shop/public/x")).await;
     let answer = check(answer, 422, "invalid_input");
     assert_eq!(answer.problems(), pairs(&[("id", "invalid")]));
-    let wrong = server.send(request("PUT", "/v1/shop/items")).await;
+    let wrong = server.send(request("PUT", "/v1/admin/shop/items")).await;
     let allowed = wrong.header("allow").unwrap();
     assert!(
         allowed.contains("GET") && allowed.contains("POST"),
@@ -145,7 +147,7 @@ async fn a_mistake_in_the_platform_shows_no_details(db: PgPool) {
         ("not_found", 404, "not_found"),
     ] {
         let read = request("GET", format!("/v1/shop/broken/{how}"));
-        let change = request("PUT", "/v1/shop/broken")
+        let change = request("PUT", "/v1/admin/shop/broken")
             .key(&key)
             .retry(how)
             .json(&json!({ "how": how }));
@@ -164,7 +166,7 @@ async fn a_database_that_is_away_means_try_again(db: PgPool) {
     let key = server.app(&["shop.edit", "shop.view"]).await;
     let away = support::serve(server.options.clone().port(1)).await;
     let add = |retry| {
-        request("POST", "/v1/shop/items")
+        request("POST", "/v1/admin/shop/items")
             .key(&key)
             .retry(retry)
             .json(&json!({"name": "a"}))
@@ -172,7 +174,7 @@ async fn a_database_that_is_away_means_try_again(db: PgPool) {
     let begin = Instant::now();
     let (change, list, public) = tokio::join!(
         add("1").send(away),
-        request("GET", "/v1/shop/items").key(&key).send(away),
+        request("GET", "/v1/admin/shop/items").key(&key).send(away),
         request("GET", "/v1/shop/public/1").send(away),
     );
     for answer in [change, list, public] {
@@ -202,7 +204,7 @@ async fn a_slow_body_is_refused_and_delays_nobody(db: PgPool) {
     let key = server.app(&["shop.edit"]).await;
     let begin = Instant::now();
     let head = format!(
-        "POST /v1/shop/items HTTP/1.1\r\nHost: x\r\nConnection: close\r\nContent-Length: 90\r\n\
+        "POST /v1/admin/shop/items HTTP/1.1\r\nHost: x\r\nConnection: close\r\nContent-Length: 90\r\n\
          Content-Type: application/json\r\nIdempotency-Key: a\r\nAuthorization: Bearer {key}\r\n\r\n{{"
     );
     let mut slow = Vec::new();
@@ -225,7 +227,7 @@ async fn a_client_that_leaves_never_gets_half_a_change(db: PgPool) {
     let server = start(&db).await;
     let key = server.app(&["shop.edit"]).await;
     let add = |retry: u64, wait: u64| {
-        request("POST", "/v1/shop/items")
+        request("POST", "/v1/admin/shop/items")
             .key(&key)
             .retry(&retry.to_string())
             .json(&json!({"name": format!("item {retry}"), "wait_ms": wait}))
@@ -263,4 +265,27 @@ async fn a_client_that_leaves_never_gets_half_a_change(db: PgPool) {
     .await
     .unwrap();
     assert_eq!((items, names, changes), (40, 40, 40));
+}
+
+/// A proxy closes `/v1/admin`. So nothing else may lead there, not even with a good key.
+#[sqlx::test(migrations = false)]
+async fn staff_have_one_address(db: PgPool) {
+    let server = start(&db).await;
+    let key = server.app(&["shop.view"]).await;
+    let get = async |address: &str| server.send(request("GET", address).key(&key)).await.status;
+    assert_eq!(get("/v1/admin/shop/items").await, 200);
+    for other in [
+        "/v1/shop/items",
+        "/v1/Admin/shop/items",
+        "/v1/%61dmin/shop/items",
+        "/v1/admin%2Fshop/items",
+        "/v1//admin/shop/items",
+        "//v1/admin/shop/items",
+        "/v1/shop/../admin/shop/items",
+        "/v1/./admin/shop/items",
+        "/v1/admin/shop/items/",
+        "/admin/shop/items",
+    ] {
+        assert_eq!(get(other).await, 404, "{other}");
+    }
 }

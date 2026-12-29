@@ -18,7 +18,7 @@ async fn count(db: &PgPool) -> i64 {
 }
 
 fn add(name: &str) -> Request {
-    request("POST", "/v1/shop/items").json(&json!({ "name": name }))
+    request("POST", "/v1/admin/shop/items").json(&json!({ "name": name }))
 }
 
 fn basket(retry: &str) -> Request {
@@ -37,10 +37,10 @@ async fn visitor(server: &Server) -> String {
 async fn compare(server: &Server, key: Option<&str>, label: &str) {
     let requests = [
         ("shop.edit", add("a")),
-        ("shop.view", request("GET", "/v1/shop/items")),
+        ("shop.view", request("GET", "/v1/admin/shop/items")),
         (
             "club.join",
-            request("POST", "/v1/club/members").json(&json!({"name": "a"})),
+            request("POST", "/v1/admin/club/members").json(&json!({"name": "a"})),
         ),
     ];
     for (place, (permission, request)) in requests.into_iter().enumerate() {
@@ -130,9 +130,9 @@ async fn a_key_that_does_not_work_is_always_refused(db: PgPool) {
         // Not even what a visitor may do.
         for request in [
             request("GET", "/v1/shop/public/1"),
-            request("GET", "/v1/shop/items"),
+            request("GET", "/v1/admin/shop/items"),
             basket("a"),
-            request("POST", "/v1/shop/secrets"),
+            request("POST", "/v1/admin/shop/secrets"),
         ] {
             let request = request
                 .header("Visitor", &visitor)
@@ -142,13 +142,14 @@ async fn a_key_that_does_not_work_is_always_refused(db: PgPool) {
             assert_eq!(answer.header("www-authenticate"), Some("Bearer"));
         }
     }
-    let twice = request("GET", "/v1/shop/items").key(&good).key(&good);
+    let twice = request("GET", "/v1/admin/shop/items").key(&good).key(&good);
     assert_eq!(server.send(twice).await.status, 401);
     // In the address, a key is not a key, but only an unknown field.
-    let in_address = format!("/v1/shop/items?access_key={good}");
+    let in_address = format!("/v1/admin/shop/items?access_key={good}");
     let answer = server.send(request("GET", in_address)).await;
     assert_eq!(answer.error(), (401, "not_allowed".into()));
-    let lower = request("GET", "/v1/shop/items").header("authorization", &format!("bearer {good}"));
+    let lower =
+        request("GET", "/v1/admin/shop/items").header("authorization", &format!("bearer {good}"));
     assert_eq!(server.send(lower).await.status, 200);
 }
 
@@ -230,7 +231,7 @@ async fn a_repeat_gets_the_same_answer_and_has_no_effect(db: PgPool) {
 
     // A repeat of the fields in the address counts too.
     let rename = |id: &str| {
-        request("PATCH", format!("/v1/shop/items/{id}"))
+        request("PATCH", format!("/v1/admin/shop/items/{id}"))
             .key(&key)
             .retry("3")
             .json(&json!({"name": "new"}))
@@ -242,7 +243,7 @@ async fn a_repeat_gets_the_same_answer_and_has_no_effect(db: PgPool) {
 
     // Not saved, and the client is not told that a repeat is safe.
     let secret = server
-        .send(request("POST", "/v1/shop/secrets").key(&key))
+        .send(request("POST", "/v1/admin/shop/secrets").key(&key))
         .await;
     assert_eq!(secret.json(), json!("only-shown-once"));
     assert_eq!(secret.header("idempotency-replayed"), None);
@@ -278,7 +279,7 @@ async fn how_much_time_http_adds(db: PgPool) {
         direct.push(begin.elapsed());
 
         let text = format!(
-            "POST /v1/shop/items HTTP/1.1\r\nHost: x\r\nAuthorization: Bearer {key}\r\n\
+            "POST /v1/admin/shop/items HTTP/1.1\r\nHost: x\r\nAuthorization: Bearer {key}\r\n\
              Idempotency-Key: http {n}\r\nContent-Type: application/json\r\n\
              Content-Length: 12\r\n\r\n{{\"name\":\"a\"}}"
         );

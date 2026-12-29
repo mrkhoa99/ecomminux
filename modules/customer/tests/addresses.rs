@@ -178,7 +178,7 @@ async fn nobody_else_has_the_address(db: PgPool) {
     assert_eq!(shop.send(None, "PUT", one, edit).await.0, 401);
     let key = staff(&shop).await;
     let read = async |who: &str, id: i64| {
-        let address = format!("customer/accounts/{id}/addresses");
+        let address = format!("admin/customer/accounts/{id}/addresses");
         shop.send(Some(who), "GET", &address, Value::Null).await
     };
     assert_eq!(

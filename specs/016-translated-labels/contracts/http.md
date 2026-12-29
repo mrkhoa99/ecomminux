@@ -5,14 +5,14 @@ and [C5](../../015-market-values/contracts/http.md), and follows the same rules.
 
 | Request | Permission | Answer |
 |---|---|---|
-| `PATCH /v1/catalog/categories/{id}/translations` | `catalog.manage_categories` | `{"id": "4", "version": "12"}` |
-| `GET /v1/catalog/categories/{id}/translations` | `catalog.view` | a page, one item for each language |
-| `PATCH /v1/catalog/attributes/{id}/translations` | `catalog.manage_attributes` | `{"id": "3", "version": "13"}` |
-| `GET /v1/catalog/attributes/{id}/translations` | `catalog.view` | a page, one item for each language |
-| `PATCH /v1/catalog/words` | `catalog.edit` | the words with their new versions |
-| `GET /v1/catalog/words?language=fr` | `catalog.view` | a page. `option` can be sent to get only its words |
-| `GET /v1/catalog/words/{id}` | `catalog.view` | one word, for programs that follow the change log |
-| `GET /v1/catalog/untranslated-labels?language=fr` | `catalog.view` | a page of labels without a French text |
+| `PATCH /v1/admin/catalog/categories/{id}/translations` | `catalog.manage_categories` | `{"id": "4", "version": "12"}` |
+| `GET /v1/admin/catalog/categories/{id}/translations` | `catalog.view` | a page, one item for each language |
+| `PATCH /v1/admin/catalog/attributes/{id}/translations` | `catalog.manage_attributes` | `{"id": "3", "version": "13"}` |
+| `GET /v1/admin/catalog/attributes/{id}/translations` | `catalog.view` | a page, one item for each language |
+| `PATCH /v1/admin/catalog/words` | `catalog.edit` | the words with their new versions |
+| `GET /v1/admin/catalog/words?language=fr` | `catalog.view` | a page. `option` can be sent to get only its words |
+| `GET /v1/admin/catalog/words/{id}` | `catalog.view` | one word, for programs that follow the change log |
+| `GET /v1/admin/catalog/untranslated-labels?language=fr` | `catalog.view` | a page of labels without a French text |
 
 These requests now also take `language`: `GET /categories`, `GET /categories/{id}`, `GET /products/{id}/categories`,
 `GET /attributes` and `GET /attributes/{id}`. The names are then in this language. Without it, nothing changes.

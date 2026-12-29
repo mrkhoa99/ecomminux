@@ -46,7 +46,7 @@ async fn start(db: &PgPool) -> (Shop, String) {
 async fn add(shop: &Shop, staff: &str, code: &str) -> Value {
     let body = json!({"code": code, "name": code.to_uppercase()});
     let (status, group) = shop
-        .send(Some(staff), "POST", "customer/groups", body)
+        .send(Some(staff), "POST", "admin/customer/groups", body)
         .await;
     assert_eq!(status, 200, "{group}");
     group
@@ -54,7 +54,7 @@ async fn add(shop: &Shop, staff: &str, code: &str) -> Value {
 
 /// The IDs of the customers in a list.
 async fn ids(shop: &Shop, staff: &str, search: &str) -> Value {
-    let address = format!("customer/accounts{search}");
+    let address = format!("admin/customer/accounts{search}");
     let (status, list) = shop.send(Some(staff), "GET", &address, Value::Null).await;
     assert_eq!(status, 200, "{list}");
     let ids = list["items"].as_array().unwrap().iter();
@@ -75,7 +75,9 @@ async fn staff_add_rename_and_delete_a_group(db: PgPool) {
         (json!({"code": "other", "name": " "}), "name"),
         (json!({"code": "other", "name": "x".repeat(101)}), "name"),
     ] {
-        let (status, answer) = shop.send(staff, "POST", "customer/groups", body).await;
+        let (status, answer) = shop
+            .send(staff, "POST", "admin/customer/groups", body)
+            .await;
         assert_eq!(
             (status, &answer["problems"][0]["field"]),
             (422, &json!(field))
@@ -83,18 +85,22 @@ async fn staff_add_rename_and_delete_a_group(db: PgPool) {
     }
     let rename = json!({"version": "1", "name": " Other shops "});
     let first = shop
-        .send(staff, "PUT", "customer/groups/5", rename.clone())
+        .send(staff, "PUT", "admin/customer/groups/5", rename.clone())
         .await;
     assert_eq!(first, (200, json!({"id": "5", "version": "2"})));
     assert_eq!(
-        shop.send(staff, "PUT", "customer/groups/5", rename).await.0,
+        shop.send(staff, "PUT", "admin/customer/groups/5", rename)
+            .await
+            .0,
         409
     );
     let same = json!({"version": "2", "name": "Other shops"});
-    let same = shop.send(staff, "PUT", "customer/groups/5", same).await;
+    let same = shop
+        .send(staff, "PUT", "admin/customer/groups/5", same)
+        .await;
     assert_eq!(same.1["version"], "2");
     let list = shop
-        .send(staff, "GET", "customer/groups", Value::Null)
+        .send(staff, "GET", "admin/customer/groups", Value::Null)
         .await
         .1;
     let expected = json!([
@@ -109,20 +115,20 @@ async fn staff_add_rename_and_delete_a_group(db: PgPool) {
         .send(
             staff,
             "DELETE",
-            "customer/groups/5",
+            "admin/customer/groups/5",
             json!({"version": "1"}),
         )
         .await;
     assert_eq!(old.0, 409);
     let delete = json!({"version": "2"});
     assert_eq!(
-        shop.send(staff, "DELETE", "customer/groups/5", delete.clone())
+        shop.send(staff, "DELETE", "admin/customer/groups/5", delete.clone())
             .await
             .0,
         200
     );
     assert_eq!(
-        shop.send(staff, "DELETE", "customer/groups/5", delete)
+        shop.send(staff, "DELETE", "admin/customer/groups/5", delete)
             .await
             .0,
         404
@@ -130,16 +136,18 @@ async fn staff_add_rename_and_delete_a_group(db: PgPool) {
     // The groups from the beginning are like any other, but not the first one, also when it is empty.
     let version = json!({"version": "1"});
     let vip = shop
-        .send(staff, "DELETE", "customer/groups/4", version.clone())
+        .send(staff, "DELETE", "admin/customer/groups/4", version.clone())
         .await;
     assert_eq!(vip.0, 200);
     shop.sql("UPDATE customer.account SET group_id = 2").await;
     let general = shop
-        .send(staff, "DELETE", "customer/groups/1", version)
+        .send(staff, "DELETE", "admin/customer/groups/1", version)
         .await;
     assert_eq!(general.0, 409);
     let rename = json!({"version": "1", "name": "Shoppers"});
-    let general = shop.send(staff, "PUT", "customer/groups/1", rename).await;
+    let general = shop
+        .send(staff, "PUT", "admin/customer/groups/1", rename)
+        .await;
     assert_eq!(general.0, 200);
     let sql = "SELECT count(*) FROM kernel.change WHERE kind = 'customer.customer_group'";
     assert_eq!(shop.number(sql).await, 5);
@@ -150,7 +158,7 @@ async fn staff_find_customers_and_move_them(db: PgPool) {
     let (shop, staff) = start(&db).await;
     let put = async |group: &str, customers: Value| {
         let body = json!({"group": group, "customers": customers});
-        shop.send(Some(&staff), "PUT", "customer/group-members", body)
+        shop.send(Some(&staff), "PUT", "admin/customer/group-members", body)
             .await
     };
     let group = async |customer| group_of(&db, customer).await.unwrap();
@@ -183,7 +191,7 @@ async fn staff_find_customers_and_move_them(db: PgPool) {
         .send(
             Some(&staff),
             "GET",
-            "customer/accounts?limit=2",
+            "admin/customer/accounts?limit=2",
             Value::Null,
         )
         .await;
@@ -205,13 +213,18 @@ async fn staff_find_customers_and_move_them(db: PgPool) {
     assert_eq!((group(1).await, group(2).await), (Some(2), Some(3)));
     let delete = json!({"version": "1"});
     let full = shop
-        .send(Some(&staff), "DELETE", "customer/groups/3", delete.clone())
+        .send(
+            Some(&staff),
+            "DELETE",
+            "admin/customer/groups/3",
+            delete.clone(),
+        )
         .await;
     assert_eq!(full.0, 409);
     assert_eq!(put("1", json!(["2"])).await, (200, json!({"changed": 1})));
     assert_eq!(group(2).await, Some(GENERAL));
     let empty = shop
-        .send(Some(&staff), "DELETE", "customer/groups/3", delete)
+        .send(Some(&staff), "DELETE", "admin/customer/groups/3", delete)
         .await;
     assert_eq!(empty.0, 200);
     let sql = "SELECT count(*) FROM kernel.change WHERE action = 'group_changed'";
@@ -223,7 +236,7 @@ async fn only_staff_see_customers_and_groups(db: PgPool) {
     let (shop, staff) = start(&db).await;
     let rename = json!({"version": "1", "name": "Pays late"});
     let rename = shop
-        .send(Some(&staff), "PUT", "customer/groups/1", rename)
+        .send(Some(&staff), "PUT", "admin/customer/groups/1", rename)
         .await;
     assert_eq!(rename.0, 200);
     let viewer = key(&shop, &["customer.view"]).await;
@@ -231,20 +244,27 @@ async fn only_staff_see_customers_and_groups(db: PgPool) {
     let body = json!({"group": "1", "customers": ["1"]});
     for who in [&viewer, &customer] {
         let put = shop
-            .send(Some(who), "PUT", "customer/group-members", body.clone())
+            .send(
+                Some(who),
+                "PUT",
+                "admin/customer/group-members",
+                body.clone(),
+            )
             .await;
         assert_eq!(put.0, 403);
         let new = json!({"code": "a", "name": "a"});
         assert_eq!(
-            shop.send(Some(who), "POST", "customer/groups", new).await.0,
+            shop.send(Some(who), "POST", "admin/customer/groups", new)
+                .await
+                .0,
             403
         );
     }
     let put = shop
-        .send(Some(&staff), "PUT", "customer/group-members", body)
+        .send(Some(&staff), "PUT", "admin/customer/group-members", body)
         .await;
     assert_eq!(put.0, 200);
-    for address in ["customer/accounts", "customer/groups"] {
+    for address in ["admin/customer/accounts", "admin/customer/groups"] {
         assert_eq!(
             shop.send(Some(&viewer), "GET", address, Value::Null)
                 .await
@@ -265,7 +285,7 @@ async fn only_staff_see_customers_and_groups(db: PgPool) {
         "{me}"
     );
     let shown = shop
-        .send(Some(&viewer), "GET", "customer/accounts", Value::Null)
+        .send(Some(&viewer), "GET", "admin/customer/accounts", Value::Null)
         .await
         .1;
     let anna = shown["items"][0].as_object().unwrap();

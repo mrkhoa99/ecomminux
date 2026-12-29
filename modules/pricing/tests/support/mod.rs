@@ -206,9 +206,12 @@ impl Shop {
         kind: &str,
         body: String,
     ) -> (u16, String) {
+        // The rest is for staff.
+        let is_public = address.starts_with("/channels/");
+        let group = if is_public { "" } else { "/admin" };
         let mut request = Request::builder()
             .method(method)
-            .uri(format!("/v1/pricing{address}"));
+            .uri(format!("/v1{group}/pricing{address}"));
         if let Some(key) = key {
             request = request.header("Authorization", format!("Bearer {key}"));
         }

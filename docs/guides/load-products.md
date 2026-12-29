@@ -19,7 +19,7 @@ END
 **2. Send it.** `erp` is a name that you choose for the other program:
 
 ```bash
-curl -X POST http://127.0.0.1:4000/v1/catalog/sources/erp/products \
+curl -X POST http://127.0.0.1:4000/v1/admin/catalog/sources/erp/products \
   -H "Authorization: Bearer $KEY" -H "Content-Type: application/jsonl" --data-binary @products.jsonl
 ```
 
@@ -36,7 +36,7 @@ curl -X POST http://127.0.0.1:4000/v1/catalog/sources/erp/products \
 **5. Find a product** by its key:
 
 ```bash
-curl -H "Authorization: Bearer $KEY" "http://127.0.0.1:4000/v1/catalog/products?source=erp&key=A-1001"
+curl -H "Authorization: Bearer $KEY" "http://127.0.0.1:4000/v1/admin/catalog/products?source=erp&key=A-1001"
 ```
 
 All fields are in the [contract](../../specs/019-bulk-changes/contracts/http.md).
@@ -49,7 +49,7 @@ A line can also say where the product belongs. The categories, markets, channels
 cat > places.jsonl <<'END'
 {"key": "A-1002", "categories": [["Kitchen", "Cups"]], "markets": {"eu": "yes"}, "special": [{"language": "fr", "name": "Tasse"}]}
 END
-curl -X POST http://127.0.0.1:4000/v1/catalog/sources/erp/products \
+curl -X POST http://127.0.0.1:4000/v1/admin/catalog/sources/erp/products \
   -H "Authorization: Bearer $KEY" -H "Content-Type: application/jsonl" --data-binary @places.jsonl
 ```
 
@@ -69,14 +69,14 @@ A line can have addresses of photos on the web. The platform fetches them in the
 cat > images.jsonl <<'END'
 {"key": "A-1001", "images": [{"address": "https://img.example.com/front.jpg", "text": "Front"}, {"address": "https://img.example.com/small.jpg", "linked_to": {"Size": ["S"]}}]}
 END
-curl -X POST http://127.0.0.1:4000/v1/catalog/sources/erp/products \
+curl -X POST http://127.0.0.1:4000/v1/admin/catalog/sources/erp/products \
   -H "Authorization: Bearer $KEY" -H "Content-Type: application/jsonl" --data-binary @images.jsonl
 ```
 
 A few minutes later, ask which ones are not there, and why:
 
 ```bash
-curl -H "Authorization: Bearer $KEY" "http://127.0.0.1:4000/v1/catalog/sources/erp/missing-images"
+curl -H "Authorization: Bearer $KEY" "http://127.0.0.1:4000/v1/admin/catalog/sources/erp/missing-images"
 ```
 
 - **`images` is the complete list of your program.** A photo that is no longer in it is removed, when all others are there.

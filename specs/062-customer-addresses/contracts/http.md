@@ -9,7 +9,7 @@ With the session of a customer. Changes need an `Idempotency-Key`.
 | `PUT /v1/customer/addresses/{id}` | `{"version": "1", "address": {...}, "usual": true}` | `{"id": "1", "version": "2"}` |
 | `DELETE /v1/customer/addresses/{id}` | `{}` | `null` |
 
-Staff with `customer.view`: `GET /v1/customer/accounts/{id}/addresses`, with the same answer.
+Staff with `customer.view`: `GET /v1/admin/customer/accounts/{id}/addresses`, with the same answer.
 
 One in the list:
 

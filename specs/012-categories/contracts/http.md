@@ -4,15 +4,15 @@ It adds to the [contract of C1](../../010-products/contracts/http.md), and follo
 
 | Request | Permission | Answer |
 |---|---|---|
-| `POST /v1/catalog/categories` | `catalog.manage_categories` | `{"id": "5", "version": "1"}` |
-| `PATCH /v1/catalog/categories/{id}` | `catalog.manage_categories` | the same, with the new version |
-| `PUT /v1/catalog/categories/{id}/place` | `catalog.manage_categories` | the same. The version does not change |
-| `DELETE /v1/catalog/categories/{id}` | `catalog.manage_categories` | `{"id": "5"}` |
-| `PATCH /v1/catalog/categories/{id}/products` | `catalog.edit` | `{"id": "5"}` |
-| `GET /v1/catalog/categories` | `catalog.view` | the whole tree |
-| `GET /v1/catalog/categories/{id}` | `catalog.view` | one category |
-| `GET /v1/catalog/categories/{id}/products` | `catalog.view` | a page of products |
-| `GET /v1/catalog/products/{id}/categories` | `catalog.view` | the categories of a product |
+| `POST /v1/admin/catalog/categories` | `catalog.manage_categories` | `{"id": "5", "version": "1"}` |
+| `PATCH /v1/admin/catalog/categories/{id}` | `catalog.manage_categories` | the same, with the new version |
+| `PUT /v1/admin/catalog/categories/{id}/place` | `catalog.manage_categories` | the same. The version does not change |
+| `DELETE /v1/admin/catalog/categories/{id}` | `catalog.manage_categories` | `{"id": "5"}` |
+| `PATCH /v1/admin/catalog/categories/{id}/products` | `catalog.edit` | `{"id": "5"}` |
+| `GET /v1/admin/catalog/categories` | `catalog.view` | the whole tree |
+| `GET /v1/admin/catalog/categories/{id}` | `catalog.view` | one category |
+| `GET /v1/admin/catalog/categories/{id}/products` | `catalog.view` | a page of products |
+| `GET /v1/admin/catalog/products/{id}/categories` | `catalog.view` | the categories of a product |
 
 ## Add and edit a category
 

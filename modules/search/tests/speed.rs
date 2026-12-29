@@ -84,7 +84,7 @@ async fn edits_are_soon_in_the_index(db: PgPool) {
     let key = shop.app("catalog.view").await;
     for id in 1..=100 {
         let (status, _) = shop
-            .get(Some(&key), &format!("/search/products/{id}"))
+            .get(Some(&key), &format!("/admin/search/products/{id}"))
             .await;
         assert_eq!(status, 200);
     }

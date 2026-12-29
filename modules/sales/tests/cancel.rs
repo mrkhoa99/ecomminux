@@ -48,7 +48,7 @@ fn card(token: &str) -> Value {
 }
 
 async fn cancel(shop: &Shop, key: &str, id: i64, reason: &str) -> (u16, Value) {
-    let address = format!("sales/orders/{id}/cancel");
+    let address = format!("admin/sales/orders/{id}/cancel");
     let who = Some(("Authorization", key));
     shop.request(who, "POST", &address, None, &json!({"reason": reason}))
         .await
@@ -167,7 +167,7 @@ async fn who_may_cancel(db: PgPool) {
     for reason in ["", "payment_declined", "because"] {
         assert_eq!(cancel(&shop, &staff, id, reason).await.0, 422, "{reason}");
     }
-    let address = format!("sales/orders/{id}/cancel");
+    let address = format!("admin/sales/orders/{id}/cancel");
     let (status, _) = shop
         .send(ANNA, "POST", &address, json!({"reason": "other"}))
         .await;

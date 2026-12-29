@@ -52,7 +52,7 @@ Until it is ready, lists still show the prices from before.
 **3. Look at a price.** The `reasons` show each step:
 
 ```bash
-curl -H "Authorization: Bearer $KEY" "http://127.0.0.1:4000/v1/pricing/markets/2/variants/11/price"
+curl -H "Authorization: Bearer $KEY" "http://127.0.0.1:4000/v1/admin/pricing/markets/2/variants/11/price"
 ```
 
 ## Good to know

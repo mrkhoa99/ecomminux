@@ -487,7 +487,7 @@ async fn an_operator_replaces_a_key(db: PgPool) {
     assert_eq!(both.password().await, Ok(Some("one".to_owned())));
     // Staff do it over HTTP.
     let again = async || {
-        let address = "/v1/setting/secrets/encrypt-again";
+        let address = "/v1/admin/setting/secrets/encrypt-again";
         let (status, answer) = both.send_to("POST", address, json!({})).await;
         assert_eq!(status, 200, "{answer}");
         answer["count"].clone()

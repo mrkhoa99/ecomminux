@@ -60,7 +60,7 @@ impl Shop {
     }
 
     async fn get(&self, key: Option<&str>, address: &str) -> (u16, Value) {
-        let mut request = Request::get(format!("/v1/audit{address}"));
+        let mut request = Request::get(format!("/v1/admin/audit{address}"));
         if let Some(key) = key {
             request = request.header("Authorization", format!("Bearer {key}"));
         }

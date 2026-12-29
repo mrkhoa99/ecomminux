@@ -9,7 +9,7 @@ You need a key with the permissions `promotion.view` and `promotion.edit`, see [
 **1. Add a promotion.** This one takes 10% off everything in the category 5, at most EUR 50, if those products cost EUR 100 or more:
 
 ```bash
-curl -X POST http://127.0.0.1:4000/v1/promotion/promotions \
+curl -X POST http://127.0.0.1:4000/v1/admin/promotion/promotions \
   -H "Authorization: Bearer $KEY" -H "Idempotency-Key: promotion-1" -H "Content-Type: application/json" \
   -d '{"market": "2", "name": "Shirts", "starts_at": "2027-01-08T00:00:00Z", "ends_at": "2027-01-15T00:00:00Z",
        "percent": "10", "categories": ["5"], "minimum": {"amount": "100.00", "currency": "EUR"},
@@ -28,12 +28,12 @@ Send exactly one of these:
 
 ```bash
 curl -H "Authorization: Bearer $KEY" \
-  "http://127.0.0.1:4000/v1/promotion/markets/2/discounts?lines=11:2,12:1&at=2027-01-09T12:00:00Z"
+  "http://127.0.0.1:4000/v1/admin/promotion/markets/2/discounts?lines=11:2,12:1&at=2027-01-09T12:00:00Z"
 ```
 
 `discounts` has each promotion that counts, with its part on each line. `others` has those that run but do not count, and why.
 
-**3. Change it** with `PUT /v1/promotion/promotions/{id}`. Send all fields that it should have, and the `version` that you have read. A field that is missing is taken away. A change counts at once.
+**3. Change it** with `PUT /v1/admin/promotion/promotions/{id}`. Send all fields that it should have, and the `version` that you have read. A field that is missing is taken away. A change counts at once.
 
 ## Several promotions
 
@@ -53,7 +53,7 @@ A promotion can count only for buyers who enter a **code**.
 **2. Add codes.** This one is for the first 100 orders:
 
 ```bash
-curl -X POST http://127.0.0.1:4000/v1/promotion/promotions/2/coupons \
+curl -X POST http://127.0.0.1:4000/v1/admin/promotion/promotions/2/coupons \
   -H "Authorization: Bearer $KEY" -H "Idempotency-Key: codes-1" -H "Content-Type: application/json" \
   -d '{"codes": ["EARLY"], "uses": 100}'
 ```
@@ -62,7 +62,7 @@ For a code per person, send up to 1,000 codes with `"uses": 1`. Make them long a
 
 **3. Try a cart** with `&codes=early`. `codes` in the answer says for each whether it counts, or why not.
 
-**4. See the uses** with `GET /v1/promotion/promotions/2/coupons`. To change the limit or stop a code, use `PUT /v1/promotion/coupons/{id}` with the `version`, `uses` and `stopped`.
+**4. See the uses** with `GET /v1/admin/promotion/promotions/2/coupons`. To change the limit or stop a code, use `PUT /v1/admin/promotion/coupons/{id}` with the `version`, `uses` and `stopped`.
 Without `uses`, the code has no limit any more.
 
 ## Good to know

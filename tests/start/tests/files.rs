@@ -200,7 +200,7 @@ fn change(port: &AtomicU16, key: &str, address: &str, file: &str) -> u16 {
     let body = format!("{{\"picture\": \"{file}\"}}");
     loop {
         let head = format!(
-            "POST /v1/pictures/{address} HTTP/1.1\r\nAuthorization: Bearer {key}\r\n\
+            "POST /v1/admin/pictures/{address} HTTP/1.1\r\nAuthorization: Bearer {key}\r\n\
              Idempotency-Key: {retry}\r\nContent-Type: application/json\r\n"
         );
         match send(port.load(Ordering::SeqCst), &head, body.as_bytes()) {
@@ -235,7 +235,7 @@ async fn nothing_is_lost_or_left(db: PgPool, storage: &str, endpoint: Option<&st
                 for number in caller * EACH..(caller + 1) * EACH {
                     let picture = picture(number);
                     let head = format!(
-                        "POST /v1/pictures/files/picture HTTP/1.1\r\n\
+                        "POST /v1/admin/pictures/files/picture HTTP/1.1\r\n\
                          Authorization: Bearer {key}\r\nFile-Name: {number}\r\n"
                     );
                     let file = loop {
@@ -378,7 +378,7 @@ async fn an_operator_moves_and_checks_files(db: PgPool) {
     let port = AtomicU16::new(copy.port("public"));
     let key = access_key(&db).await;
     let head = format!(
-        "POST /v1/pictures/files/picture HTTP/1.1\r\nAuthorization: Bearer {key}\r\n\
+        "POST /v1/admin/pictures/files/picture HTTP/1.1\r\nAuthorization: Bearer {key}\r\n\
          File-Name: a\r\n"
     );
     for number in 1..=2 {

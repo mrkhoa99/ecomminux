@@ -11,17 +11,17 @@ You need a key with the permissions `catalog.view`, `catalog.edit`, `catalog.man
 **1. See what has no French text yet:**
 
 ```bash
-curl -H "Authorization: Bearer $KEY" "http://127.0.0.1:4000/v1/catalog/untranslated-labels?language=fr"
+curl -H "Authorization: Bearer $KEY" "http://127.0.0.1:4000/v1/admin/catalog/untranslated-labels?language=fr"
 ```
 
 **2. Translate a category, and an attribute with its choices.** The IDs are in the list:
 
 ```bash
-curl -X PATCH http://127.0.0.1:4000/v1/catalog/categories/1/translations \
+curl -X PATCH http://127.0.0.1:4000/v1/admin/catalog/categories/1/translations \
   -H "Authorization: Bearer $KEY" -H "Idempotency-Key: shoes-fr" -H "Content-Type: application/json" \
   -d '{"language": "fr", "name": "Chaussures"}'
 
-curl -X PATCH http://127.0.0.1:4000/v1/catalog/attributes/1/translations \
+curl -X PATCH http://127.0.0.1:4000/v1/admin/catalog/attributes/1/translations \
   -H "Authorization: Bearer $KEY" -H "Idempotency-Key: material-fr" -H "Content-Type: application/json" \
   -d '{"language": "fr", "name": "Matière", "choices": {"leather": "Cuir"}}'
 ```
@@ -29,7 +29,7 @@ curl -X PATCH http://127.0.0.1:4000/v1/catalog/attributes/1/translations \
 **3. Translate the words of options once, for all products:**
 
 ```bash
-curl -X PATCH http://127.0.0.1:4000/v1/catalog/words \
+curl -X PATCH http://127.0.0.1:4000/v1/admin/catalog/words \
   -H "Authorization: Bearer $KEY" -H "Idempotency-Key: words-fr-1" -H "Content-Type: application/json" \
   -d '{"language": "fr", "words": [{"option": "Colour", "text": "Couleur"}, {"option": "Colour", "value": "Red", "text": "Rouge"}]}'
 ```
@@ -37,8 +37,8 @@ curl -X PATCH http://127.0.0.1:4000/v1/catalog/words \
 **4. Read them.** A product gives everything for its page in one answer:
 
 ```bash
-curl -H "Authorization: Bearer $KEY" "http://127.0.0.1:4000/v1/catalog/products/1/values?language=fr"
-curl -H "Authorization: Bearer $KEY" "http://127.0.0.1:4000/v1/catalog/categories?language=fr"
+curl -H "Authorization: Bearer $KEY" "http://127.0.0.1:4000/v1/admin/catalog/products/1/values?language=fr"
+curl -H "Authorization: Bearer $KEY" "http://127.0.0.1:4000/v1/admin/catalog/categories?language=fr"
 ```
 
 All requests are in the [contract](../../specs/016-translated-labels/contracts/http.md).

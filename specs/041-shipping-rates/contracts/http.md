@@ -4,7 +4,7 @@ The general rules are in the [HTTP API rules](../../008-http-api-rules/spec.md).
 
 ## Methods
 
-`POST /v1/shipping/methods` adds one, and `PUT /v1/shipping/methods/{id}` replaces everything except the market and the code.
+`POST /v1/admin/shipping/methods` adds one, and `PUT /v1/admin/shipping/methods/{id}` replaces everything except the market and the code.
 
 ```json
 {
@@ -42,11 +42,11 @@ The general rules are in the [HTTP API rules](../../008-http-api-rules/spec.md).
 | 422 `rates`: `invalid`; `rates[0].up_to`: `required`, `invalid` | Not 1 to 50. Not the last one, and no limit. Not more than the one before, or above 1,000,000,000 |
 | 404, 409 | Unknown method, or changed since it was read |
 
-`GET /v1/shipping/methods/{id}` gives one. `GET /v1/shipping/methods?market=1` is a list with `limit` and `after`.
+`GET /v1/admin/shipping/methods/{id}` gives one. `GET /v1/admin/shipping/methods?market=1` is a list with `limit` and `after`.
 
 ## Weights
 
-`PUT /v1/shipping/weights` sets up to 1,000. `null` takes one away. The answer is how many have changed.
+`PUT /v1/admin/shipping/weights` sets up to 1,000. `null` takes one away. The answer is how many have changed.
 
 ```json
 {"weights": [{"variant": "11", "grams": 350}, {"variant": "12", "grams": null}]}
@@ -61,11 +61,11 @@ The general rules are in the [HTTP API rules](../../008-http-api-rules/spec.md).
 | 422 `weights`: `invalid` | Not 1 to 1,000 |
 | 422 `weights[0].variant`: `unknown`, `repeated`; `weights[0].grams`: `invalid` | Not 1 to 1,000,000,000 |
 
-`GET /v1/shipping/weights?variants=11,12` gives those of up to 1,000 variants: `{"weights": [{"variant": "11", "grams": 350}]}`. Variants without a weight are left out.
+`GET /v1/admin/shipping/weights?variants=11,12` gives those of up to 1,000 variants: `{"weights": [{"variant": "11", "grams": 350}]}`. Variants without a weight are left out.
 
 ## Try it
 
-`GET /v1/shipping/markets/{market}/rates?lines=11:2,12:1&country=FR&postcode=75001`
+`GET /v1/admin/shipping/markets/{market}/rates?lines=11:2,12:1&country=FR&postcode=75001`
 
 ```json
 {

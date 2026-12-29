@@ -54,14 +54,14 @@ async fn sql(shop: &Shop, sql: &'static str) {
 /// Staff mark the payment as received.
 async fn receive(shop: &Shop, key: &str, payment: i64, amount: &str) -> (u16, Value) {
     let who = Some(("Authorization", key));
-    let address = format!("payment/payments/{payment}/receive");
+    let address = format!("admin/payment/payments/{payment}/receive");
     let amount = json!({"amount": euro(amount)});
     shop.request(who, "POST", &address, None, &amount).await
 }
 
 async fn list(shop: &Shop, key: &str, what: &str) -> Vec<(String, String)> {
     let who = Some(("Authorization", key));
-    let address = format!("sales/{what}");
+    let address = format!("admin/sales/{what}");
     let (status, answer) = shop.request(who, "GET", &address, None, &Value::Null).await;
     assert_eq!(status, 200, "{answer}");
     let text = |value: &Value| value.as_str().unwrap().to_owned();
@@ -258,7 +258,13 @@ async fn staff_see_who_has_not_paid(db: PgPool) {
     loop {
         let who = Some(("Authorization", staff.as_str()));
         let (_, page) = shop
-            .request(who, "GET", &format!("sales/{address}"), None, &Value::Null)
+            .request(
+                who,
+                "GET",
+                &format!("admin/sales/{address}"),
+                None,
+                &Value::Null,
+            )
             .await;
         let items = page["items"].as_array().unwrap();
         found.extend(
@@ -318,10 +324,10 @@ async fn who_may_see_and_mark(db: PgPool) {
     let without = format!("Bearer {}", shop.app("without").await);
     let who = Some(("Authorization", without.as_str()));
     let (status, _) = shop
-        .request(who, "GET", "sales/unpaid-orders", None, &Value::Null)
+        .request(who, "GET", "admin/sales/unpaid-orders", None, &Value::Null)
         .await;
     assert_eq!(status, 403);
-    let own = "payment/payments/1/receive";
+    let own = "admin/payment/payments/1/receive";
     let (status, _) = shop
         .send(ANNA, "POST", own, json!({"amount": euro("35.00")}))
         .await;

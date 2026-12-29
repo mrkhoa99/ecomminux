@@ -11,7 +11,7 @@ This guide is for staff who cancel orders, and for people who build a storefront
 **2. Cancel.** The key needs `sales.cancel`:
 
 ```bash
-curl -X POST http://127.0.0.1:4000/v1/sales/orders/12/cancel \
+curl -X POST http://127.0.0.1:4000/v1/admin/sales/orders/12/cancel \
   -H "Authorization: Bearer $KEY" -H "Idempotency-Key: cancel-12" -H "Content-Type: application/json" \
   -d '{"reason": "not_available"}'
 ```
@@ -41,7 +41,7 @@ Everything goes back, also the costs of shipping, but not what was refunded befo
 Look at this list every day. It has each cancelled payment until all of its money is back, the oldest first. The key needs `payment.view`:
 
 ```bash
-curl -H "Authorization: Bearer $KEY" http://127.0.0.1:4000/v1/payment/owed-payments
+curl -H "Authorization: Bearer $KEY" http://127.0.0.1:4000/v1/admin/payment/owed-payments
 ```
 
 `purpose` names the order, such as `sales.order/12`. `money` has the amounts, see [Refund a payment](refund-a-payment.md).
@@ -58,7 +58,7 @@ curl -H "Authorization: Bearer $KEY" http://127.0.0.1:4000/v1/payment/owed-payme
 To let held money go again, with a key that has `payment.refund`:
 
 ```bash
-curl -X POST http://127.0.0.1:4000/v1/payment/payments/12/release \
+curl -X POST http://127.0.0.1:4000/v1/admin/payment/payments/12/release \
   -H "Authorization: Bearer $KEY" -H "Idempotency-Key: release-12" -H "Content-Type: application/json" -d '{}'
 ```
 

@@ -46,7 +46,7 @@ async fn a_large_parcel(db: PgPool) {
         assert_eq!(status, 200, "{answer}");
         pay(&shop, ANNA, answer["number"].as_str().unwrap()).await;
         let address = format!(
-            "fulfilment/orders/{}/parcels",
+            "admin/fulfilment/orders/{}/parcels",
             answer["id"].as_str().unwrap()
         );
         let who = Some(("Authorization", &*staff));

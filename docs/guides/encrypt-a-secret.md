@@ -20,7 +20,7 @@ Do it at once if somebody may have seen it.
 
 1. Put a new key behind the old one, with a comma, and restart all copies: `old,new`. With only one copy, begin with step 2.
 2. Put the new key first, and restart: `new,old`.
-3. Send `POST /v1/setting/secrets/encrypt-again` with `{}`, an `Idempotency-Key` and the permission `setting.edit`.
+3. Send `POST /v1/admin/setting/secrets/encrypt-again` with `{}`, an `Idempotency-Key` and the permission `setting.edit`.
 4. Remove the old key, and restart.
 
 If somebody has seen the key **and** the database, also change the passwords themselves.

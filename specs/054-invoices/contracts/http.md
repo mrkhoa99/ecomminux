@@ -2,7 +2,7 @@
 
 ## Seller
 
-`PUT /v1/invoicing/markets/{market}/seller`, with `invoicing.edit`:
+`PUT /v1/admin/invoicing/markets/{market}/seller`, with `invoicing.edit`:
 
 ```json
 {"version": "1", "name": "Shirts Ltd", "street": "1 Long Road", "city": "Paris", "postcode": "75001", "country": "FR",
@@ -20,10 +20,10 @@ Without `version` for the first time. The answer is `{"version": "2"}`. `GET` gi
 
 ## Documents
 
-- `GET /v1/invoicing/documents`, with `invoicing.view`: all, the newest first.
-- `GET /v1/invoicing/orders/{order}/documents`, with `invoicing.view`: those of an order, the invoice first.
+- `GET /v1/admin/invoicing/documents`, with `invoicing.view`: all, the newest first.
+- `GET /v1/admin/invoicing/orders/{order}/documents`, with `invoicing.view`: those of an order, the invoice first.
 - `GET /v1/invoicing/my-orders/{number}/documents` for the buyer: the same without the IDs of the shop.
-- `GET /v1/invoicing/waiting-orders`, with `invoicing.view`: confirmed orders without an invoice because their market has no seller, the oldest first.
+- `GET /v1/admin/invoicing/waiting-orders`, with `invoicing.view`: confirmed orders without an invoice because their market has no seller, the oldest first.
 
 A document has `kind`, `number`, `invoice` (for a credit note, the number of its invoice), `issued_at`, `order_number`, `seller`, `buyer`, `prices_include_tax`, `lines`, `goods`,
 `discount`, `shipping`, `shipping_name`, `taxes` (`percent`, `net`, `tax` and `gross` of each rate), `net`, `tax` and `total`. A credit note has amounts above zero, and no lines.

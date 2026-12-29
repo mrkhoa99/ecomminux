@@ -5,10 +5,10 @@ It adds to the contracts of [C1](../../010-products/contracts/http.md) and
 
 | Request | Permission | Answer |
 |---|---|---|
-| `POST /v1/catalog/product-types` | `catalog.manage_attributes` | `{"id": "5", "version": "1"}` |
-| `PATCH /v1/catalog/product-types/{id}` | `catalog.manage_attributes` | the same, with the new version |
-| `GET /v1/catalog/product-types/{id}` | `catalog.view` | one type |
-| `GET /v1/catalog/product-types` | `catalog.view` | a page of whole types |
+| `POST /v1/admin/catalog/product-types` | `catalog.manage_attributes` | `{"id": "5", "version": "1"}` |
+| `PATCH /v1/admin/catalog/product-types/{id}` | `catalog.manage_attributes` | the same, with the new version |
+| `GET /v1/admin/catalog/product-types/{id}` | `catalog.view` | one type |
+| `GET /v1/admin/catalog/product-types` | `catalog.view` | a page of whole types |
 
 ## Make and edit a type
 

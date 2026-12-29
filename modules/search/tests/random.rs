@@ -72,11 +72,11 @@ async fn compare_with_the_catalog(shop: &Shop) {
         .await;
     let mut count = 0;
     for id in shop.texts("SELECT id::text FROM catalog.product").await {
-        let (_, product) = get(format!("/catalog/products/{id}")).await;
+        let (_, product) = get(format!("/admin/catalog/products/{id}")).await;
         let variants = product["variants"].as_array().unwrap().iter();
         let for_sale = variants.filter(|variant| variant["for_sale"] == true);
         let for_sale: Vec<_> = for_sale.map(|variant| &variant["id"]).collect();
-        let (_, offers) = get(format!("/catalog/products/{id}/offers")).await;
+        let (_, offers) = get(format!("/admin/catalog/products/{id}/offers")).await;
         let markets = offers["items"].as_array().unwrap().iter();
         let channels = markets.flat_map(|market| market["channels"].as_array().unwrap());
         let offered = channels.filter(|channel| channel["offered"] == true);
@@ -84,8 +84,9 @@ async fn compare_with_the_catalog(shop: &Shop) {
         for channel in offered {
             let channel = channel["channel"].as_str().unwrap();
             for language in &languages {
-                let address =
-                    format!("/catalog/products/{id}/values?channel={channel}&language={language}");
+                let address = format!(
+                    "/admin/catalog/products/{id}/values?channel={channel}&language={language}"
+                );
                 let (_, values) = get(address).await;
                 let attributes = values["attributes"].as_object().unwrap().iter();
                 let attributes = attributes
@@ -96,7 +97,7 @@ async fn compare_with_the_catalog(shop: &Shop) {
                 looks.insert(place, (values["name"]["value"].clone(), attributes));
             }
         }
-        let (status, indexed) = get(format!("/search/products/{id}")).await;
+        let (status, indexed) = get(format!("/admin/search/products/{id}")).await;
         if for_sale.is_empty() || looks.is_empty() {
             assert_eq!(status, 404, "{id}");
             continue;
@@ -115,7 +116,7 @@ async fn compare_with_the_catalog(shop: &Shop) {
             for_sale
         );
 
-        let (_, categories) = get(format!("/catalog/products/{id}/categories")).await;
+        let (_, categories) = get(format!("/admin/catalog/products/{id}/categories")).await;
         let shown = categories["items"].as_array().unwrap().iter();
         let shown = shown.filter(|category| category["shown"] == true);
         let shown: BTreeSet<_> = shown.map(|category| text(&category["id"])).collect();

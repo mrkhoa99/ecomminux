@@ -278,7 +278,7 @@ async fn nobody_sees_a_future_price(db: PgPool) {
     assert_eq!(list(&shop, "channel=web&price=..11").await, NOTHING);
     assert_eq!(range(&shop, "channel=web").await, "1 from 12.00 to 12.00");
     let key = shop.app("catalog.view").await;
-    let (_, answer) = shop.get(Some(&key), "/search/products/1").await;
+    let (_, answer) = shop.get(Some(&key), "/admin/search/products/1").await;
     assert!(!answer.to_string().contains('7'), "{answer}");
 }
 

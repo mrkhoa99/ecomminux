@@ -1,6 +1,6 @@
 # HTTP contract: Imports in the background
 
-All addresses are below `/v1/import`. Reading needs `import.view`, and everything else `import.edit`. Starting or saving an import also needs the permission of what is loaded, such as `catalog.edit`.
+All addresses are below `/v1/admin/import`. Reading needs `import.view`, and everything else `import.edit`. Starting or saving an import also needs the permission of what is loaded, such as `catalog.edit`.
 
 | Request | Meaning |
 |---|---|

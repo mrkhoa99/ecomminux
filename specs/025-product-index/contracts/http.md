@@ -1,6 +1,6 @@
 # HTTP Contract: Product index
 
-## `GET /v1/search/products/{id}`
+## `GET /v1/admin/search/products/{id}`
 
 Needs the permission `catalog.view`. It shows what the index has, which can be a second or two behind.
 

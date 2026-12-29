@@ -15,7 +15,7 @@ This guide is for people who set up a shop, and for staff who look after the mon
 With a key that has `payment.edit`. This replaces all methods of the market, so name the others too:
 
 ```bash
-curl -X PUT http://127.0.0.1:4000/v1/payment/markets/2 \
+curl -X PUT http://127.0.0.1:4000/v1/admin/payment/markets/2 \
   -H "Authorization: Bearer $KEY" -H "Idempotency-Key: methods-2" -H "Content-Type: application/json" \
   -d '{"methods": [
     {"provider": "cash_on_delivery", "name": "Pay at the door", "instructions": "Please have the exact amount ready."},
@@ -39,13 +39,13 @@ much, where and until when. Ask the guest to write the order number into the tra
 **1. Look who has not paid**, the oldest first. The key needs `sales.view`:
 
 ```bash
-curl -H "Authorization: Bearer $KEY" http://127.0.0.1:4000/v1/sales/unpaid-orders
+curl -H "Authorization: Bearer $KEY" http://127.0.0.1:4000/v1/admin/sales/unpaid-orders
 ```
 
 **2. Mark it**, with the `id` of `payment_now` and the amount that has arrived. The key needs `payment.receive`:
 
 ```bash
-curl -X POST http://127.0.0.1:4000/v1/payment/payments/7/receive \
+curl -X POST http://127.0.0.1:4000/v1/admin/payment/payments/7/receive \
   -H "Authorization: Bearer $KEY" -H "Idempotency-Key: receive-7" -H "Content-Type: application/json" \
   -d '{"amount": {"amount": "35.00", "currency": "EUR"}, "reference": "2027-01-03 No. 118"}'
 ```

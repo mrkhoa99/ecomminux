@@ -36,8 +36,8 @@ The caller needs the permission `audit.view`. The filters have the same names as
 
 | Address | What it gives |
 |---|---|
-| `GET /v1/audit/entries?staff=3` | Entries in pages, the newest first |
-| `GET /v1/audit/entries/8123/changes` | All changed records of one entry, in pages |
+| `GET /v1/admin/audit/entries?staff=3` | Entries in pages, the newest first |
+| `GET /v1/admin/audit/entries/8123/changes` | All changed records of one entry, in pages |
 
 ## In code
 

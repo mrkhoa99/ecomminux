@@ -16,8 +16,9 @@ retry key and the input, so you write only what is special. This guide continues
 Endpoint::command::<RenamePerson>(Method::Patch, "/people/{id}"),
 ```
 
-The address is `/v1/people/people/{id}`: the version, the module, and your text. `{id}` fills the field `id`, and the
-body has the other fields. The permission comes from the command.
+The address is `/v1/admin/people/people/{id}`: the version, the module, and your text. `{id}` fills the field `id`, and the
+body has the other fields. The permission comes from the command. Because there is one, the platform adds `/admin`. A public
+endpoint is at `/v1/people/...`.
 
 **3. Test it.** Add this inside `mod tests`:
 
@@ -25,7 +26,7 @@ body has the other fields. The permission comes from the command.
     #[sqlx::test]
     async fn a_visitor_cannot_rename_a_person(db: PgPool) {
         let database = database(&db).await;
-        let rename = Request::patch("/v1/people/people/1").body(Body::empty());
+        let rename = Request::patch("/v1/admin/people/people/1").body(Body::empty());
         let (status, body) = send(&database, rename.unwrap()).await;
         assert_eq!(status, StatusCode::UNAUTHORIZED);
         assert!(body.contains("not_allowed"));
@@ -52,7 +53,8 @@ Endpoint::read("/people/{id}", Access::Needs(&VIEW), one_person),
 
 - The function gets a `Read` with `database`, `caller` and `input`. Use `read.database.read()` for the query.
 - The platform has checked the permission. "Is this order yours?" is still your check, with `read.caller`.
-- Write `Access::Public` only for data that everybody may see.
+- Write `Access::Public` only for data that everybody may see. For the modules of the platform, a test compares all public
+  requests with `tests/start/public_requests.txt`. Add yours there.
 - If many people ask for the same public data, let the platform [keep the answer](keep-answers.md).
 
 ## Lists

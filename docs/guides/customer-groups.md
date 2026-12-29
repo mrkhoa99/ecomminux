@@ -16,7 +16,7 @@ You need a key with `customer.view` to look, and `customer.edit` to change somet
 **Add a group:**
 
 ```bash
-curl -X POST http://127.0.0.1:4000/v1/customer/groups -H "Authorization: Bearer $KEY" \
+curl -X POST http://127.0.0.1:4000/v1/admin/customer/groups -H "Authorization: Bearer $KEY" \
   -H "Idempotency-Key: group-1" -H "Content-Type: application/json" \
   -d '{"code": "resellers", "name": "Resellers"}'
 ```
@@ -24,13 +24,13 @@ curl -X POST http://127.0.0.1:4000/v1/customer/groups -H "Authorization: Bearer 
 **Find a customer** by the whole address, or everybody in a group with `?group=2`:
 
 ```bash
-curl "http://127.0.0.1:4000/v1/customer/accounts?email=anna@example.com" -H "Authorization: Bearer $KEY"
+curl "http://127.0.0.1:4000/v1/admin/customer/accounts?email=anna@example.com" -H "Authorization: Bearer $KEY"
 ```
 
 **Put up to 1,000 customers in a group.** They leave the one before:
 
 ```bash
-curl -X PUT http://127.0.0.1:4000/v1/customer/group-members -H "Authorization: Bearer $KEY" \
+curl -X PUT http://127.0.0.1:4000/v1/admin/customer/group-members -H "Authorization: Bearer $KEY" \
   -H "Idempotency-Key: move-1" -H "Content-Type: application/json" \
   -d '{"group": "2", "customers": ["12", "15"]}'
 ```
