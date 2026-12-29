@@ -2,6 +2,7 @@
 //! it, but nothing about HTTP itself. The crate `ecomminux-http` serves the list.
 
 mod input;
+mod lines;
 mod load;
 mod message;
 mod output;
@@ -19,8 +20,12 @@ use crate::access::{Access, Caller};
 use crate::command::{Answer, Command, CommandError, Database, Prepare, RetryKey};
 
 pub use input::Input;
+pub use lines::Split;
 pub(crate) use load::LoadLimits;
-pub use load::{Line, Lines, Load, LoadRequest, LoadResult, Loaded, Loading};
+pub use load::{
+    KeepLoaded, Keeping, Line, LineResult, Lines, Load, LoadKind, LoadRequest, LoadResult, Loaded,
+    Loading, RefusedLine, RunLines,
+};
 pub use message::{Message, Received};
 #[doc(hidden)]
 pub use output::write as write_json;
@@ -57,6 +62,7 @@ pub struct Endpoint {
     run: Run,
     /// Only for [`Kind::Load`].
     begin: Option<load::Begin>,
+    load: Option<LoadKind>,
 }
 
 type Run = Arc<dyn Fn(Request) -> Answering + Send + Sync>;
@@ -261,6 +267,7 @@ impl Endpoint {
             can_dry_run: false,
             run: Arc::new(move |request| Box::pin(run(request))),
             begin: None,
+            load: None,
         }
     }
 
@@ -269,6 +276,7 @@ impl Endpoint {
         let run = |_| async { Err(CommandError::internal("a load has no single answer")) };
         Self {
             begin: Some(load::begin::<C>()),
+            load: Some(LoadKind::of::<C>(address)),
             ..Self::new(method, address, C::ACCESS, Kind::Load, run)
         }
     }
@@ -316,6 +324,11 @@ impl Endpoint {
     /// knows here what that does.
     pub fn can_dry_run(&self) -> bool {
         self.can_dry_run
+    }
+
+    /// Only for [`Kind::Load`].
+    pub(crate) fn load_kind(&self) -> Option<&LoadKind> {
+        self.load.as_ref()
     }
 
     pub fn cost(&self) -> u32 {

@@ -25,6 +25,7 @@ payment.workspace = true
 pricing.workspace = true
 promotion.workspace = true
 search.workspace = true
+import.workspace = true
 schedule.workspace = true
 setting.workspace = true
 shipping.workspace = true

@@ -1,0 +1,31 @@
+[package]
+name = "import"
+description = "Loads files in the background, with their progress and the lines that were refused"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+ecomminux-kernel.workspace = true
+schedule.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sqlx.workspace = true
+tokio = { workspace = true, features = ["time"] }
+
+[dev-dependencies]
+access.workspace = true
+audit.workspace = true
+axum.workspace = true
+catalog.workspace = true
+ecomminux-files.workspace = true
+ecomminux-http.workspace = true
+ecomminux-worker.workspace = true
+futures-util.workspace = true
+tokio = { workspace = true, features = ["macros", "rt-multi-thread", "net", "sync", "time"] }
+tower.workspace = true
+
+[lints]
+workspace = true

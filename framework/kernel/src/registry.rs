@@ -3,7 +3,7 @@ use std::sync::Arc;
 
 use crate::Module;
 use crate::access::{Guards, KERNEL_PERMISSIONS};
-use crate::api::Endpoint;
+use crate::api::{Endpoint, LoadKind};
 use crate::change::Follower;
 use crate::encryption::{Encryption, InvalidKeys, KEYS_VARIABLE};
 use crate::file::{Accept, LARGEST_FILE};
@@ -277,6 +277,19 @@ impl Registry {
             module.endpoints().into_iter().map(move |e| (name, e))
         };
         self.modules().flat_map(own).collect()
+    }
+
+    /// Everything that can be loaded from a file. A load with addresses in several versions is there once.
+    pub fn loads(&self) -> Vec<LoadKind> {
+        let mut loads: Vec<LoadKind> = Vec::new();
+        for (_, endpoint) in self.endpoints() {
+            if let Some(load) = endpoint.load_kind()
+                && loads.iter().all(|known| known.name() != load.name())
+            {
+                loads.push(load.clone());
+            }
+        }
+        loads
     }
 
     pub fn modules(&self) -> impl Iterator<Item = &dyn Module> {

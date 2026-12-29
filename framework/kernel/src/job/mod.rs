@@ -6,6 +6,7 @@ mod look;
 mod steps;
 
 use std::fmt;
+use std::ops::Range;
 use std::pin::Pin;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -103,6 +104,17 @@ impl Work {
         address: &str,
     ) -> Result<Fetched, CommandError> {
         self.files()?.fetch(self, kind, address).await
+    }
+
+    /// Some bytes of a file, fewer at its end. `None` if there is no such file of this kind.
+    pub async fn read_file(
+        &self,
+        kind: &FileKind,
+        file: i64,
+        part: Range<u64>,
+    ) -> Result<Option<Vec<u8>>, CommandError> {
+        let files = self.files()?;
+        files.read_part(&self.database, kind, file, part).await
     }
 
     /// Removes the files that nothing has used for a day, and returns how many. A project without files has none.

@@ -29,7 +29,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [framework, modules 1, modules 2, modules 3]
+        part: [framework, modules 1, modules 2, modules 3, modules 4]
     services:
       postgres:
         image: postgres:18-alpine
@@ -66,16 +66,19 @@ jobs:
           --aws-sigv4 "aws:amz:us-east-1:s3" --user "$AWS_ACCESS_KEY_ID:$AWS_SECRET_ACCESS_KEY"
           "$ECOMMINUX_TEST_S3/test"
       - run: rustup toolchain install stable --profile minimal && rustup default stable
-      # Three parts, so that each one is far from the time limit. A new module is in one of them by itself.
-      - name: Test the first six modules
+      # Four parts, so that each one is far from the time limit. A new module is in one of them by itself.
+      - name: Test the first five modules
         if: matrix.part == 'modules 1'
-        run: cargo test --locked $(ls modules | head -n 6 | sed 's/^/--package /')
-      - name: Test the next seven modules
+        run: cargo test --locked $(ls modules | head -n 5 | sed 's/^/--package /')
+      - name: Test the next five modules
         if: matrix.part == 'modules 2'
-        run: cargo test --locked $(ls modules | tail -n +7 | head -n 7 | sed 's/^/--package /')
-      - name: Test the other modules
+        run: cargo test --locked $(ls modules | tail -n +6 | head -n 5 | sed 's/^/--package /')
+      - name: Test the five modules after those
         if: matrix.part == 'modules 3'
-        run: cargo test --locked $(ls modules | tail -n +14 | sed 's/^/--package /')
+        run: cargo test --locked $(ls modules | tail -n +11 | head -n 5 | sed 's/^/--package /')
+      - name: Test the other modules
+        if: matrix.part == 'modules 4'
+        run: cargo test --locked $(ls modules | tail -n +16 | sed 's/^/--package /')
       - name: Test everything else
         if: matrix.part == 'framework'
         run: cargo test --workspace --locked $(ls modules | sed 's/^/--exclude /')

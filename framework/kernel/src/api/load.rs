@@ -2,6 +2,7 @@
 //! for each. A mistake in one line does not stop the others, and loading a file again is safe.
 
 use std::collections::{BTreeMap, HashMap};
+use std::marker::PhantomData;
 use std::pin::Pin;
 use std::sync::Arc;
 use std::time::Duration;
@@ -18,6 +19,7 @@ use tracing::Instrument;
 
 use super::{Input, write_json};
 use crate::access::{Access, Caller};
+use crate::command::Tx;
 use crate::command::{Command, CommandError, Database, Problems, Temporary};
 use crate::without_panic;
 
@@ -107,6 +109,158 @@ pub(super) type Begin = Arc<
         + Sync,
 >;
 
+/// A load that a module offers, for work that has the file already. It knows neither the module nor the type of the lines.
+#[derive(Clone)]
+pub struct LoadKind {
+    name: &'static str,
+    access: Access,
+    /// From the address of the endpoint.
+    fields: Vec<&'static str>,
+    check: fn(&BTreeMap<String, String>, &mut Problems),
+    open: Open,
+}
+
+type Open = Arc<
+    dyn Fn(Database, Caller, BTreeMap<String, String>) -> Result<Box<dyn RunLines>, CommandError>
+        + Send
+        + Sync,
+>;
+
+impl std::fmt::Debug for LoadKind {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("LoadKind")
+            .field("name", &self.name)
+            .finish_non_exhaustive()
+    }
+}
+
+impl LoadKind {
+    pub(super) fn of<C: Load>(address: &'static str) -> Self {
+        let parts = address.split('/');
+        let field = |part: &'static str| part.strip_prefix('{')?.strip_suffix('}');
+        Self {
+            name: C::NAME,
+            access: C::ACCESS,
+            fields: parts.filter_map(field).collect(),
+            check: C::check_address,
+            open: Arc::new(|database, caller, address| {
+                let mut problems = Problems::default();
+                C::check_address(&address, &mut problems);
+                problems.into_result()?;
+                Ok(Box::new(Opened::<C> {
+                    database,
+                    caller,
+                    reader: Reader::new(address),
+                    command: PhantomData,
+                }))
+            }),
+        }
+    }
+
+    /// The name of the command, such as `catalog.load_product`.
+    pub fn name(&self) -> &'static str {
+        self.name
+    }
+
+    /// What the caller needs.
+    pub fn access(&self) -> Access {
+        self.access
+    }
+
+    /// The fields that [`open`](Self::open) needs, such as `source`.
+    pub fn fields(&self) -> &[&'static str] {
+        &self.fields
+    }
+
+    /// The same checks as before the first line of a load over a connection.
+    pub fn check_fields(&self, fields: &BTreeMap<String, String>) -> Result<(), CommandError> {
+        let mut problems = Problems::default();
+        (self.check)(fields, &mut problems);
+        problems.into_result()
+    }
+
+    /// Checks the fields, but not the permission: that happens before each group of lines.
+    pub fn open(
+        &self,
+        database: Database,
+        caller: Caller,
+        fields: BTreeMap<String, String>,
+    ) -> Result<Box<dyn RunLines>, CommandError> {
+        (self.open)(database, caller, fields)
+    }
+}
+
+/// Runs the lines of one file, a group after the other.
+pub trait RunLines: Send {
+    /// For lines that ran before. Only their keys are remembered, so that a repeated one is still noticed.
+    fn remember(&mut self, lines: Vec<Line>);
+
+    /// Gives a result for each line. An error means that the reason is not in the lines: the database is away, or the
+    /// caller may not do this any more. Some lines can be saved then. They are safe to run again.
+    fn run<'a>(
+        &'a mut self,
+        lines: Vec<Line>,
+        keep: &'a Arc<dyn KeepLoaded>,
+    ) -> Pin<Box<dyn Future<Output = Result<Vec<LineResult>, CommandError>> + Send + 'a>>;
+}
+
+/// Saves what a line did, in the same transaction. So this is exact also after a crash.
+pub trait KeepLoaded: Send + Sync {
+    /// Only for a line that has added or changed something.
+    fn keep<'a>(&'a self, tx: &'a mut Tx, line: u32, loaded: Loaded) -> Keeping<'a>;
+}
+
+pub type Keeping<'a> = Pin<Box<dyn Future<Output = Result<(), CommandError>> + Send + 'a>>;
+
+#[derive(Clone, Debug)]
+pub struct LineResult {
+    pub number: u32,
+    pub key: Option<String>,
+    pub result: Result<Loaded, RefusedLine>,
+}
+
+/// The same as in the answer to a client.
+#[derive(Clone, Debug)]
+pub struct RefusedLine {
+    pub code: &'static str,
+    pub detail: String,
+    pub problems: Option<Problems>,
+}
+
+struct Opened<C> {
+    database: Database,
+    caller: Caller,
+    reader: Reader,
+    command: PhantomData<fn() -> C>,
+}
+
+impl<C: Load> RunLines for Opened<C> {
+    fn remember(&mut self, lines: Vec<Line>) {
+        for line in lines {
+            // Only the keys matter now.
+            let _ = self.reader.read::<C>(line, &mut None);
+        }
+    }
+
+    fn run<'a>(
+        &'a mut self,
+        lines: Vec<Line>,
+        keep: &'a Arc<dyn KeepLoaded>,
+    ) -> Pin<Box<dyn Future<Output = Result<Vec<LineResult>, CommandError>> + Send + 'a>> {
+        Box::pin(async move {
+            // With a connection, each line is refused. Here nobody waits for the lines.
+            patiently(|| allowed::<C>(&self.database, &self.caller)).await?;
+            let (database, caller) = (&self.database, &self.caller);
+            let (lines, stop) =
+                run::<C>(database, caller, &mut self.reader, lines, Some(keep)).await;
+            match stop {
+                Some(error) => Err(error),
+                None => Ok(lines.into_iter().map(RunLine::into_result).collect()),
+            }
+        })
+    }
+}
+
 /// The limits of all loads of one copy of the program.
 #[derive(Clone, Debug)]
 pub(crate) struct LoadLimits {
@@ -183,6 +337,54 @@ enum Ending<'a> {
     },
 }
 
+/// A line that ran.
+struct RunLine {
+    number: u32,
+    key: Option<String>,
+    outcome: Outcome,
+}
+
+impl RunLine {
+    fn into_result(self) -> LineResult {
+        let result = self.outcome.map_err(|refusal| {
+            let (code, detail) = refusal.code_and_detail();
+            RefusedLine {
+                code,
+                detail,
+                problems: refusal.problems().cloned(),
+            }
+        });
+        LineResult {
+            number: self.number,
+            key: self.key,
+            result,
+        }
+    }
+
+    /// Counts it, and writes it for the client.
+    fn answer(&self, totals: &mut Totals) -> Vec<u8> {
+        let ending = match &self.outcome {
+            Ok(loaded) => {
+                match loaded.result {
+                    LoadResult::Added => totals.added += 1,
+                    LoadResult::Changed => totals.changed += 1,
+                    LoadResult::Unchanged => totals.unchanged += 1,
+                }
+                Ending::Done(*loaded)
+            }
+            Err(refusal) => {
+                totals.refused += 1;
+                refusal.ending()
+            }
+        };
+        to_line(&Answer {
+            line: self.number,
+            key: self.key.as_deref(),
+            ending,
+        })
+    }
+}
+
 /// Why a line did not get to its command.
 #[derive(Clone, Debug)]
 enum Refusal {
@@ -193,36 +395,32 @@ enum Refusal {
 }
 
 impl Refusal {
-    fn ending(&self) -> Ending<'_> {
-        let (code, detail, problems) = match self {
-            Self::TooLarge => (
-                "line_too_large",
-                "the line has more than 1 MB".to_owned(),
-                None,
-            ),
+    fn code_and_detail(&self) -> (&'static str, String) {
+        match self {
+            Self::TooLarge => ("line_too_large", "the line has more than 1 MB".to_owned()),
             Self::Unreadable => (
                 "unreadable_line",
                 "the line must be one JSON object".to_owned(),
-                None,
             ),
-            Self::RepeatedKey(line) => (
-                "repeated_key",
-                format!("line {line} has the same key"),
-                None,
-            ),
-            Self::Command(error) => {
-                let problems = match error {
-                    CommandError::Invalid(problems) => Some(problems),
-                    _ => None,
-                };
-                (error.kind(), error.to_string(), problems)
-            }
-        };
+            Self::RepeatedKey(line) => ("repeated_key", format!("line {line} has the same key")),
+            Self::Command(error) => (error.kind(), error.to_string()),
+        }
+    }
+
+    fn problems(&self) -> Option<&Problems> {
+        match self {
+            Self::Command(CommandError::Invalid(problems)) => Some(problems),
+            _ => None,
+        }
+    }
+
+    fn ending(&self) -> Ending<'_> {
+        let (code, detail) = self.code_and_detail();
         Ending::Refused {
             result: "refused",
             code,
             detail,
-            problems,
+            problems: self.problems(),
         }
     }
 }
@@ -275,10 +473,7 @@ async fn work<C: Load>(request: LoadRequest, _place: OwnedSemaphorePermit) {
         totals: Totals::default(),
         result: "interrupted",
     };
-    let mut reader = Reader {
-        address,
-        seen: HashMap::new(),
-    };
+    let mut reader = Reader::new(address);
     loop {
         let next = match lines.recv().await {
             Some(Lines::Next(next)) => next,
@@ -297,8 +492,10 @@ async fn work<C: Load>(request: LoadRequest, _place: OwnedSemaphorePermit) {
             }
             None => return,
         };
-        let (text, stop) =
-            run::<C>(&database, &caller, &mut reader, next, &mut record.totals).await;
+        let (lines, stop) = run::<C>(&database, &caller, &mut reader, next, None).await;
+        let answers = lines.iter();
+        let text = answers.flat_map(|line| line.answer(&mut record.totals));
+        let text: Vec<u8> = text.collect();
         if !text.is_empty() && results.send(text).await.is_err() {
             return;
         }
@@ -330,6 +527,11 @@ struct Reader {
 }
 
 impl Reader {
+    fn new(address: BTreeMap<String, String>) -> Self {
+        let seen = HashMap::new();
+        Self { address, seen }
+    }
+
     fn read<C: Load>(&mut self, line: Line, key: &mut Option<String>) -> Result<C, Refusal> {
         let text = line.text.ok_or(Refusal::TooLarge)?;
         let body: Map<String, Value> =
@@ -363,8 +565,8 @@ async fn run<C: Load>(
     caller: &Caller,
     reader: &mut Reader,
     lines: Vec<Line>,
-    totals: &mut Totals,
-) -> (Vec<u8>, Option<CommandError>) {
+    keep: Option<&Arc<dyn KeepLoaded>>,
+) -> (Vec<RunLine>, Option<CommandError>) {
     let may = patiently(|| allowed::<C>(database, caller)).await;
     let mut stop = may
         .as_ref()
@@ -412,45 +614,59 @@ async fn run<C: Load>(
                     let result = LoadResult::Unchanged;
                     outcomes[place] = Some(Ok(Loaded { result, id }));
                 }
-                None => left.push((place, command)),
+                None => left.push((place, heads[place].0, command)),
             }
         }
-        stop = run_groups(database, caller, groups(left), &mut outcomes).await;
+        stop = run_groups(database, caller, groups(left), keep, &mut outcomes).await;
     }
 
-    let mut text = Vec::new();
-    for ((line, key), outcome) in heads.iter().zip(&outcomes) {
-        // Only without an outcome if the load stops.
-        let Some(outcome) = outcome else { continue };
-        let ending = match outcome {
-            Ok(loaded) => {
-                match loaded.result {
-                    LoadResult::Added => totals.added += 1,
-                    LoadResult::Changed => totals.changed += 1,
-                    LoadResult::Unchanged => totals.unchanged += 1,
-                }
-                Ending::Done(*loaded)
-            }
-            Err(refusal) => {
-                totals.refused += 1;
-                refusal.ending()
-            }
-        };
-        text.append(&mut to_line(&Answer {
-            line: *line,
-            key: key.as_deref(),
-            ending,
-        }));
+    // Only without an outcome if the load stops.
+    let all = heads.into_iter().zip(outcomes);
+    let lines = all.filter_map(|((number, key), outcome)| {
+        let outcome = outcome?;
+        Some(RunLine {
+            number,
+            key,
+            outcome,
+        })
+    });
+    (lines.collect(), stop)
+}
+
+/// The command of a line, and saving what it did.
+struct KeepLine<'a, C> {
+    command: &'a C,
+    number: u32,
+    keep: Option<&'a Arc<dyn KeepLoaded>>,
+}
+
+impl<C: Load> Command for KeepLine<'_, C> {
+    const NAME: &'static str = C::NAME;
+    const ACCESS: Access = C::ACCESS;
+    const LIMIT: Duration = C::LIMIT;
+    type Output = Loaded;
+
+    fn validate(&self, problems: &mut Problems) {
+        self.command.validate(problems);
     }
-    (text, stop)
+
+    async fn run(&self, tx: &mut Tx) -> Result<Loaded, CommandError> {
+        let loaded = self.command.run(tx).await?;
+        if let Some(keep) = self.keep
+            && loaded.result != LoadResult::Unchanged
+        {
+            keep.keep(tx, self.number, loaded).await?;
+        }
+        Ok(loaded)
+    }
 }
 
 /// Lines that have marks in common, directly or through others, are in one group.
-fn groups<C: Load>(lines: Vec<(usize, C)>) -> Vec<Vec<(usize, C)>> {
-    let mut groups: Vec<Vec<(usize, C)>> = Vec::new();
+fn groups<C: Load>(lines: Vec<(usize, u32, C)>) -> Vec<Vec<(usize, u32, C)>> {
+    let mut groups: Vec<Vec<(usize, u32, C)>> = Vec::new();
     let mut owner: HashMap<String, usize> = HashMap::new();
     for line in lines {
-        let marks = line.1.marks();
+        let marks = line.2.marks();
         let mut hit: Vec<_> = marks
             .iter()
             .filter_map(|mark| owner.get(mark))
@@ -473,7 +689,7 @@ fn groups<C: Load>(lines: Vec<(usize, C)>) -> Vec<Vec<(usize, C)>> {
         groups[own].push(line);
         // Those that came from another group can be earlier in the file.
         if hit.len() > 1 {
-            groups[own].sort_by_key(|(place, _)| *place);
+            groups[own].sort_by_key(|(place, ..)| *place);
         }
     }
     groups.retain(|group| !group.is_empty());
@@ -483,20 +699,26 @@ fn groups<C: Load>(lines: Vec<(usize, C)>) -> Vec<Vec<(usize, C)>> {
 async fn run_groups<C: Load>(
     database: &Database,
     caller: &Caller,
-    groups: Vec<Vec<(usize, C)>>,
+    groups: Vec<Vec<(usize, u32, C)>>,
+    keep: Option<&Arc<dyn KeepLoaded>>,
     outcomes: &mut [Option<Outcome>],
 ) -> Option<CommandError> {
     // Dropping it stops all tasks, if the client leaves.
     let mut tasks = JoinSet::new();
     for group in groups {
-        let (database, caller) = (database.clone(), caller.clone());
+        let (database, caller, keep) = (database.clone(), caller.clone(), keep.cloned());
         let task = async move {
             let mut done = Vec::new();
-            for (place, command) in group {
+            for (place, number, command) in group {
                 // It is never closed.
                 let turn = database.load_limits().turns.acquire().await;
                 let result = patiently(|| async {
-                    let work = without_panic(database.execute(&caller, &command));
+                    let line = KeepLine {
+                        command: &command,
+                        number,
+                        keep: keep.as_ref(),
+                    };
+                    let work = without_panic(database.execute(&caller, &line));
                     let panic = || CommandError::internal("a panic ended a line of a load");
                     work.await.unwrap_or_else(|| Err(panic()))
                 });
@@ -556,7 +778,6 @@ where
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::command::Tx;
 
     #[derive(Deserialize)]
     struct Marked(Vec<String>);
@@ -587,6 +808,7 @@ mod tests {
         let check = |lines: &[&str], expected: &[&[usize]]| {
             let marks = lines.iter().map(|line| line.chars().map(String::from));
             let lines = marks.map(|marks| Marked(marks.collect())).enumerate();
+            let lines = lines.map(|(place, line)| (place, 0, line));
             let groups = groups(lines.collect());
             let places = groups.iter().map(|group| group.iter().map(|line| line.0));
             let places: Vec<Vec<_>> = places.map(Iterator::collect).collect();

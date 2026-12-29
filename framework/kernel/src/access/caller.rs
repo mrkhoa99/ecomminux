@@ -74,6 +74,28 @@ impl Caller {
             .flatten()
     }
 
+    /// For work that goes on later as this staff member, app or agent. `None` for everybody else. It has no secret in it, but
+    /// whoever can write this text can act as the caller. So only save it in a table of your module.
+    pub fn for_later(&self) -> Option<String> {
+        match self.0 {
+            Who::Staff { .. } => Some(self.to_string()),
+            Who::App { key, .. } | Who::Agent { key, .. } => Some(format!("{self} key {key}")),
+            _ => None,
+        }
+    }
+
+    /// The caller that [`for_later`](Self::for_later) has written. What they may do is looked up again, and an access key that
+    /// was cancelled does not work any more.
+    pub fn from_earlier(text: &str) -> Option<Self> {
+        let words: Vec<_> = text.split(' ').collect();
+        match words[..] {
+            ["staff", id] => Some(Self::staff(id.parse().ok()?)),
+            ["app", id, "key", key] => Some(Self::app(id.parse().ok()?, key.parse().ok()?)),
+            ["agent", id, "key", key] => Some(Self::agent(id.parse().ok()?, key.parse().ok()?)),
+            _ => None,
+        }
+    }
+
     /// The ID of a customer who has signed in.
     pub const fn customer_id(&self) -> Option<i64> {
         match self.0 {
@@ -131,6 +153,36 @@ impl fmt::Display for Caller {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_caller_can_go_on_later() {
+        for (caller, text) in [
+            (Caller::staff(12), "staff 12"),
+            (Caller::app(12, 3), "app 12 key 3"),
+            (Caller::agent(12, 3), "agent 12 key 3"),
+        ] {
+            assert_eq!(caller.for_later().as_deref(), Some(text));
+            let again = Caller::from_earlier(text).unwrap();
+            assert_eq!(again.for_later().as_deref(), Some(text));
+        }
+        for caller in [
+            Caller::system("staff"),
+            Caller::visitor("staff 12"),
+            Caller::customer(12, 1),
+        ] {
+            assert_eq!(caller.for_later(), None);
+        }
+        for text in [
+            "",
+            "staff",
+            "app 12",
+            "system 12",
+            "staff 12 key 3",
+            "app x key 3",
+        ] {
+            assert!(Caller::from_earlier(text).is_none(), "{text}");
+        }
+    }
 
     #[test]
     fn only_staff_apps_and_agents_have_an_id_in_their_text() {

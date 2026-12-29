@@ -10,7 +10,7 @@ use tokio::time::{Instant, sleep, timeout, timeout_at};
 use super::{Command, CommandError, PlannedChange, Problems, Temporary, Tx};
 use crate::Registry;
 use crate::access::{Caller, Gatekeeper, Guards, Sessions};
-use crate::api::LoadLimits;
+use crate::api::{LoadKind, LoadLimits};
 use crate::cache::Cache;
 use crate::encryption::Encryption;
 use crate::hook::Hooks;
@@ -39,15 +39,16 @@ pub struct Database {
     write: PgPool,
     read: PgPool,
     hooks: Arc<Hooks>,
-    services: Arc<Services>,
-    encryption: Arc<Encryption>,
-    job_kinds: Arc<[&'static str]>,
+    pub(super) services: Arc<Services>,
+    pub(super) encryption: Arc<Encryption>,
+    pub(super) job_kinds: Arc<[&'static str]>,
     index_names: Arc<[&'static str]>,
     load_limits: LoadLimits,
+    pub(super) loads: Arc<[LoadKind]>,
     cache: Option<Cache>,
     recorder: Option<Arc<dyn Recorder>>,
     job_follower: Option<Arc<dyn JobFollower>>,
-    guards: Guards,
+    pub(super) guards: Guards,
 }
 
 impl fmt::Debug for Database {
@@ -83,6 +84,7 @@ impl Database {
             job_kinds: registry.jobs().iter().map(JobKind::name).collect(),
             index_names: registry.indexes().iter().map(IndexKind::name).collect(),
             load_limits: LoadLimits::new(),
+            loads: registry.loads().into(),
             cache: None,
             recorder: registry.shared_recorder(),
             job_follower: registry.shared_job_follower(),
@@ -150,6 +152,11 @@ impl Database {
     /// For the platform's own notes, such as who has a job. Shop data is only changed by commands.
     pub(crate) fn write(&self) -> &PgPool {
         &self.write
+    }
+
+    /// Everything that can be loaded from a file in this project.
+    pub fn loads(&self) -> &[LoadKind] {
+        &self.loads
     }
 
     pub(crate) fn load_limits(&self) -> &LoadLimits {
@@ -263,15 +270,7 @@ impl Database {
             .await
             .map_err(too_late)??;
         let hooks = Arc::clone(&self.hooks);
-        let mut tx = Tx::new(
-            caller.clone(),
-            transaction,
-            hooks,
-            Arc::clone(&self.services),
-            Arc::clone(&self.encryption),
-            Arc::clone(&self.job_kinds),
-            self.guards.clone(),
-        );
+        let mut tx = Tx::new(caller.clone(), transaction, hooks, self);
         let change = async {
             // This also limits the time in PostgreSQL. Without that, it would continue a query after we
             // stop waiting, and keep its locks.
