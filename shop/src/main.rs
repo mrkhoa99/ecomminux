@@ -2,6 +2,7 @@
 
 use std::process::ExitCode;
 
+use access::AccessControl;
 use audit::Audit;
 use cart::Carts;
 use catalog::Catalog;
@@ -23,6 +24,7 @@ use tax::Taxes;
 
 fn main() -> ExitCode {
     ecomminux_cli::run(vec![
+        Box::new(AccessControl),
         Box::new(Audit),
         Box::new(Settings),
         Box::new(Catalog),

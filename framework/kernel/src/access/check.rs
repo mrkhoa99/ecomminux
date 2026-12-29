@@ -1,15 +1,16 @@
 use std::time::Duration;
 
-use sqlx::PgExecutor;
+use sqlx::{Acquire, PgConnection};
+use tokio::time::timeout;
 
 use super::caller::Who;
-use super::{Access, Caller, Permission};
-use crate::command::{CommandError, Database};
+use super::{Access, Caller, Gatekeeper, Permission, Question, session};
+use crate::command::{CommandError, Database, Temporary, Tx};
 
 /// The longest time for a check outside a command.
-pub(crate) const CHECK_WITHIN: Duration = Duration::from_secs(5);
+const CHECK_WITHIN: Duration = Duration::from_secs(5);
 
-/// What the database says about a caller and a permission.
+/// What is known about a caller and a permission.
 struct Answer {
     /// The caller exists and is switched on, and nothing has expired or was cancelled.
     known: bool,
@@ -26,40 +27,114 @@ impl Database {
         permission: &'static Permission,
     ) -> Result<(), CommandError> {
         let access = Access::Needs(permission);
-        check(self.read(), caller, access, "a check", CHECK_WITHIN).await
+        self.check_read(caller, access, "a check").await
+    }
+
+    /// The same check as for a command, outside of one.
+    pub(crate) async fn check_read(
+        &self,
+        caller: &Caller,
+        access: Access,
+        what: &str,
+    ) -> Result<(), CommandError> {
+        let gatekeeper = self.gatekeeper();
+        let mut connection = self.read().acquire().await?;
+        let check = async {
+            if caller.id().is_none() || gatekeeper.is_none() {
+                let db = &mut *connection;
+                return check(db, gatekeeper, caller, access, what, CHECK_WITHIN).await;
+            }
+            // The time limit counts for the statements of the gatekeeper too.
+            let mut transaction = connection.begin().await?;
+            let db = &mut *transaction;
+            let staff = check(db, gatekeeper, caller, access, what, CHECK_WITHIN).await?;
+            transaction.rollback().await?;
+            Ok(staff)
+        };
+        // PostgreSQL stops a slow statement first, and then gives a better error.
+        timeout(CHECK_WITHIN + Duration::from_secs(1), check)
+            .await
+            .map_err(|_| CommandError::Temporary(Temporary::TimeLimit))?
+            .map(drop)
+    }
+
+    /// The app or agent that an access key belongs to, or the customer of a [`Session`](super::Session). The error is the same
+    /// for a key that is unknown, expired or cancelled.
+    pub async fn caller_of(&self, key: &str) -> Result<Caller, CommandError> {
+        if session::is_session(key) {
+            return self.customer_of(key).await;
+        }
+        let found = match self.gatekeeper() {
+            Some(gatekeeper) => timeout(CHECK_WITHIN, gatekeeper.owner_of(self.read(), key))
+                .await
+                .map_err(|_| CommandError::Temporary(Temporary::TimeLimit))??,
+            None => None,
+        };
+        let Some(owner) = found else {
+            tracing::warn!("an unknown access key was used");
+            return Err(CommandError::UnknownCaller);
+        };
+        let caller = if owner.is_agent {
+            Caller::agent(owner.caller, owner.key)
+        } else {
+            Caller::app(owner.caller, owner.key)
+        };
+        // The same rules as for a command, so that they are written only once.
+        let known = self.check_read(&caller, Access::Public, "a key").await;
+        if known == Err(CommandError::UnknownCaller) {
+            // The audit record has only commands, so this is the only trace.
+            let (caller, key) = (caller.to_string(), owner.key);
+            tracing::warn!(caller, key, "an access key that no longer works was used");
+        }
+        known.map(|()| caller)
     }
 }
 
-/// Limits the time of the transaction and checks the caller, in one statement. Nothing is kept in
-/// memory, so a change of access counts at once on every copy of the program. `what` names the
-/// command, for the log.
+/// Limits the time of the transaction and checks the caller. Nothing is kept in memory, so a change of access counts at once
+/// on every copy of the program. `what` names the command, for the log.
+///
+/// The framework decides about everybody who needs no list of staff. Returns the staff member behind the caller.
 pub(crate) async fn check(
-    connection: impl PgExecutor<'_>,
+    db: &mut PgConnection,
+    gatekeeper: Option<&dyn Gatekeeper>,
     caller: &Caller,
     access: Access,
     what: &str,
     limit: Duration,
-) -> Result<(), CommandError> {
+) -> Result<Option<i64>, CommandError> {
     // 0 would mean no limit.
     let limit = limit.as_millis().max(1).to_string();
     let needs = match access {
         Access::Needs(permission) => Some(permission.name()),
         Access::Public => None,
     };
+    let mut staff = None;
     let answer = match caller.who() {
         Who::Visitor(id) if id.is_empty() => {
             return Err(CommandError::internal("a visitor without an ID"));
         }
-        Who::Staff { id } => ask(connection, &limit, *id, None, needs).await?,
-        Who::App { id, key } | Who::Agent { id, key } => {
-            ask(connection, &limit, *id, Some(*key), needs).await?
+        Who::Staff { .. } | Who::App { .. } | Who::Agent { .. } => {
+            let (Some(gatekeeper), Some(id)) = (gatekeeper, caller.id()) else {
+                return Err(CommandError::UnknownCaller);
+            };
+            let declared = is_declared(db, &limit, needs).await?;
+            let question = Question {
+                caller: id,
+                key: caller.key(),
+                permission: needs,
+            };
+            let decision = gatekeeper.ask(db, question).await?;
+            staff = decision.staff;
+            Answer {
+                known: decision.known,
+                declared,
+                allowed: decision.allowed,
+            }
         }
-        Who::Customer { id, session } => {
-            ask_customer(connection, &limit, *id, *session, needs).await?
-        }
+        Who::Customer { id, session } => ask_customer(db, &limit, *id, *session, needs).await?,
         Who::System(_) | Who::Visitor(_) => Answer {
             known: true,
-            declared: is_declared(connection, &limit, needs).await?,
+            declared: is_declared(db, &limit, needs).await?,
             allowed: matches!(caller.who(), Who::System(_)),
         },
     };
@@ -67,7 +142,7 @@ pub(crate) async fn check(
         return Err(CommandError::UnknownCaller);
     }
     let Some(permission) = needs else {
-        return Ok(());
+        return Ok(staff);
     };
     if !answer.declared {
         return Err(CommandError::internal(format!(
@@ -77,57 +152,24 @@ pub(crate) async fn check(
     if !answer.allowed {
         return Err(CommandError::NotAllowed(permission.to_owned()));
     }
-    Ok(())
+    Ok(staff)
 }
 
-/// An agent needs the permission itself, and so does the staff member it works for.
-async fn ask(
-    connection: impl PgExecutor<'_>,
-    limit: &str,
-    id: i64,
-    key: Option<i64>,
-    needs: Option<&str>,
-) -> Result<Answer, sqlx::Error> {
-    let (_, known, declared, allowed): (String, bool, bool, bool) = sqlx::query_as(
-        "WITH me AS (
-             SELECT c.id, c.works_for FROM kernel.caller c
-             WHERE c.id = $2 AND c.active
-                 AND (c.expires_at IS NULL OR c.expires_at > statement_timestamp())
-                 AND CASE WHEN $3::bigint IS NULL THEN c.kind = 'staff' ELSE EXISTS (
-                     SELECT FROM kernel.access_key k
-                     WHERE k.id = $3 AND k.caller_id = c.id AND k.cancelled_at IS NULL
-                         AND (k.expires_at IS NULL OR k.expires_at > statement_timestamp())) END
-                 AND (c.works_for IS NULL OR EXISTS (
-                     SELECT FROM kernel.caller s WHERE s.id = c.works_for AND s.active))
-         )
-         SELECT set_config('transaction_timeout', $1, true),
-             EXISTS (SELECT FROM me),
-             EXISTS (SELECT FROM kernel.permission WHERE name = $4),
-             coalesce((
-                 SELECT bool_and(EXISTS (
-                     SELECT FROM kernel.caller_role g JOIN kernel.role r ON r.id = g.role_id
-                     WHERE g.caller_id = who.id AND (r.owner OR EXISTS (
-                         SELECT FROM kernel.role_permission p
-                         WHERE p.role_id = r.id AND p.permission = $4))))
-                 FROM me, LATERAL (VALUES (me.id), (me.works_for)) who (id)
-                 WHERE who.id IS NOT NULL), false)",
-    )
-    .bind(limit)
-    .bind(id)
-    .bind(key)
-    .bind(needs)
-    .fetch_one(connection)
-    .await?;
-    Ok(Answer {
-        known,
-        declared,
-        allowed,
-    })
+impl Tx {
+    /// Those of these permissions that a module has declared.
+    pub async fn declared_permissions(
+        &mut self,
+        names: &[String],
+    ) -> Result<Vec<String>, CommandError> {
+        let sql = "SELECT name FROM kernel.permission WHERE name = ANY ($1)";
+        let declared = sqlx::query_scalar(sql).bind(names).fetch_all(self.db());
+        Ok(declared.await?)
+    }
 }
 
 /// A customer never has a permission.
 async fn ask_customer(
-    connection: impl PgExecutor<'_>,
+    db: &mut PgConnection,
     limit: &str,
     id: i64,
     session: i64,
@@ -143,7 +185,7 @@ async fn ask_customer(
     .bind(session)
     .bind(id)
     .bind(needs)
-    .fetch_one(connection)
+    .fetch_one(db)
     .await?;
     Ok(Answer {
         known,
@@ -153,14 +195,14 @@ async fn ask_customer(
 }
 
 async fn is_declared(
-    connection: impl PgExecutor<'_>,
+    db: &mut PgConnection,
     limit: &str,
     needs: Option<&str>,
 ) -> Result<bool, sqlx::Error> {
     let Some(permission) = needs else {
         sqlx::query("SELECT set_config('transaction_timeout', $1, true)")
             .bind(limit)
-            .execute(connection)
+            .execute(db)
             .await?;
         return Ok(false);
     };
@@ -170,7 +212,7 @@ async fn is_declared(
     )
     .bind(limit)
     .bind(permission)
-    .fetch_one(connection)
+    .fetch_one(db)
     .await?;
     Ok(declared)
 }

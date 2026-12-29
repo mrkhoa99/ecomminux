@@ -2,15 +2,17 @@
 
 #![allow(clippy::unwrap_used, reason = "a failed unwrap is a failed test")]
 
+use access::AccessControl;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
+use access::api::{AddAgent, AddApp, AddRole, AddStaff, CreateKey, GiveRole};
 use audit::Audit;
 use audit::api::{Search, entries};
 use axum::body::{Body, to_bytes};
 use axum::http::Request;
 use ecomminux_http::Api;
-use ecomminux_kernel::access::{AddAgent, AddApp, AddRole, AddStaff, Caller, CreateKey, GiveRole};
+use ecomminux_kernel::access::Caller;
 use ecomminux_kernel::command::Database;
 use ecomminux_kernel::{Registry, Status, set_up};
 use serde_json::Value;
@@ -25,7 +27,7 @@ struct Shop {
 }
 
 async fn start(db: &PgPool) -> Shop {
-    let registry = Registry::new(vec![Box::new(Audit)]).unwrap();
+    let registry = Registry::new(vec![Box::new(AccessControl), Box::new(Audit)]).unwrap();
     let options = db.connect_options();
     set_up(&registry, &options, &Status::new(&registry))
         .await
@@ -165,9 +167,9 @@ async fn every_filter_finds_the_same_as_in_code(db: PgPool) {
         ),
         (format!("staff={bo}"), search(&|s| s.staff = Some(bo))),
         (
-            "command=kernel.add_staff&result=saved".to_owned(),
+            "command=access.add_staff&result=saved".to_owned(),
             search(&|s| {
-                s.command = owned("kernel.add_staff");
+                s.command = owned("access.add_staff");
                 s.result = owned("saved");
             }),
         ),
@@ -176,8 +178,8 @@ async fn every_filter_finds_the_same_as_in_code(db: PgPool) {
             search(&|s| s.result = owned("invalid_input")),
         ),
         (
-            format!("record=kernel.caller:{bo}"),
-            search(&|s| s.record = Some(("kernel.caller".to_owned(), bo))),
+            format!("record=access.caller:{bo}"),
+            search(&|s| s.record = Some(("access.caller".to_owned(), bo))),
         ),
         (
             format!("since={time}"),
@@ -199,14 +201,14 @@ async fn every_filter_finds_the_same_as_in_code(db: PgPool) {
 
     // Everything of one entry.
     let refused = &shop.all(&key, "/entries?result=not_allowed").await[0];
-    assert_eq!(refused["command"], "kernel.add_staff");
+    assert_eq!(refused["command"], "access.add_staff");
     assert_eq!(refused["caller"], format!("staff {bo}"));
     assert_eq!(refused["caller_name"], "Bo");
     assert_eq!(refused["staff"], bo.to_string());
     assert_eq!(refused["staff_name"], "Bo");
-    assert_eq!(refused["missing"], "kernel.manage_access");
+    assert_eq!(refused["missing"], "access.manage");
     assert_eq!(refused["change_count"], "0");
-    let address = format!("/entries?command=kernel.add_staff&record=kernel.caller:{bo}");
+    let address = format!("/entries?command=access.add_staff&record=access.caller:{bo}");
     let saved = &shop.all(&key, &address).await[0];
     assert_eq!(saved["caller"], "system test");
     assert_eq!(saved["result"], "saved");
@@ -215,7 +217,7 @@ async fn every_filter_finds_the_same_as_in_code(db: PgPool) {
         (&Value::Null, &Value::Null)
     );
     assert!(saved["ended_at"].as_str().unwrap().ends_with('Z'));
-    assert_eq!(saved["changes"][0]["kind"], "kernel.caller");
+    assert_eq!(saved["changes"][0]["kind"], "access.caller");
     assert_eq!(saved["changes"][0]["record_id"], bo.to_string());
     assert_eq!(saved["changes"][0]["action"], "created");
 }
@@ -241,7 +243,7 @@ async fn wrong_input_and_missing_rights_are_refused(db: PgPool) {
         assert_eq!(status, 422, "{address} {answer}");
         assert_eq!(answer["problems"][0]["field"], field, "{address}");
     }
-    let other = shop.app(&["kernel.manage_access"]).await;
+    let other = shop.app(&["access.manage"]).await;
     for address in ["/entries", "/entries/1/changes", "/entries?staff=x"] {
         let (status, answer) = shop.get(Some(&other), address).await;
         assert_eq!((status, &answer["code"]), (403, &"not_allowed".into()));

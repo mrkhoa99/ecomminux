@@ -8,7 +8,7 @@ use tokio::time::timeout;
 
 use super::database::{ATTEMPTS, Record};
 use super::{Command, CommandError, Database, Problems, Temporary, Tx};
-use crate::access::{Access, CHECK_WITHIN, Caller, MAINTAIN, check};
+use crate::access::{Access, Caller, MAINTAIN};
 
 /// How long retry keys and answers are kept, unless a shop chooses another time.
 pub const KEEP_REQUESTS: Duration = Duration::from_secs(24 * 60 * 60);
@@ -118,7 +118,7 @@ impl Database {
         let fingerprint = fingerprint(name, input)?;
         // Nobody may ask companies, or learn something from an error, without the permission.
         let access = P::Command::ACCESS;
-        check(self.read(), caller, access, name, CHECK_WITHIN).await?;
+        self.check_read(caller, access, name).await?;
         let command = if self.is_saved(caller, key).await? {
             None
         } else {
@@ -152,7 +152,7 @@ impl Database {
         let name = P::Command::NAME;
         let mut record = Record::new(name, caller);
         let work = async {
-            check(self.read(), caller, P::Command::ACCESS, name, CHECK_WITHIN).await?;
+            self.check_read(caller, P::Command::ACCESS, name).await?;
             let command = self.prepare(caller, input).await?;
             self.try_execute(caller, &command, &mut record).await
         };

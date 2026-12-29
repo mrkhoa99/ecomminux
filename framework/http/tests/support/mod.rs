@@ -3,16 +3,16 @@
 #![allow(dead_code, reason = "not every test file needs everything")]
 #![allow(clippy::unwrap_used, reason = "a failed unwrap is a failed test")]
 
+#[path = "../../../kernel/tests/support/gate.rs"]
+pub(crate) mod gate;
+
 use std::collections::{BTreeMap, HashMap};
 use std::net::SocketAddr;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::Duration;
 
 use ecomminux_http::{Api, Limits};
-use ecomminux_kernel::access::{
-    Access, AddAgent, AddApp, AddRole, AddStaff, Caller, CreateKey, GiveRole, Permission,
-};
+use ecomminux_kernel::access::{Access, Caller, Permission};
 use ecomminux_kernel::api::{
     Endpoint, Load, LoadResult, Loaded, Method, Page, PageRequest, Read, Received, SharedRead,
 };
@@ -26,9 +26,6 @@ use sqlx::PgConnection;
 use sqlx::postgres::{PgConnectOptions, PgPool};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::{TcpListener, TcpStream};
-
-/// Role names must be different.
-static ROLES: AtomicU32 = AtomicU32::new(0);
 
 pub(crate) static TEST: Caller = Caller::system("test");
 
@@ -404,10 +401,11 @@ pub(crate) struct Server {
     pub(crate) port: u16,
     pub(crate) database: Database,
     pub(crate) options: PgConnectOptions,
+    db: PgPool,
 }
 
 pub(crate) fn registry() -> Registry {
-    Registry::new(vec![Box::new(Shop), Box::new(Club)]).unwrap()
+    Registry::new(vec![Box::new(Shop), Box::new(Club), Box::new(gate::Gate)]).unwrap()
 }
 
 pub(crate) async fn start(db: &PgPool) -> Server {
@@ -428,6 +426,7 @@ pub(crate) async fn start_with(db: &PgPool, limits: Option<Limits>) -> Server {
     .execute(db)
     .await
     .unwrap();
+    gate::create(db).await;
     let cache = Cache::new(1_000_000);
     let database = Database::new(options.clone(), &registry).with_cache(cache.clone());
     let port = serve_database(database.clone(), limits).await;
@@ -438,6 +437,7 @@ pub(crate) async fn start_with(db: &PgPool, limits: Option<Limits>) -> Server {
         port,
         database: Database::new(options.clone(), &registry),
         options,
+        db: db.clone(),
     }
 }
 
@@ -460,50 +460,9 @@ async fn serve_database(database: Database, limits: Option<Limits>) -> u16 {
 }
 
 impl Server {
-    /// A role with these permissions.
-    pub(crate) async fn role(&self, permissions: &[&str]) -> i64 {
-        let role = AddRole {
-            name: format!("role {}", ROLES.fetch_add(1, Ordering::Relaxed)),
-            permissions: permissions.iter().map(|&p| p.to_owned()).collect(),
-        };
-        self.database.execute(&TEST, &role).await.unwrap()
-    }
-
-    pub(crate) async fn give(&self, caller: i64, role: i64) {
-        let give = GiveRole { caller, role };
-        self.database.execute(&TEST, &give).await.unwrap();
-    }
-
-    pub(crate) async fn key(&self, caller: i64) -> String {
-        let create = CreateKey { caller, days: None };
-        let key = self.database.execute(&TEST, &create).await.unwrap();
-        key.reveal().to_owned()
-    }
-
     /// The access key of a new app with these permissions.
     pub(crate) async fn app(&self, permissions: &[&str]) -> String {
-        let name = "Test".to_owned();
-        let app = self.database.execute(&TEST, &AddApp { name }).await;
-        let app = app.unwrap();
-        if !permissions.is_empty() {
-            self.give(app, self.role(permissions).await).await;
-        }
-        self.key(app).await
-    }
-
-    pub(crate) async fn staff(&self) -> i64 {
-        let name = "Bo".to_owned();
-        let staff = AddStaff { name };
-        self.database.execute(&TEST, &staff).await.unwrap()
-    }
-
-    pub(crate) async fn agent(&self, works_for: i64) -> i64 {
-        let agent = AddAgent {
-            name: "Helper".to_owned(),
-            works_for,
-            days: 5,
-        };
-        self.database.execute(&TEST, &agent).await.unwrap()
+        gate::app(&self.db, permissions).await.1
     }
 
     pub(crate) async fn send(&self, request: Request) -> Answer {

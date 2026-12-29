@@ -3,15 +3,17 @@
 #![allow(dead_code, reason = "not every test file needs everything")]
 #![allow(clippy::unwrap_used, reason = "a failed unwrap is a failed test")]
 
+use access::AccessControl;
 use std::time::{Duration, SystemTime};
 
+use access::api::{AddApp, AddRole, CreateKey, GiveRole};
 use axum::body::Body;
 use axum::http::Request;
 use catalog::Catalog;
 use catalog::api::{AddChannel, AddMarket, CreateProduct, SetProductState};
 use customer::Customers;
 use ecomminux_http::Api;
-use ecomminux_kernel::access::{AddApp, AddRole, Caller, CreateKey, GiveRole};
+use ecomminux_kernel::access::Caller;
 use ecomminux_kernel::api::{Input, Time};
 use ecomminux_kernel::command::{Command, CommandError, Database};
 use ecomminux_kernel::hook::Hook;
@@ -41,8 +43,12 @@ pub(crate) async fn empty_shop(db: &PgPool) -> Shop {
 
 /// With more modules, in this order.
 async fn empty_shop_with(db: &PgPool, rules: Vec<Rule>) -> Shop {
-    let mut modules: Vec<Box<dyn Module>> =
-        vec![Box::new(Pricing), Box::new(Customers), Box::new(Catalog)];
+    let mut modules: Vec<Box<dyn Module>> = vec![
+        Box::new(AccessControl),
+        Box::new(Pricing),
+        Box::new(Customers),
+        Box::new(Catalog),
+    ];
     for rule in rules {
         modules.push(Box::new(rule));
     }

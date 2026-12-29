@@ -9,7 +9,7 @@ use sqlx::postgres::PgPool;
 use tokio::time::timeout;
 use tracing::Instrument;
 
-use crate::access::Caller;
+use crate::access::{Caller, Gatekeeper};
 use crate::command::{CommandError, PlannedChange};
 
 /// How a command ended. It never has the input or the output.
@@ -61,15 +61,26 @@ pub trait Recorder: Send + Sync + 'static {
 /// The caller waits for the record of a failed command, so it cannot take long.
 const WITHIN: Duration = Duration::from_secs(1);
 
+pub(crate) struct Failure {
+    pub(crate) command: &'static str,
+    pub(crate) caller: Caller,
+    pub(crate) error: CommandError,
+    pub(crate) lost: Option<i64>,
+}
+
 /// Tells the recorder of a failure. If that is not possible, the log has the attempt.
 pub(crate) async fn tell_failure(
     recorder: Arc<dyn Recorder>,
+    gatekeeper: Option<Arc<dyn Gatekeeper>>,
     db: PgPool,
-    command: &'static str,
-    caller: Caller,
-    error: CommandError,
-    lost: Option<i64>,
+    failure: Failure,
 ) {
+    let Failure {
+        command,
+        caller,
+        error,
+        lost,
+    } = failure;
     let result = error.kind();
     // A task of its own, so that a caller who leaves now cannot stop it.
     let work = async move {
@@ -78,10 +89,14 @@ pub(crate) async fn tell_failure(
                 CommandError::NotAllowed(permission) => Some(permission.as_str()),
                 _ => None,
             };
+            let staff = match (&gatekeeper, caller.id()) {
+                (Some(gatekeeper), Some(id)) => gatekeeper.staff_behind(&db, id).await?,
+                _ => None,
+            };
             let ended = Ended {
                 command,
                 caller: &caller,
-                staff: find_staff(&db, &caller).await?,
+                staff,
                 result,
                 missing,
                 changes: &[],
@@ -99,15 +114,4 @@ pub(crate) async fn tell_failure(
     };
     // The log lines of the task still belong to the request.
     let _ = tokio::spawn(work.in_current_span()).await;
-}
-
-async fn find_staff(db: &PgPool, caller: &Caller) -> Result<Option<i64>, CommandError> {
-    let Some(id) = caller.id() else {
-        return Ok(None);
-    };
-    let staff = sqlx::query_scalar(
-        "SELECT CASE kind WHEN 'staff' THEN id ELSE works_for END FROM kernel.caller WHERE id = $1",
-    );
-    let staff: Option<Option<i64>> = staff.bind(id).fetch_optional(db).await?;
-    Ok(staff.flatten())
 }

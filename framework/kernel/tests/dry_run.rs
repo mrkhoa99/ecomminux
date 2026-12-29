@@ -2,12 +2,14 @@
 
 #![allow(clippy::unwrap_used, reason = "a failed unwrap is a failed test")]
 
+#[path = "support/gate.rs"]
+mod gate;
 #[path = "support/notes.rs"]
 mod notes;
 
 use std::time::Duration;
 
-use ecomminux_kernel::access::{Access, AddStaff, Caller, Permission};
+use ecomminux_kernel::access::{Access, Caller, Permission};
 use ecomminux_kernel::command::{
     Command, CommandError, Database, DryRun, PlannedChange, Problems, Tx, Version,
 };
@@ -31,7 +33,12 @@ impl Module for Shop {
 
 async fn prepare(db: &PgPool) -> (Database, Notes) {
     let notes = Notes::default();
-    let registry = Registry::new(vec![Box::new(Shop), Box::new(notes.clone())]).unwrap();
+    let registry = Registry::new(vec![
+        Box::new(Shop),
+        Box::new(notes.clone()),
+        Box::new(gate::Gate),
+    ])
+    .unwrap();
     let options = (*db.connect_options()).clone();
     let status = Status::new(&registry);
     set_up(&registry, &options, &status).await.unwrap();
@@ -179,9 +186,8 @@ async fn it_says_what_happens_and_saves_nothing(db: PgPool) {
 #[sqlx::test]
 async fn it_needs_the_permission(db: PgPool) {
     let (database, notes) = prepare(&db).await;
-    let name = "Bo".to_owned();
-    let staff = database.execute(&TEST, &AddStaff { name }).await.unwrap();
-    notes.take();
+    gate::create(&db).await;
+    let staff = gate::staff(&db, &[]).await;
     for (caller, name) in [
         (Caller::visitor("a"), "visitor a".to_owned()),
         (Caller::staff(staff), format!("staff {staff} for {staff}")),

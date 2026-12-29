@@ -33,18 +33,31 @@ fn the_framework_uses_no_module() {
     assert!(packages >= 3, "found {packages} packages in {framework}");
 }
 
-/// The storage change that once made them has to stay.
-const OLD: &str = "kernel/migrations/kernel/0004_audit.sql";
-
+/// The framework once had these tables. The storage change that made them has to stay.
 #[test]
-fn the_framework_names_no_table_of_the_audit_record() {
-    let framework = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../framework");
-    let tables = [
+fn the_framework_names_no_table_of_a_module() {
+    let audit = [
         "kernel.audit",
         "audit_change",
         "audit.entry",
         "entry_change",
     ];
+    only_in("kernel/migrations/kernel/0004_audit.sql", &audit);
+    let access = [
+        "kernel.caller",
+        "kernel.role",
+        "kernel.access_key",
+        "caller_role",
+        "role_permission",
+        "access.caller",
+        "access.role",
+        "access.access_key",
+    ];
+    only_in("kernel/migrations/kernel/0003_access.sql", &access);
+}
+
+fn only_in(old: &str, tables: &[&str]) {
+    let framework = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../framework");
     let mut folders = vec![framework.clone()];
     let (mut files, mut found) = (0, Vec::new());
     while let Some(folder) = folders.pop() {
@@ -68,5 +81,5 @@ fn the_framework_names_no_table_of_the_audit_record() {
         }
     }
     assert!(files > 100, "{files}");
-    assert_eq!(found, [framework.join(OLD)]);
+    assert_eq!(found, [framework.join(old)]);
 }

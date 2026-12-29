@@ -2,11 +2,13 @@
 
 #![allow(clippy::unwrap_used, reason = "a failed unwrap is a failed test")]
 
+#[path = "support/gate.rs"]
+mod gate;
 mod support;
 
 use std::sync::{Arc, Mutex};
 
-use ecomminux_kernel::access::{Access, AddAgent, AddOwner, Caller, CreateKey, MANAGE_ACCESS};
+use ecomminux_kernel::access::{Access, Caller, MAINTAIN};
 use ecomminux_kernel::command::{Command, CommandError, Database, RetryKey, Tx};
 use ecomminux_kernel::record::{Ended, Recorder, Recording};
 use ecomminux_kernel::{Module, Registry, RegistryError, Status, set_up};
@@ -106,7 +108,7 @@ struct Secret;
 
 impl Command for Secret {
     const NAME: &'static str = "test.secret";
-    const ACCESS: Access = Access::Needs(&MANAGE_ACCESS);
+    const ACCESS: Access = Access::Needs(&MAINTAIN);
     type Output = ();
 
     async fn run(&self, tx: &mut Tx) -> Result<(), CommandError> {
@@ -121,7 +123,7 @@ async fn prepare(db: &PgPool, options: PgConnectOptions) -> (Database, Heard) {
         name: "diary",
         heard: Arc::clone(&heard),
     };
-    let registry = Registry::new(vec![Box::new(diary)]).unwrap();
+    let registry = Registry::new(vec![Box::new(diary), Box::new(gate::Gate)]).unwrap();
     set_up(&registry, &db.connect_options(), &Status::new(&registry))
         .await
         .unwrap();
@@ -132,6 +134,7 @@ async fn prepare(db: &PgPool, options: PgConnectOptions) -> (Database, Heard) {
     .execute(db)
     .await
     .unwrap();
+    gate::create(db).await;
     (Database::new(options, &registry), heard)
 }
 
@@ -150,11 +153,7 @@ const WRITTEN: &str = "SELECT count(*) FROM public.diary";
 async fn it_hears_of_every_caller_and_every_result(db: PgPool) {
     let (database, heard) = prepare(&db, (*db.connect_options()).clone()).await;
     let system = Caller::system("test");
-    let owner = AddOwner {
-        name: "Anna".into(),
-    };
-    let owner = database.execute(&system, &owner).await.unwrap();
-    assert_eq!(take(&heard).len(), 1);
+    let owner = gate::staff(&db, &[]).await;
 
     let staff = Caller::staff(owner);
     let visitor = Caller::visitor("v1");
@@ -171,35 +170,34 @@ async fn it_hears_of_every_caller_and_every_result(db: PgPool) {
         assert_eq!(take(&heard), [format!("test.make by {name}: not_found []")]);
     }
     database.execute(&visitor, &Secret).await.unwrap_err();
-    let refused = "test.secret by visitor v1: not_allowed needs kernel.manage_access []";
+    let refused = "test.secret by visitor v1: not_allowed needs kernel.maintain []";
     assert_eq!(take(&heard), [refused]);
 }
 
 #[sqlx::test(migrations = false)]
 async fn an_agent_is_recorded_for_its_staff_member(db: PgPool) {
     let (database, heard) = prepare(&db, (*db.connect_options()).clone()).await;
-    let system = Caller::system("test");
-    let owner = AddOwner {
-        name: "Anna".into(),
-    };
-    let owner = database.execute(&system, &owner).await.unwrap();
-    let agent = AddAgent {
-        name: "Writer".into(),
-        works_for: owner,
-        days: 30,
-    };
-    let agent = database.execute(&system, &agent).await.unwrap();
-    let key = CreateKey {
-        caller: agent,
-        days: None,
-    };
-    let key = database.execute(&system, &key).await.unwrap();
-    let agent = database.caller_of(key.reveal()).await.unwrap();
-    take(&heard);
+    let owner = gate::staff(&db, &[]).await;
+    let (_, key) = gate::agent(&db, owner, &[]).await;
+    let agent = database.caller_of(&key).await.unwrap();
 
     database.execute(&agent, &Make(7)).await.unwrap();
     database.execute(&agent, &Make(-1)).await.unwrap_err();
     let start = format!("test.make by {agent} for {owner}: ");
+    assert_eq!(
+        take(&heard),
+        [
+            format!("{start}saved [\"test.record 7 made\"]"),
+            format!("{start}not_found []")
+        ]
+    );
+
+    // An app works for nobody.
+    let (_, key) = gate::app(&db, &[]).await;
+    let app = database.caller_of(&key).await.unwrap();
+    database.execute(&app, &Make(7)).await.unwrap();
+    database.execute(&app, &Make(-1)).await.unwrap_err();
+    let start = format!("test.make by {app}: ");
     assert_eq!(
         take(&heard),
         [

@@ -18,6 +18,7 @@ sqlx.workspace = true
 tokio = { workspace = true, features = ["rt", "sync"] }
 
 [dev-dependencies]
+access.workspace = true
 audit.workspace = true
 axum.workspace = true
 cart.workspace = true

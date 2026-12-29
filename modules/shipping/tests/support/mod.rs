@@ -3,15 +3,17 @@
 #![allow(dead_code, reason = "not every test file needs everything")]
 #![allow(clippy::unwrap_used, reason = "a failed unwrap is a failed test")]
 
+use access::AccessControl;
 use std::sync::atomic::{AtomicU64, Ordering};
 
+use access::api::{AddApp, AddRole, CreateKey, GiveRole};
 use axum::body::Body;
 use axum::http::Request;
 use catalog::Catalog;
 use catalog::api::{AddMarket, CreateProduct, SetProductState};
 use customer::Customers;
 use ecomminux_http::Api;
-use ecomminux_kernel::access::{AddApp, AddRole, Caller, CreateKey, GiveRole};
+use ecomminux_kernel::access::Caller;
 use ecomminux_kernel::api::Input;
 use ecomminux_kernel::command::{Command, CommandError, Database};
 use ecomminux_kernel::{Module, Registry, Status, set_up};
@@ -41,6 +43,7 @@ pub(crate) async fn shop(db: &PgPool) -> Shop {
 
 pub(crate) async fn shop_with(db: &PgPool, more: Vec<Box<dyn Module>>) -> Shop {
     let mut modules: Vec<Box<dyn Module>> = vec![
+        Box::new(AccessControl),
         Box::new(Shipping),
         Box::new(Pricing),
         Box::new(Customers),

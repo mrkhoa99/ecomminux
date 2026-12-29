@@ -3,10 +3,12 @@
 
 #![allow(clippy::unwrap_used, reason = "a failed unwrap is a failed test")]
 
+use access::AccessControl;
 use std::io::Write;
 use std::sync::{Arc, Mutex};
 
-use ecomminux_kernel::access::{AddApp, Caller, CancelKey, CreateKey};
+use access::api::{AddApp, CancelKey, CreateKey};
+use ecomminux_kernel::access::Caller;
 use ecomminux_kernel::command::Database;
 use ecomminux_kernel::{Registry, Status, set_up};
 use sqlx::AssertSqlSafe;
@@ -47,7 +49,7 @@ async fn dump(db: &PgPool) -> String {
     dump
 }
 
-#[sqlx::test]
+#[sqlx::test(migrations = false)]
 async fn a_key_is_in_neither_the_database_nor_the_log(db: PgPool) {
     let log = Log::default();
     let writer = log.clone();
@@ -59,7 +61,7 @@ async fn a_key_is_in_neither_the_database_nor_the_log(db: PgPool) {
         .finish();
     let _guard = tracing::subscriber::set_default(subscriber);
 
-    let registry = Registry::new(vec![]).unwrap();
+    let registry = Registry::new(vec![Box::new(AccessControl)]).unwrap();
     set_up(&registry, &db.connect_options(), &Status::new(&registry))
         .await
         .unwrap();
@@ -73,7 +75,7 @@ async fn a_key_is_in_neither_the_database_nor_the_log(db: PgPool) {
         tracing::info!(?key, "a careless log line");
         let app = database.caller_of(key.reveal()).await.unwrap();
         database
-            .check(&app, &ecomminux_kernel::access::MANAGE_ACCESS)
+            .check(&app, &access::api::MANAGE)
             .await
             .unwrap_err();
         if round > 0 {
@@ -87,8 +89,8 @@ async fn a_key_is_in_neither_the_database_nor_the_log(db: PgPool) {
     let dump = dump(&db).await;
     let log = String::from_utf8(log.0.lock().unwrap().clone()).unwrap();
     // The search looks in the right places.
-    assert!(dump.contains("kernel.access_key") && dump.contains("Stock"));
-    assert!(log.contains("INSERT INTO kernel.access_key") && log.contains("a careless log line"));
+    assert!(dump.contains("access.access_key") && dump.contains("Stock"));
+    assert!(log.contains("INSERT INTO access.access_key") && log.contains("a careless log line"));
     for key in keys {
         // PostgreSQL shows bytes as hexadecimal text, so this also finds the random bytes themselves.
         let secret = &key.reveal()["ecomminux_".len()..];

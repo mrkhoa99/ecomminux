@@ -19,8 +19,6 @@ pub(crate) struct Cli {
 pub(crate) enum Command {
     /// Set up storage, then answer requests, do background work, or both
     Run(RunArgs),
-    /// Set up storage, create a staff member who may do everything, and print the ID
-    AddOwner(AddOwnerArgs),
     /// Look after the files of the modules, such as images
     #[command(subcommand)]
     Files(FilesCommand),
@@ -242,16 +240,6 @@ pub(crate) enum FilesMistake {
     NotSet,
     #[error(transparent)]
     Invalid(#[from] InvalidStorage),
-}
-
-#[derive(Args)]
-pub(crate) struct AddOwnerArgs {
-    /// The name that other staff see
-    #[arg(long)]
-    pub(crate) name: String,
-
-    #[command(flatten)]
-    pub(crate) database: DatabaseArgs,
 }
 
 #[derive(Args)]

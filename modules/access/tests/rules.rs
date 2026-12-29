@@ -2,14 +2,16 @@
 
 #![allow(clippy::unwrap_used, reason = "a failed unwrap is a failed test")]
 
+use access::AccessControl;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::time::{Duration, Instant};
 
-use ecomminux_kernel::access::{
-    Access, AddAgent, AddApp, AddOwner, AddRole, AddStaff, Caller, CancelKey, CreateKey, EditRole,
-    GiveRole, MANAGE_ACCESS, Permission, RemoveRole, RenewAgent, SwitchOff, SwitchOn, TakeRole,
+use access::api::{
+    AddAgent, AddApp, AddOwner, AddRole, AddStaff, CancelKey, CreateKey, EditRole, GiveRole,
+    MANAGE, RemoveRole, RenewAgent, SwitchOff, SwitchOn, TakeRole,
 };
+use ecomminux_kernel::access::{Access, Caller, Permission, Question};
 use ecomminux_kernel::command::{Command, CommandError, Database, RetryKey, Tx, Version};
 use ecomminux_kernel::{Module, Registry, Status, set_up};
 use serde::Serialize;
@@ -37,7 +39,7 @@ impl Module for Shop {
 }
 
 async fn prepare(db: &PgPool) -> Database {
-    let registry = Registry::new(vec![Box::new(Shop)]).unwrap();
+    let registry = Registry::new(vec![Box::new(AccessControl), Box::new(Shop)]).unwrap();
     set_up(&registry, &db.connect_options(), &Status::new(&registry))
         .await
         .unwrap();
@@ -139,7 +141,7 @@ async fn sign_in(database: &Database, caller: i64) -> (Caller, i64) {
 }
 
 async fn owner_role(db: &PgPool) -> i64 {
-    number(db, "SELECT id FROM kernel.role WHERE owner").await
+    number(db, "SELECT id FROM access.role WHERE owner").await
 }
 
 fn refused<T>(permission: &str) -> Result<T, CommandError> {
@@ -184,7 +186,7 @@ async fn compare(database: &Database, db: &PgPool, caller: &Caller, expect: Expe
     sqlx::raw_sql("TRUNCATE done").execute(db).await.unwrap();
 }
 
-#[sqlx::test]
+#[sqlx::test(migrations = false)]
 async fn every_caller_can_do_exactly_what_its_permissions_allow(db: PgPool) {
     let database = prepare(&db).await;
     // One role for each permission, so callers have several roles.
@@ -229,7 +231,7 @@ async fn every_caller_can_do_exactly_what_its_permissions_allow(db: PgPool) {
     compare(&database, &db, &mixed_up, Expect::Unknown).await;
 }
 
-#[sqlx::test]
+#[sqlx::test(migrations = false)]
 async fn a_permission_that_no_module_declares_is_a_mistake_in_the_code(db: PgPool) {
     static LOST: Permission = Permission::new("shop.lost", "Not in the list");
     struct Forgets;
@@ -255,7 +257,7 @@ async fn a_permission_that_no_module_declares_is_a_mistake_in_the_code(db: PgPoo
     }
 }
 
-#[sqlx::test]
+#[sqlx::test(migrations = false)]
 async fn declared_permissions_are_saved_and_a_removed_module_breaks_no_role(db: PgPool) {
     let database = prepare(&db).await;
     let both = role(&database, "Both", &["shop.view", "shop.edit"]).await;
@@ -266,13 +268,13 @@ async fn declared_permissions_are_saved_and_a_removed_module_breaks_no_role(db: 
     // Later, the description changes. Another module is gone, and its permission is still in a role.
     sqlx::raw_sql(
         "UPDATE kernel.permission SET description = 'old';
-         INSERT INTO kernel.role_permission SELECT id, 'gone.edit' FROM kernel.role
+         INSERT INTO access.role_permission SELECT id, 'gone.edit' FROM access.role
              WHERE name = 'Both';",
     )
     .execute(&db)
     .await
     .unwrap();
-    let registry = Registry::new(vec![Box::new(Shop)]).unwrap();
+    let registry = Registry::new(vec![Box::new(AccessControl), Box::new(Shop)]).unwrap();
     set_up(&registry, &db.connect_options(), &Status::new(&registry))
         .await
         .unwrap();
@@ -299,7 +301,7 @@ async fn declared_permissions_are_saved_and_a_removed_module_breaks_no_role(db: 
     assert_eq!(fields, ["permissions[1]"]);
 }
 
-#[sqlx::test]
+#[sqlx::test(migrations = false)]
 async fn a_repeat_after_losing_access_gets_no_saved_answer(db: PgPool) {
     let database = prepare(&db).await;
     let viewer = role(&database, "Viewer", &["shop.view"]).await;
@@ -320,7 +322,7 @@ async fn a_repeat_after_losing_access_gets_no_saved_answer(db: PgPool) {
     assert_eq!(number(&db, DONE).await, 1);
 }
 
-#[sqlx::test]
+#[sqlx::test(migrations = false)]
 async fn a_new_key_of_the_same_app_finds_its_earlier_requests(db: PgPool) {
     let database = prepare(&db).await;
     let viewer = role(&database, "Viewer", &["shop.view"]).await;
@@ -334,7 +336,7 @@ async fn a_new_key_of_the_same_app_finds_its_earlier_requests(db: PgPool) {
     }
 }
 
-#[sqlx::test]
+#[sqlx::test(migrations = false)]
 async fn unknown_expired_and_cancelled_keys_give_the_same_error(db: PgPool) {
     let database = prepare(&db).await;
     let stock = app(&database, &[]).await;
@@ -362,7 +364,7 @@ async fn unknown_expired_and_cancelled_keys_give_the_same_error(db: PgPool) {
         },
     )
     .await;
-    sqlx::query("UPDATE kernel.access_key SET expires_at = now() WHERE id = $1")
+    sqlx::query("UPDATE access.access_key SET expires_at = now() WHERE id = $1")
         .bind(expired.id())
         .execute(&db)
         .await
@@ -396,7 +398,7 @@ enum Removal {
     RoleTaken,
 }
 
-#[sqlx::test]
+#[sqlx::test(migrations = false)]
 async fn no_request_that_starts_after_a_removal_is_allowed(db: PgPool) {
     let database = prepare(&db).await;
     let viewer = role(&database, "Viewer", &["shop.view"]).await;
@@ -404,11 +406,11 @@ async fn no_request_that_starts_after_a_removal_is_allowed(db: PgPool) {
     let copies = [
         Database::new(
             (*db.connect_options()).clone(),
-            &Registry::new(vec![]).unwrap(),
+            &Registry::new(vec![Box::new(AccessControl)]).unwrap(),
         ),
         Database::new(
             (*db.connect_options()).clone(),
-            &Registry::new(vec![]).unwrap(),
+            &Registry::new(vec![Box::new(AccessControl)]).unwrap(),
         ),
     ];
     for removal in [
@@ -453,7 +455,7 @@ async fn no_request_that_starts_after_a_removal_is_allowed(db: PgPool) {
                 run(&database, take).await;
             }
             Removal::AgentExpired => {
-                sqlx::query("UPDATE kernel.caller SET expires_at = now() WHERE id = $1")
+                sqlx::query("UPDATE access.caller SET expires_at = now() WHERE id = $1")
                     .bind(agent)
                     .execute(&db)
                     .await
@@ -482,10 +484,10 @@ async fn no_request_that_starts_after_a_removal_is_allowed(db: PgPool) {
     }
 }
 
-#[sqlx::test]
+#[sqlx::test(migrations = false)]
 async fn nobody_can_give_a_permission_that_they_do_not_have(db: PgPool) {
     let database = prepare(&db).await;
-    let manage = MANAGE_ACCESS.name();
+    let manage = MANAGE.name();
     let manager = role(&database, "Manager", &[manage, "shop.view", "shop.edit"]).await;
     let viewer = role(&database, "Viewer", &["shop.view"]).await;
     let refunds = role(&database, "Refunds", &["shop.refund"]).await;
@@ -556,12 +558,12 @@ async fn nobody_can_give_a_permission_that_they_do_not_have(db: PgPool) {
     assert_eq!(result, refused("shop.view"));
 }
 
-#[sqlx::test]
+#[sqlx::test(migrations = false)]
 async fn only_an_owner_can_change_an_owner(db: PgPool) {
     let database = prepare(&db).await;
     let owner_role = owner_role(&db).await;
     let all: Vec<_> = SAMPLE.iter().map(Permission::name).collect();
-    let all = [all, vec![MANAGE_ACCESS.name(), "kernel.maintain"]].concat();
+    let all = [all, vec![MANAGE.name(), "kernel.maintain"]].concat();
     // This manager has every permission, and is still not an owner.
     let manager = role(&database, "Manager", &all).await;
     let me = staff(&database, &[manager]).await;
@@ -640,19 +642,19 @@ impl<C: Command> Command for Around<C> {
 }
 
 async fn try_both<C: Command + Clone>(database: &Database, caller: &Caller, command: C) {
-    let no = || refused::<()>(MANAGE_ACCESS.name());
+    let no = || refused::<()>(MANAGE.name());
     let direct = database.execute(caller, &command).await.map(|_| ());
     assert_eq!(direct, no(), "{} {caller}", C::NAME);
     let around = database.execute(caller, &Around(command)).await;
     assert_eq!(around.map(|_| ()), no(), "around {} {caller}", C::NAME);
 }
 
-#[sqlx::test]
+#[sqlx::test(migrations = false)]
 async fn an_agent_cannot_manage_access_at_all(db: PgPool) {
     let database = prepare(&db).await;
     let name = || "New".to_owned();
     let owner = run(&database, AddOwner { name: name() }).await;
-    let manager = role(&database, "Manager", &[MANAGE_ACCESS.name()]).await;
+    let manager = role(&database, "Manager", &[MANAGE.name()]).await;
     let robot = agent(&database, owner, &[manager]).await;
     let (robot_caller, key) = sign_in(&database, robot).await;
     for caller in [&robot_caller, &Caller::visitor("1")] {
@@ -710,7 +712,7 @@ async fn an_agent_cannot_manage_access_at_all(db: PgPool) {
     );
 }
 
-#[sqlx::test]
+#[sqlx::test(migrations = false)]
 async fn two_owners_who_remove_each_other_leave_one(db: PgPool) {
     let database = prepare(&db).await;
     let role = owner_role(&db).await;
@@ -734,9 +736,9 @@ async fn two_owners_who_remove_each_other_leave_one(db: PgPool) {
             }
         };
         let (first, second) = tokio::join!(first, second);
-        let owners = "SELECT count(*) FROM kernel.caller c
-            JOIN kernel.caller_role g ON g.caller_id = c.id
-            JOIN kernel.role r ON r.id = g.role_id WHERE r.owner AND c.active";
+        let owners = "SELECT count(*) FROM access.caller c
+            JOIN access.caller_role g ON g.caller_id = c.id
+            JOIN access.role r ON r.id = g.role_id WHERE r.owner AND c.active";
         let results = [first, second];
         assert_eq!(number(&db, owners).await, 1, "round {round} {results:?}");
         assert_eq!(results.iter().filter(|r| r.is_ok()).count(), 1);
@@ -759,7 +761,7 @@ async fn two_owners_who_remove_each_other_leave_one(db: PgPool) {
     assert!(refusals[0] + refusals[1] >= 20, "{refusals:?}");
 }
 
-#[sqlx::test]
+#[sqlx::test(migrations = false)]
 async fn changes_of_access_are_in_the_change_log_and_input_is_checked(db: PgPool) {
     let database = prepare(&db).await;
     let viewer = role(&database, "Viewer", &["shop.view", "shop.view"]).await;
@@ -781,18 +783,18 @@ async fn changes_of_access_are_in_the_change_log_and_input_is_checked(db: PgPool
         .iter()
         .map(|(kind, action)| (kind.as_str(), action.as_str()))
         .collect();
-    let caller = "kernel.caller";
+    let caller = "access.caller";
     assert_eq!(
         entries,
         [
-            ("kernel.role", "created"),
+            ("access.role", "created"),
             (caller, "created"),
             (caller, "edited"),
             (caller, "edited"),
             (caller, "edited"),
             (caller, "switched_off"),
             (caller, "switched_on"),
-            ("kernel.role", "removed"),
+            ("access.role", "removed"),
         ]
     );
 
@@ -829,14 +831,14 @@ async fn changes_of_access_are_in_the_change_log_and_input_is_checked(db: PgPool
     assert_eq!(error, CommandError::Conflict("another role has this name"));
 }
 
-#[sqlx::test]
+#[sqlx::test(migrations = false)]
 async fn an_expired_agent_works_again_after_it_is_renewed(db: PgPool) {
     let database = prepare(&db).await;
     let viewer = role(&database, "Viewer", &["shop.view"]).await;
     let person = staff(&database, &[viewer]).await;
     let robot = agent(&database, person, &[viewer]).await;
     let (caller, _) = sign_in(&database, robot).await;
-    sqlx::raw_sql("UPDATE kernel.caller SET expires_at = now() WHERE kind = 'agent'")
+    sqlx::raw_sql("UPDATE access.caller SET expires_at = now() WHERE kind = 'agent'")
         .execute(&db)
         .await
         .unwrap();
@@ -845,12 +847,12 @@ async fn an_expired_agent_works_again_after_it_is_renewed(db: PgPool) {
     let (agent, days) = (robot, 10);
     run(&database, RenewAgent { agent, days }).await;
     assert_eq!(database.execute(&caller, &Work::<0>).await, Ok(()));
-    let left = "SELECT count(*) FROM kernel.caller
+    let left = "SELECT count(*) FROM access.caller
         WHERE expires_at BETWEEN now() + interval '9 days' AND now() + interval '11 days'";
     assert_eq!(number(&db, left).await, 1);
 }
 
-#[sqlx::test]
+#[sqlx::test(migrations = false)]
 async fn the_check_adds_less_than_a_millisecond(db: PgPool) {
     let database = prepare(&db).await;
     let viewer = role(&database, "Viewer", &["shop.view"]).await;
@@ -876,4 +878,26 @@ async fn the_check_adds_less_than_a_millisecond(db: PgPool) {
         with < without + Duration::from_millis(1),
         "{without:?} {with:?}"
     );
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_key_counts_only_for_its_own_caller(db: PgPool) {
+    let database = prepare(&db).await;
+    let viewer = role(&database, "Viewer", &["shop.view"]).await;
+    let (one, two) = (
+        app(&database, &[viewer]).await,
+        app(&database, &[viewer]).await,
+    );
+    let (_, key) = sign_in(&database, one).await;
+    let gatekeeper = AccessControl.gatekeeper().unwrap();
+    for (caller, known) in [(one, true), (two, false)] {
+        let question = Question {
+            caller,
+            key: Some(key),
+            permission: Some("shop.view"),
+        };
+        let mut connection = db.acquire().await.unwrap();
+        let decision = gatekeeper.ask(&mut connection, question).await.unwrap();
+        assert_eq!((decision.known, decision.allowed), (known, known));
+    }
 }

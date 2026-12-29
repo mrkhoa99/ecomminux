@@ -17,6 +17,7 @@ serde_json.workspace = true
 sqlx.workspace = true
 
 [dev-dependencies]
+access.workspace = true
 axum.workspace = true
 cart.workspace = true
 checkout.workspace = true

@@ -5,6 +5,7 @@
 use std::process::{Child, Command};
 use std::time::{Duration, Instant};
 
+use access::AccessControl;
 use audit::Audit;
 use ecomminux_kernel::{Registry, Status, set_up};
 use sqlx::ConnectOptions;
@@ -45,7 +46,7 @@ async fn a_request_sent_again_after_a_kill_has_one_effect(db: PgPool) {
 const COUNT: &str = "SELECT count(*) FROM change";
 
 async fn prepare(db: &PgPool) {
-    let registry = Registry::new(vec![Box::new(Audit)]).unwrap();
+    let registry = Registry::new(vec![Box::new(AccessControl), Box::new(Audit)]).unwrap();
     set_up(&registry, &db.connect_options(), &Status::new(&registry))
         .await
         .unwrap();

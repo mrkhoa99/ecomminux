@@ -2,12 +2,14 @@
 
 #![allow(clippy::unwrap_used, reason = "a failed unwrap is a failed test")]
 
+#[path = "support/gate.rs"]
+mod gate;
 #[path = "support/notes.rs"]
 mod notes;
 
 use std::time::Duration;
 
-use ecomminux_kernel::access::{Access, Caller, MANAGE_ACCESS, Session};
+use ecomminux_kernel::access::{Access, Caller, MAINTAIN, Session};
 use ecomminux_kernel::command::{Command, CommandError, Database, Tx};
 use ecomminux_kernel::{Registry, Status, set_up};
 use notes::Notes;
@@ -64,7 +66,7 @@ impl Command for Look {
 
 impl Command for Manage {
     const NAME: &'static str = "test.manage";
-    const ACCESS: Access = Access::Needs(&MANAGE_ACCESS);
+    const ACCESS: Access = Access::Needs(&MAINTAIN);
     type Output = ();
     async fn run(&self, tx: &mut Tx) -> Result<(), CommandError> {
         tx.nothing_to_record();
@@ -77,10 +79,11 @@ async fn database(db: &PgPool) -> Database {
 }
 
 async fn database_with(db: &PgPool, notes: Notes) -> Database {
-    let registry = Registry::new(vec![Box::new(notes)]).unwrap();
+    let registry = Registry::new(vec![Box::new(notes), Box::new(gate::Gate)]).unwrap();
     set_up(&registry, &db.connect_options(), &Status::new(&registry))
         .await
         .unwrap();
+    gate::create(db).await;
     Database::new((*db.connect_options()).clone(), &registry)
 }
 
@@ -96,19 +99,21 @@ async fn a_session_is_a_customer_without_permissions(db: PgPool) {
     let notes = Notes::default();
     let database = database_with(&db, notes.clone()).await;
     // A staff member with the same number is somebody else.
-    let add = "INSERT INTO kernel.caller (kind, name) VALUES ('staff', 'Owner');
-         INSERT INTO kernel.caller_role SELECT 1, id FROM kernel.role WHERE owner";
-    sqlx::raw_sql(add).execute(&db).await.unwrap();
+    let staff = gate::staff(&db, &["kernel.maintain"]).await;
+    database
+        .execute(&Caller::staff(staff), &Manage)
+        .await
+        .unwrap();
     let (anna, _) = sign_in(&database, 1).await;
     notes.take();
     assert_eq!(anna.to_string(), "customer 1");
     assert_eq!((anna.id(), anna.customer_id()), (None, Some(1)));
     assert_eq!(Caller::staff(1).customer_id(), None);
     assert_eq!(database.execute(&anna, &Look).await, Ok(Some(1)));
-    let refused = CommandError::NotAllowed("kernel.manage_access".to_owned());
+    let refused = CommandError::NotAllowed("kernel.maintain".to_owned());
     let manage = database.execute(&anna, &Manage).await;
     assert_eq!(manage, Err(refused.clone()));
-    let read = database.check(&anna, &MANAGE_ACCESS).await;
+    let read = database.check(&anna, &MAINTAIN).await;
     assert_eq!(read, Err(refused));
     // Nothing of it looks like something of the staff member.
     let lines = [

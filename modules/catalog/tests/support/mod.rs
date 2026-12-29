@@ -3,6 +3,7 @@
 #![allow(dead_code, reason = "not every test file needs everything")]
 #![allow(clippy::unwrap_used, reason = "a failed unwrap is a failed test")]
 
+use access::AccessControl;
 use audit::Audit;
 use catalog::Catalog;
 use catalog::api::{
@@ -30,7 +31,8 @@ pub(crate) async fn shop(db: &PgPool) -> Shop {
 }
 
 pub(crate) async fn shop_with(db: &PgPool, others: Vec<Box<dyn Module>>) -> Shop {
-    let mut modules: Vec<Box<dyn Module>> = vec![Box::new(Audit), Box::new(Catalog)];
+    let mut modules: Vec<Box<dyn Module>> =
+        vec![Box::new(AccessControl), Box::new(Audit), Box::new(Catalog)];
     modules.extend(others);
     let registry = Registry::new(modules).unwrap();
     let options = db.connect_options();

@@ -2,7 +2,7 @@ use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 use crate::Module;
-use crate::access::KERNEL_PERMISSIONS;
+use crate::access::{Gatekeeper, KERNEL_PERMISSIONS};
 use crate::api::Endpoint;
 use crate::change::Follower;
 use crate::encryption::{Encryption, InvalidKeys, KEYS_VARIABLE};
@@ -142,6 +142,14 @@ pub enum RegistryError {
         first: &'static str,
         second: &'static str,
     },
+    #[error(
+        "module \"{first}\" and module \"{second}\" both decide who may do what: a project can have only one \
+         such module"
+    )]
+    TwoGatekeepers {
+        first: &'static str,
+        second: &'static str,
+    },
     #[error("{InvalidKeys}")]
     InvalidEncryptionKeys,
     #[error("module \"{module}\", index {index:?}: {problem}")]
@@ -167,6 +175,7 @@ pub struct Registry {
     followers: Vec<Follower>,
     indexes: Vec<IndexKind>,
     recorder: Option<Arc<dyn Recorder>>,
+    gatekeeper: Option<Arc<dyn Gatekeeper>>,
 }
 
 impl Registry {
@@ -183,7 +192,10 @@ impl Registry {
         let jobs = collect_jobs(&modules)?;
         let followers = collect_followers(&modules)?;
         let indexes = collect_indexes(&modules, &followers)?;
-        let recorder = find_recorder(&modules)?;
+        let recorder = only_one(&modules, |module| module.recorder())
+            .map_err(|(first, second)| RegistryError::TwoRecorders { first, second })?;
+        let gatekeeper = only_one(&modules, |module| module.gatekeeper())
+            .map_err(|(first, second)| RegistryError::TwoGatekeepers { first, second })?;
         Ok(Self {
             modules,
             hooks,
@@ -194,6 +206,7 @@ impl Registry {
             followers,
             indexes,
             recorder,
+            gatekeeper,
         })
     }
 
@@ -249,6 +262,10 @@ impl Registry {
         self.recorder.clone()
     }
 
+    pub(crate) fn shared_gatekeeper(&self) -> Option<Arc<dyn Gatekeeper>> {
+        self.gatekeeper.clone()
+    }
+
     pub(crate) fn shared_hooks(&self) -> Arc<Hooks> {
         Arc::clone(&self.hooks)
     }
@@ -269,19 +286,25 @@ impl Registry {
     }
 }
 
-fn find_recorder(modules: &[Box<dyn Module>]) -> Result<Option<Arc<dyn Recorder>>, RegistryError> {
-    let mut found: Option<(&'static str, Arc<dyn Recorder>)> = None;
+/// The names of two modules that both have what a project can have only once.
+type Two = (&'static str, &'static str);
+
+fn only_one<T>(
+    modules: &[Box<dyn Module>],
+    find: impl Fn(&dyn Module) -> Option<T>,
+) -> Result<Option<T>, Two> {
+    let mut found: Option<(&'static str, T)> = None;
     for module in modules {
-        let Some(recorder) = module.recorder() else {
+        let Some(one) = find(module.as_ref()) else {
             continue;
         };
         let second = module.name();
         if let Some((first, _)) = found {
-            return Err(RegistryError::TwoRecorders { first, second });
+            return Err((first, second));
         }
-        found = Some((second, recorder));
+        found = Some((second, one));
     }
-    Ok(found.map(|(_, recorder)| recorder))
+    Ok(found.map(|(_, one)| one))
 }
 
 fn read_keys(keys: &str) -> Result<Arc<Encryption>, RegistryError> {

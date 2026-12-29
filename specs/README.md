@@ -16,7 +16,7 @@ a framework that no module uses is a guess.
 2. **First real module:** C1. If the framework is awkward to use, we fix it here.
 3. **Everything else, in map order.** A framework spec is built just before the first module that needs it,
    such as F16 before X1. F7, F10 and F19 are built before staff or agents can change a real shop,
-   and F20 before a shop is open to the internet.
+   and F20 before a shop is open to the internet. F29 comes right after F26.
 
 The folders are described in [Project structure](../docs/guides/project-structure.md).
 
@@ -48,9 +48,10 @@ The folders are described in [Project structure](../docs/guides/project-structur
 | F22 | [Send emails](058-send-emails/spec.md), in their own module `email` | Messages of the shop reach a customer through the mail server of the merchant | F8, F12, F13, U1 | done |
 | F23 | [No audit entries of shoppers](066-no-shopper-audit/spec.md) | The audit record has what staff, apps and agents did, and does not grow with every cart | F7 | done |
 | F25 | [Audit as a module](068-audit-module/spec.md), `audit` | The framework has no audit tables, and every entry is still saved together with its change | F7, F23 | done |
-| F26 | Access as a module, `access` | Staff, apps, agents, roles and keys belong to a module, and without an answer from it everything is refused | F6, F25 | planned |
+| F26 | [Access as a module](069-access-module/spec.md), `access` | Staff, apps, agents, roles and keys belong to a module, and without an answer from it everything is refused | F6, F25 | done |
 | F27 | Sessions in the module `customer` | The framework has no table for sessions of customers | U1, F26 | planned |
 | F28 | List of files as a module, `file` | The framework keeps files, and a module knows which there are | F17 | planned |
+| F29 | Logs and error reports | An operator can choose JSON for the log, and a module can send each error and warning to another service, without private data and without slowing requests | F9 | planned |
 
 ## Stage 2: catalog and search
 

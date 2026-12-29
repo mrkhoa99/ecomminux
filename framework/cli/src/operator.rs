@@ -64,6 +64,8 @@ fn problem_of_options(command: &OperatorCommand) -> Option<&'static str> {
             Some("two options have the same name")
         } else if option.description().trim().is_empty() {
             Some("the description of an option is empty")
+        } else if option.is_needed() && option.default_value().is_some() {
+            Some("an option that must be given has a default")
         } else if option
             .default_value()
             .is_some_and(|v| option.check(v).is_err())
@@ -89,6 +91,7 @@ pub(crate) fn for_clap(command: &OperatorCommand) -> Command {
             .long(option.name())
             .help(option.description())
             .default_value(option.default_value())
+            .required(option.is_needed())
             .value_parser(move |text: &str| checked.check(text).map(|()| text.to_owned()));
         shown = shown.arg(arg);
     }
@@ -153,7 +156,7 @@ mod tests {
         assert_eq!(check(|| with(&[SIZE.default("5")])), Ok(1));
         let two: Commands = || vec![command("a-1", "A"), command("b", "B")];
         assert_eq!(check(two), Ok(2));
-        let wrong: [(Commands, &str); 13] = [
+        let wrong: [(Commands, &str); 14] = [
             (|| vec![command("", "A")], "the name needs"),
             (|| vec![command("Count", "A")], "the name needs"),
             (|| vec![command("--count", "A")], "the name needs"),
@@ -175,6 +178,10 @@ mod tests {
                 "an option needs",
             ),
             (|| with(&[SIZE.default("0")]), "the default"),
+            (
+                || with(&[SIZE.default("5").needed()]),
+                "an option that must be given",
+            ),
             (
                 || with(&[OperatorOption::new("a", "")]),
                 "the description of an option",
@@ -211,5 +218,16 @@ mod tests {
         assert_eq!(read(&["--size", "7"]).unwrap(), (Some("7".into()), None));
         let error = read(&["--size", "0"]).unwrap_err().to_string();
         assert!(error.contains("too small"), "{error}");
+    }
+
+    #[test]
+    fn an_option_that_must_be_given_is_asked_for() {
+        let command = with(&[SIZE.needed()]).remove(0);
+        let start = ["count", "--database-url", "postgres://localhost/shop"];
+        let error = for_clap(&command).try_get_matches_from(start);
+        let error = error.unwrap_err().to_string();
+        assert!(error.contains("--size"), "{error}");
+        let with_size = start.iter().chain(&["--size", "7"]);
+        assert!(for_clap(&command).try_get_matches_from(with_size).is_ok());
     }
 }

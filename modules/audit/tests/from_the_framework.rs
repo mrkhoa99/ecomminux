@@ -2,9 +2,11 @@
 
 #![allow(clippy::unwrap_used, reason = "a failed unwrap is a failed test")]
 
+use access::AccessControl;
+use access::api::{AddApp, AddRole, CreateKey, GiveRole, MANAGE};
 use audit::Audit;
 use audit::api::{Search, entries};
-use ecomminux_kernel::access::{AddApp, AddRole, Caller, CreateKey, GiveRole, MANAGE_ACCESS};
+use ecomminux_kernel::access::Caller;
 use ecomminux_kernel::command::{CommandError, Database};
 use ecomminux_kernel::{Module, Registry, Status, set_up};
 use sqlx::postgres::PgPool;
@@ -47,8 +49,8 @@ async fn app(database: &Database, permissions: &[&str]) -> Caller {
 
 #[sqlx::test(migrations = false)]
 async fn an_update_keeps_every_entry_and_every_right(db: PgPool) {
-    // The storage of the framework is still the one of the version before.
-    let before = start(&db, Vec::new()).await;
+    // The framework still has the record.
+    let before = start(&db, vec![Box::new(AccessControl)]).await;
     sqlx::raw_sql(
         "INSERT INTO kernel.permission VALUES ('kernel.read_audit', 'See who did what');
          INSERT INTO kernel.audit (id, ended_at, command, caller, staff_id, result, missing, changes)
@@ -64,14 +66,14 @@ async fn an_update_keeps_every_entry_and_every_right(db: PgPool) {
     .execute(&db)
     .await
     .unwrap();
-    let reader = app(&before, &["kernel.read_audit", "kernel.manage_access"]).await;
-    let other = app(&before, &["kernel.manage_access"]).await;
+    let reader = app(&before, &["kernel.read_audit", "access.manage"]).await;
+    let other = app(&before, &["access.manage"]).await;
     let old = dump(&db, ["kernel.audit", "kernel.audit_change"]).await;
     assert_eq!(old.len(), 2000 + 3000);
 
     // The second start changes nothing.
     for _ in 0..2 {
-        let database = start(&db, vec![Box::new(Audit)]).await;
+        let database = start(&db, vec![Box::new(AccessControl), Box::new(Audit)]).await;
         let moved = dump(&db, ["audit.entry", "audit.entry_change"]).await;
         assert_eq!(moved, old);
         let found = entries(&database, &reader, &Search::default()).await;
@@ -80,20 +82,20 @@ async fn an_update_keeps_every_entry_and_every_right(db: PgPool) {
         let expected = CommandError::NotAllowed("audit.view".to_owned());
         assert_eq!(refused.unwrap_err(), expected);
         for caller in [&reader, &other] {
-            database.check(caller, &MANAGE_ACCESS).await.unwrap();
+            database.check(caller, &MANAGE).await.unwrap();
         }
     }
 
     // New entries continue after the old ones.
-    let database = start(&db, vec![Box::new(Audit)]).await;
+    let database = start(&db, vec![Box::new(AccessControl), Box::new(Audit)]).await;
     let name = "Stock".to_owned();
     database.execute(&TEST, &AddApp { name }).await.unwrap();
     let newest = entries(&database, &reader, &Search::default()).await;
     let newest = newest.unwrap().remove(0);
-    assert_eq!((newest.id, &*newest.command), (6001, "kernel.add_app"));
+    assert_eq!((newest.id, &*newest.command), (6001, "access.add_app"));
     // Nobody can give the old permission any more.
     let left = "SELECT (SELECT count(*) FROM kernel.permission WHERE name = 'kernel.read_audit')
-        + (SELECT count(*) FROM kernel.role_permission WHERE permission = 'kernel.read_audit')";
+        + (SELECT count(*) FROM access.role_permission WHERE permission = 'kernel.read_audit')";
     let left: i64 = sqlx::query_scalar(left).fetch_one(&db).await.unwrap();
     assert_eq!(left, 0);
 }

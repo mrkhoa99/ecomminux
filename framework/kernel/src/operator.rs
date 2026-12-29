@@ -20,12 +20,13 @@ pub struct OperatorCommand {
     run: Run,
 }
 
-/// An option such as `--staff 3`. It always has a value, and nobody must give it.
+/// An option such as `--staff 3`. It always has a value. Nobody must give it, unless it is [`needed`](Self::needed).
 #[derive(Clone, Copy, Debug)]
 pub struct OperatorOption {
     name: &'static str,
     description: &'static str,
     default: Option<&'static str>,
+    needed: bool,
     check: Check,
 }
 
@@ -88,6 +89,7 @@ impl OperatorOption {
             name,
             description,
             default: None,
+            needed: false,
             check: |_| Ok(()),
         }
     }
@@ -95,6 +97,13 @@ impl OperatorOption {
     #[must_use]
     pub const fn default(mut self, value: &'static str) -> Self {
         self.default = Some(value);
+        self
+    }
+
+    /// The operator must give it.
+    #[must_use]
+    pub const fn needed(mut self) -> Self {
+        self.needed = true;
         self
     }
 
@@ -115,6 +124,10 @@ impl OperatorOption {
 
     pub const fn default_value(&self) -> Option<&'static str> {
         self.default
+    }
+
+    pub const fn is_needed(&self) -> bool {
+        self.needed
     }
 
     pub fn check(&self, value: &str) -> Result<(), &'static str> {

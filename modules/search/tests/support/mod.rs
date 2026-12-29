@@ -5,8 +5,10 @@
 
 pub(crate) mod edits;
 
+use access::AccessControl;
 use std::time::{Duration, Instant, SystemTime};
 
+use access::api::{AddApp, AddRole, CreateKey, GiveRole};
 use axum::body::Body;
 use axum::http::Request;
 use catalog::Catalog;
@@ -16,7 +18,7 @@ use catalog::api::{
 };
 use customer::Customers;
 use ecomminux_http::Api;
-use ecomminux_kernel::access::{AddApp, AddRole, Caller, CreateKey, GiveRole};
+use ecomminux_kernel::access::Caller;
 use ecomminux_kernel::api::{Input, Time};
 use ecomminux_kernel::cache::Cache;
 use ecomminux_kernel::command::{Command, CommandError, Database};
@@ -47,6 +49,7 @@ pub(crate) async fn shop(db: &PgPool) -> Shop {
 /// With more modules, in this order.
 pub(crate) async fn shop_with(db: &PgPool, more: Vec<Box<dyn Module>>) -> Shop {
     let mut modules: Vec<Box<dyn Module>> = vec![
+        Box::new(AccessControl),
         Box::new(Search),
         Box::new(Pricing),
         Box::new(Customers),

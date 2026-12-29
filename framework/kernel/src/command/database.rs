@@ -9,14 +9,14 @@ use tokio::time::{Instant, sleep, timeout, timeout_at};
 
 use super::{Command, CommandError, PlannedChange, Problems, Temporary, Tx};
 use crate::Registry;
-use crate::access::{Caller, check};
+use crate::access::{Caller, Gatekeeper};
 use crate::api::LoadLimits;
 use crate::cache::Cache;
 use crate::encryption::Encryption;
 use crate::hook::Hooks;
 use crate::index::IndexKind;
 use crate::job::JobKind;
-use crate::record::{Recorder, tell_failure};
+use crate::record::{Failure, Recorder, tell_failure};
 use crate::service::Services;
 
 pub(super) const ATTEMPTS: u32 = 3;
@@ -46,6 +46,7 @@ pub struct Database {
     load_limits: LoadLimits,
     cache: Option<Cache>,
     recorder: Option<Arc<dyn Recorder>>,
+    gatekeeper: Option<Arc<dyn Gatekeeper>>,
 }
 
 impl fmt::Debug for Database {
@@ -83,6 +84,7 @@ impl Database {
             load_limits: LoadLimits::new(),
             cache: None,
             recorder: registry.shared_recorder(),
+            gatekeeper: registry.shared_gatekeeper(),
         }
     }
 
@@ -95,6 +97,10 @@ impl Database {
 
     pub(crate) fn cache(&self) -> Option<&Cache> {
         self.cache.as_ref()
+    }
+
+    pub(crate) fn gatekeeper(&self) -> Option<&dyn Gatekeeper> {
+        self.gatekeeper.as_deref()
     }
 
     /// Connections for reading. PostgreSQL refuses a change through them.
@@ -194,7 +200,14 @@ impl Database {
             _ => None,
         };
         let (db, caller, error) = (self.write.clone(), caller.clone(), error.clone());
-        tell_failure(recorder, db, record.command, caller, error, lost).await;
+        let gatekeeper = self.gatekeeper.clone();
+        let failure = Failure {
+            command: record.command,
+            caller,
+            error,
+            lost,
+        };
+        tell_failure(recorder, gatekeeper, db, failure).await;
     }
 
     pub(super) async fn try_execute<C: Command>(
@@ -243,12 +256,13 @@ impl Database {
             Arc::clone(&self.services),
             Arc::clone(&self.encryption),
             Arc::clone(&self.job_kinds),
+            self.gatekeeper.clone(),
         );
         let change = async {
             // This also limits the time in PostgreSQL. Without that, it would continue a query after we
             // stop waiting, and keep its locks.
             let left = deadline.saturating_duration_since(Instant::now());
-            check(tx.db(), caller, C::ACCESS, C::NAME, left).await?;
+            tx.check_caller(C::ACCESS, C::NAME, left).await?;
             let output = command.run(&mut tx).await?;
             if let Some(planned) = &mut record.planned {
                 *planned = tx.planned();

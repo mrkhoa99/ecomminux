@@ -1,11 +1,12 @@
 use std::sync::Arc;
+use std::time::Duration;
 
 use serde::Serialize;
 use sqlx::postgres::PgConnection;
 use sqlx::{Postgres, Transaction};
 
 use super::{Command, CommandError, Problems};
-use crate::access::Caller;
+use crate::access::{Access, Caller, Gatekeeper, check};
 use crate::encryption::Encryption;
 use crate::hook::Hooks;
 use crate::record::{Ended, Recorder};
@@ -20,6 +21,9 @@ pub struct Tx {
     services: Arc<Services>,
     encryption: Arc<Encryption>,
     job_kinds: Arc<[&'static str]>,
+    gatekeeper: Option<Arc<dyn Gatekeeper>>,
+    /// The staff member that the command is done for.
+    staff: Option<i64>,
     /// A nested command or a place has failed, so nothing can be saved.
     failed: bool,
     entries: Vec<Entry>,
@@ -55,6 +59,7 @@ impl Tx {
         services: Arc<Services>,
         encryption: Arc<Encryption>,
         job_kinds: Arc<[&'static str]>,
+        gatekeeper: Option<Arc<dyn Gatekeeper>>,
     ) -> Self {
         Self {
             caller,
@@ -63,6 +68,8 @@ impl Tx {
             services,
             encryption,
             job_kinds,
+            gatekeeper,
+            staff: None,
             failed: false,
             entries: Vec::new(),
             clears: Vec::new(),
@@ -74,6 +81,19 @@ impl Tx {
     /// Who the request comes from. Use it for questions such as "is this order yours?".
     pub fn caller(&self) -> &Caller {
         &self.caller
+    }
+
+    /// Must be the first step of every command. It also limits the time of the transaction.
+    pub(crate) async fn check_caller(
+        &mut self,
+        access: Access,
+        what: &str,
+        limit: Duration,
+    ) -> Result<(), CommandError> {
+        let gatekeeper = self.gatekeeper.as_deref();
+        let db = &mut self.transaction;
+        self.staff = check(db, gatekeeper, &self.caller, access, what, limit).await?;
+        Ok(())
     }
 
     /// The connection, for sqlx queries. Do not run `COMMIT` or `ROLLBACK` on it.
@@ -188,13 +208,13 @@ impl Tx {
         }
         self.check_stated(command)?;
         let changes = self.planned();
-        let staff = self.write_entries().await?;
+        self.write_entries().await?;
         let entry = match recorder {
             Some(recorder) => {
                 let ended = Ended {
                     command,
                     caller: &self.caller,
-                    staff,
+                    staff: self.staff,
                     result: self.result,
                     missing: None,
                     changes: &changes,
@@ -211,37 +231,31 @@ impl Tx {
         Ok(entry)
     }
 
-    /// One statement for everything, so that the clears and the staff member cost no extra trip to the database.
-    ///
-    /// Returns the staff member it was done for.
-    async fn write_entries(&mut self) -> Result<Option<i64>, sqlx::Error> {
+    /// One statement for both, so that the clears cost no extra trip to the database.
+    async fn write_entries(&mut self) -> Result<(), sqlx::Error> {
         let entries = std::mem::take(&mut self.entries);
         let kinds: Vec<_> = entries.iter().map(|entry| entry.kind).collect();
         let records: Vec<_> = entries.iter().map(|entry| entry.record_id).collect();
         let actions: Vec<_> = entries.iter().map(|entry| entry.action).collect();
-        let caller_id = self.caller.id();
         let mut clears = std::mem::take(&mut self.clears);
         clears.sort_unstable();
         clears.dedup();
-        sqlx::query_scalar(
+        sqlx::query(
             "WITH change AS (
                  INSERT INTO kernel.change (kind, record_id, action)
                  SELECT kind, record_id, action FROM unnest($1::text[], $2::bigint[], $3::text[])
                      WITH ORDINALITY AS entry (kind, record_id, action, position)
                  ORDER BY position
-             ), clear AS (
-                 INSERT INTO kernel.cache_clear (tags) SELECT $4::text[] WHERE cardinality($4) > 0
              )
-             SELECT (SELECT CASE kind WHEN 'staff' THEN id ELSE works_for END
-                     FROM kernel.caller WHERE id = $5)",
+             INSERT INTO kernel.cache_clear (tags) SELECT $4::text[] WHERE cardinality($4) > 0",
         )
         .bind(kinds)
         .bind(records)
         .bind(actions)
         .bind(clears)
-        .bind(caller_id)
-        .fetch_one(self.db())
-        .await
+        .execute(self.db())
+        .await?;
+        Ok(())
     }
 
     /// What the command has recorded until now.

@@ -21,6 +21,7 @@ tax.workspace = true
 tracing.workspace = true
 
 [dev-dependencies]
+access.workspace = true
 axum.workspace = true
 ecomminux-http.workspace = true
 inventory.workspace = true
