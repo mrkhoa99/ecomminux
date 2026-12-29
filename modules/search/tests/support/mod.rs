@@ -48,6 +48,16 @@ pub(crate) async fn shop(db: &PgPool) -> Shop {
 
 /// With more modules, in this order.
 pub(crate) async fn shop_with(db: &PgPool, more: Vec<Box<dyn Module>>) -> Shop {
+    let shop = new_shop(db, more).await;
+    sqlx::raw_sql(include_str!("../../../../tests/empty_shop.sql"))
+        .execute(db)
+        .await
+        .unwrap();
+    shop
+}
+
+/// With the market, the channel and the language that every new shop has.
+pub(crate) async fn new_shop(db: &PgPool, more: Vec<Box<dyn Module>>) -> Shop {
     let mut modules: Vec<Box<dyn Module>> = vec![
         Box::new(AccessControl),
         Box::new(Search),

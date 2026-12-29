@@ -54,7 +54,7 @@ async fn a_large_shop(db: PgPool) {
         }
         for _ in 0..50 {
             let begin = Instant::now();
-            let (_, cart) = shop.send(&text, "GET", "1", Value::Null).await;
+            let (_, cart) = shop.send(&text, "GET", "eu_web", Value::Null).await;
             reads.push(begin.elapsed());
             assert_eq!(cart["lines"].as_array().unwrap().len(), 100);
         }

@@ -447,11 +447,13 @@ async fn a_company_does_not_answer(db: PgPool) {
     shop.choose(ANNA, "address", json!({"country": "FR"})).await;
     let begin = Instant::now();
     let (status, answer) = shop
-        .send(ANNA, "GET", "checkout/channels/1", Value::Null)
+        .send(ANNA, "GET", "checkout/channels/eu_web", Value::Null)
         .await;
     assert_eq!(status, 503, "{answer}");
     assert!(begin.elapsed() < Duration::from_secs(7));
-    let (status, _) = shop.send(ANNA, "GET", "cart/channels/1", Value::Null).await;
+    let (status, _) = shop
+        .send(ANNA, "GET", "cart/channels/eu_web", Value::Null)
+        .await;
     assert_eq!(status, 200);
 }
 

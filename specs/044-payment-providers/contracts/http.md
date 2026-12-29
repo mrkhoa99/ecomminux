@@ -5,7 +5,7 @@ channel are for everybody.
 
 ## Methods of a channel
 
-`GET /v1/payment/channels/1`
+`GET /v1/payment/channels/eu_web`
 
 ```json
 {"methods": [{"provider": "test", "name": "Test card", "test": true}]}

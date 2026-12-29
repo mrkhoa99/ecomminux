@@ -202,6 +202,10 @@ pub(crate) async fn empty_shop(db: &PgPool) -> Shop {
     set_up(&registry, &options, &Status::new(&registry))
         .await
         .unwrap();
+    sqlx::raw_sql(include_str!("../../../../tests/empty_shop.sql"))
+        .execute(db)
+        .await
+        .unwrap();
     let database = Database::new((*options).clone(), &registry);
     let shop = Shop {
         db: db.clone(),
@@ -216,8 +220,8 @@ pub(crate) async fn empty_shop(db: &PgPool) -> Shop {
         shop.run::<AddChannel>(json!({"market": "1", "code": code, "name": code}))
             .await;
     }
-    for id in ["1", "2"] {
-        shop.run::<EditChannel>(json!({"id": id, "version": "1", "open": true}))
+    for code in ["web", "fr"] {
+        shop.run::<EditChannel>(json!({"channel": code, "version": "1", "open": true}))
             .await;
     }
     shop.run::<EditMarket>(json!({"id": "1", "version": "1", "open": true}))
@@ -306,8 +310,8 @@ impl Shop {
     }
 
     /// Anna asks for a new password in this channel, and the worker tries once.
-    pub(crate) async fn ask(&self, channel: i64) {
-        let input = json!({"email": ANNA, "channel": channel.to_string()});
+    pub(crate) async fn ask(&self, channel: &str) {
+        let input = json!({"email": ANNA, "channel": channel});
         let asked = self
             .send(None, "POST", "customer/password-resets", input)
             .await;

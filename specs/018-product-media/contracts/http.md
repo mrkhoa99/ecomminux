@@ -61,7 +61,7 @@ An archived product, or an old `version`, is refused with 409.
 
 `GET /products/{id}/values?language=fr` has the same `images`, with the texts in this language, or otherwise in the main one.
 
-Each product in `GET /products`, `GET /categories/{id}/products` and `GET /channels/{id}/products` also has its main image,
+Each product in `GET /products`, `GET /categories/{id}/products` and `GET /channels/{channel}/products` also has its main image,
 or `null`. For a channel, its text is in the language of the request:
 
 ```json

@@ -10,7 +10,7 @@ use serde_json::{Value, json};
 use sqlx::postgres::PgPool;
 use support::{ANNA, BEN, mistakes, shop};
 
-const HERE: &str = "checkout/channels/1";
+const HERE: &str = "checkout/channels/eu_web";
 
 /// The country, postcode, method and codes that the answer has.
 fn choices(answer: &Value) -> Value {
@@ -100,13 +100,19 @@ async fn nobody_sees_the_choices_of_another_one(db: PgPool) {
             json!([null, null, [format!("CODE{number}")]])
         );
         let (_, other) = shop
-            .request(Some(who), "GET", "checkout/channels/2", None, &Value::Null)
+            .request(
+                Some(who),
+                "GET",
+                "checkout/channels/jp_web",
+                None,
+                &Value::Null,
+            )
             .await;
         assert_eq!(choices(&other), json!([null, null, []]));
     }
     shop.send(BEN, "DELETE", HERE, Value::Null).await;
     // The other channel is not touched either.
-    shop.send(ANNA, "DELETE", "checkout/channels/2", Value::Null)
+    shop.send(ANNA, "DELETE", "checkout/channels/jp_web", Value::Null)
         .await;
     assert_eq!(
         choices(&shop.read(ANNA).await),
@@ -180,7 +186,7 @@ async fn wrong_choices_change_nothing(db: PgPool) {
         .execute(&db)
         .await
         .unwrap();
-    for channel in ["1", "9"] {
+    for channel in ["eu_web", "9"] {
         let here = format!("checkout/channels/{channel}");
         assert_eq!(shop.send(ANNA, "GET", &here, Value::Null).await.0, 404);
         assert_eq!(shop.send(ANNA, "DELETE", &here, Value::Null).await.0, 404);
@@ -241,6 +247,7 @@ async fn old_choices_go_away(db: PgPool) {
 
 #[sqlx::test]
 async fn another_module_gets_the_same_answer(db: PgPool) {
+    use catalog::api::ChannelCode;
     use checkout::api::{ForgetChoices, SetAddress, SetCodes, SetShippingMethod, totals};
     let shop = shop(&db).await;
     shop.ready(true).await;
@@ -248,39 +255,56 @@ async fn another_module_gets_the_same_answer(db: PgPool) {
     shop.promotion("Early", "10", &["EARLY"], None).await;
     let (anna, ben) = (Caller::visitor("anna"), Caller::visitor("ben"));
     let line = cart::api::AddLine {
-        channel: 1,
+        channel: ChannelCode::new("eu_web"),
         variant: mug.parse().unwrap(),
         quantity: 1,
     };
     shop.database.execute(&anna, &line).await.unwrap();
     let address = SetAddress {
-        channel: 1,
+        channel: ChannelCode::new("eu_web"),
         country: "FR".to_owned(),
         postcode: None,
     };
     shop.database.execute(&anna, &address).await.unwrap();
     let method = SetShippingMethod {
-        channel: 1,
+        channel: ChannelCode::new("eu_web"),
         method: Some("standard".to_owned()),
     };
     shop.database.execute(&anna, &method).await.unwrap();
     let codes = SetCodes {
-        channel: 1,
+        channel: ChannelCode::new("eu_web"),
         codes: vec!["early".to_owned()],
     };
     shop.database.execute(&anna, &codes).await.unwrap();
-    let own = totals(&shop.database, &anna, 1).await.unwrap();
+    let own = totals(&shop.database, &anna, &ChannelCode::new("eu_web"))
+        .await
+        .unwrap();
     assert!(own.missing.is_empty());
     assert_eq!(own.total.unwrap().minor(), 9500);
     assert_eq!(
-        totals(&shop.database, &ben, 1).await.unwrap().goods.minor(),
+        totals(&shop.database, &ben, &ChannelCode::new("eu_web"))
+            .await
+            .unwrap()
+            .goods
+            .minor(),
         0
     );
-    let nowhere = totals(&shop.database, &anna, 9).await;
+    let nowhere = totals(&shop.database, &anna, &ChannelCode::new("9")).await;
     assert!(matches!(nowhere, Err(CommandError::NotFound(_))));
     shop.database
-        .execute(&anna, &ForgetChoices { channel: 1 })
+        .execute(
+            &anna,
+            &ForgetChoices {
+                channel: ChannelCode::new("eu_web"),
+            },
+        )
         .await
         .unwrap();
-    assert_eq!(totals(&shop.database, &anna, 1).await.unwrap().total, None);
+    assert_eq!(
+        totals(&shop.database, &anna, &ChannelCode::new("eu_web"))
+            .await
+            .unwrap()
+            .total,
+        None
+    );
 }

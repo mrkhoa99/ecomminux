@@ -9,7 +9,7 @@ is not in a shop.
 Everybody can read the products of an open channel, without a key:
 
 ```bash
-curl "http://127.0.0.1:4000/v1/search/products?channel=1&language=fr&category=5&words=canape&limit=24"
+curl "http://127.0.0.1:4000/v1/search/products?channel=eu_web&language=fr&category=5&words=canape&limit=24"
 ```
 
 ```json
@@ -27,7 +27,8 @@ curl "http://127.0.0.1:4000/v1/search/products?channel=1&language=fr&category=5&
 }
 ```
 
-For the next page, send the same request with `after` and the text in `next`. All fields but `channel` are optional.
+For the next page, send the same request with `after` and the text in `next`. All fields are optional. Without a channel, the products of `default` are
+there, and a wrong code is answered with 404.
 
 - **`category`** also finds the products of the categories inside it.
 - **`words`** finds the beginning of words in names and SKUs: `can rou` finds "Canapé rouge". All words must match.
@@ -38,7 +39,7 @@ For the next page, send the same request with `after` and the text in `next`. Al
 ## Filters
 
 ```bash
-curl -G "http://127.0.0.1:4000/v1/search/products" -d channel=1 \
+curl -G "http://127.0.0.1:4000/v1/search/products" -d channel=eu_web \
   --data-urlencode "attributes=material:leather,cotton;width:..200" --data-urlencode "options=Colour:Red;Size:M"
 ```
 
@@ -60,7 +61,7 @@ All fields, limits and errors are in the contracts for [filters](../../specs/027
 Ask for up to 100 variants of a channel. Nobody has to sign in:
 
 ```bash
-curl "http://127.0.0.1:4000/v1/pricing/channels/1/prices?variants=11,12&quantity=1"
+curl "http://127.0.0.1:4000/v1/pricing/channels/eu_web/prices?variants=11,12&quantity=1"
 ```
 
 - `price` is for one piece, and `total` for the quantity. Ask again when the shopper changes the quantity, because larger ones can be cheaper.
@@ -74,7 +75,7 @@ curl "http://127.0.0.1:4000/v1/pricing/channels/1/prices?variants=11,12&quantity
 Ask for the filters with the same fields as the list, but without `sort`, `after` and `limit`:
 
 ```bash
-curl "http://127.0.0.1:4000/v1/search/filters?channel=1&language=fr&category=5&options=Colour:Red"
+curl "http://127.0.0.1:4000/v1/search/filters?channel=eu_web&language=fr&category=5&options=Colour:Red"
 ```
 
 ```json
@@ -115,7 +116,7 @@ curl -H "Authorization: Bearer $KEY" http://127.0.0.1:4000/v1/search/products/1
 ```json
 {
   "id": "1",
-  "looks": [{"channel": "1", "language": null, "name": "Sofa", "attributes": {"material": "Leather"}}],
+  "looks": [{"channel": "eu_web", "language": null, "name": "Sofa", "attributes": {"material": "Leather"}}],
   "variants": [{"id": "1", "sku": "SOFA", "options": {}, "attributes": {}}],
   "categories": [{"id": "1", "place": null}, {"id": "2", "place": "0"}]
 }

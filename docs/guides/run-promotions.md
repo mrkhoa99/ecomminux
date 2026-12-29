@@ -11,7 +11,7 @@ You need a key with the permissions `promotion.view` and `promotion.edit`, see [
 ```bash
 curl -X POST http://127.0.0.1:4000/v1/promotion/promotions \
   -H "Authorization: Bearer $KEY" -H "Idempotency-Key: promotion-1" -H "Content-Type: application/json" \
-  -d '{"market": "1", "name": "Shirts", "starts_at": "2027-01-08T00:00:00Z", "ends_at": "2027-01-15T00:00:00Z",
+  -d '{"market": "2", "name": "Shirts", "starts_at": "2027-01-08T00:00:00Z", "ends_at": "2027-01-15T00:00:00Z",
        "percent": "10", "categories": ["5"], "minimum": {"amount": "100.00", "currency": "EUR"},
        "most": {"amount": "50.00", "currency": "EUR"}}'
 ```
@@ -28,7 +28,7 @@ Send exactly one of these:
 
 ```bash
 curl -H "Authorization: Bearer $KEY" \
-  "http://127.0.0.1:4000/v1/promotion/markets/1/discounts?lines=11:2,12:1&at=2027-01-09T12:00:00Z"
+  "http://127.0.0.1:4000/v1/promotion/markets/2/discounts?lines=11:2,12:1&at=2027-01-09T12:00:00Z"
 ```
 
 `discounts` has each promotion that counts, with its part on each line. `others` has those that run but do not count, and why.

@@ -3,6 +3,7 @@ use sqlx::postgres::{PgConnection, PgExecutor};
 
 use super::{ForReader, Saved, SpecialValues};
 use crate::attribute::{AttributeValues, difference};
+use crate::market::ChannelCode;
 
 /// One row as JSON, for a query on `catalog.special_value s`. Values of archived attributes are left
 /// out.
@@ -53,19 +54,20 @@ pub(crate) async fn load(
     json.map(read).transpose()
 }
 
-/// The version for a place and the code of a language. `None` if there are no values. An unknown language
+/// The version for a place and the code of a language. `None` if there are no values. An unknown one
 /// counts as the main one, and the command that saves the values refuses it.
 pub(crate) async fn version(
     db: impl PgExecutor<'_>,
     product: i64,
     market: Option<i64>,
-    channel: Option<i64>,
+    channel: Option<&ChannelCode>,
     language: Option<&str>,
 ) -> Result<Option<Version>, CommandError> {
     let version = sqlx::query_scalar(
         "SELECT version FROM catalog.special_value
          WHERE product_id = $1 AND market_id IS NOT DISTINCT FROM $2
-             AND channel_id IS NOT DISTINCT FROM $3 AND language_id IS NOT DISTINCT FROM (
+             AND channel_id IS NOT DISTINCT FROM (SELECT id FROM catalog.channel WHERE code = $3)
+             AND language_id IS NOT DISTINCT FROM (
                  SELECT id FROM catalog.language WHERE code = $4 AND NOT main)",
     )
     .bind(product)

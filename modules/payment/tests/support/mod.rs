@@ -368,6 +368,10 @@ pub(crate) async fn shop_with(
     let options = db.connect_options();
     let status = Status::new(&registry);
     set_up(&registry, &options, &status).await.unwrap();
+    sqlx::raw_sql(include_str!("../../../../tests/empty_shop.sql"))
+        .execute(db)
+        .await
+        .unwrap();
     let database = Database::new((*options).clone(), &registry);
     let router = Api::new(&registry).unwrap().router(database.clone());
     let worker = Worker::new(database.clone(), &registry);
@@ -606,7 +610,7 @@ impl Shop {
     }
 
     /// The methods that a buyer sees.
-    pub(crate) async fn offered(&self, channel: i64) -> Value {
+    pub(crate) async fn offered(&self, channel: &str) -> Value {
         let address = format!("/channels/{channel}");
         let (status, answer) = self.send("", "GET", &address, None).await;
         assert_eq!(status, 200, "{answer}");

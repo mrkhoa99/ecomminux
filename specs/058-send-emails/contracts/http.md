@@ -3,7 +3,7 @@
 `POST /v1/email/trials`, with `email.send_trial` and an `Idempotency-Key`:
 
 ```json
-{"channel": "1"}
+{"channel": "eu_web"}
 ```
 
 Without `channel`, it uses the settings of the whole shop. The email for a new password goes to `email.sender`, with a link that does not work. The answer is `null`.

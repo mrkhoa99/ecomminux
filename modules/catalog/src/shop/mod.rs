@@ -18,8 +18,8 @@ use crate::special::{ForReader, SpecialValues};
 
 pub(crate) use ask::find_main_images;
 pub use ask::{
-    FilterAttribute, MainImage, OpenChannel, PublicAttribute, filter_attributes, main_images,
-    open_channel, open_market, option_names, public_attributes,
+    FilterAttribute, MainImage, OpenChannel, OpenMarket, PublicAttribute, filter_attributes,
+    main_images, open_channel, open_market, open_market_by_id, option_names, public_attributes,
 };
 pub use changes::{ShopChanges, shop_changes};
 pub use store::{next_active_products, shop_products};
@@ -160,7 +160,8 @@ impl Shared<'_> {
                     options: Vec::new(),
                     variants: Vec::new(),
                 };
-                let (name, attributes) = values.choose(found.id, None, |_| false).into_values();
+                let (name, attributes) =
+                    values.choose(found.id, None, None, |_| false).into_values();
                 looks.push(Look {
                     channel: *channel,
                     market: *market,

@@ -269,3 +269,18 @@ async fn each_action_has_its_permission(db: PgPool) {
         );
     }
 }
+
+#[sqlx::test]
+async fn a_currency_with_a_method_stays(db: PgPool) {
+    let shop = shop(&db).await;
+    let change = |version: &str, currency: &str| {
+        shop.run::<EditMarket>(json!({"id": "1", "version": version, "currency": currency}))
+    };
+    change("1", "CHF").await.unwrap();
+    change("2", "EUR").await.unwrap();
+    let method = json!({"market": "1", "code": "standard", "name": "Standard",
+        "rates": [{"price": euro("4.90")}]});
+    assert_eq!(shop.post(&method).await.0, 200);
+    let refused = change("3", "CHF").await.unwrap_err();
+    assert_eq!(refused.kind(), "invalid_input");
+}

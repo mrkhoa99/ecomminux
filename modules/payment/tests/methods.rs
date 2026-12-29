@@ -16,7 +16,7 @@ fn method(provider: &str, name: &str) -> Value {
 async fn buyers_see_what_staff_have_chosen(db: PgPool) {
     let shop = shop_with(&db, |bank| vec![Box::new(WithBank(bank))]).await;
     // Nothing is on by itself.
-    assert_eq!(shop.offered(1).await, json!([]));
+    assert_eq!(shop.offered("eu").await, json!([]));
     assert_eq!(shop.get("/markets/1").await.0, 404);
     let known = json!({"providers": [
         {"provider": "test", "description": "Takes no money. For trying the shop", "test": true},
@@ -36,8 +36,8 @@ async fn buyers_see_what_staff_have_chosen(db: PgPool) {
         {"provider": "test", "name": "Test card", "test": true, "later": null},
         {"provider": "bank", "name": "Bank card", "test": false, "later": null},
     ]);
-    assert_eq!(shop.offered(1).await, offered);
-    assert_eq!(shop.offered(2).await, json!([]));
+    assert_eq!(shop.offered("eu").await, offered);
+    assert_eq!(shop.offered("jp").await, json!([]));
 
     // The same again is no change, another order is one.
     let same = json!({"version": "1", "methods": methods});
@@ -46,10 +46,10 @@ async fn buyers_see_what_staff_have_chosen(db: PgPool) {
     let turned = json!({"version": "1", "methods": [methods[1], methods[0]]});
     let saved = shop.put("/markets/1", &turned).await;
     assert_eq!(saved, (200, json!({"version": "2"})));
-    assert_eq!(shop.offered(1).await, json!([offered[1], offered[0]]));
+    assert_eq!(shop.offered("eu").await, json!([offered[1], offered[0]]));
     let empty = json!({"version": "2", "methods": []});
     assert_eq!(shop.put("/markets/1", &empty).await.0, 200);
-    assert_eq!(shop.offered(1).await, json!([]));
+    assert_eq!(shop.offered("eu").await, json!([]));
     assert_eq!(
         shop.changes().await,
         ["market 1 created", "market 1 edited", "market 1 edited"]
@@ -57,7 +57,7 @@ async fn buyers_see_what_staff_have_chosen(db: PgPool) {
 
     assert_eq!(shop.send("", "GET", "/channels/9", None).await.0, 404);
     shop.sql("UPDATE catalog.channel SET open = false").await;
-    assert_eq!(shop.send("", "GET", "/channels/1", None).await.0, 404);
+    assert_eq!(shop.send("", "GET", "/channels/eu", None).await.0, 404);
 }
 
 #[sqlx::test]
@@ -106,7 +106,7 @@ async fn wrong_methods(db: PgPool) {
     assert_eq!(shop.put("/markets/1", &body(None, "b")).await.0, 409);
     // The spaces around a name are not a part of it.
     assert_eq!(shop.put("/markets/1", &body(Some("1"), " c ")).await.0, 200);
-    assert_eq!(shop.offered(1).await[0]["name"], "c");
+    assert_eq!(shop.offered("eu").await[0]["name"], "c");
     assert_eq!(shop.put("/markets/1", &body(Some("1"), "d")).await.0, 409);
     let viewer = shop.app(&["payment.view"]).await;
     let body = body(Some("2"), "d");
@@ -123,7 +123,7 @@ async fn a_provider_that_is_gone(db: PgPool) {
     assert_eq!(with.put("/markets/1", &first).await.0, 200);
 
     let without = shop_with(&db, |_| Vec::new()).await;
-    let offered = without.offered(1).await;
+    let offered = without.offered("eu").await;
     assert_eq!(
         offered,
         json!([{"provider": "test", "name": "Test", "test": true, "later": null}])
@@ -131,7 +131,7 @@ async fn a_provider_that_is_gone(db: PgPool) {
     let renamed =
         json!({"version": "1", "methods": [method("bank", "Card"), method("test", "Try")]});
     assert_eq!(without.put("/markets/1", &renamed).await.0, 200);
-    assert_eq!(without.offered(1).await[0]["name"], "Try");
+    assert_eq!(without.offered("eu").await[0]["name"], "Try");
     let other = json!({"methods": [method("bank", "Card")]});
     let (_, answer) = without.put("/markets/2", &other).await;
     assert_eq!(mistakes(&answer), ["methods[0].provider unknown"]);

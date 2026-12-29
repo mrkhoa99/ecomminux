@@ -16,12 +16,12 @@ curl -H "Authorization: Bearer $KEY" http://127.0.0.1:4000/v1/payment/providers
 **2. Choose what a market offers**, in the order for buyers:
 
 ```bash
-curl -X PUT http://127.0.0.1:4000/v1/payment/markets/1 \
+curl -X PUT http://127.0.0.1:4000/v1/payment/markets/2 \
   -H "Authorization: Bearer $KEY" -H "Idempotency-Key: methods-1" -H "Content-Type: application/json" \
   -d '{"methods": [{"provider": "test", "name": "Test card"}]}'
 ```
 
-Buyers see them at `/v1/payment/channels/1`, without a key. A new shop offers nothing.
+Buyers see them at `/v1/payment/channels/eu_web`, without a key. A new shop offers nothing.
 
 **Never offer the test provider in a real shop.** Everybody could then buy without paying. Its methods and payments have `"test": true`.
 
@@ -30,7 +30,7 @@ Buyers see them at `/v1/payment/channels/1`, without a key. A new shop offers no
 ```bash
 curl -X POST http://127.0.0.1:4000/v1/payment/trials \
   -H "Authorization: Bearer $KEY" -H "Idempotency-Key: trial-1" -H "Content-Type: application/json" \
-  -d '{"market": "1", "provider": "test", "token": "approve", "amount": {"amount": "12.00", "currency": "EUR"}}'
+  -d '{"market": "2", "provider": "test", "token": "approve", "amount": {"amount": "12.00", "currency": "EUR"}}'
 ```
 
 **4. Look at the result** a second later, with the `id` of the answer:

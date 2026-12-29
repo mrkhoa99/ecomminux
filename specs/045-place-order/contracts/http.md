@@ -4,7 +4,7 @@ The general rules are in the [HTTP API rules](../../008-http-api-rules/spec.md).
 
 ## Order the cart
 
-`POST /v1/sales/channels/1/orders`, for everybody. Guests need the header `Visitor`, and every request needs a retry key.
+`POST /v1/sales/channels/eu_web/orders`, for everybody. Guests need the header `Visitor`, and every request needs a retry key.
 
 ```json
 {
@@ -48,7 +48,7 @@ The country and the postcode are those chosen in the checkout. `payment` is not 
 
 ```json
 {
-  "id": "12", "number": "K7M-2QX-94T", "state": "pending", "channel": "1", "market": "1",
+  "id": "12", "number": "K7M-2QX-94T", "state": "pending", "channel": "eu_web", "market": "1",
   "lines": [{
     "variant": "5", "product": "3", "sku": "SHIRT-M", "name": "Shirt", "options": {"Size": "M"}, "quantity": 2,
     "total": {"amount": "30.00", "currency": "EUR"}, "discount": {"amount": "3.00", "currency": "EUR"}, "tax": {"amount": "4.50", "currency": "EUR"}

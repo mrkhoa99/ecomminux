@@ -125,7 +125,7 @@ async fn prepare(shop: &Shop) {
     let market = json!({"code": "eu", "name": "EU", "currency": "EUR", "countries": ["FR"],
         "open": true, "offers_all": false});
     shop.run::<AddMarket>(market).await.unwrap();
-    for code in ["web", "app"] {
+    for code in ["1", "2"] {
         let channel = json!({"market": "1", "code": code, "name": code, "open": true});
         shop.run::<AddChannel>(channel).await.unwrap();
     }

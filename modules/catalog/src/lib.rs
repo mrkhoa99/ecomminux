@@ -65,6 +65,7 @@ impl Module for Catalog {
     }
     fn places(&self) -> Vec<Place> {
         vec![
+            api::BEFORE_CHANGE_CURRENCY.into(),
             api::BEFORE_SAVE_PRODUCT.into(),
             api::BEFORE_SAVE_SPECIAL_VALUES.into(),
             delivery::DELIVERY_KINDS.into(),

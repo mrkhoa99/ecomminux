@@ -5,7 +5,7 @@
 Needs no permission.
 
 ```http
-GET /v1/search/products?channel=1&language=fr&category=5&words=canape&attributes=material:leather,cotton;width:..200&options=Colour:Red&sort=name&limit=24
+GET /v1/search/products?channel=eu_web&language=fr&category=5&words=canape&attributes=material:leather,cotton;width:..200&options=Colour:Red&sort=name&limit=24
 ```
 
 ```json
@@ -25,7 +25,7 @@ GET /v1/search/products?channel=1&language=fr&category=5&words=canape&attributes
 
 | Field | Meaning |
 |---|---|
-| `channel` | The ID of the channel. Required |
+| `channel` | The code of the channel. Without it, `default` |
 | `language` | A language of the shop. Without it, the main one |
 | `category` | The ID of a category. With everything inside it |
 | `words` | Up to 100 characters. Each word must be the beginning of a word in the name or an SKU. At most 10 words count |
@@ -51,6 +51,6 @@ GET /v1/search/products?channel=1&language=fr&category=5&words=canape&attributes
 
 | Answer | Meaning |
 |---|---|
-| `404 not_found` | There is no open channel with this ID |
+| `404 not_found` | There is no open channel with this code |
 | `422 invalid_input` | See `problems`. An `unknown` attribute may exist, but it is not for shoppers |
 | `503` | The index is not ready. Try again later |

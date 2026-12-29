@@ -1,6 +1,6 @@
 //! What buyers do with their cart.
 
-use catalog::api::{delivery_kinds, open_market, variants_of_channel};
+use catalog::api::{ChannelCode, OpenMarket, delivery_kinds, open_market, variants_of_channel};
 use ecomminux_kernel::access::Access;
 use ecomminux_kernel::command::{Command, CommandError, Problems, Tx};
 use serde::{Deserialize, Serialize};
@@ -12,34 +12,34 @@ pub(crate) const MOST_LINES: usize = 100;
 const MOST_PIECES: i64 = 100_000;
 
 /// Adds pieces to the cart of the caller. A variant that is there already gets more.
-#[derive(Clone, Copy, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct AddLine {
-    pub channel: i64,
+    pub channel: ChannelCode,
     pub variant: i64,
     /// 1 to 100,000.
     pub quantity: i32,
 }
 
 /// Sets the pieces of a line that is in the cart of the caller.
-#[derive(Clone, Copy, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct SetLine {
-    pub channel: i64,
+    pub channel: ChannelCode,
     pub variant: i64,
     /// 1 to 100,000. To have none, use [`RemoveLine`].
     pub quantity: i32,
 }
 
 /// Removes a line from the cart of the caller. A second time does nothing.
-#[derive(Clone, Copy, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct RemoveLine {
-    pub channel: i64,
+    pub channel: ChannelCode,
     pub variant: i64,
 }
 
 /// Removes all lines from the cart of the caller, for example after an order.
-#[derive(Clone, Copy, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct EmptyCart {
-    pub channel: i64,
+    pub channel: ChannelCode,
 }
 
 /// What is in the cart after a change.
@@ -88,11 +88,11 @@ fn count(lines: &[CartLine]) -> ChangedCart {
 /// Saves a line of a locked cart, if the shop allows it.
 async fn save(
     tx: &mut Tx,
-    (cart, channel, market): (i64, i64, i64),
+    (cart, open): (i64, OpenMarket),
     mut lines: Vec<CartLine>,
     new: CartLine,
 ) -> Result<ChangedCart, CommandError> {
-    let variant = new.variant;
+    let (variant, channel, market) = (new.variant, open.channel, open.id);
     let old = lines.iter_mut().find(|line| line.variant == variant);
     let before = old.as_ref().map_or(0, |line| line.quantity);
     if before == new.quantity {
@@ -142,10 +142,10 @@ impl Command for AddLine {
 
     async fn run(&self, tx: &mut Tx) -> Result<ChangedCart, CommandError> {
         let quantity = check_quantity(self.quantity)?;
-        let (variant, channel) = (self.variant, self.channel);
-        let market = open_market(tx.db(), channel).await?;
+        let variant = self.variant;
+        let open = open_market(tx.db(), &self.channel).await?;
         let owner = tx.caller().to_string();
-        let (cart, is_new) = store::lock_or_add(tx.db(), &owner, channel).await?;
+        let (cart, is_new) = store::lock_or_add(tx.db(), &owner, open.channel).await?;
         if is_new {
             for old in store::delete_old(tx.db()).await? {
                 tx.record(CART, old, "deleted");
@@ -155,7 +155,7 @@ impl Command for AddLine {
         let before = lines.iter().find(|line| line.variant == variant);
         let quantity = quantity + before.map_or(0, |line| line.quantity);
         let new = CartLine { variant, quantity };
-        save(tx, (cart, channel, market), lines, new).await
+        save(tx, (cart, open), lines, new).await
     }
 }
 
@@ -166,24 +166,24 @@ impl Command for SetLine {
 
     async fn run(&self, tx: &mut Tx) -> Result<ChangedCart, CommandError> {
         let quantity = check_quantity(self.quantity)?;
-        let (variant, channel) = (self.variant, self.channel);
-        let market = open_market(tx.db(), channel).await?;
-        let own = store::lock_cart(tx, channel).await?;
+        let variant = self.variant;
+        let open = open_market(tx.db(), &self.channel).await?;
+        let own = store::lock_cart(tx, open.channel).await?;
         let own = own.filter(|own| own.lines.iter().any(|line| line.variant == variant));
         let own = own.ok_or(CommandError::NotFound("line"))?;
         let new = CartLine { variant, quantity };
-        save(tx, (own.id, channel, market), own.lines, new).await
+        save(tx, (own.id, open), own.lines, new).await
     }
 }
 
 /// Removes one line, or all with `None`.
 async fn remove(
     tx: &mut Tx,
-    channel: i64,
+    channel: &ChannelCode,
     variant: Option<i64>,
 ) -> Result<ChangedCart, CommandError> {
-    open_market(tx.db(), channel).await?;
-    let own = store::lock_cart(tx, channel).await?;
+    let open = open_market(tx.db(), channel).await?;
+    let own = store::lock_cart(tx, open.channel).await?;
     let Some(mut own) = own else {
         tx.nothing_to_record();
         return Ok(ChangedCart::default());
@@ -207,7 +207,7 @@ impl Command for RemoveLine {
     type Output = ChangedCart;
 
     async fn run(&self, tx: &mut Tx) -> Result<ChangedCart, CommandError> {
-        remove(tx, self.channel, Some(self.variant)).await
+        remove(tx, &self.channel, Some(self.variant)).await
     }
 }
 
@@ -217,6 +217,6 @@ impl Command for EmptyCart {
     type Output = ChangedCart;
 
     async fn run(&self, tx: &mut Tx) -> Result<ChangedCart, CommandError> {
-        remove(tx, self.channel, None).await
+        remove(tx, &self.channel, None).await
     }
 }

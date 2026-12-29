@@ -3,6 +3,7 @@
 pub mod api;
 mod calculation;
 mod cancel;
+mod currency;
 mod finish;
 mod number;
 mod place;
@@ -11,10 +12,11 @@ mod recover;
 mod store;
 mod unpaid;
 
+use catalog::api::BEFORE_CHANGE_CURRENCY;
 use ecomminux_kernel::access::{Access, Permission};
 use ecomminux_kernel::api::{Endpoint, Method};
 use ecomminux_kernel::change::Follower;
-use ecomminux_kernel::hook::Place;
+use ecomminux_kernel::hook::{Hook, Place};
 use ecomminux_kernel::job::JobKind;
 use ecomminux_kernel::{Migrator, Module};
 
@@ -40,6 +42,9 @@ impl Module for Sales {
     }
     fn places(&self) -> Vec<Place> {
         vec![cancel::BEFORE_CANCEL.into()]
+    }
+    fn hooks(&self) -> Vec<Hook> {
+        vec![Hook::check(&BEFORE_CHANGE_CURRENCY, currency::is_unused)]
     }
     fn endpoints(&self) -> Vec<Endpoint> {
         const ORDERS: &str = "/channels/{channel}/orders";

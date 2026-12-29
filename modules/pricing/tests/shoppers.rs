@@ -15,14 +15,14 @@ async fn open(shop: &Shop) {
 }
 
 /// Asks without a key.
-async fn ask(shop: &Shop, channel: i64, fields: &str) -> (u16, Value) {
+async fn ask(shop: &Shop, channel: &str, fields: &str) -> (u16, Value) {
     let address = format!("/channels/{channel}/prices?{fields}");
     let answer = shop.send(None, "GET", &address, "", String::new()).await;
     (answer.0, serde_json::from_str(&answer.1).unwrap())
 }
 
 /// Such as `7.00 = 70.00 before 9.00`, or `none`.
-async fn prices(shop: &Shop, channel: i64, variants: &[&String], quantity: u32) -> Vec<String> {
+async fn prices(shop: &Shop, channel: &str, variants: &[&String], quantity: u32) -> Vec<String> {
     let ids: Vec<_> = variants.iter().map(|id| id.as_str()).collect();
     let fields = format!("variants={}&quantity={quantity}", ids.join(","));
     let (status, answer) = ask(shop, channel, &fields).await;
@@ -62,15 +62,15 @@ async fn a_visitor_sees_the_prices_of_a_channel(db: PgPool) {
     shop.in_list(&later, &ids[0], 1, euro("5")).await;
 
     let all = [&ids[1], &ids[0], &ids[2]];
-    let one = prices(&shop, 1, &all, 1).await;
+    let one = prices(&shop, "eu_web", &all, 1).await;
     assert_eq!(one, ["12.00 = 12.00", "7.00 = 7.00 before 9.00", "none"]);
-    let ten = prices(&shop, 1, &all, 10).await;
+    let ten = prices(&shop, "eu_web", &all, 10).await;
     assert_eq!(ten, ["11.00 = 110.00", "7.00 = 70.00 before 9.00", "none"]);
-    let japan = prices(&shop, 2, &all, 2).await;
+    let japan = prices(&shop, "jp_web", &all, 2).await;
     assert_eq!(japan, ["none", "1500 = 3000", "none"]);
 
     // The exact answer of the contract, and nothing more. FR-009.
-    let (_, answer) = ask(&shop, 1, &format!("variants={},{}", ids[0], ids[2])).await;
+    let (_, answer) = ask(&shop, "eu_web", &format!("variants={},{}", ids[0], ids[2])).await;
     let expected = json!({"prices": [
         {"variant": ids[0], "price": euro("7.00"), "total": euro("7.00"), "former": euro("9.00")},
         {"variant": ids[2], "price": null, "total": null, "former": null},
@@ -93,7 +93,7 @@ async fn hidden_variants_have_no_price(db: PgPool) {
     }
     let all = [&ids[0], &ids[1], &drafts[0], &caps[0], &"999".to_owned()];
     let there = "9.00 = 9.00";
-    let before = prices(&shop, 1, &all, 1).await;
+    let before = prices(&shop, "eu_web", &all, 1).await;
     assert_eq!(before, [there, there, there, there, "none"]);
 
     let archive = json!({"id": shirt, "version": "2",
@@ -102,21 +102,21 @@ async fn hidden_variants_have_no_price(db: PgPool) {
     let state = json!({"id": draft, "version": "2", "state": "archived"});
     shop.run::<SetProductState>(state).await.unwrap();
     // Only the channel 1 does not offer it.
-    let offers = json!({"channel": "1", "products": [cap], "offered": "no"});
+    let offers = json!({"channel": "eu_web", "products": [cap], "offered": "no"});
     shop.run::<SetOffers>(offers).await.unwrap();
-    let after = prices(&shop, 1, &all, 1).await;
+    let after = prices(&shop, "eu_web", &all, 1).await;
     assert_eq!(after, [there, "none", "none", "none", "none"]);
-    let outlet = prices(&shop, 3, &all, 1).await;
+    let outlet = prices(&shop, "outlet", &all, 1).await;
     assert_eq!(outlet, [there, "none", "none", there, "none"]);
     // The whole market does not offer it, and the outlet follows it.
     let offers = json!({"market": "1", "products": [cap], "offered": "no"});
     shop.run::<SetOffers>(offers).await.unwrap();
-    let outlet = prices(&shop, 3, &all, 1).await;
+    let outlet = prices(&shop, "outlet", &all, 1).await;
     assert_eq!(outlet, [there, "none", "none", "none", "none"]);
     // The module with its delivery kind is not in the project any more.
     let gone = "UPDATE catalog.variant SET delivery = 'by_drone' WHERE sku = 'A'";
     sqlx::query(gone).execute(&shop.db).await.unwrap();
-    assert_eq!(prices(&shop, 1, &all, 1).await, ["none"; 5]);
+    assert_eq!(prices(&shop, "eu_web", &all, 1).await, ["none"; 5]);
 }
 
 #[sqlx::test]
@@ -125,15 +125,15 @@ async fn a_wrong_question_is_explained(db: PgPool) {
     let (_, ids) = shop.product(&["A"]).await;
     // Nothing is open yet.
     let one = format!("variants={}", ids[0]);
-    assert_eq!(ask(&shop, 1, &one).await.0, 404);
+    assert_eq!(ask(&shop, "eu_web", &one).await.0, 404);
     open(&shop).await;
-    assert_eq!(ask(&shop, 1, &one).await.0, 200);
-    assert_eq!(ask(&shop, 99, &one).await.0, 404);
+    assert_eq!(ask(&shop, "eu_web", &one).await.0, 200);
+    assert_eq!(ask(&shop, "99", &one).await.0, 404);
     let numbers = |end: u32| {
         let all: Vec<_> = (1..=end).map(|id| id.to_string()).collect();
         format!("variants={}", all.join(","))
     };
-    assert_eq!(ask(&shop, 1, &numbers(100)).await.0, 200);
+    assert_eq!(ask(&shop, "eu_web", &numbers(100)).await.0, 200);
     for (fields, field, code) in [
         (String::new(), "variants", "required"),
         ("variants=".to_owned(), "variants", "required"),
@@ -144,12 +144,12 @@ async fn a_wrong_question_is_explained(db: PgPool) {
         (numbers(101), "variants", "too_many"),
         (format!("{one}&quantity=0"), "quantity", "invalid"),
     ] {
-        let (status, answer) = ask(&shop, 1, &fields).await;
+        let (status, answer) = ask(&shop, "eu_web", &fields).await;
         assert_eq!(status, 422, "{fields}: {answer}");
         assert_eq!(mistakes(&answer), [mistake(field, code)], "{fields}");
     }
     shop.base(&ids[0], euro("1000000000000")).await;
-    let (status, answer) = ask(&shop, 1, &format!("{one}&quantity=1000000")).await;
+    let (status, answer) = ask(&shop, "eu_web", &format!("{one}&quantity=1000000")).await;
     assert_eq!(status, 422, "{answer}");
     assert_eq!(mistakes(&answer), [mistake("quantity", "too_large")]);
 }

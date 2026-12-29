@@ -3,6 +3,7 @@
 use std::collections::{BTreeMap, HashMap};
 use std::time::{Duration, SystemTime};
 
+use catalog::api::{ChannelCode, channel_codes};
 use checkout::api::{Calculation, Totals};
 use ecomminux_kernel::api::Time;
 use ecomminux_kernel::command::CommandError;
@@ -63,7 +64,7 @@ pub struct OrderSummary {
     pub state: State,
     /// `payment_declined`, or a [`CancelReason`](crate::api::CancelReason). `None` unless it is cancelled.
     pub cancel_reason: Option<String>,
-    pub channel: i64,
+    pub channel: ChannelCode,
     pub market: i64,
     /// Before discounts.
     pub goods: Amount,
@@ -386,7 +387,22 @@ fn currency(row: &Row) -> Result<Currency, CommandError> {
     known.map_err(|_| CommandError::internal("an unknown currency"))
 }
 
-fn summary(row: &Row) -> Result<OrderSummary, CommandError> {
+/// In the order of the rows.
+async fn summaries(
+    db: impl PgExecutor<'_>,
+    rows: &[Row],
+) -> Result<Vec<OrderSummary>, CommandError> {
+    let channels: Vec<_> = rows.iter().map(|row| row.channel_id).collect();
+    let codes = match channels.is_empty() {
+        true => HashMap::new(),
+        false => channel_codes(db, &channels).await?,
+    };
+    rows.iter().map(|row| summary(row, &codes)).collect()
+}
+
+fn summary(row: &Row, codes: &HashMap<i64, ChannelCode>) -> Result<OrderSummary, CommandError> {
+    let channel = codes.get(&row.channel_id).cloned();
+    let channel = channel.ok_or_else(|| CommandError::internal("an order has no channel"))?;
     let currency = currency(row)?;
     let amount = |minor| Amount::from_minor(minor, currency);
     let time =
@@ -396,7 +412,7 @@ fn summary(row: &Row) -> Result<OrderSummary, CommandError> {
         number: number::show(&row.number),
         state: row.state,
         cancel_reason: row.cancel_reason.clone(),
-        channel: row.channel_id,
+        channel,
         market: row.market_id,
         goods: amount(row.goods),
         discount: amount(row.discount),
@@ -447,7 +463,7 @@ pub(crate) async fn newest(
         .bind(before)
         .bind(limit);
     let rows: Vec<Row> = rows.fetch_all(db).await?;
-    rows.iter().map(summary).collect()
+    summaries(db, &rows).await
 }
 
 pub(crate) async fn add_calculation(
@@ -483,10 +499,10 @@ pub(crate) async fn by_payments(
     let sql = format!("{SELECT} WHERE p.payment_id = ANY ($1)");
     let rows = sqlx::query_as(sqlx::AssertSqlSafe(sql)).bind(payments);
     let rows: Vec<Row> = rows.fetch_all(db).await?;
-    let orders = rows
-        .iter()
-        .filter_map(|row| Some((row.payment_id?, summary(row))));
-    orders.map(|(id, order)| Ok((id, order?))).collect()
+    let orders = summaries(db, &rows).await?.into_iter();
+    Ok(orders
+        .filter_map(|order| Some((order.payment?, order)))
+        .collect())
 }
 
 /// Pending orders that are older than this, or whose time is over for so long, the oldest first, above the ID `after`.
@@ -505,7 +521,7 @@ pub(crate) async fn stuck(
         .bind(after)
         .bind(limit);
     let rows: Vec<Row> = rows.fetch_all(db).await?;
-    rows.iter().map(summary).collect()
+    summaries(db, &rows).await
 }
 
 async fn with_lines(
@@ -514,7 +530,8 @@ async fn with_lines(
 ) -> Result<Option<Order>, CommandError> {
     let Some(row) = row else { return Ok(None) };
     let currency = currency(&row)?;
-    let summary = summary(&row)?;
+    let codes = channel_codes(&mut *db, &[row.channel_id]).await?;
+    let summary = summary(&row, &codes)?;
     let sql = r#"SELECT variant_id, product_id, sku, name, options, quantity, total, discount, tax
          FROM sales.line WHERE purchase_id = $1 ORDER BY place"#;
     let lines = sqlx::query_as(sql).bind(row.id);

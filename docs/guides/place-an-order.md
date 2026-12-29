@@ -15,7 +15,7 @@ For [cash on delivery or a bank transfer](pay-later.md), there is no token.
 **2. Order**, with the total that the guest has seen:
 
 ```bash
-curl -X POST http://127.0.0.1:4000/v1/sales/channels/1/orders \
+curl -X POST http://127.0.0.1:4000/v1/sales/channels/eu_web/orders \
   -H "Visitor: $GUEST" -H "Idempotency-Key: order-1" -H "Content-Type: application/json" \
   -d '{
     "total": {"amount": "35.00", "currency": "EUR"},

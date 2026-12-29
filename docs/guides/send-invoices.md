@@ -7,7 +7,7 @@ This guide is for staff who look after invoices, and for people who build a stor
 Until then, buyers can order, but their orders wait for an invoice. The key needs `invoicing.edit`:
 
 ```bash
-curl -X PUT http://127.0.0.1:4000/v1/invoicing/markets/1/seller \
+curl -X PUT http://127.0.0.1:4000/v1/invoicing/markets/2/seller \
   -H "Authorization: Bearer $KEY" -H "Idempotency-Key: seller-1" -H "Content-Type: application/json" \
   -d '{"name": "Shirts Ltd", "street": "2 Port Street", "city": "Lyon", "postcode": "69001", "country": "FR",
        "tax_number": "FR12345678901", "invoice_prefix": "INV-", "credit_prefix": "CN-"}'

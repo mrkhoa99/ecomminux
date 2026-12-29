@@ -3,8 +3,8 @@ use std::str::FromStr;
 use std::time::SystemTime;
 
 use catalog::api::{
-    delivery_kinds, markets, open_channel, variants, variants_of_channel, variants_of_market,
-    variants_of_product,
+    ChannelCode, delivery_kinds, markets, open_channel, variants, variants_of_channel,
+    variants_of_market, variants_of_product,
 };
 use customer::api::group_exists;
 use ecomminux_kernel::api::{Page, PageRequest, Read, Time};
@@ -266,7 +266,7 @@ const MOST_VARIANTS: usize = 100;
 
 #[derive(Deserialize)]
 pub(crate) struct ManyPrices {
-    channel: i64,
+    channel: ChannelCode,
     /// IDs with commas between them.
     variants: Option<String>,
     quantity: Option<u32>,
@@ -317,7 +317,7 @@ pub(crate) async fn prices_for_shoppers(
     let ids = variant_ids(input.variants.as_deref().unwrap_or_default(), &mut found);
     let quantity = found.quantity(input.quantity);
     found.into_problems().into_result()?;
-    let channel = open_channel(database, input.channel, None).await?;
+    let channel = open_channel(database, &input.channel, None).await?;
     let kinds = delivery_kinds(database.hooks())?;
     let there = variants_of_channel(database.read(), &kinds, channel.id, &ids).await?;
     let asked: Vec<_> = there.iter().map(|own| (own.id, quantity)).collect();

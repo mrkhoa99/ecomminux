@@ -42,7 +42,7 @@ The folders are described in [Project structure](../docs/guides/project-structur
 | F16 | [Indexing engine](024-indexing-engine/spec.md) | An index follows the change log, and can be rebuilt while it is read | F4, F8 | done |
 | F17 | [File storage](017-file-storage/spec.md) | A module saves and serves files, on disk or in cloud storage | F3 | done |
 | F18 | Create a module | One command creates a new module that starts and passes its tests | F9, F11 | planned |
-| F19 | Staff sign-in | A staff member can sign in, sign out and reset a password | F6, F9 | planned |
+| F19 | Staff sign-in, and managing staff and roles | A staff member can sign in, sign out and reset a password. An admin adds staff over the API, and gives them roles with only some permissions, such as promotions. Built right after C18 | F6, F9, F22, C18 | planned |
 | F20 | [Request limits](063-request-limits/spec.md) | One caller that sends too much does not slow down the others | F9 | done |
 | F21 | API description | A program can read which endpoints exist, and a client library is made from it | F9 | planned |
 | F22 | [Send emails](058-send-emails/spec.md), in their own module `email` | Messages of the shop reach a customer through the mail server of the merchant | F8, F12, F13, U1 | done |
@@ -81,6 +81,7 @@ The folders are described in [Project structure](../docs/guides/project-structur
 | U1 | [Customer accounts](056-customer-accounts/spec.md) | A shopper can register, sign in and reset a password | F9 | done |
 | U2 | [Customer groups](059-customer-groups/spec.md) | Staff can put customers in groups, such as wholesale | U1 | done |
 | U3 | [Customer addresses](062-customer-addresses/spec.md) | A customer can save and choose addresses | U1 | done |
+| U4 | Customers change their own details | A customer can change their name, password and email address. A new address counts after a link sent to it was opened | U1, F22 | planned |
 | P1 | [Base prices](031-base-prices/spec.md) | A variant has a price in each market | F2, C4 | done |
 | P2 | [Price lists](032-price-lists/spec.md) | A quantity or date can have its own price | P1 | done |
 | P3 | [Price calculation](034-price-calculation/spec.md) | The same input always gives the same price and the reasons | P2, F11 | done |
@@ -118,7 +119,8 @@ The folders are described in [Project structure](../docs/guides/project-structur
 | O6 | [Fulfil an order](053-fulfil-order/spec.md), in its own module `fulfilment` | Staff can ship an order in several parcels | O5 | done |
 | N1 | [Invoices and credit notes](054-invoices/spec.md), in their own module `invoicing` | An invoice never changes, and its numbers have no gaps | O4, Y3 | done |
 | C15 | [Imports in the background](074-background-imports/spec.md), in their own module `import` | A worker loads a file that staff upload or that the shop fetches at a fixed time, and staff see the progress and the refused lines | C7, F6, F14 | done |
-| C17 | [Channels by their code](075-channel-codes/spec.md) | Every request of a client names a channel by its code, such as `fr`, and never by its ID. A new shop has the channel `default`, which counts if a request names none. Anybody can look up an open channel | C4, O2 | planned |
+| C17 | [Channels by their code](075-channel-codes/spec.md) | Every request of a client names a channel by its code, such as `fr`, and never by its ID. A new shop has the channel `default`, which counts if a request names none. Anybody can look up an open channel | C4, O2 | done |
+| C18 | Addresses for staff | Every request that needs a permission is below `/v1/admin`, so a shop can block it from the internet. Settings, coupon codes and all other management stay closed for customers and visitors | C17 | planned |
 | C16 | Time zones for markets and channels | A daily job can run once for each channel at its local time, and an invoice shows the day of its market | F14, C17, N1 | planned |
 | C8 | [Downloadable products](055-downloads/spec.md), in their own module `download` | A buyer can download a file after payment, within its limits | C1, F17, O2 | done |
 

@@ -403,15 +403,13 @@ async fn a_main_image_has_a_text_in_a_channel(db: PgPool) {
     let market = json!({"code": "fr", "name": "France", "currency": "EUR", "offers_all": true});
     let market = shop.run::<AddMarket>(market).await.unwrap().id;
     let channel = json!({"market": market.to_string(), "code": "web", "name": "Web"});
-    let channel = shop.run::<AddChannel>(channel).await.unwrap().id;
+    shop.run::<AddChannel>(channel).await.unwrap();
     for (query, text) in [
         ("", "Book"),
         ("?language=fr", "Livre"),
         ("?language=de", "Book"),
     ] {
-        let page = shop
-            .get(&format!("/channels/{channel}/products{query}"))
-            .await;
+        let page = shop.get(&format!("/channels/web/products{query}")).await;
         assert_eq!(page["items"][0]["image"]["text"], text);
     }
     let category = json!({"name": "Books"});

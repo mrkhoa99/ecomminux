@@ -39,7 +39,7 @@ async fn set(shop: &Shop, scope: &str, id: &str, products: &[i64], offered: &str
 }
 
 /// The channels that offer the product, and those where it is for sale.
-async fn places(shop: &Shop, product: i64) -> (Vec<i64>, Vec<i64>) {
+async fn places(shop: &Shop, product: i64) -> (Vec<String>, Vec<String>) {
     let offers = shop.get(&format!("/products/{product}/offers")).await;
     let markets = offers["items"].as_array().unwrap().iter();
     let channels: Vec<_> = markets
@@ -47,12 +47,17 @@ async fn places(shop: &Shop, product: i64) -> (Vec<i64>, Vec<i64>) {
         .collect();
     let with = |name: &str| {
         let list = channels.iter().filter(|c| c[name] == json!(true));
-        list.map(|c| number(&c["channel"])).collect()
+        list.map(|c| c["channel"].as_str().unwrap().to_owned())
+            .collect()
     };
     (with("offered"), with("for_sale"))
 }
 
-async fn sold(shop: &Shop, channel: i64) -> Vec<i64> {
+fn names(codes: &[&str]) -> Vec<String> {
+    codes.iter().map(ToString::to_string).collect()
+}
+
+async fn sold(shop: &Shop, channel: &str) -> Vec<i64> {
     let page = shop.get(&format!("/channels/{channel}/products")).await;
     let items = page["items"].as_array().unwrap().iter();
     items.map(|item| number(&item["id"])).collect()
@@ -66,34 +71,34 @@ async fn the_channel_comes_before_the_market(db: PgPool) {
         let places = places(&shop, id).await;
         assert_eq!(places.0, places.1);
         // The list of each channel must say the same.
-        for channel in 1..=3 {
+        for channel in ["web", "app", "jp_web"] {
             assert_eq!(
                 !sold(&shop, channel).await.is_empty(),
-                places.0.contains(&channel)
+                places.0.iter().any(|own| own == channel)
             );
         }
         places.0
     };
-    assert_eq!(offered().await, [1, 2, 3]);
+    assert_eq!(offered().await, ["web", "app", "jp_web"]);
     assert_eq!(set(&shop, "market", "1", &[id], "no").await, 1);
-    assert_eq!(offered().await, [3]);
-    set(&shop, "channel", "2", &[id], "yes").await;
-    assert_eq!(offered().await, [2, 3]);
+    assert_eq!(offered().await, ["jp_web"]);
+    set(&shop, "channel", "app", &[id], "yes").await;
+    assert_eq!(offered().await, ["app", "jp_web"]);
     let shown = shop.get(&format!("/products/{id}/offers")).await;
     assert_eq!(
         shown["items"][0],
         json!({"market": "1", "setting": "no", "channels": [
-            {"channel": "1", "setting": "default", "offered": false, "for_sale": false},
-            {"channel": "2", "setting": "yes", "offered": true, "for_sale": true},
+            {"channel": "web", "setting": "default", "offered": false, "for_sale": false},
+            {"channel": "app", "setting": "yes", "offered": true, "for_sale": true},
         ]})
     );
     set(&shop, "market", "1", &[id], "yes").await;
-    set(&shop, "channel", "2", &[id], "no").await;
-    assert_eq!(offered().await, [1, 3]);
-    set(&shop, "channel", "2", &[id], "default").await;
-    assert_eq!(offered().await, [1, 2, 3]);
+    set(&shop, "channel", "app", &[id], "no").await;
+    assert_eq!(offered().await, ["web", "jp_web"]);
+    set(&shop, "channel", "app", &[id], "default").await;
+    assert_eq!(offered().await, ["web", "app", "jp_web"]);
     set(&shop, "market", "1", &[id], "default").await;
-    assert_eq!(offered().await, [1, 2, 3]);
+    assert_eq!(offered().await, ["web", "app", "jp_web"]);
     assert_eq!(shop.version(id).await, 2);
 }
 
@@ -107,16 +112,16 @@ async fn a_market_can_offer_only_chosen_products(db: PgPool) {
     ];
     set(&shop, "market", "2", &[chosen], "yes").await;
     set(&shop, "market", "2", &[refused], "no").await;
-    assert_eq!(sold(&shop, 3).await, [chosen, other]);
+    assert_eq!(sold(&shop, "jp_web").await, [chosen, other]);
     let only = |chosen: bool, version: &str| {
         shop.run::<EditMarket>(json!({"id": "2", "version": version, "offers_all": chosen}))
     };
     only(false, "1").await.unwrap();
-    assert_eq!(sold(&shop, 3).await, [chosen]);
+    assert_eq!(sold(&shop, "jp_web").await, [chosen]);
     let new = active(&shop, "D").await;
-    assert_eq!(places(&shop, new).await.0, [1, 2]);
+    assert_eq!(places(&shop, new).await.0, ["web", "app"]);
     only(true, "2").await.unwrap();
-    assert_eq!(sold(&shop, 3).await, [chosen, other, new]);
+    assert_eq!(sold(&shop, "jp_web").await, [chosen, other, new]);
 }
 
 #[sqlx::test]
@@ -124,7 +129,8 @@ async fn why_a_product_is_not_for_sale(db: PgPool) {
     let shop = two_markets(&db).await;
     let id = active(&shop, "A").await;
     let edit = |market: bool, id: &str, version: &str, open: bool| {
-        let json = json!({"id": id, "version": version, "open": open});
+        let field = if market { "id" } else { "channel" };
+        let json = json!({field: id, "version": version, "open": open});
         let shop = &shop;
         async move {
             if market {
@@ -134,17 +140,26 @@ async fn why_a_product_is_not_for_sale(db: PgPool) {
             }
         }
     };
-    edit(false, "1", "1", false).await;
-    assert_eq!(places(&shop, id).await, (vec![1, 2, 3], vec![2, 3]));
+    edit(false, "web", "1", false).await;
+    assert_eq!(
+        places(&shop, id).await,
+        (names(&["web", "app", "jp_web"]), names(&["app", "jp_web"]))
+    );
     edit(true, "2", "1", false).await;
-    assert_eq!(places(&shop, id).await, (vec![1, 2, 3], vec![2]));
+    assert_eq!(
+        places(&shop, id).await,
+        (names(&["web", "app", "jp_web"]), names(&["app"]))
+    );
     // Staff can look at the list before the opening.
-    assert_eq!(sold(&shop, 1).await, [id]);
-    assert_eq!(sold(&shop, 3).await, [id]);
+    assert_eq!(sold(&shop, "web").await, [id]);
+    assert_eq!(sold(&shop, "jp_web").await, [id]);
     for state in ["draft", "archived"] {
         shop.set_state(id, state).await.unwrap();
-        assert_eq!(places(&shop, id).await, (vec![1, 2, 3], vec![]));
-        assert_eq!(sold(&shop, 1).await, [0; 0]);
+        assert_eq!(
+            places(&shop, id).await,
+            (names(&["web", "app", "jp_web"]), names(&[]))
+        );
+        assert_eq!(sold(&shop, "web").await, [0; 0]);
     }
 }
 
@@ -166,11 +181,11 @@ async fn many_products_change_together_or_not_at_all(db: PgPool) {
         field("products[2]", "repeated"),
     ];
     assert_eq!(try_set(wrong).await, expected);
-    assert_eq!(places(&shop, 1).await.0, [1, 2, 3]);
+    assert_eq!(places(&shop, 1).await.0, ["web", "app", "jp_web"]);
     for (scope, expected) in [
         (json!({}), field("market", "invalid")),
         (
-            json!({"market": "1", "channel": "1"}),
+            json!({"market": "1", "channel": "web"}),
             field("market", "invalid"),
         ),
         (json!({"market": "9"}), field("market", "unknown")),
@@ -192,7 +207,7 @@ async fn many_products_change_together_or_not_at_all(db: PgPool) {
     assert_eq!(set(&shop, "market", "1", &all, "no").await, 990);
     assert_eq!(set(&shop, "market", "1", &all, "no").await, 0);
     assert_eq!(set(&shop, "market", "1", &[1, 1001], "default").await, 1);
-    assert_eq!(sold(&shop, 1).await, [1, 1001]);
+    assert_eq!(sold(&shop, "web").await, [1, 1001]);
     assert_eq!(shop.changes(1).await, ["offers_changed", "offers_changed"]);
     assert_eq!(shop.changes(500).await, ["offers_changed"]);
 }

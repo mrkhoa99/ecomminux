@@ -35,7 +35,7 @@ async fn move_to(shop: &Shop, group: i64) {
 
 /// What a shopper sees for a variant, such as `7.00 former 9.00`.
 async fn seen(shop: &Shop, who: Option<&str>, variant: &str) -> String {
-    let address = format!("/channels/1/prices?variants={variant}");
+    let address = format!("/channels/eu_web/prices?variants={variant}");
     let kind = "application/json";
     let (status, body) = shop.send(who, "GET", &address, kind, String::new()).await;
     assert_eq!(status, 200, "{body}");
@@ -104,7 +104,8 @@ async fn a_former_price_is_one_that_the_buyer_could_pay(db: PgPool) {
 async fn a_customer_sees_the_price_of_the_group(db: PgPool) {
     let shop = shop(&db).await;
     let open = json!({"id": "1", "version": "1", "open": true});
-    shop.run::<EditMarket>(open.clone()).await.unwrap();
+    shop.run::<EditMarket>(open).await.unwrap();
+    let open = json!({"channel": "eu_web", "version": "1", "open": true});
     shop.run::<EditChannel>(open).await.unwrap();
     let (_, ids) = shop.product(&["A"]).await;
     let a = &*ids[0];

@@ -13,8 +13,8 @@ use crate::queries::{
     list_category_products, list_channel_products, list_channels, list_delivery_kinds,
     list_languages, list_markets, list_missing_images, list_product_types, list_products,
     list_special_values, list_untranslated_labels, list_words, offers_of_product, one_attribute,
-    one_category, one_product, one_product_type, one_word, translations_of_attribute,
-    translations_of_category, values_of_product,
+    one_category, one_open_channel, one_product, one_product_type, one_word,
+    translations_of_attribute, translations_of_category, values_of_product,
 };
 
 pub(crate) fn all() -> Vec<Endpoint> {
@@ -48,9 +48,10 @@ pub(crate) fn all() -> Vec<Endpoint> {
         Endpoint::command::<EditMarket>(Method::Patch, "/markets/{id}"),
         Endpoint::list("/markets", view, list_markets),
         Endpoint::command::<AddChannel>(Method::Post, "/channels"),
-        Endpoint::command::<EditChannel>(Method::Patch, "/channels/{id}"),
+        Endpoint::command::<EditChannel>(Method::Patch, "/channels/{channel}"),
         Endpoint::list("/channels", view, list_channels),
-        Endpoint::list("/channels/{id}/products", view, list_channel_products),
+        Endpoint::list("/channels/{channel}/products", view, list_channel_products),
+        Endpoint::read("/open-channels/{channel}", Access::Public, one_open_channel),
         Endpoint::command::<AddLanguage>(Method::Post, "/languages"),
         Endpoint::command::<EditLanguage>(Method::Patch, "/languages/{id}"),
         Endpoint::command::<RemoveLanguage>(Method::Delete, "/languages/{id}"),

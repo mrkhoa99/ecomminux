@@ -9,6 +9,7 @@ use ecomminux_kernel::command::Version;
 use serde::{Deserialize, Serialize};
 
 use crate::attribute::{AttributeValue, AttributeValues};
+use crate::market::ChannelCode;
 use crate::product::ProductOption;
 
 /// What is different for a product in one place and language. Without a market and a channel, it
@@ -68,7 +69,7 @@ pub(crate) struct ForReader {
 pub(crate) struct Sourced<T> {
     value: T,
     market: Option<i64>,
-    channel: Option<i64>,
+    channel: Option<ChannelCode>,
     /// `None` for a value that is not a text, or if the shop has no languages.
     language: Option<String>,
 }
@@ -98,10 +99,11 @@ impl ValuesForReader {
 
 impl ForReader {
     /// The first value of each field, in the order of the spec. `main` is the code of the main
-    /// language, and `is_text` says which attributes have a language.
+    /// language, and `is_text` says which attributes have a language. `reader` is the channel of the reader.
     pub(crate) fn choose(
         mut self,
         id: i64,
+        reader: Option<&ChannelCode>,
         main: Option<&str>,
         is_text: impl Fn(&str) -> bool,
     ) -> ValuesForReader {
@@ -121,11 +123,12 @@ impl ForReader {
         let mut attributes = BTreeMap::new();
         for special in self.special {
             let language = special.language.or_else(|| main.map(str::to_owned));
-            let (market, channel) = (special.market, special.channel);
+            let market = special.market;
+            let channel = special.channel.and(reader);
             let text = |value| Sourced {
                 value,
                 market,
-                channel,
+                channel: channel.cloned(),
                 language: language.clone(),
             };
             name = name.or_else(|| special.name.map(text));
@@ -135,7 +138,7 @@ impl ForReader {
                 attributes.entry(code).or_insert(Sourced {
                     value,
                     market,
-                    channel,
+                    channel: channel.cloned(),
                     language,
                 });
             }

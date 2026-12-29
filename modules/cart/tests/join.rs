@@ -72,14 +72,14 @@ async fn the_cart_comes_along(db: PgPool) {
     let (_, ids) = shop.product(&["A", "B", "C"]).await;
     let [a, b, c] = [0, 1, 2].map(|place: usize| ids[place].as_str());
     let guest = ("Visitor", ANNA);
-    put_in(&shop, guest, "1", b, 2).await;
-    put_in(&shop, guest, "2", c, 1).await;
+    put_in(&shop, guest, "eu_web", b, 2).await;
+    put_in(&shop, guest, "jp_web", c, 1).await;
     let eva = register(&shop, ANNA, "eva").await;
     let eva = ("Authorization", &*eva);
-    assert_eq!(lines(&shop, eva, "1").await, [format!("{b} x 2")]);
-    assert_eq!(lines(&shop, eva, "2").await, [format!("{c} x 1")]);
-    assert!(lines(&shop, guest, "1").await.is_empty());
-    assert!(lines(&shop, guest, "2").await.is_empty());
+    assert_eq!(lines(&shop, eva, "eu_web").await, [format!("{b} x 2")]);
+    assert_eq!(lines(&shop, eva, "jp_web").await, [format!("{c} x 1")]);
+    assert!(lines(&shop, guest, "eu_web").await.is_empty());
+    assert!(lines(&shop, guest, "jp_web").await.is_empty());
     let log = [
         "1 changed",
         "2 changed",
@@ -91,16 +91,16 @@ async fn the_cart_comes_along(db: PgPool) {
     assert_eq!(shop.log().await, log);
 
     // Later, again as a guest: one line that is new, one with more pieces and one with fewer.
-    put_in(&shop, eva, "1", c, 5).await;
-    put_in(&shop, guest, "1", a, 1).await;
-    put_in(&shop, guest, "1", c, 4).await;
-    put_in(&shop, guest, "1", b, 3).await;
+    put_in(&shop, eva, "eu_web", c, 5).await;
+    put_in(&shop, guest, "eu_web", a, 1).await;
+    put_in(&shop, guest, "eu_web", c, 4).await;
+    put_in(&shop, guest, "eu_web", b, 3).await;
     sign_in(&shop, guest, "eva").await;
     let expected = [format!("{b} x 3"), format!("{c} x 5"), format!("{a} x 1")];
-    assert_eq!(lines(&shop, eva, "1").await, expected);
+    assert_eq!(lines(&shop, eva, "eu_web").await, expected);
     // Nothing is counted twice.
     sign_in(&shop, guest, "eva").await;
-    assert_eq!(lines(&shop, eva, "1").await, expected);
+    assert_eq!(lines(&shop, eva, "eu_web").await, expected);
 }
 
 #[sqlx::test]
@@ -110,18 +110,18 @@ async fn only_the_cart_of_a_guest_moves(db: PgPool) {
     let eva = register(&shop, ANNA, "eva").await;
     let max = register(&shop, BEN, "max").await;
     let (eva, max) = (("Authorization", &*eva), ("Authorization", &*max));
-    put_in(&shop, eva, "1", &ids[0], 1).await;
+    put_in(&shop, eva, "eu_web", &ids[0], 1).await;
     // Eva is signed in, and signs in as Max.
     sign_in(&shop, eva, "max").await;
-    assert_eq!(lines(&shop, eva, "1").await.len(), 1);
-    assert!(lines(&shop, max, "1").await.is_empty());
+    assert_eq!(lines(&shop, eva, "eu_web").await.len(), 1);
+    assert!(lines(&shop, max, "eu_web").await.is_empty());
     // A wrong password moves nothing.
     let guest = ("Visitor", ANNA);
-    put_in(&shop, guest, "1", &ids[0], 7).await;
+    put_in(&shop, guest, "eu_web", &ids[0], 7).await;
     let wrong = json!({"email": "max@example.com", "password": "wrong horse"});
     assert_eq!(post(&shop, guest, "sessions", wrong).await.0, 422);
-    assert_eq!(lines(&shop, guest, "1").await.len(), 1);
-    assert!(lines(&shop, max, "1").await.is_empty());
+    assert_eq!(lines(&shop, guest, "eu_web").await.len(), 1);
+    assert!(lines(&shop, max, "eu_web").await.is_empty());
 }
 
 #[sqlx::test]
@@ -130,7 +130,7 @@ async fn what_does_not_fit_stays_with_the_guest(db: PgPool) {
     register(&shop, BEN, "eva").await;
     let (_, ids) = shop.product(&["A"]).await;
     let guest = ("Visitor", ANNA);
-    put_in(&shop, guest, "1", &ids[0], 1).await;
+    put_in(&shop, guest, "eu_web", &ids[0], 1).await;
     // 98 lines of Eva, and 5 of the guest. Two are the same.
     let sql = "INSERT INTO cart.cart (owner, channel_id) VALUES ('customer 1', 1);
          INSERT INTO cart.line (cart_id, variant_id, quantity)
@@ -179,10 +179,13 @@ async fn no_line_gets_more_than_a_rule_allows(db: PgPool) {
     let (_, ids) = shop.product(&["A"]).await;
     let eva = register(&shop, BEN, "eva").await;
     let (eva, guest) = (("Authorization", &*eva), ("Visitor", ANNA));
-    put_in(&shop, eva, "1", &ids[0], 2).await;
-    put_in(&shop, guest, "1", &ids[0], 2).await;
+    put_in(&shop, eva, "eu_web", &ids[0], 2).await;
+    put_in(&shop, guest, "eu_web", &ids[0], 2).await;
     sign_in(&shop, guest, "eva").await;
-    assert_eq!(lines(&shop, eva, "1").await, [format!("{} x 2", ids[0])]);
+    assert_eq!(
+        lines(&shop, eva, "eu_web").await,
+        [format!("{} x 2", ids[0])]
+    );
 }
 
 /// SC-001. Two guests sign in as the same customer, while each adds lines in another tab.
@@ -196,7 +199,7 @@ async fn no_line_is_lost(db: PgPool) {
     for round in ids.chunks(8) {
         let add = async |guest: &'static str, ids: &[String]| {
             for id in ids {
-                put_in(&shop, ("Visitor", guest), "1", id, 1).await;
+                put_in(&shop, ("Visitor", guest), "eu_web", id, 1).await;
             }
         };
         // The password takes a while, so both sign in twice at different moments.

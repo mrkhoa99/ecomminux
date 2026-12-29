@@ -1,5 +1,6 @@
 //! Where and how a shop sells. The database is only in `store`.
 
+mod code;
 mod country;
 pub(crate) mod store;
 
@@ -11,6 +12,7 @@ use serde::Serialize;
 
 use crate::product::Found;
 
+pub use code::ChannelCode;
 pub use country::is_country;
 
 /// A group of countries with one currency.
@@ -23,13 +25,16 @@ pub(crate) struct Market {
     pub(crate) currency: Currency,
     /// In the order of the alphabet.
     pub(crate) countries: Vec<String>,
+    /// Is it for all countries that no other market has? Then its own list is empty.
+    pub(crate) rest: bool,
     /// Does it offer products that have no setting?
     pub(crate) offers_all: bool,
     pub(crate) open: bool,
 }
 
-/// What another module needs to know about a market. The code and the currency never change.
-#[derive(Clone, Debug, PartialEq, Eq, sqlx::FromRow)]
+/// What another module needs to know about a market. The code never changes. The currency changes only while no module has an amount
+/// in it, see [`BEFORE_CHANGE_CURRENCY`](crate::api::BEFORE_CHANGE_CURRENCY).
+#[derive(Clone, Debug, PartialEq, Eq)]
 #[non_exhaustive]
 pub struct MarketInfo {
     pub id: i64,
@@ -48,6 +53,15 @@ pub(crate) struct Channel {
     pub(crate) name: String,
     pub(crate) market: i64,
     pub(crate) open: bool,
+}
+
+/// What a module gets that has amounts for a market.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct CurrencyChange {
+    pub market: i64,
+    pub before: Currency,
+    pub after: Currency,
 }
 
 /// Checks the codes, and sorts them. `taken` are those of other markets.

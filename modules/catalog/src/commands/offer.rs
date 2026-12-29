@@ -6,6 +6,7 @@ use serde::{Deserialize, Serialize};
 
 use super::PRODUCT;
 use crate::api::EDIT;
+use crate::market::ChannelCode;
 use crate::market::store::{self, Scope};
 use crate::product::Found;
 
@@ -36,7 +37,7 @@ impl OfferSetting {
 pub struct SetOffers {
     /// Either this or `channel`.
     pub market: Option<i64>,
-    pub channel: Option<i64>,
+    pub channel: Option<ChannelCode>,
     /// 1 to 1,000 products.
     pub products: Vec<i64>,
     pub offered: OfferSetting,
@@ -50,14 +51,14 @@ pub struct ChangedOffers {
 
 impl SetOffers {
     async fn scope(&self, tx: &mut Tx, found: &mut Found) -> Result<Option<Scope>, CommandError> {
-        let (field, exists, scope) = match (self.market, self.channel) {
+        let (field, scope) = match (self.market, &self.channel) {
             (Some(id), None) => {
                 let market = store::market(tx.db(), id).await;
-                ("market", market.map(|_| ()), Scope::Market(id))
+                ("market", market.map(|market| Scope::Market(market.id)))
             }
-            (None, Some(id)) => {
-                let channel = store::channel(tx.db(), id).await;
-                ("channel", channel.map(|_| ()), Scope::Channel(id))
+            (None, Some(code)) => {
+                let channel = store::channel(tx.db(), code).await;
+                ("channel", channel.map(|channel| Scope::Channel(channel.id)))
             }
             _ => {
                 let message = "Send either a market or a channel";
@@ -65,12 +66,12 @@ impl SetOffers {
                 return Ok(None);
             }
         };
-        match exists {
+        match scope {
             Err(CommandError::NotFound(_)) => {
                 found.add(field, "unknown", "This does not exist");
                 Ok(None)
             }
-            exists => exists.map(|()| Some(scope)),
+            scope => scope.map(Some),
         }
     }
 }

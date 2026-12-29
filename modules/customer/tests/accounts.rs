@@ -122,10 +122,12 @@ async fn a_customer_has_one_cart_on_all_devices(db: PgPool) {
     let laptop = session(shop.sign_in(ANNA, PASSWORD).await);
     let ben = session(shop.register("ben@example.com").await);
     let line = json!({"variant": "1", "quantity": 2});
-    let add = shop.send(Some(&phone), "POST", "cart/channels/1/lines", line);
+    let add = shop.send(Some(&phone), "POST", "cart/channels/web/lines", line);
     assert_eq!(add.await.0, 200);
     let lines = async |who: Option<&str>| {
-        let (status, cart) = shop.send(who, "GET", "cart/channels/1", Value::Null).await;
+        let (status, cart) = shop
+            .send(who, "GET", "cart/channels/web", Value::Null)
+            .await;
         assert_eq!(status, 200, "{cart}");
         cart["lines"].as_array().unwrap().len()
     };
@@ -256,7 +258,7 @@ async fn signing_out_ends_one_session(db: PgPool) {
     assert_eq!(shop.me(&phone).await.1["code"], "unknown_caller");
     assert_eq!(out(Some(&phone)).await.0, 401);
     // An old session never becomes a guest.
-    let cart = shop.send(Some(&phone), "GET", "cart/channels/1", Value::Null);
+    let cart = shop.send(Some(&phone), "GET", "cart/channels/web", Value::Null);
     assert_eq!(cart.await.0, 401);
     assert_eq!(shop.me(&laptop).await.0, 200);
     assert_eq!(out(None).await, (200, Value::Null));

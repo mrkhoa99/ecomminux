@@ -47,8 +47,8 @@ async fn nothing_personal_is_kept(db: PgPool) {
     ] {
         shop.server.becomes(mood);
         match mood {
-            Mood::Refuses(451) => shop.ask(1).await,
-            Mood::Refuses(_) => shop.ask(2).await,
+            Mood::Refuses(451) => shop.ask("web").await,
+            Mood::Refuses(_) => shop.ask("fr").await,
             _ => shop.try_again().await,
         }
         let trial = shop

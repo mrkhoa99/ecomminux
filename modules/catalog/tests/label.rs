@@ -255,11 +255,12 @@ async fn labels_follow_the_special_values(db: PgPool) {
     shop.run::<catalog::api::AddMarket>(market).await.unwrap();
     let channel = json!({"code": "web", "name": "Web", "market": "1"});
     shop.run::<catalog::api::AddChannel>(channel).await.unwrap();
-    let wool = json!({"id": id.to_string(), "channel": "1", "attributes": {"material": ["wool"]}});
+    let wool =
+        json!({"id": id.to_string(), "channel": "web", "attributes": {"material": ["wool"]}});
     shop.run::<catalog::api::SetSpecialValues>(wool)
         .await
         .unwrap();
-    let here = shop.get("/products/1/values?channel=1").await;
+    let here = shop.get("/products/1/values?channel=web").await;
     assert_eq!(
         here["labels"]["material"]["choices"],
         json!({"wool": "Wool"})

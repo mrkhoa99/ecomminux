@@ -47,9 +47,10 @@ Use a new `Idempotency-Key` for each try. Without a mail server, use [Mailpit](h
 
 ## Another market or channel
 
-Each setting can have another value there: add `"place": "catalog.channel:2"` or `"catalog.market:1"`. So a French website has a French text, its own sender and
+Each setting can have another value there: add `"place": "catalog.channel:3"` or `"catalog.market:2"`, with the ID from the
+list of channels or markets. So a French website has a French text, its own sender and
 its own link. **If a channel has its own server, also set its user, password, port and encryption.** Otherwise the password of the shop goes to the other server.
-Try it with `{"channel": "2"}`.
+Try it with `{"channel": "fr"}`, the code of the channel.
 
 ## If an email is not sent
 

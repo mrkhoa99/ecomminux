@@ -3,7 +3,7 @@
 use std::fmt;
 use std::str::FromStr;
 
-use catalog::api::{MainImage, main_images, tags as catalog_tags};
+use catalog::api::{ChannelCode, MainImage, main_images, tags as catalog_tags};
 use ecomminux_kernel::api::{Page, PageRequest, SharedRead};
 use ecomminux_kernel::command::{CommandError, Problems};
 use ecomminux_kernel::money::UnitPrice;
@@ -16,7 +16,8 @@ use crate::wanted::{Fields, Wanted, add_filter, read_alone};
 
 #[derive(Deserialize)]
 pub(crate) struct ListProducts {
-    channel: i64,
+    /// Without it, the channel `default`.
+    channel: Option<ChannelCode>,
     /// Without it, the main one.
     language: Option<String>,
     category: Option<i64>,
@@ -119,7 +120,7 @@ pub(crate) async fn list_products(
         Sort::LowestPrice | Sort::HighestPrice => page.after()?.map(Start::Price),
     };
     let fields = Fields {
-        channel: input.channel,
+        channel: input.channel.clone().unwrap_or_default(),
         language: input.language.clone(),
         category: input.category,
         words: input.words.clone(),

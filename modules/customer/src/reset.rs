@@ -1,6 +1,6 @@
 use std::time::Duration;
 
-use catalog::api::open_market;
+use catalog::api::{ChannelCode, open_market};
 use ecomminux_kernel::access::{Access, Caller};
 use ecomminux_kernel::command::{Command, CommandError, Database, Prepare, Problems, Tx};
 use ecomminux_kernel::job::{Job, Work};
@@ -18,7 +18,7 @@ const MOST_IN_AN_HOUR: i64 = 3;
 #[derive(Serialize, Deserialize)]
 pub(crate) struct AskReset {
     email: String,
-    channel: i64,
+    channel: ChannelCode,
 }
 
 impl Command for AskReset {
@@ -31,7 +31,7 @@ impl Command for AskReset {
         let mut problems = Problems::default();
         let email = read_email(&self.email, &mut problems);
         problems.into_result()?;
-        open_market(tx.db(), self.channel).await?;
+        let open = open_market(tx.db(), &self.channel).await?;
         let Some(account) = store::lock_by_email(tx.db(), &email).await? else {
             return Ok(());
         };
@@ -40,7 +40,7 @@ impl Command for AskReset {
         if store::resets_of_last_hour(tx.db(), account).await? >= MOST_IN_AN_HOUR {
             return Ok(());
         }
-        let reset = store::add_reset(tx.db(), account, self.channel).await?;
+        let reset = store::add_reset(tx.db(), account, open.channel).await?;
         tx.add_job(&SendReset { reset }).await?;
         Ok(())
     }

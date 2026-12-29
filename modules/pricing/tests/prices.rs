@@ -215,9 +215,9 @@ async fn what_could_be_sold_without_a_price_is_missing(db: PgPool) {
     offer(&shop, "market", "1", &mug, "no").await;
     assert_eq!(shop.missing("1").await, ["L"]);
     // One channel of the market is enough.
-    offer(&shop, "channel", "1", &mug, "yes").await;
+    offer(&shop, "channel", "eu_web", &mug, "yes").await;
     assert_eq!(shop.missing("1").await, ["L", "MUG"]);
-    offer(&shop, "channel", "1", &shirt, "no").await;
+    offer(&shop, "channel", "eu_web", &shirt, "no").await;
     assert_eq!(shop.missing("1").await, ["MUG"]);
     // The module with its delivery kind is not in the project any more.
     let gone = "UPDATE catalog.variant SET delivery = $1 WHERE sku = 'MUG'";

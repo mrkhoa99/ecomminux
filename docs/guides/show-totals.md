@@ -10,7 +10,7 @@ Send the same header `Visitor` as for the cart. It connects the choices with the
 **1. Say where the goods go.** The country and the postcode are enough for now:
 
 ```bash
-curl -X PUT http://127.0.0.1:4000/v1/checkout/channels/1/address \
+curl -X PUT http://127.0.0.1:4000/v1/checkout/channels/eu_web/address \
   -H "Visitor: $GUEST" -H "Idempotency-Key: address-1" -H "Content-Type: application/json" \
   -d '{"country": "FR", "postcode": "75001"}'
 ```
@@ -18,7 +18,7 @@ curl -X PUT http://127.0.0.1:4000/v1/checkout/channels/1/address \
 **2. Read the totals:**
 
 ```bash
-curl -H "Visitor: $GUEST" http://127.0.0.1:4000/v1/checkout/channels/1
+curl -H "Visitor: $GUEST" http://127.0.0.1:4000/v1/checkout/channels/eu_web
 ```
 
 `shipping_methods` has what the guest can choose, the cheapest first.
@@ -26,7 +26,7 @@ curl -H "Visitor: $GUEST" http://127.0.0.1:4000/v1/checkout/channels/1
 **3. Save the choice** with the `code` of a method, and read again:
 
 ```bash
-curl -X PUT http://127.0.0.1:4000/v1/checkout/channels/1/shipping_method \
+curl -X PUT http://127.0.0.1:4000/v1/checkout/channels/eu_web/shipping_method \
   -H "Visitor: $GUEST" -H "Idempotency-Key: method-1" -H "Content-Type: application/json" \
   -d '{"method": "standard"}'
 ```
@@ -36,7 +36,7 @@ Now `total` has what the guest pays.
 **4. Enter coupon codes.** Always send all of them. An empty list takes them away:
 
 ```bash
-curl -X PUT http://127.0.0.1:4000/v1/checkout/channels/1/codes \
+curl -X PUT http://127.0.0.1:4000/v1/checkout/channels/eu_web/codes \
   -H "Visitor: $GUEST" -H "Idempotency-Key: codes-1" -H "Content-Type: application/json" \
   -d '{"codes": ["EARLY"]}'
 ```
@@ -75,7 +75,7 @@ All fields and errors are in the [contract](../../specs/043-cart-totals/contract
 - With 503, a company for shipping or tax did not answer. Try again after a moment. The cart itself can still be read.
 - Guests see the names of promotions and shipping methods, so staff should write them for guests.
 - Nothing is reserved, and a code is not used yet. Both happen with the order.
-- Choices that nobody has changed for 90 days are deleted. `DELETE` on `/v1/checkout/channels/1` forgets them at once.
+- Choices that nobody has changed for 90 days are deleted. `DELETE` on `/v1/checkout/channels/eu_web` forgets them at once.
 
 The next step is to [place an order](place-an-order.md).
 

@@ -56,7 +56,7 @@ async fn what_a_market_can_offer(db: PgPool) {
         saved["methods"][2],
         method(TRANSFER, json!("IBAN 1"), json!(10))
     );
-    let offered = shop.offered(1).await;
+    let offered = shop.offered("eu").await;
     let expected = [json!(null), json!("on_delivery"), json!("transfer")];
     assert_eq!(
         [0, 1, 2].map(|place| offered[place]["later"].clone()),

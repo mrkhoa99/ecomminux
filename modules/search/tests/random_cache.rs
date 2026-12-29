@@ -102,7 +102,7 @@ async fn change_what_is_live(shop: &Shop, random: &mut Random, photos: &[i64]) -
         4 => {
             let id = random.id(CHANNELS);
             let version = version(shop, of("channel", &id)).await;
-            let json = json!({"id": id, "version": version, "open": !random.chance(5)});
+            let json = json!({"channel": id, "version": version, "open": !random.chance(5)});
             change::<EditChannel>(shop, json).await
         }
         5 => {
@@ -158,7 +158,7 @@ async fn random_edits(db: PgPool, seed: u64) {
         "kind": "choice", "public": true,
         "choices": [{"code": "oak", "name": "Oak"}, {"code": "steel", "name": "Steel"}]});
     shop.run::<AddAttribute>(material).await.unwrap();
-    for (place, code) in ["one", "two", "three", "four"].iter().enumerate() {
+    for (place, code) in ["1", "2", "3", "4"].iter().enumerate() {
         let market = (place % 2 + 1).to_string();
         let json = json!({"market": market, "code": code, "name": code, "open": true});
         shop.run::<AddChannel>(json).await.unwrap();

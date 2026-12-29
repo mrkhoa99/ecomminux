@@ -351,7 +351,16 @@ async fn ten_thousand_carts_are_right(db: PgPool) {
                 let mut answers = Vec::new();
                 for n in (start..500).step_by(8) {
                     let caller = Caller::visitor(format!("guest-{n}"));
-                    answers.push((n, totals(&database, &caller, 1).await.unwrap()));
+                    answers.push((
+                        n,
+                        totals(
+                            &database,
+                            &caller,
+                            &catalog::api::ChannelCode::new("eu_web"),
+                        )
+                        .await
+                        .unwrap(),
+                    ));
                 }
                 answers
             });

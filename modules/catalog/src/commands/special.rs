@@ -9,7 +9,7 @@ use super::{PRODUCT, type_of};
 use crate::api::{BEFORE_SAVE_SPECIAL_VALUES, EDIT};
 use crate::attribute::{self as attributes, AttributeKind, AttributeOwner, AttributeValues};
 use crate::language;
-use crate::market::store as markets;
+use crate::market::{ChannelCode, store as markets};
 use crate::product::{Found, State, check_description, check_name};
 use crate::special::SpecialValues;
 use crate::special::store::{self as special, Place};
@@ -23,7 +23,7 @@ pub struct SetSpecialValues {
     pub id: i64,
     /// At most one of this and `channel`. Without both, the values count everywhere.
     pub market: Option<i64>,
-    pub channel: Option<i64>,
+    pub channel: Option<ChannelCode>,
     /// The code of a language. Without it, the main one.
     pub language: Option<String>,
     /// The version that the caller read, or `None` if there were no values for this place and language.
@@ -57,8 +57,10 @@ impl SetSpecialValues {
         if let Some(id) = self.market {
             exist.push(("market", markets::market(tx.db(), id).await.map(|_| ())));
         }
-        if let Some(id) = self.channel {
-            exist.push(("channel", markets::channel(tx.db(), id).await.map(|_| ())));
+        let mut channel = None;
+        if let Some(code) = &self.channel {
+            let known = markets::channel(tx.db(), code).await;
+            exist.push(("channel", known.map(|known| channel = Some(known.id))));
         }
         for (field, exists) in exist {
             match exists {
@@ -78,7 +80,7 @@ impl SetSpecialValues {
         }
         let place = Place {
             market: self.market,
-            channel: self.channel,
+            channel,
             language: language.map(|language| language.id),
         };
         Ok((place, language.map(|language| language.code.clone())))
@@ -165,7 +167,7 @@ impl Command for SetSpecialValues {
         let old = old.unwrap_or_else(|| SpecialValues {
             product: self.id,
             market: self.market,
-            channel: self.channel,
+            channel: place.channel,
             language,
             name: None,
             description: None,

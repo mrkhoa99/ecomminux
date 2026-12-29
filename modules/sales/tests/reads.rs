@@ -93,9 +93,9 @@ async fn the_name_that_the_buyer_has_seen(db: PgPool) {
     let open = "UPDATE catalog.channel SET open = true";
     sqlx::raw_sql(open).execute(&db).await.unwrap();
     for (channel, language, name) in [
-        ("1", Value::Null, "Shirt of the web"),
-        ("3", Value::Null, "Shirt of the app"),
-        ("3", json!("fr"), "Chemise"),
+        ("eu_web", Value::Null, "Shirt of the web"),
+        ("eu_app", Value::Null, "Shirt of the app"),
+        ("eu_app", json!("fr"), "Chemise"),
     ] {
         let own = json!({"id": "1", "channel": channel, "language": language, "name": name});
         shop.run::<SetSpecialValues>(own).await.unwrap();
@@ -103,17 +103,17 @@ async fn the_name_that_the_buyer_has_seen(db: PgPool) {
     for (method, address, body) in [
         (
             "POST",
-            "cart/channels/3/lines",
+            "cart/channels/eu_app/lines",
             json!({"variant": shirt, "quantity": 1}),
         ),
         (
             "PUT",
-            "checkout/channels/3/address",
+            "checkout/channels/eu_app/address",
             json!({"country": "FR"}),
         ),
         (
             "PUT",
-            "checkout/channels/3/shipping_method",
+            "checkout/channels/eu_app/shipping_method",
             json!({"method": "standard"}),
         ),
     ] {
@@ -121,11 +121,11 @@ async fn the_name_that_the_buyer_has_seen(db: PgPool) {
         assert_eq!(status, 200, "{answer}");
     }
     let (status, answer) = shop
-        .send(ANNA, "POST", "sales/channels/3/orders", body("35.00"))
+        .send(ANNA, "POST", "sales/channels/eu_app/orders", body("35.00"))
         .await;
     assert_eq!(status, 200, "{answer}");
     let (_, order) = read_own(&shop, ANNA, answer["number"].as_str().unwrap()).await;
-    assert_eq!(order["channel"], "3");
+    assert_eq!(order["channel"], "eu_app");
     assert_eq!(order["lines"][0]["name"], "Shirt of the app");
 }
 
@@ -196,4 +196,24 @@ async fn who_can_read(db: PgPool) {
             403
         );
     }
+}
+
+/// Also if no price is left.
+#[sqlx::test]
+async fn a_currency_with_an_order_stays(db: PgPool) {
+    let shop = shop(&db).await;
+    shop.sold("MUG", "30", json!({})).await;
+    let sql = "INSERT INTO sales.purchase (number, owner, channel_id, market_id, currency, goods, discount, tax, total,
+            prices_include_tax, email, name, street, city, country, discounts, taxes)
+        VALUES ('K7M2QX94T', 'x', 1, 1, 'EUR', 1, 0, 0, 1, true, 'a@b.c', 'A', 'S', 'C', 'FR', '[]', '[]');
+        TRUNCATE pricing.base_price, pricing.past_price, pricing.list_price, shipping.method CASCADE";
+    sqlx::raw_sql(sql).execute(&db).await.unwrap();
+    let version = "SELECT version FROM catalog.market WHERE id = 1";
+    let version = shop.number(version).await.to_string();
+    let edit = json!({"id": "1", "version": version, "currency": "CHF"});
+    let refused = shop.run::<catalog::api::EditMarket>(edit).await;
+    assert!(
+        format!("{refused:?}").contains("orders already"),
+        "{refused:?}"
+    );
 }

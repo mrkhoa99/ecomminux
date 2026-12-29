@@ -32,7 +32,7 @@
 
 **Decision**: staff can change it while nothing relies on it. The module `catalog` does not know prices. So it asks at the place `catalog.before_change_currency`, and pricing, promotion, shipping and sales refuse if they have an amount in this market.
 
-**The hard case**: somebody saves the first price at the moment of the change. Both take the lock of the market first, so one of them sees the other.
+**The hard case**: somebody saves the first price at the moment of the change. Every command that saves an amount reads the market in its transaction. So the change takes an exclusive lock on the table of markets, which waits for all of them, and then asks again. It waits 3 seconds at most, because the shop cannot read markets meanwhile. It asks once before the lock too, so that a wrong request does not stop an open shop.
 
 **Refused**: a currency that never changes, with USD at first. A shop in Europe could never use its default channel.
 
@@ -45,3 +45,22 @@
 ## Answers
 
 **Decision**: where an answer has the ID of a channel today, such as an order, it has the code. Lists of staff have both.
+
+## Measurements
+
+250 markets with 1,000 open channels, each looked up once, in two runs (`a_code_is_as_fast_as_an_id` in `modules/catalog/tests/speed.rs`). The build was not optimised, and the computer was busy in the second run:
+
+| Run | Middle by ID | Middle by code | 99% by ID | 99% by code |
+|---|---|---|---|---|
+| 1 | 0.771 ms | 0.773 ms | 1.99 ms | 2.07 ms |
+| 2 | 1.089 ms | 1.095 ms | 12.69 ms | 13.17 ms |
+
+So SC-003 is met.
+
+## Deliberate breaks
+
+27 mistakes were put into the code, one at a time. The tests noticed 22 at once. Two did not compile and were written again. Three were not noticed: an ID that works as a code, an email for a channel that has closed, and kept pages after a new currency. Each has a test now, and all 27 are noticed.
+
+## Comparison with the spec
+
+SC-001 first said 3 requests. A product must also be made active, and the market and the channel are opened one by one, so it is 5.

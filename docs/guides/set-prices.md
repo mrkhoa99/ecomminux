@@ -8,7 +8,7 @@ You need a key with the permissions `pricing.view` and `pricing.edit`, see [Cont
 **1. Set prices** of up to 1,000 variants in one market. Either all are saved or none:
 
 ```bash
-curl -X PUT http://127.0.0.1:4000/v1/pricing/markets/1/base-prices \
+curl -X PUT http://127.0.0.1:4000/v1/pricing/markets/2/base-prices \
   -H "Authorization: Bearer $KEY" -H "Idempotency-Key: prices-1" -H "Content-Type: application/json" \
   -d '{"prices": [{"variant": "11", "price": {"amount": "19.90", "currency": "EUR"}}]}'
 ```
@@ -22,7 +22,7 @@ curl -H "Authorization: Bearer $KEY" http://127.0.0.1:4000/v1/pricing/products/4
 **3. Change a price.** Send the `version` that you have read. If somebody has changed the price since then, the answer is `409`. Read it again.
 
 ```bash
-curl -X PUT http://127.0.0.1:4000/v1/pricing/markets/1/base-prices \
+curl -X PUT http://127.0.0.1:4000/v1/pricing/markets/2/base-prices \
   -H "Authorization: Bearer $KEY" -H "Idempotency-Key: prices-2" -H "Content-Type: application/json" \
   -d '{"prices": [{"variant": "11", "price": {"amount": "17.90", "currency": "EUR"}, "version": "1"}]}'
 ```
@@ -30,7 +30,7 @@ curl -X PUT http://127.0.0.1:4000/v1/pricing/markets/1/base-prices \
 **4. Before you open a market**, look for variants without a price:
 
 ```bash
-curl -H "Authorization: Bearer $KEY" http://127.0.0.1:4000/v1/pricing/markets/1/missing-prices
+curl -H "Authorization: Bearer $KEY" http://127.0.0.1:4000/v1/pricing/markets/2/missing-prices
 ```
 
 ## Load a file
@@ -60,7 +60,7 @@ but never dearer.
 ```bash
 curl -X POST http://127.0.0.1:4000/v1/pricing/price-lists \
   -H "Authorization: Bearer $KEY" -H "Idempotency-Key: list-1" -H "Content-Type: application/json" \
-  -d '{"market": "1", "name": "Weekend", "starts_at": "2027-01-08T00:00:00Z", "ends_at": "2027-01-11T00:00:00Z"}'
+  -d '{"market": "2", "name": "Weekend", "starts_at": "2027-01-08T00:00:00Z", "ends_at": "2027-01-11T00:00:00Z"}'
 ```
 
 **2. Set its prices**, up to 1,000 in one request. `quantity` says from how many pieces on a price counts. Without it, that is one:
@@ -76,7 +76,7 @@ curl -X PUT http://127.0.0.1:4000/v1/pricing/price-lists/1/prices \
 
 ```bash
 curl -H "Authorization: Bearer $KEY" \
-  "http://127.0.0.1:4000/v1/pricing/markets/1/variants/11/price?quantity=1&at=2027-01-09T12:00:00Z"
+  "http://127.0.0.1:4000/v1/pricing/markets/2/variants/11/price?quantity=1&at=2027-01-09T12:00:00Z"
 ```
 
 The answer has the `price` of one piece, the `total`, the `list` that it comes from, the `former` price, and the `reasons` for the price, in order.
@@ -97,7 +97,7 @@ A price list can be for one [group](customer-groups.md), such as Wholesale. Add 
 ```bash
 curl -X POST http://127.0.0.1:4000/v1/pricing/price-lists \
   -H "Authorization: Bearer $KEY" -H "Idempotency-Key: list-3" -H "Content-Type: application/json" \
-  -d '{"market": "1", "group": "2", "name": "Wholesale", "starts_at": "2027-01-01T00:00:00Z"}'
+  -d '{"market": "2", "group": "2", "name": "Wholesale", "starts_at": "2027-01-01T00:00:00Z"}'
 ```
 
 Set its prices as in every list. To see what the group pays, add `group=2` to the question for a price.

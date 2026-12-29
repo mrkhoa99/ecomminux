@@ -3,9 +3,9 @@ use ecomminux_kernel::command::{Command, CommandError, Tx, Version};
 use ecomminux_kernel::money::Currency;
 use serde::{Deserialize, Serialize};
 
-use crate::api::MANAGE_MARKETS;
+use crate::api::{BEFORE_CHANGE_CURRENCY, MANAGE_MARKETS};
 use crate::delivery::is_name;
-use crate::market::{Channel, Market, check_countries, store};
+use crate::market::{Channel, ChannelCode, CurrencyChange, Market, check_countries, store};
 use crate::product::Found;
 use crate::tags;
 
@@ -39,10 +39,12 @@ pub struct AddMarket {
     /// 1 to 40 lowercase letters, digits or underscores. It never changes.
     pub code: String,
     pub name: String,
-    /// It never changes.
+    /// It can change until something has a price.
     pub currency: Currency,
     /// Codes with two letters, such as `FR`.
     pub countries: Option<Vec<String>>,
+    /// Is it for all countries that no other market has? Then it has no list of its own.
+    pub rest: Option<bool>,
     /// Does it offer products that have no setting? Without it, yes.
     pub offers_all: Option<bool>,
     pub open: Option<bool>,
@@ -66,6 +68,8 @@ impl Command for AddMarket {
         let taken = store::countries_except(tx.db(), 0).await?;
         let countries = self.countries.as_deref().unwrap_or_default();
         let countries = check_countries(countries, &taken, &mut found);
+        let rest = self.rest.unwrap_or(false);
+        check_rest(tx, (0, rest), &countries, &mut found).await?;
         found.into_problems().into_result()?;
         let version = Version::new(1);
         let market = Market {
@@ -75,6 +79,7 @@ impl Command for AddMarket {
             name,
             currency: self.currency,
             countries,
+            rest,
             offers_all: self.offers_all.unwrap_or(true),
             open: self.open.unwrap_or(false),
         };
@@ -84,6 +89,33 @@ impl Command for AddMarket {
     }
 }
 
+async fn check_rest(
+    tx: &mut Tx,
+    (market, rest): (i64, bool),
+    countries: &[String],
+    found: &mut Found,
+) -> Result<(), CommandError> {
+    if !rest {
+        return Ok(());
+    }
+    if !countries.is_empty() {
+        let message = "A market for all other countries has no list of its own";
+        found.add("countries", "invalid", message);
+    }
+    if store::other_has_rest(tx.db(), market).await? {
+        found.add("rest", "taken", "Another market has all other countries");
+    }
+    Ok(())
+}
+
+/// Asks all modules whether they have an amount in this market, and keeps new ones out.
+async fn check_currency(tx: &mut Tx, change: CurrencyChange) -> Result<(), CommandError> {
+    // Once without the lock, so that a wrong request does not stop a shop that is open.
+    BEFORE_CHANGE_CURRENCY.run(tx, &change).await?;
+    store::lock_out_readers(tx.db()).await?;
+    BEFORE_CHANGE_CURRENCY.run(tx, &change).await
+}
+
 /// Changes only what is given.
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct EditMarket {
@@ -91,8 +123,12 @@ pub struct EditMarket {
     /// The version that the caller read.
     pub version: Version,
     pub name: Option<String>,
+    /// Refused if something has a price already.
+    pub currency: Option<Currency>,
     /// The complete new list.
     pub countries: Option<Vec<String>>,
+    /// Is it for all countries that no other market has?
+    pub rest: Option<bool>,
     pub offers_all: Option<bool>,
     pub open: Option<bool>,
 }
@@ -116,6 +152,9 @@ impl Command for EditMarket {
             let taken = store::countries_except(tx.db(), id).await?;
             after.countries = check_countries(countries, &taken, &mut found);
         }
+        after.rest = self.rest.unwrap_or(before.rest);
+        check_rest(tx, (id, after.rest), &after.countries, &mut found).await?;
+        after.currency = self.currency.unwrap_or(before.currency);
         after.offers_all = self.offers_all.unwrap_or(before.offers_all);
         after.open = self.open.unwrap_or(before.open);
         found.into_problems().into_result()?;
@@ -124,10 +163,19 @@ impl Command for EditMarket {
             let version = before.version;
             return Ok(SavedPlace { id, version });
         }
+        let has_new_currency = after.currency != before.currency;
+        if has_new_currency {
+            let change = CurrencyChange {
+                market: id,
+                before: before.currency,
+                after: after.currency,
+            };
+            check_currency(tx, change).await?;
+        }
         after.version = next;
         store::update_market(tx.db(), &after).await?;
         tx.record(MARKET, id, "edited");
-        if after.open != before.open {
+        if after.open != before.open || has_new_currency {
             for channel in store::channels_of(tx.db(), id).await? {
                 tx.clear(tags::channel(channel));
             }
@@ -190,7 +238,7 @@ impl Command for AddChannel {
 /// Changes only what is given.
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct EditChannel {
-    pub id: i64,
+    pub channel: ChannelCode,
     /// The version that the caller read.
     pub version: Version,
     pub name: Option<String>,
@@ -204,8 +252,8 @@ impl Command for EditChannel {
 
     async fn run(&self, tx: &mut Tx) -> Result<SavedPlace, CommandError> {
         store::lock(tx.db()).await?;
-        let id = self.id;
-        let before = store::channel(tx.db(), id).await?;
+        let before = store::channel(tx.db(), &self.channel).await?;
+        let id = before.id;
         let next = self.version.check(before.version)?;
         let mut after = before.clone();
         let mut found = Found::default();

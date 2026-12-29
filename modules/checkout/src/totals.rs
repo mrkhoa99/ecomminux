@@ -3,7 +3,7 @@
 use std::collections::HashMap;
 
 use cart::api::{LineProblem, look};
-use catalog::api::{markets, open_channel};
+use catalog::api::{ChannelCode, markets, open_channel};
 use ecomminux_kernel::access::Caller;
 use ecomminux_kernel::command::{CommandError, Database};
 use ecomminux_kernel::money::{Amount, MoneyError};
@@ -150,7 +150,7 @@ struct Counted {
 pub(crate) async fn find(
     database: &Database,
     caller: &Caller,
-    channel: i64,
+    channel: &ChannelCode,
 ) -> Result<Totals, CommandError> {
     let channel = open_channel(database, channel, None).await?;
     let owner = caller.to_string();

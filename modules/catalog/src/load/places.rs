@@ -10,6 +10,7 @@ use serde_json::Value;
 use super::store;
 use crate::category::store as categories;
 use crate::commands::{LoadProduct, OfferSetting, PlaceProducts, SetOffers, SetSpecialValues};
+use crate::market::ChannelCode;
 use crate::product::Found;
 use crate::special::store as special;
 
@@ -125,7 +126,7 @@ impl Places {
                 if OfferSetting::of(*offered) != *setting {
                     self.offers.push(SetOffers {
                         market: is_market.then_some(*id),
-                        channel: (!is_market).then_some(*id),
+                        channel: (!is_market).then(|| ChannelCode::new(code.as_str())),
                         products: Vec::new(),
                         offered: *setting,
                     });
@@ -159,7 +160,9 @@ impl Places {
             self.special.push(SetSpecialValues {
                 id: 0,
                 market: id(&one.market, "market", &known.markets),
-                channel: id(&one.channel, "channel", &known.channels),
+                channel: id(&one.channel, "channel", &known.channels)
+                    .and(one.channel.as_ref())
+                    .map(ChannelCode::new),
                 language: one.language.clone(),
                 version: None,
                 name: one.name.clone(),
@@ -224,8 +227,14 @@ impl Places {
         for (place, mut values) in self.special.into_iter().enumerate() {
             let language = values.language.as_deref();
             values.id = product;
-            values.version =
-                special::version(tx.db(), product, values.market, values.channel, language).await?;
+            values.version = special::version(
+                tx.db(),
+                product,
+                values.market,
+                values.channel.as_ref(),
+                language,
+            )
+            .await?;
             match tx.run(&values).await {
                 Ok(saved) => is_changed |= saved.version != values.version,
                 // The other places may have mistakes too.

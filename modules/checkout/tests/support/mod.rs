@@ -89,6 +89,10 @@ pub(crate) async fn shop_with(db: &PgPool, more: Vec<Box<dyn Module>>) -> Shop {
     let options = db.connect_options();
     let status = Status::new(&registry);
     set_up(&registry, &options, &status).await.unwrap();
+    sqlx::raw_sql(include_str!("../../../../tests/empty_shop.sql"))
+        .execute(db)
+        .await
+        .unwrap();
     let database = Database::new((*options).clone(), &registry);
     let router = Api::new(&registry).unwrap().router(database.clone());
     let shop = Shop {
@@ -112,7 +116,8 @@ pub(crate) async fn shop_with(db: &PgPool, more: Vec<Box<dyn Module>>) -> Shop {
         let channel = json!({"market": id, "code": format!("{code}_web"), "name": "Web"});
         shop.run::<AddChannel>(channel).await.unwrap();
         let open = json!({"id": id, "version": "1", "open": true});
-        shop.run::<EditMarket>(open.clone()).await.unwrap();
+        shop.run::<EditMarket>(open).await.unwrap();
+        let open = json!({"channel": format!("{code}_web"), "version": "1", "open": true});
         shop.run::<EditChannel>(open).await.unwrap();
         let locations = json!({"market": id, "locations": ["1"]});
         shop.run::<SetMarketLocations>(locations).await.unwrap();
@@ -285,18 +290,18 @@ impl Shop {
         self.request(who, method, address, None, &body).await
     }
 
-    /// Adds pieces to the cart in the channel 1.
+    /// Adds pieces to the cart in the channel `eu_web`.
     pub(crate) async fn put_in(&self, guest: &str, variant: &str, quantity: i64) {
         let line = json!({"variant": variant, "quantity": quantity});
         let (status, answer) = self
-            .send(guest, "POST", "cart/channels/1/lines", line)
+            .send(guest, "POST", "cart/channels/eu_web/lines", line)
             .await;
         assert_eq!(status, 200, "{answer}");
     }
 
-    /// Changes a choice in the channel 1, such as `codes`.
+    /// Changes a choice in the channel `eu_web`, such as `codes`.
     pub(crate) async fn put(&self, guest: &str, what: &str, body: Value) -> (u16, Value) {
-        let address = format!("checkout/channels/1/{what}");
+        let address = format!("checkout/channels/eu_web/{what}");
         self.send(guest, "PUT", &address, body).await
     }
 
@@ -322,7 +327,7 @@ impl Shop {
 
     pub(crate) async fn read(&self, guest: &str) -> Value {
         let (status, answer) = self
-            .send(guest, "GET", "checkout/channels/1", Value::Null)
+            .send(guest, "GET", "checkout/channels/eu_web", Value::Null)
             .await;
         assert_eq!(status, 200, "{answer}");
         answer

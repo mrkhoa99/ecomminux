@@ -1,6 +1,6 @@
 //! What buyers choose for their cart.
 
-use catalog::api::{markets, open_market};
+use catalog::api::{ChannelCode, markets, open_market};
 use ecomminux_kernel::access::Access;
 use ecomminux_kernel::command::{Command, CommandError, Problems, Tx};
 use promotion::api::read_codes;
@@ -13,7 +13,7 @@ use crate::store::{self, Choice};
 /// Says where the goods go. It replaces the country and the postcode together.
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct SetAddress {
-    pub channel: i64,
+    pub channel: ChannelCode,
     /// Such as `FR`. It must be one of the market.
     pub country: String,
     /// Up to 12 letters and digits, with spaces and hyphens. Not every country has them.
@@ -23,7 +23,7 @@ pub struct SetAddress {
 /// Chooses a shipping method. Whether it fits is checked at each look, because that can change at any time.
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct SetShippingMethod {
-    pub channel: i64,
+    pub channel: ChannelCode,
     /// The code of the method. `None` takes the choice back.
     pub method: Option<String>,
 }
@@ -31,15 +31,15 @@ pub struct SetShippingMethod {
 /// Replaces the coupon codes. Whether they count is checked at each look.
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct SetCodes {
-    pub channel: i64,
+    pub channel: ChannelCode,
     /// Up to 10, each once. Large and small letters are the same.
     pub codes: Vec<String>,
 }
 
 /// Deletes everything that the caller has chosen in a channel, for example after an order. The cart stays.
-#[derive(Clone, Copy, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct ForgetChoices {
-    pub channel: i64,
+    pub channel: ChannelCode,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -89,9 +89,9 @@ impl Command for SetAddress {
     type Output = ChangedChoice;
 
     async fn run(&self, tx: &mut Tx) -> Result<ChangedChoice, CommandError> {
-        let market = open_market(tx.db(), self.channel).await?;
+        let open = open_market(tx.db(), &self.channel).await?;
         let all = markets(tx.db()).await?;
-        let market = all.iter().find(|known| known.id == market);
+        let market = all.iter().find(|known| known.id == open.id);
         let mut problems = Problems::default();
         let is_known = market.is_some_and(|market| market.countries.contains(&self.country));
         let message = "This shop does not sell to this country";
@@ -102,7 +102,7 @@ impl Command for SetAddress {
         let is_valid = postcode.is_none_or(is_postcode);
         problems.check(is_valid, "postcode", "invalid", message);
         problems.into_result()?;
-        change(tx, self.channel, |choice| {
+        change(tx, open.channel, |choice| {
             choice.country = Some(self.country.clone());
             choice.postcode = postcode.map(str::to_owned);
         })
@@ -116,13 +116,13 @@ impl Command for SetShippingMethod {
     type Output = ChangedChoice;
 
     async fn run(&self, tx: &mut Tx) -> Result<ChangedChoice, CommandError> {
-        open_market(tx.db(), self.channel).await?;
+        let open = open_market(tx.db(), &self.channel).await?;
         let mut problems = Problems::default();
         let is_valid = self.method.as_deref().is_none_or(is_method_code);
         let message = "Enter the code of a shipping method";
         problems.check(is_valid, "method", "invalid", message);
         problems.into_result()?;
-        change(tx, self.channel, |choice| {
+        change(tx, open.channel, |choice| {
             choice.method.clone_from(&self.method);
         })
         .await
@@ -135,10 +135,10 @@ impl Command for SetCodes {
     type Output = ChangedChoice;
 
     async fn run(&self, tx: &mut Tx) -> Result<ChangedChoice, CommandError> {
-        open_market(tx.db(), self.channel).await?;
+        let open = open_market(tx.db(), &self.channel).await?;
         let codes: Vec<_> = self.codes.iter().map(String::as_str).collect();
         let codes = read_codes(&codes)?;
-        change(tx, self.channel, |choice| choice.codes.clone_from(&codes)).await
+        change(tx, open.channel, |choice| choice.codes.clone_from(&codes)).await
     }
 }
 
@@ -148,9 +148,9 @@ impl Command for ForgetChoices {
     type Output = ChangedChoice;
 
     async fn run(&self, tx: &mut Tx) -> Result<ChangedChoice, CommandError> {
-        open_market(tx.db(), self.channel).await?;
+        let open = open_market(tx.db(), &self.channel).await?;
         let owner = tx.caller().to_string();
-        let old = store::lock(tx.db(), &owner, self.channel).await?;
+        let old = store::lock(tx.db(), &owner, open.channel).await?;
         let Some(old) = old else {
             tx.nothing_to_record();
             return Ok(ChangedChoice { changed: false });

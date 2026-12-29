@@ -4,7 +4,7 @@
 
 **Created**: 2026-12-29
 
-**Status**: Written without separate approval. The decisions of the maintainer are in it
+**Status**: Done. Written without separate approval. The decisions of the maintainer are in it
 
 **Map code**: C17. **Needs**: C4 (markets and channels), O2 (orders)
 
@@ -46,7 +46,7 @@ A storefront for France sends `fr` in each request. The same storefront works wi
 
 ### User Story 3 - A storefront asks about its channel (Priority: P2)
 
-A storefront knows only its code. It asks for the currency, the languages and the time zone without an access key.
+A storefront knows only its code. It asks for the currency, and the languages without an access key. The time zone comes with C16.
 
 **Why this priority**: these values can also be written into the storefront.
 
@@ -61,7 +61,7 @@ A storefront knows only its code. It asks for the currency, the languages and th
 | Value | At first | Can staff change it? |
 |---|---|---|
 | Code of the channel and its market | `default` | No |
-| Currency | `USD` | Until the first price or order. Then never, as for every market |
+| Currency | `USD` | Until the first price, promotion, shipping method or order. Then never, as for every market |
 | Main language | `en` | Until something is translated |
 | Time zone | `UTC` | Always. It comes with C16 |
 | Group of new customers | `general` | No. It is the same in every channel, as today |
@@ -76,7 +76,7 @@ A storefront knows only its code. It asks for the currency, the languages and th
 - **FR-003**: Clients MUST name a channel by its code in every address, parameter and input. An ID MUST NOT work, because a code can also be a number.
 - **FR-004**: A request in which the channel is a parameter MUST use `default` if it names none. Where the channel is part of the address, it stays required.
 - **FR-005**: An unknown or closed channel MUST be answered with 404, also `default`.
-- **FR-006**: Staff MUST be able to change the currency of a market while it has no price and no order.
+- **FR-006**: Staff MUST be able to change the currency of a market while it has no price, promotion, shipping method or order.
 - **FR-007**: Every new customer MUST be in the group `general`, in every channel. Only staff with the permission MUST be able to put a customer in another group, such as `wholesale`.
 - **FR-008**: Anybody MUST be able to read the code, name, currency and languages of an open channel.
 
@@ -84,7 +84,7 @@ A storefront knows only its code. It asks for the currency, the languages and th
 
 ### Measurable Outcomes
 
-- **SC-001**: After the set-up of a new shop, 3 requests are enough before a product can be found: add it, give it a price, and open the shop.
+- **SC-001**: After the set-up of a new shop, 5 requests are enough before a product can be found: add it, make it active, give it a price, and open the market and the channel.
 - **SC-002**: No request of a storefront and no guide has the ID of a channel any more, except for settings.
 - **SC-003**: Finding a channel by its code makes a request at most 1 millisecond slower.
 

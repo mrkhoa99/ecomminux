@@ -69,7 +69,7 @@ pub(crate) fn with(mut body: Value, changes: Value) -> Value {
     body
 }
 
-pub(crate) const ORDERS: &str = "sales/channels/1/orders";
+pub(crate) const ORDERS: &str = "sales/channels/eu_web/orders";
 
 pub(crate) async fn place(shop: &Shop, guest: &str, body: Value) -> (u16, Value) {
     shop.send(guest, "POST", ORDERS, body).await

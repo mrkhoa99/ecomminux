@@ -20,25 +20,31 @@ use support::{Cached, Shop, active, category, open_shop, photo, product, ready, 
 /// Each with its name in the tests. The category 1 is the kitchen with a mug and a pan, 2 the living room with
 /// a sofa, and 3 is empty. A lamp is in none.
 const PAGES: [(&str, &str); 16] = [
-    ("kitchen", "products?channel=1&category=1"),
-    ("kitchen, one", "products?channel=1&category=1&limit=1"),
-    ("kitchen by name", "products?channel=1&category=1&sort=name"),
+    ("kitchen", "products?channel=web&category=1"),
+    ("kitchen, one", "products?channel=web&category=1&limit=1"),
+    (
+        "kitchen by name",
+        "products?channel=web&category=1&sort=name",
+    ),
     (
         "kitchen, wood",
-        "products?channel=1&category=1&attributes=material:wood",
+        "products?channel=web&category=1&attributes=material:wood",
     ),
-    ("kitchen, filters", "filters?channel=1&category=1"),
-    ("living", "products?channel=1&category=2"),
-    ("living by name", "products?channel=1&category=2&sort=name"),
-    ("living, filters", "filters?channel=1&category=2"),
-    ("garden", "products?channel=1&category=3"),
-    ("all", "products?channel=1"),
-    ("all, one", "products?channel=1&limit=1"),
-    ("all by name", "products?channel=1&sort=name"),
-    ("all, filters", "filters?channel=1"),
-    ("words", "products?channel=1&words=pan"),
-    ("app", "products?channel=2"),
-    ("app, filters", "filters?channel=2"),
+    ("kitchen, filters", "filters?channel=web&category=1"),
+    ("living", "products?channel=web&category=2"),
+    (
+        "living by name",
+        "products?channel=web&category=2&sort=name",
+    ),
+    ("living, filters", "filters?channel=web&category=2"),
+    ("garden", "products?channel=web&category=3"),
+    ("all", "products?channel=web"),
+    ("all, one", "products?channel=web&limit=1"),
+    ("all by name", "products?channel=web&sort=name"),
+    ("all, filters", "filters?channel=web"),
+    ("words", "products?channel=web&words=pan"),
+    ("app", "products?channel=app"),
+    ("app, filters", "filters?channel=app"),
 ];
 
 const KITCHEN: [&str; 5] = [
@@ -70,7 +76,7 @@ async fn prepare(db: &PgPool) -> Test {
     let sofa = product(&shop, "Sofa", json!({"material": "leather"})).await;
     let lamp = product(&shop, "Lamp", json!({})).await;
     assert_eq!([mug, pan, sofa, lamp], [1, 2, 3, 4]);
-    let offers = json!({"channel": "2", "products": ["1", "2", "4"], "offered": "no"});
+    let offers = json!({"channel": "app", "products": ["1", "2", "4"], "offered": "no"});
     shop.run::<SetOffers>(offers).await.unwrap();
     category(&shop, "Kitchen", None, &[mug, pan]).await;
     category(&shop, "Living", None, &[sofa]).await;
@@ -194,7 +200,7 @@ async fn a_product_that_comes_or_goes_clears_only_its_categories(db: PgPool) {
         expected.extend(ALL);
         assert_eq!(test.made_again().await, expected, "{state}");
     }
-    let offers = json!({"channel": "2", "products": ["2"], "offered": "yes"});
+    let offers = json!({"channel": "app", "products": ["2"], "offered": "yes"});
     test.shop.run::<SetOffers>(offers).await.unwrap();
     assert_eq!(test.made_again().await, ["app", "app, filters"]);
 }
@@ -214,7 +220,7 @@ async fn a_change_of_the_shop_clears_what_it_concerns(db: PgPool) {
     let mut test = prepare(&db).await;
     for (open, field) in [(false, "open"), (true, "open"), (true, "name")] {
         let version = test.version("channel", "2").await;
-        let mut json = json!({"id": "2", "version": version, "open": open});
+        let mut json = json!({"channel": "app", "version": version, "open": open});
         if field == "name" {
             json["name"] = json!("Telephone");
         }
@@ -261,7 +267,7 @@ async fn languages_and_translations_clear_what_they_change(db: PgPool) {
         test.shop.run::<AddLanguage>(language).await.unwrap();
         assert_eq!(test.made_again().await, all);
     }
-    let french = "/search/filters?channel=1&category=1&language=fr";
+    let french = "/search/filters?channel=web&category=1&language=fr";
     let kept = async |test: &Test| {
         let (answer, was_kept) = test.cached.get(french).await;
         assert_eq!(answer, test.shop.get(None, french).await);
@@ -295,7 +301,7 @@ async fn another_main_language_and_a_removed_one_clear_all(db: PgPool) {
     let json = json!({"id": "2", "version": version, "main": true});
     test.shop.run::<EditLanguage>(json).await.unwrap();
     assert_eq!(test.made_again().await, all);
-    let english = "/search/products?channel=1&language=en";
+    let english = "/search/products?channel=web&language=en";
     assert_eq!(test.cached.get(english).await.0.0, 200);
     let json = json!({"id": "1"});
     test.shop.run::<RemoveLanguage>(json).await.unwrap();
@@ -325,7 +331,7 @@ async fn a_new_name_leaves_nineteen_of_twenty_categories(db: PgPool) {
     for number in 1..=20 {
         let id = product(&shop, &format!("Thing {number}"), json!({})).await;
         category(&shop, &format!("Category {number}"), None, &[id]).await;
-        pages.push(format!("/search/products?channel=1&category={number}"));
+        pages.push(format!("/search/products?channel=web&category={number}"));
     }
     let mut indexer = ready(&shop).await;
     let cached = shop.cached().await;

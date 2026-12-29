@@ -65,7 +65,7 @@ async fn buyer(
         let Some(total) = total.filter(|_| is_ready) else {
             // Something is sold out.
             *refused.entry("sold out".to_owned()).or_default() += 1;
-            shop.send(&guest, "DELETE", "cart/channels/1/lines", Value::Null)
+            shop.send(&guest, "DELETE", "cart/channels/eu_web/lines", Value::Null)
                 .await;
             continue;
         };

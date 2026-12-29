@@ -115,6 +115,10 @@ pub(crate) async fn shop_with(db: &PgPool, sends: bool) -> Shop {
     let options = db.connect_options();
     let status = Status::new(&registry);
     set_up(&registry, &options, &status).await.unwrap();
+    sqlx::raw_sql(include_str!("../../../../tests/empty_shop.sql"))
+        .execute(db)
+        .await
+        .unwrap();
     let database = Database::new((*options).clone(), &registry);
     let shop = Shop {
         db: db.clone(),
@@ -128,7 +132,8 @@ pub(crate) async fn shop_with(db: &PgPool, sends: bool) -> Shop {
     let channel = json!({"market": "1", "code": "web", "name": "Web"});
     shop.run::<AddChannel>(channel).await;
     let open = json!({"id": "1", "version": "1", "open": true});
-    shop.run::<EditMarket>(open.clone()).await;
+    shop.run::<EditMarket>(open).await;
+    let open = json!({"channel": "web", "version": "1", "open": true});
     shop.run::<EditChannel>(open).await;
     let product = json!({"name": "Shirt", "options": [], "variants": [{"sku": "S", "values": {}}]});
     shop.run::<CreateProduct>(product).await;
@@ -204,7 +209,7 @@ impl Shop {
     }
 
     pub(crate) async fn ask_reset(&self, email: &str) -> (u16, Value) {
-        let input = json!({"email": email, "channel": "1"});
+        let input = json!({"email": email, "channel": "web"});
         self.send(None, "POST", "customer/password-resets", input)
             .await
     }

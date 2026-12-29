@@ -5,10 +5,10 @@ It adds to the [contract of C1](../../010-products/contracts/http.md), and follo
 | Request | Permission | Answer |
 |---|---|---|
 | `POST /v1/catalog/markets`, `POST /v1/catalog/channels` | `catalog.manage_markets` | `{"id": "1", "version": "1"}` |
-| `PATCH /v1/catalog/markets/{id}`, `PATCH /v1/catalog/channels/{id}` | `catalog.manage_markets` | the same, with the new version |
+| `PATCH /v1/catalog/markets/{id}`, `PATCH /v1/catalog/channels/{channel}` | `catalog.manage_markets` | the same, with the new version |
 | `PUT /v1/catalog/offers` | `catalog.edit` | `{"changed": 2}` |
 | `GET /v1/catalog/markets`, `GET /v1/catalog/channels` | `catalog.view` | a page |
-| `GET /v1/catalog/channels/{id}/products` | `catalog.view` | a page of active products that the channel offers |
+| `GET /v1/catalog/channels/{channel}/products` | `catalog.view` | a page of active products that the channel offers |
 | `GET /v1/catalog/products/{id}/offers` | `catalog.view` | every market and channel, with the result |
 
 ## Markets and channels
@@ -22,7 +22,7 @@ It adds to the [contract of C1](../../010-products/contracts/http.md), and follo
 ```
 
 Without `offers_all`, it is `true`. Without `open`, it is `false`. An edit has `version` and only what changes: `name`,
-`countries` (the complete new list, saved in the order of the alphabet), `offers_all` or `open`. `GET /channels?market=1` gives those of one market.
+`countries` (the complete new list, saved in the order of the alphabet), `currency`, `rest`, `offers_all` or `open`, see [C17](../../075-channel-codes/contracts/http.md) for the first two. `GET /channels?market=1` gives those of one market.
 
 ## Offer products, or not
 
@@ -42,8 +42,8 @@ Without `offers_all`, it is `true`. Without `open`, it is `false`. An edit has `
     {
       "market": "1", "setting": "no",
       "channels": [
-        {"channel": "1", "setting": "yes", "offered": true, "for_sale": true},
-        {"channel": "2", "setting": "default", "offered": false, "for_sale": false}
+        {"channel": "eu_web", "setting": "yes", "offered": true, "for_sale": true},
+        {"channel": "eu_app", "setting": "default", "offered": false, "for_sale": false}
       ]
     }
   ]

@@ -3,7 +3,8 @@
 use std::collections::HashMap;
 
 use catalog::api::{
-    OpenChannel, PublicAttribute, open_channel, public_attributes, tags as catalog_tags,
+    ChannelCode, OpenChannel, PublicAttribute, open_channel, public_attributes,
+    tags as catalog_tags,
 };
 use ecomminux_kernel::command::{CommandError, Database, Problems};
 use sqlx::{PgConnection, Postgres, QueryBuilder};
@@ -18,7 +19,7 @@ const VERSION: i32 = 3;
 
 /// The fields of a request.
 pub(crate) struct Fields {
-    pub(crate) channel: i64,
+    pub(crate) channel: ChannelCode,
     pub(crate) language: Option<String>,
     pub(crate) category: Option<i64>,
     pub(crate) words: Option<String>,
@@ -51,7 +52,7 @@ impl Wanted {
         fields: Fields,
         mut problems: Problems,
     ) -> Result<(Self, HashMap<String, PublicAttribute>), CommandError> {
-        let channel = open_channel(database, fields.channel, fields.language.as_deref()).await?;
+        let channel = open_channel(database, &fields.channel, fields.language.as_deref()).await?;
         let words = fields.words.as_deref().map(str::trim);
         let words = words.filter(|words| !words.is_empty());
         let length = words.map_or(0, |words| words.chars().count());
