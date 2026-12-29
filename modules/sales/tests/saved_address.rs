@@ -41,9 +41,9 @@ async fn a_saved_address_fits_the_checkout_and_the_order(db: PgPool) {
     assert_eq!(*saved, address);
 
     let place = json!({"country": saved["country"], "postcode": saved["postcode"]});
-    send("PUT", "checkout/channels/1/address", place).await;
+    send("PUT", "checkout/channels/eu_web/address", place).await;
     let method = json!({"method": "standard"});
-    send("PUT", "checkout/channels/1/shipping_method", method).await;
+    send("PUT", "checkout/channels/eu_web/shipping_method", method).await;
     let mut fields = saved.clone();
     for field in ["country", "postcode"] {
         fields.as_object_mut().unwrap().remove(field);

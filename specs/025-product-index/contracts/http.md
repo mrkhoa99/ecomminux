@@ -8,8 +8,8 @@ Needs the permission `catalog.view`. It shows what the index has, which can be a
 {
   "id": "9",
   "looks": [
-    {"channel": "1", "language": "en", "name": "Sofa", "attributes": {"material": "Leather"}},
-    {"channel": "1", "language": "fr", "name": "Canapé", "attributes": {"material": "Leather"}}
+    {"channel": "eu_web", "language": "en", "name": "Sofa", "attributes": {"material": "Leather"}},
+    {"channel": "eu_web", "language": "fr", "name": "Canapé", "attributes": {"material": "Leather"}}
   ],
   "variants": [{"id": "31", "sku": "SOFA-RED", "options": {"Colour": "Red"}, "attributes": {}}],
   "categories": [{"id": "2", "place": null}, {"id": "5", "place": "1099511627776"}]

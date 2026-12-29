@@ -25,5 +25,5 @@ Needs no key.
 
 ## Changed: `PATCH /v1/catalog/markets/{id}`
 
-- `currency`: 409 if there is already a price or an order.
+- `currency`: 422 `in_use` if there is already a price, a promotion, a shipping method or an order.
 - `rest`: `true` for all countries that no other market has. 422 if another market has it.

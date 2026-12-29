@@ -3,7 +3,9 @@
 use std::collections::{HashMap, HashSet};
 
 use cart::api::{EmptyCart, lock_cart};
-use catalog::api::{OpenChannel, delivery_kinds, open_channel, shop_products, variants};
+use catalog::api::{
+    ChannelCode, OpenChannel, delivery_kinds, open_channel, shop_products, variants,
+};
 use checkout::api::{ForgetChoices, Totals, totals};
 use ecomminux_kernel::access::{Access, Caller};
 use ecomminux_kernel::command::{Command, CommandError, Database, Prepare, Problems, Tx};
@@ -30,7 +32,7 @@ const CART_CHANGED: CommandError =
 /// Orders the cart of the caller. The country, the postcode, the shipping method and the codes are those of the checkout.
 #[derive(Clone, Serialize, Deserialize)]
 pub struct PlaceOrder {
-    pub channel: i64,
+    pub channel: ChannelCode,
     /// What the buyer has seen. If it costs something else now, nothing is ordered.
     pub total: Amount,
     pub email: String,
@@ -146,8 +148,8 @@ impl Prepare for PlaceOrder {
         caller: &Caller,
     ) -> Result<SaveOrder, CommandError> {
         let (email, mut address) = self.read_address()?;
-        let channel = open_channel(database, self.channel, None).await?;
-        let totals = totals(database, caller, channel.id).await?;
+        let channel = open_channel(database, &self.channel, None).await?;
+        let totals = totals(database, caller, &channel.code).await?;
         let mut problems = Problems::default();
         for missing in &totals.missing {
             problems.add("cart", missing.code(), "This is missing for an order");
@@ -284,7 +286,9 @@ impl Command for SaveOrder {
             store::set_payment(tx.db(), id, &payment).await?;
             is_ready = payment.state.lets_ship();
         }
+        let channel = self.channel.code.clone();
         tx.run(&EmptyCart { channel }).await?;
+        let channel = self.channel.code.clone();
         tx.run(&ForgetChoices { channel }).await?;
         tx.record(ORDER, id, "created");
         if is_ready {

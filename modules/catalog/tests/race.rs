@@ -599,7 +599,7 @@ async fn no_offer_is_lost(db: PgPool) {
                     last.extend(products.iter().map(|product| (*product, offered)));
                     let products: Vec<_> = products.iter().map(ToString::to_string).collect();
                     let json = json!({
-                        "channel": worker.to_string(), "products": products, "offered": offered,
+                        "channel": format!("c{worker}"), "products": products, "offered": offered,
                     });
                     changed += shop.run::<SetOffers>(json).await.unwrap().changed;
                 }

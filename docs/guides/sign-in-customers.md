@@ -20,7 +20,7 @@ The customer is signed in now. The text in `session` is a secret, and it is show
 
 ```bash
 curl -H "Authorization: Bearer $SESSION" http://127.0.0.1:4000/v1/customer/me
-curl -H "Authorization: Bearer $SESSION" http://127.0.0.1:4000/v1/cart/channels/1
+curl -H "Authorization: Bearer $SESSION" http://127.0.0.1:4000/v1/cart/channels/eu_web
 ```
 
 The cart and the orders now belong to the customer, and are the same on each device.
@@ -38,7 +38,7 @@ curl -X DELETE http://127.0.0.1:4000/v1/customer/sessions -H "Authorization: Bea
 
 ```bash
 curl -X POST http://127.0.0.1:4000/v1/customer/password-resets -H "Visitor: $GUEST" -H "Idempotency-Key: reset-1" \
-  -H "Content-Type: application/json" -d '{"email": "anna@example.com", "channel": "1"}'
+  -H "Content-Type: application/json" -d '{"email": "anna@example.com", "channel": "eu_web"}'
 curl -X PUT http://127.0.0.1:4000/v1/customer/password -H "Content-Type: application/json" \
   -d '{"code": "...", "password": "another password"}'
 ```

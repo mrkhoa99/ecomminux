@@ -85,13 +85,13 @@ async fn a_name_differs_by_market_and_channel(db: PgPool) {
     let id = sofa(&shop).await;
     let names = async || {
         let mut names = Vec::new();
-        for channel in 1..=3 {
+        for channel in ["web", "app", "ch_web"] {
             names.push(name(&shop, id, &format!("channel={channel}")).await);
         }
         assert_eq!(name(&shop, id, "").await, "Sofa");
         names
     };
-    let (us, app) = (json!({"market": "1"}), json!({"channel": "2"}));
+    let (us, app) = (json!({"market": "1"}), json!({"channel": "app"}));
     set(&shop, id, &us, &json!({"name": " Couch "}))
         .await
         .unwrap();
@@ -100,7 +100,7 @@ async fn a_name_differs_by_market_and_channel(db: PgPool) {
     set(&shop, id, &app, &short).await.unwrap();
     assert_eq!(names().await, ["Couch", "C", "Sofa"]);
     assert_eq!(
-        read(&shop, id, "channel=2").await["description"]["value"],
+        read(&shop, id, "channel=app").await["description"]["value"],
         "Short\ntext"
     );
     let saved = set(&shop, id, &app, &json!({"name": ""})).await.unwrap();
@@ -125,16 +125,16 @@ async fn a_name_differs_by_market_and_channel(db: PgPool) {
 async fn other_fields_follow_the_normal_values(db: PgPool) {
     let shop = places(&db).await;
     let id = sofa(&shop).await;
-    let web = json!({"channel": "1"});
+    let web = json!({"channel": "web"});
     // It is the same as the normal one, but it is kept.
     set(&shop, id, &web, &json!({"name": "Sofa"}))
         .await
         .unwrap();
     let new = json!({"name": "Settee", "description": "For four"});
     shop.edit(id, new).await.unwrap();
-    let values = read(&shop, id, "channel=1").await;
+    let values = read(&shop, id, "channel=web").await;
     let place = |value: &str, channel: Value| json!({"value": value, "market": null, "channel": channel, "language": null});
-    assert_eq!(values["name"], place("Sofa", json!("1")));
+    assert_eq!(values["name"], place("Sofa", json!("web")));
     assert_eq!(values["description"], place("For four", Value::Null));
 }
 
@@ -173,7 +173,7 @@ async fn attributes_follow_their_rules(db: PgPool) {
     set(&shop, id, &us, &json!({"attributes": good}))
         .await
         .unwrap();
-    let values = read(&shop, id, "channel=1").await["attributes"].clone();
+    let values = read(&shop, id, "channel=web").await["attributes"].clone();
     let shown = |code: &str| {
         (
             values[code]["value"].clone(),
@@ -186,7 +186,7 @@ async fn attributes_follow_their_rules(db: PgPool) {
     // Only this one is taken back.
     let back = json!({"attributes": {"number": null}});
     set(&shop, id, &us, &back).await.unwrap();
-    let values = read(&shop, id, "channel=1").await["attributes"].clone();
+    let values = read(&shop, id, "channel=web").await["attributes"].clone();
     assert_eq!(values["number"]["value"], "1");
     assert_eq!(values["date"]["value"], "2026-12-25");
 }
@@ -200,7 +200,7 @@ async fn readers_get_their_language(db: PgPool) {
     set(&shop, id, &fr, &json!({"name": "Canapé"}))
         .await
         .unwrap();
-    for channel in ["", "channel=1&", "channel=3&"] {
+    for channel in ["", "channel=web&", "channel=ch_web&"] {
         for (language, expected) in [("fr", "Canapé"), ("de", "Sofa"), ("en", "Sofa")] {
             let query = format!("{channel}language={language}");
             assert_eq!(name(&shop, id, &query).await, expected, "{query}");
@@ -211,9 +211,15 @@ async fn readers_get_their_language(db: PgPool) {
     set(&shop, id, &ch, &json!({"name": "Swiss sofa"}))
         .await
         .unwrap();
-    assert_eq!(name(&shop, id, "channel=3&language=fr").await, "Canapé");
-    assert_eq!(name(&shop, id, "channel=3&language=de").await, "Swiss sofa");
-    let values = read(&shop, id, "channel=3&language=fr").await;
+    assert_eq!(
+        name(&shop, id, "channel=ch_web&language=fr").await,
+        "Canapé"
+    );
+    assert_eq!(
+        name(&shop, id, "channel=ch_web&language=de").await,
+        "Swiss sofa"
+    );
+    let values = read(&shop, id, "channel=ch_web&language=fr").await;
     let expected = json!({
         "id": id.to_string(),
         "name": {"value": "Canapé", "market": null, "channel": null, "language": "fr"},
@@ -244,7 +250,7 @@ async fn only_texts_have_a_language(db: PgPool) {
     let en = json!({"market": "1", "language": "en"});
     let number = json!({"attributes": {"number": "2"}});
     set(&shop, id, &en, &number).await.unwrap();
-    let values = read(&shop, id, "channel=1&language=fr").await["attributes"].clone();
+    let values = read(&shop, id, "channel=web&language=fr").await["attributes"].clone();
     let expected = json!({
         "text": {"value": "Lin", "market": "1", "channel": null, "language": "fr"},
         "number": {"value": "2", "market": "1", "channel": null, "language": null},
@@ -260,16 +266,16 @@ async fn the_first_of_six_steps_counts(db: PgPool) {
     let note = json!({"code": "note", "name": "Note", "owner": "product", "kind": "text"});
     shop.add_attribute(note).await.unwrap();
     let steps = [
-        json!({"channel": "1", "language": "fr"}),
+        json!({"channel": "web", "language": "fr"}),
         json!({"market": "1", "language": "fr"}),
         json!({"language": "fr"}),
-        json!({"channel": "1"}),
+        json!({"channel": "web"}),
         json!({"market": "1"}),
     ];
     let others = [
-        json!({"channel": "2", "language": "fr"}),
+        json!({"channel": "app", "language": "fr"}),
         json!({"market": "2"}),
-        json!({"channel": "1", "language": "de"}),
+        json!({"channel": "web", "language": "de"}),
         json!({"language": "de"}),
     ];
     for mask in 0..64_usize {
@@ -291,8 +297,8 @@ async fn the_first_of_six_steps_counts(db: PgPool) {
             set(&shop, id, other, &wrong).await.unwrap();
         }
         for (query, possible) in [
-            ("channel=1&language=fr", vec![0, 1, 2, 3, 4, 5]),
-            ("channel=1", vec![3, 4, 5]),
+            ("channel=web&language=fr", vec![0, 1, 2, 3, 4, 5]),
+            ("channel=web", vec![3, 4, 5]),
             ("language=fr", vec![2, 5]),
             ("", vec![5]),
         ] {
@@ -325,12 +331,12 @@ async fn the_first_of_six_steps_counts(db: PgPool) {
         ("?limit=100", ""),
         ("?limit=100&language=fr", "&language=fr"),
     ] {
-        let page = shop.get(&format!("/channels/1/products{list}")).await;
+        let page = shop.get(&format!("/channels/web/products{list}")).await;
         let items = page["items"].as_array().unwrap();
         assert_eq!(items.len(), 64);
         for item in items {
             let id = support::number(&item["id"]);
-            let expected = name(&shop, id, &format!("channel=1{query}")).await;
+            let expected = name(&shop, id, &format!("channel=web{query}")).await;
             assert_eq!(item["name"], expected);
         }
     }
@@ -435,7 +441,7 @@ async fn rules_count_special_values(db: PgPool) {
     }
     let (number, choice) = (ids[1], ids[4]);
     let values = json!({"attributes": {"number": "15", "choice": "wool"}});
-    set(&shop, id, &json!({"channel": "3"}), &values)
+    set(&shop, id, &json!({"channel": "ch_web"}), &values)
         .await
         .unwrap();
     // The same product, so it counts once.
@@ -469,7 +475,10 @@ async fn archived_attributes_hide_special_values(db: PgPool) {
     set(&shop, id, &us, &wash).await.unwrap();
     let archive = json!({"archived": true});
     shop.edit_attribute(care, archive).await.unwrap();
-    assert_eq!(read(&shop, id, "channel=1").await["attributes"], json!({}));
+    assert_eq!(
+        read(&shop, id, "channel=web").await["attributes"],
+        json!({})
+    );
     let list = shop.get(&format!("/products/{id}/special-values")).await;
     assert_eq!(list["items"][0]["attributes"], json!({}));
     let refused = set(&shop, id, &us, &json!({"attributes": {"care": "x"}})).await;
@@ -479,7 +488,7 @@ async fn archived_attributes_hide_special_values(db: PgPool) {
     assert!(saved.version.is_some());
     let restore = json!({"archived": false});
     shop.edit_attribute(care, restore).await.unwrap();
-    let values = read(&shop, id, "channel=1").await;
+    let values = read(&shop, id, "channel=web").await;
     assert_eq!(values["attributes"]["care"]["value"], "Wash");
 }
 
@@ -542,18 +551,18 @@ async fn a_required_attribute_needs_a_normal_value(db: PgPool) {
 async fn closed_places_and_archived_products(db: PgPool) {
     let shop = places(&db).await;
     let id = sofa(&shop).await;
-    let web = json!({"channel": "1"});
+    let web = json!({"channel": "web"});
     set(&shop, id, &web, &json!({"name": "Early"}))
         .await
         .unwrap();
-    let open = json!({"id": "1", "version": "1", "open": true});
+    let open = json!({"channel": "web", "version": "1", "open": true});
     shop.run::<EditChannel>(open).await.unwrap();
-    assert_eq!(name(&shop, id, "channel=1").await, "Early");
+    assert_eq!(name(&shop, id, "channel=web").await, "Early");
 
     shop.set_state(id, "archived").await.unwrap();
     let refused = set(&shop, id, &web, &json!({"name": "Late"})).await;
     assert_eq!(refused.unwrap_err().kind(), "conflict");
-    assert_eq!(name(&shop, id, "channel=1").await, "Early");
+    assert_eq!(name(&shop, id, "channel=web").await, "Early");
 }
 
 #[sqlx::test]
@@ -567,7 +576,7 @@ async fn all_special_values_are_listed(db: PgPool) {
         json!({"language": "fr"}),
         json!({"market": "1"}),
         json!({"market": "1", "language": "fr"}),
-        json!({"channel": "3"}),
+        json!({"channel": "ch_web"}),
     ]
     .iter()
     .enumerate()
@@ -587,7 +596,7 @@ async fn all_special_values_are_listed(db: PgPool) {
     assert_eq!(names("language=fr").await, ["0", "2"]);
     assert_eq!(names("language=en").await, ["1", "3"]);
     assert_eq!(names("market=1").await, ["1", "2"]);
-    assert_eq!(names("channel=3").await, ["3"]);
+    assert_eq!(names("channel=ch_web").await, ["3"]);
     assert_eq!(names("market=1&language=en").await, ["1"]);
     let page = shop.get(&format!("{address}?limit=3")).await;
     let next = text(&page["next"]);

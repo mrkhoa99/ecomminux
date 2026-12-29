@@ -1,11 +1,14 @@
 use ecomminux_kernel::api::{Page, PageRequest, Read};
 use ecomminux_kernel::command::CommandError;
+use ecomminux_kernel::money::Currency;
 use serde::{Deserialize, Serialize};
 
 use super::image::add_main_images;
 use super::{ListedProduct, NoFilters, OneRecord, language_of_reader};
 use crate::api::OfferSetting;
-use crate::market::{Channel, Market, store};
+use crate::language;
+use crate::market::{Channel, ChannelCode, Market, store};
+use crate::shop::open_channel;
 
 pub(crate) async fn list_markets(
     read: Read<NoFilters>,
@@ -30,8 +33,47 @@ pub(crate) async fn list_channels(
 }
 
 #[derive(Deserialize)]
+pub(crate) struct OneChannel {
+    channel: ChannelCode,
+}
+
+/// What a storefront must know before it shows anything. It has nothing that is only for staff.
+#[derive(Serialize)]
+pub(crate) struct ChannelForAll {
+    code: ChannelCode,
+    name: String,
+    currency: Currency,
+    languages: Vec<LanguageForAll>,
+}
+
+#[derive(Serialize)]
+struct LanguageForAll {
+    code: String,
+    main: bool,
+}
+
+pub(crate) async fn one_open_channel(
+    read: Read<OneChannel>,
+) -> Result<ChannelForAll, CommandError> {
+    let db = &read.database;
+    let open = open_channel(db, &read.input.channel, None).await?;
+    let channel = store::channel(db.read(), &open.code).await?;
+    let languages = language::store::all(db.read()).await?.0.into_iter();
+    let languages = languages.map(|language| LanguageForAll {
+        code: language.code,
+        main: language.main,
+    });
+    Ok(ChannelForAll {
+        code: open.code,
+        name: channel.name,
+        currency: open.currency,
+        languages: languages.collect(),
+    })
+}
+
+#[derive(Deserialize)]
 pub(crate) struct ListChannelProducts {
-    id: i64,
+    channel: ChannelCode,
     /// Without it, the main one.
     language: Option<String>,
 }
@@ -44,6 +86,7 @@ pub(crate) async fn list_channel_products(
 ) -> Result<Page<ListedProduct>, CommandError> {
     let input = read.input;
     let language = language_of_reader(&read.database, input.language.as_deref()).await?;
+    let channel = store::channel(read.database.read(), &input.channel).await?;
     // The names are looked up only for this page. The order is the same as in
     // `special::ForReader::choose`.
     let mut products: Vec<ListedProduct> = sqlx::query_as(
@@ -68,13 +111,10 @@ pub(crate) async fn list_channel_products(
     )
     .bind(page.after::<i64>()?)
     .bind(page.one_more())
-    .bind(input.id)
+    .bind(channel.id)
     .bind(language)
     .fetch_all(read.database.read())
     .await?;
-    if products.is_empty() {
-        store::channel(read.database.read(), input.id).await?;
-    }
     add_main_images(&read.database, &mut products, language).await?;
     Ok(Page::new(products, &page, |product| product.id))
 }
@@ -93,7 +133,7 @@ struct MarketOffer {
 
 #[derive(Serialize)]
 struct ChannelOffer {
-    channel: i64,
+    channel: ChannelCode,
     setting: OfferSetting,
     /// The result of all settings.
     offered: bool,
@@ -104,7 +144,7 @@ struct ChannelOffer {
 #[derive(sqlx::FromRow)]
 struct OfferRow {
     market: Option<i64>,
-    channel: Option<i64>,
+    channel: Option<ChannelCode>,
     market_setting: Option<bool>,
     channel_setting: Option<bool>,
     offers_all: Option<bool>,
@@ -115,7 +155,7 @@ struct OfferRow {
 pub(crate) async fn offers_of_product(read: Read<OneRecord>) -> Result<Offers, CommandError> {
     // Without any market, there is still one row for the product.
     let rows: Vec<OfferRow> = sqlx::query_as(
-        "SELECT m.id AS market, c.id AS channel, mp.offered AS market_setting,
+        "SELECT m.id AS market, c.code AS channel, mp.offered AS market_setting,
              cp.offered AS channel_setting, m.offers_all,
              p.state = 'active' AND m.open AND c.open AS is_open
          FROM catalog.product p

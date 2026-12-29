@@ -7,7 +7,7 @@ mod support;
 use std::time::Duration;
 
 use cart::api::{BEFORE_CHANGE_LINE, EmptyCart, LineChange, lock_cart};
-use catalog::api::{EditChannel, SetProductState};
+use catalog::api::{ChannelCode, EditChannel, SetProductState};
 use ecomminux_kernel::Module;
 use ecomminux_kernel::access::Access;
 use ecomminux_kernel::command::{Command, CommandError, Tx};
@@ -31,7 +31,7 @@ async fn a_guest_adds_changes_and_removes(db: PgPool) {
         shop.stock(id, 500).await;
     }
     assert_eq!(
-        shop.send(ANNA, "GET", "1", Value::Null).await,
+        shop.send(ANNA, "GET", "eu_web", Value::Null).await,
         (200, json!({"lines": []}))
     );
     assert_eq!(shop.put_in(ANNA, m, 2).await, changed(1, 2));
@@ -45,7 +45,7 @@ async fn a_guest_adds_changes_and_removes(db: PgPool) {
         [format!("{m} x 5"), format!("{s} x 1"), format!("{l} x 1")]
     );
 
-    let line = format!("1/lines/{m}");
+    let line = format!("eu_web/lines/{m}");
     assert_eq!(
         shop.send(ANNA, "PUT", &line, json!({"quantity": 1})).await,
         changed(3, 3)
@@ -84,11 +84,11 @@ async fn a_guest_adds_changes_and_removes(db: PgPool) {
     );
 
     assert_eq!(
-        shop.send(ANNA, "DELETE", "1/lines", Value::Null).await,
+        shop.send(ANNA, "DELETE", "eu_web/lines", Value::Null).await,
         changed(0, 0)
     );
     assert_eq!(
-        shop.send(ANNA, "DELETE", "1/lines", Value::Null).await,
+        shop.send(ANNA, "DELETE", "eu_web/lines", Value::Null).await,
         changed(0, 0)
     );
     assert_eq!(shop.log().await.len(), log + 2);
@@ -112,40 +112,49 @@ async fn nobody_sees_the_cart_of_another_one(db: PgPool) {
     for (number, who) in (1..).zip(everybody) {
         let line = json!({"variant": s, "quantity": number});
         let answer = shop
-            .request(Some(who), "POST", "1/lines", None, &line)
+            .request(Some(who), "POST", "eu_web/lines", None, &line)
             .await;
         assert_eq!(answer, changed(1, number));
         // The same buyer has another cart in the other channel.
         let (_, other) = shop
-            .request(Some(who), "GET", "2", None, &Value::Null)
+            .request(Some(who), "GET", "jp_web", None, &Value::Null)
             .await;
         assert_eq!(other["lines"], json!([]));
     }
     // Ben can only change his own.
-    shop.send(BEN, "PUT", &format!("1/lines/{s}"), json!({"quantity": 50}))
-        .await;
+    shop.send(
+        BEN,
+        "PUT",
+        &format!("eu_web/lines/{s}"),
+        json!({"quantity": 50}),
+    )
+    .await;
     for (number, who) in [1, 50, 3, 4].into_iter().zip(everybody) {
         let (_, cart) = shop
-            .request(Some(who), "GET", "1", None, &Value::Null)
+            .request(Some(who), "GET", "eu_web", None, &Value::Null)
             .await;
         assert_eq!(cart["lines"][0]["quantity"], number);
     }
-    shop.send(BEN, "DELETE", "1/lines", Value::Null).await;
+    shop.send(BEN, "DELETE", "eu_web/lines", Value::Null).await;
     assert_eq!(shop.short(ANNA).await, [format!("{s} x 1")]);
     // A change in one channel does not touch the cart in the other one.
     let line = json!({"variant": s, "quantity": 7});
     assert_eq!(
-        shop.send(ANNA, "POST", "2/lines", line).await,
+        shop.send(ANNA, "POST", "jp_web/lines", line).await,
         changed(1, 7)
     );
     assert_eq!(shop.short(ANNA).await, [format!("{s} x 1")]);
-    shop.send(ANNA, "DELETE", "2/lines", Value::Null).await;
+    shop.send(ANNA, "DELETE", "jp_web/lines", Value::Null).await;
     assert_eq!(shop.short(ANNA).await, [format!("{s} x 1")]);
     // Without the header, there is no cart to find again.
-    let (status, cart) = shop.request(None, "GET", "1", None, &Value::Null).await;
+    let (status, cart) = shop
+        .request(None, "GET", "eu_web", None, &Value::Null)
+        .await;
     assert_eq!((status, cart), (200, json!({"lines": []})));
     let line = json!({"variant": s, "quantity": 1});
-    let (status, _) = shop.request(None, "POST", "1/lines", None, &line).await;
+    let (status, _) = shop
+        .request(None, "POST", "eu_web/lines", None, &line)
+        .await;
     assert_eq!(status, 400);
     // The secret text of a guest is not saved.
     let secret = "SELECT count(*) FROM cart.cart WHERE owner LIKE '%aaaaaaaa%'";
@@ -160,7 +169,7 @@ async fn a_request_that_is_sent_twice_counts_once(db: PgPool) {
     for _ in 0..2 {
         let who = Some(("Visitor", ANNA));
         let answer = shop
-            .request(who, "POST", "1/lines", Some("same"), &line)
+            .request(who, "POST", "eu_web/lines", Some("same"), &line)
             .await;
         assert_eq!(answer, changed(1, 2));
     }
@@ -193,7 +202,7 @@ async fn wrong_requests_change_nothing(db: PgPool) {
             (422, vec![expected.to_owned()])
         );
     }
-    let line = format!("1/lines/{s}");
+    let line = format!("eu_web/lines/{s}");
     for quantity in [0, 100_001] {
         let (_, answer) = shop
             .send(ANNA, "PUT", &line, json!({"quantity": quantity}))
@@ -240,17 +249,22 @@ async fn a_closed_channel_has_no_cart(db: PgPool) {
     let shop = shop(&db).await;
     let (_, ids) = shop.product(&["S"]).await;
     shop.put_in(ANNA, &ids[0], 1).await;
-    let edit = |version: &str, open: bool| json!({"id": "1", "version": version, "open": open});
+    let edit =
+        |version: &str, open: bool| json!({"channel": "eu_web", "version": version, "open": open});
     shop.run::<EditChannel>(edit("2", false)).await.unwrap();
-    let line = format!("1/lines/{}", ids[0]);
+    let line = format!("eu_web/lines/{}", ids[0]);
     for (method, address, body) in [
-        ("GET", "1", Value::Null),
+        ("GET", "eu_web", Value::Null),
         ("GET", "9", Value::Null),
-        ("POST", "1/lines", json!({"variant": ids[0], "quantity": 1})),
+        (
+            "POST",
+            "eu_web/lines",
+            json!({"variant": ids[0], "quantity": 1}),
+        ),
         ("POST", "9/lines", json!({"variant": ids[0], "quantity": 1})),
         ("PUT", &line, json!({"quantity": 1})),
         ("DELETE", &line, Value::Null),
-        ("DELETE", "1/lines", Value::Null),
+        ("DELETE", "eu_web/lines", Value::Null),
     ] {
         assert_eq!(
             shop.send(ANNA, method, address, body).await.0,
@@ -323,8 +337,13 @@ async fn a_cart_has_the_prices_and_problems_of_now(db: PgPool) {
         (&line["price"], &line["total"]),
         (&euro("15.00"), &euro("75.00"))
     );
-    shop.send(ANNA, "PUT", &format!("1/lines/{s}"), json!({"quantity": 4}))
-        .await;
+    shop.send(
+        ANNA,
+        "PUT",
+        &format!("eu_web/lines/{s}"),
+        json!({"quantity": 4}),
+    )
+    .await;
     assert_eq!(shop.lines(ANNA).await[0]["total"], euro("79.60"));
 
     // Nobody learns more about a product that is not for sale.
@@ -335,7 +354,7 @@ async fn a_cart_has_the_prices_and_problems_of_now(db: PgPool) {
     let lines = shop.lines(ANNA).await;
     assert_eq!((&lines[0], &lines[2]["problem"]), (&gone, &Value::Null));
     // It can become less, but not more.
-    let line = format!("1/lines/{s}");
+    let line = format!("eu_web/lines/{s}");
     assert_eq!(
         shop.send(ANNA, "PUT", &line, json!({"quantity": 2}))
             .await
@@ -382,7 +401,7 @@ async fn a_module_refuses_a_change(db: PgPool) {
         (status, mistakes(&answer)),
         (422, vec!["quantity two_for_each".to_owned()])
     );
-    let line = format!("1/lines/{s}");
+    let line = format!("eu_web/lines/{s}");
     let (status, _) = shop.send(ANNA, "PUT", &line, json!({"quantity": 3})).await;
     assert_eq!(status, 422);
     assert_eq!(shop.short(ANNA).await, [format!("{s} x 2 no_price")]);
@@ -407,10 +426,12 @@ impl Command for PlaceOrder {
     type Output = Vec<(i64, i64)>;
 
     async fn run(&self, tx: &mut Tx) -> Result<Vec<(i64, i64)>, CommandError> {
-        let channel = 1;
-        let own = lock_cart(tx, channel).await?;
+        let own = lock_cart(tx, 1).await?;
         let lines = own.map(|own| own.lines).unwrap_or_default();
-        tx.run(&EmptyCart { channel }).await?;
+        tx.run(&EmptyCart {
+            channel: ChannelCode::new("eu_web"),
+        })
+        .await?;
         Ok(lines
             .iter()
             .map(|line| (line.variant, line.quantity))
@@ -425,7 +446,7 @@ async fn an_order_takes_the_lines(db: PgPool) {
     let ids: Vec<i64> = ids.iter().map(|id| id.parse().unwrap()).collect();
     let anna = ecomminux_kernel::access::Caller::visitor("anna");
     let add = |variant, quantity| cart::api::AddLine {
-        channel: 1,
+        channel: ChannelCode::new("eu_web"),
         variant,
         quantity,
     };
@@ -462,7 +483,7 @@ async fn old_carts_go_away(db: PgPool) {
     // Whoever comes back in time keeps the cart.
     let log = shop.log().await.len();
     assert_eq!(shop.put_in(ANNA, s, 1).await, changed(1, 2));
-    shop.send(ANNA, "DELETE", "1/lines", Value::Null).await;
+    shop.send(ANNA, "DELETE", "eu_web/lines", Value::Null).await;
     assert_eq!(shop.number("SELECT count(*) FROM cart.cart").await, 26);
     // A new cart takes ten old ones with it.
     for left in [17, 8, 4] {

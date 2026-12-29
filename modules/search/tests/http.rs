@@ -50,7 +50,7 @@ async fn staff_see_what_the_index_has(db: PgPool) {
     let variant = shop.number("SELECT id FROM catalog.variant").await;
     let mut expected = json!({
         "id": "1",
-        "looks": [{"channel": "1", "language": null, "name": "Sofa", "attributes": {}}],
+        "looks": [{"channel": "web", "language": null, "name": "Sofa", "attributes": {}}],
         "variants": [{
             "id": variant.to_string(), "sku": "SOFA-RED", "options": {"Colour": "Red"},
             "attributes": {},
@@ -67,8 +67,8 @@ async fn staff_see_what_the_index_has(db: PgPool) {
     shop.run::<SetSpecialValues>(special).await.unwrap();
     work(&mut indexer).await;
     expected["looks"] = json!([
-        {"channel": "1", "language": "en", "name": "Sofa", "attributes": {}},
-        {"channel": "1", "language": "fr", "name": "Canapé", "attributes": {}},
+        {"channel": "web", "language": "en", "name": "Sofa", "attributes": {}},
+        {"channel": "web", "language": "fr", "name": "Canapé", "attributes": {}},
     ]);
     assert_eq!(shop.get(Some(&key), address).await, (200, expected));
 

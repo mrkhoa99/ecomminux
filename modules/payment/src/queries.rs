@@ -1,4 +1,4 @@
-use catalog::api::open_market;
+use catalog::api::{ChannelCode, open_market};
 use ecomminux_kernel::api::{Page, PageRequest, Read};
 use ecomminux_kernel::command::{CommandError, Version};
 use serde::{Deserialize, Serialize};
@@ -11,7 +11,7 @@ use crate::store::{self, Payment};
 
 #[derive(Deserialize)]
 pub(crate) struct OneChannel {
-    channel: i64,
+    channel: ChannelCode,
 }
 
 #[derive(Serialize)]
@@ -31,7 +31,7 @@ struct OfferedMethod {
 /// What a buyer can choose.
 pub(crate) async fn channel(read: Read<OneChannel>) -> Result<ChannelMethods, CommandError> {
     let db = read.database.read();
-    let market = open_market(db, read.input.channel).await?;
+    let market = open_market(db, &read.input.channel).await?.id;
     let found = store::market(db, market).await?;
     let all = providers(read.database.hooks())?;
     let methods = found.map(|(_, methods)| methods).unwrap_or_default();

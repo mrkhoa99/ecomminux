@@ -4,6 +4,7 @@ pub mod api;
 mod calculate;
 mod check;
 mod commands;
+mod currency;
 mod current;
 mod lists;
 mod load;
@@ -11,9 +12,10 @@ mod periods;
 mod queries;
 mod store;
 
+use catalog::api::BEFORE_CHANGE_CURRENCY;
 use ecomminux_kernel::access::{Access, Permission};
 use ecomminux_kernel::api::{Endpoint, Method};
-use ecomminux_kernel::hook::Place;
+use ecomminux_kernel::hook::{Hook, Place};
 use ecomminux_kernel::{Migrator, Module};
 
 /// The module, for the list in `main`.
@@ -31,6 +33,9 @@ impl Module for Pricing {
     }
     fn places(&self) -> Vec<Place> {
         vec![api::UNIT_PRICE.into()]
+    }
+    fn hooks(&self) -> Vec<Hook> {
+        vec![Hook::check(&BEFORE_CHANGE_CURRENCY, currency::is_unused)]
     }
     fn endpoints(&self) -> Vec<Endpoint> {
         let view = Access::Needs(&api::VIEW);

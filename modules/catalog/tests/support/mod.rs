@@ -31,6 +31,16 @@ pub(crate) async fn shop(db: &PgPool) -> Shop {
 }
 
 pub(crate) async fn shop_with(db: &PgPool, others: Vec<Box<dyn Module>>) -> Shop {
+    let shop = new_shop(db, others).await;
+    sqlx::raw_sql(include_str!("../../../../tests/empty_shop.sql"))
+        .execute(db)
+        .await
+        .unwrap();
+    shop
+}
+
+/// With the market, the channel and the language that every new shop has.
+pub(crate) async fn new_shop(db: &PgPool, others: Vec<Box<dyn Module>>) -> Shop {
     let mut modules: Vec<Box<dyn Module>> =
         vec![Box::new(AccessControl), Box::new(Audit), Box::new(Catalog)];
     modules.extend(others);
@@ -108,6 +118,17 @@ impl Shop {
         self.get(&format!("/products/{id}")).await
     }
 
+    /// Over HTTP, by somebody who has not signed in.
+    pub(crate) async fn visit(&self, address: &str) -> (u16, Value) {
+        use tower::ServiceExt;
+        let request = axum::http::Request::get(format!("/v1/catalog{address}"));
+        let request = request.body(axum::body::Body::empty()).unwrap();
+        let answer = self.router.clone().oneshot(request).await.unwrap();
+        let status = answer.status().as_u16();
+        let body = axum::body::to_bytes(answer.into_body(), usize::MAX).await;
+        (status, serde_json::from_slice(&body.unwrap()).unwrap())
+    }
+
     pub(crate) async fn get(&self, address: &str) -> Value {
         use ecomminux_kernel::api::Request;
         let (path, query) = address.split_once('?').unwrap_or((address, ""));
@@ -120,8 +141,9 @@ impl Shop {
                     let (name, end) = end.split_once('}')?;
                     let value = path.strip_prefix(start)?.strip_suffix(end)?;
                     let is_id = value.parse::<i64>().is_ok();
-                    (is_id == (name == "id") && !value.contains('/'))
-                        .then_some((e, Some((name, value))))
+                    // The code of a channel can be a number too.
+                    let fits = name == "channel" || is_id == (name == "id");
+                    (fits && !value.contains('/')).then_some((e, Some((name, value))))
                 }
                 None => (e.address() == path).then_some((e, None)),
             })

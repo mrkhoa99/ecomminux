@@ -43,13 +43,13 @@ async fn a_customer_pays_the_price_of_the_group(db: PgPool) {
         for (method, path, body) in [
             (
                 "POST",
-                "cart/channels/1/lines",
+                "cart/channels/eu_web/lines",
                 json!({"variant": mug, "quantity": 10}),
             ),
-            ("PUT", "checkout/channels/1/address", address.clone()),
+            ("PUT", "checkout/channels/eu_web/address", address.clone()),
             (
                 "PUT",
-                "checkout/channels/1/shipping_method",
+                "checkout/channels/eu_web/shipping_method",
                 json!({"method": "standard"}),
             ),
         ] {
@@ -64,8 +64,8 @@ async fn a_customer_pays_the_price_of_the_group(db: PgPool) {
                 .await
                 .1
         };
-        let cart = get("cart/channels/1").await;
-        let totals = get("checkout/channels/1").await;
+        let cart = get("cart/channels/eu_web").await;
+        let totals = get("checkout/channels/eu_web").await;
         let of = |amount: &Value| amount["amount"].as_str().unwrap().to_owned();
         let all = [
             &cart["lines"][0]["price"],

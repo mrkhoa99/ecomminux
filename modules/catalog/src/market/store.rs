@@ -1,7 +1,10 @@
+use std::collections::{HashMap, HashSet};
+
 use ecomminux_kernel::command::CommandError;
 use sqlx::postgres::{PgConnection, PgExecutor};
 
-use super::{Channel, Market, MarketInfo};
+use super::country::all_countries;
+use super::{Channel, ChannelCode, Market, MarketInfo};
 
 /// Waits until nobody else changes a market or channel, and keeps them out. Without it, two markets
 /// could get the same country at the same moment.
@@ -14,7 +17,7 @@ pub(crate) async fn lock(db: &mut PgConnection) -> Result<(), CommandError> {
 
 pub(crate) async fn market(db: impl PgExecutor<'_>, id: i64) -> Result<Market, CommandError> {
     let market = sqlx::query_as(
-        "SELECT id, version, code, name, currency, countries, offers_all, open
+        "SELECT id, version, code, name, currency, countries, rest, offers_all, open
          FROM catalog.market WHERE id = $1",
     )
     .bind(id);
@@ -22,12 +25,16 @@ pub(crate) async fn market(db: impl PgExecutor<'_>, id: i64) -> Result<Market, C
     market.ok_or(CommandError::NotFound("market"))
 }
 
-pub(crate) async fn channel(db: impl PgExecutor<'_>, id: i64) -> Result<Channel, CommandError> {
+/// Also one that is closed.
+pub(crate) async fn channel(
+    db: impl PgExecutor<'_>,
+    code: &ChannelCode,
+) -> Result<Channel, CommandError> {
     let channel = sqlx::query_as(
         "SELECT id, version, code, name, market_id AS market, open
-         FROM catalog.channel WHERE id = $1",
+         FROM catalog.channel WHERE code = $1",
     )
-    .bind(id);
+    .bind(code);
     let channel = channel.fetch_optional(db).await?;
     channel.ok_or(CommandError::NotFound("channel"))
 }
@@ -38,7 +45,7 @@ pub(crate) async fn markets(
     limit: i64,
 ) -> Result<Vec<Market>, CommandError> {
     let list = sqlx::query_as(
-        "SELECT id, version, code, name, currency, countries, offers_all, open
+        "SELECT id, version, code, name, currency, countries, rest, offers_all, open
          FROM catalog.market WHERE id > coalesce($1::bigint, 0) ORDER BY id LIMIT $2",
     )
     .bind(after)
@@ -48,8 +55,53 @@ pub(crate) async fn markets(
 
 /// All markets, open or not, in the order of their IDs. A shop has at most 250.
 pub async fn all_markets(db: impl PgExecutor<'_>) -> Result<Vec<MarketInfo>, CommandError> {
-    let sql = "SELECT id, code, currency, countries FROM catalog.market ORDER BY id";
-    Ok(sqlx::query_as(sql).fetch_all(db).await?)
+    let sql = "SELECT id, code, currency, countries, rest FROM catalog.market ORDER BY id";
+    let rows: Vec<(i64, String, _, Vec<String>, bool)> = sqlx::query_as(sql).fetch_all(db).await?;
+    let taken: HashSet<_> = rows.iter().flat_map(|row| &row.3).cloned().collect();
+    let info = |(id, code, currency, countries, is_rest)| MarketInfo {
+        id,
+        code,
+        currency,
+        countries: match is_rest {
+            false => countries,
+            true => all_countries()
+                .filter(|code| !taken.contains(*code))
+                .map(str::to_owned)
+                .collect(),
+        },
+    };
+    Ok(rows.into_iter().map(info).collect())
+}
+
+/// The codes of some channels, for a module that has saved their IDs.
+pub async fn channel_codes(
+    db: impl PgExecutor<'_>,
+    channels: &[i64],
+) -> Result<HashMap<i64, ChannelCode>, CommandError> {
+    let sql = "SELECT id, code FROM catalog.channel WHERE id = ANY($1)";
+    let rows: Vec<_> = sqlx::query_as(sql).bind(channels).fetch_all(db).await?;
+    Ok(rows.into_iter().collect())
+}
+
+/// Is there another market for all other countries?
+pub(crate) async fn other_has_rest(
+    db: &mut PgConnection,
+    market: i64,
+) -> Result<bool, CommandError> {
+    let sql = "SELECT EXISTS (SELECT FROM catalog.market WHERE rest AND id <> $1)";
+    Ok(sqlx::query_scalar(sql).bind(market).fetch_one(db).await?)
+}
+
+/// Waits for every transaction that has read a market, and lets nobody read one until this transaction ends. A command that saves an
+/// amount reads the currency first, so afterwards its amount is there, or it will see the new currency.
+pub(crate) async fn lock_out_readers(db: &mut PgConnection) -> Result<(), CommandError> {
+    // Meanwhile the whole shop waits, so not for long.
+    sqlx::raw_sql(
+        "SET LOCAL lock_timeout = '3s'; LOCK TABLE catalog.market IN ACCESS EXCLUSIVE MODE",
+    )
+    .execute(db)
+    .await?;
+    Ok(())
 }
 
 pub(crate) async fn channels(
@@ -109,8 +161,8 @@ pub(crate) async fn insert_market(
     market: &Market,
 ) -> Result<i64, CommandError> {
     let id = sqlx::query_scalar(
-        "INSERT INTO catalog.market (code, name, currency, countries, offers_all, open)
-         VALUES ($1, $2, $3, $4, $5, $6) RETURNING id",
+        "INSERT INTO catalog.market (code, name, currency, countries, offers_all, open, rest)
+         VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING id",
     )
     .bind(&market.code)
     .bind(&market.name)
@@ -118,6 +170,7 @@ pub(crate) async fn insert_market(
     .bind(&market.countries)
     .bind(market.offers_all)
     .bind(market.open)
+    .bind(market.rest)
     .fetch_one(db)
     .await?;
     Ok(id)
@@ -128,7 +181,8 @@ pub(crate) async fn update_market(
     market: &Market,
 ) -> Result<(), CommandError> {
     sqlx::query(
-        "UPDATE catalog.market SET name = $2, countries = $3, offers_all = $4, open = $5, version = $6
+        "UPDATE catalog.market SET name = $2, countries = $3, offers_all = $4, open = $5, version = $6,
+             currency = $7, rest = $8
          WHERE id = $1",
     )
     .bind(market.id)
@@ -137,6 +191,8 @@ pub(crate) async fn update_market(
     .bind(market.offers_all)
     .bind(market.open)
     .bind(market.version)
+    .bind(market.currency)
+    .bind(market.rest)
     .execute(db)
     .await?;
     Ok(())

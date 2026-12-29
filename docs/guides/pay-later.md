@@ -15,7 +15,7 @@ This guide is for people who set up a shop, and for staff who look after the mon
 With a key that has `payment.edit`. This replaces all methods of the market, so name the others too:
 
 ```bash
-curl -X PUT http://127.0.0.1:4000/v1/payment/markets/1 \
+curl -X PUT http://127.0.0.1:4000/v1/payment/markets/2 \
   -H "Authorization: Bearer $KEY" -H "Idempotency-Key: methods-2" -H "Content-Type: application/json" \
   -d '{"methods": [
     {"provider": "cash_on_delivery", "name": "Pay at the door", "instructions": "Please have the exact amount ready."},

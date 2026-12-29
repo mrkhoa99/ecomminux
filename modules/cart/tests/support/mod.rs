@@ -77,6 +77,10 @@ pub(crate) async fn shop_with(db: &PgPool, more: Vec<Box<dyn Module>>) -> Shop {
     let options = db.connect_options();
     let status = Status::new(&registry);
     set_up(&registry, &options, &status).await.unwrap();
+    sqlx::raw_sql(include_str!("../../../../tests/empty_shop.sql"))
+        .execute(db)
+        .await
+        .unwrap();
     let database = Database::new((*options).clone(), &registry);
     let router = Api::new(&registry).unwrap().router(database.clone());
     let shop = Shop {
@@ -96,7 +100,8 @@ pub(crate) async fn shop_with(db: &PgPool, more: Vec<Box<dyn Module>>) -> Shop {
         let channel = json!({"market": id, "code": format!("{code}_web"), "name": "Web"});
         shop.run::<AddChannel>(channel).await.unwrap();
         let open = json!({"id": id, "version": "1", "open": true});
-        shop.run::<EditMarket>(open.clone()).await.unwrap();
+        shop.run::<EditMarket>(open).await.unwrap();
+        let open = json!({"channel": format!("{code}_web"), "version": "1", "open": true});
         shop.run::<EditChannel>(open).await.unwrap();
         let locations = json!({"market": id, "locations": ["1"]});
         shop.run::<SetMarketLocations>(locations).await.unwrap();
@@ -232,20 +237,20 @@ impl Shop {
         self.request(who, method, address, None, &body).await
     }
 
-    /// Adds pieces in the channel 1.
+    /// Adds pieces in the channel `eu_web`.
     pub(crate) async fn put_in(&self, guest: &str, variant: &str, quantity: i64) -> (u16, Value) {
         let line = json!({"variant": variant, "quantity": quantity});
-        self.send(guest, "POST", "1/lines", line).await
+        self.send(guest, "POST", "eu_web/lines", line).await
     }
 
-    /// The lines in the channel 1.
+    /// The lines in the channel `eu_web`.
     pub(crate) async fn lines(&self, guest: &str) -> Vec<Value> {
-        let (status, cart) = self.send(guest, "GET", "1", Value::Null).await;
+        let (status, cart) = self.send(guest, "GET", "eu_web", Value::Null).await;
         assert_eq!(status, 200, "{cart}");
         cart["lines"].as_array().unwrap().clone()
     }
 
-    /// The lines in the channel 1, such as `11 x 2`, and with the problem if there is one.
+    /// The lines in the channel `eu_web`, such as `11 x 2`, and with the problem if there is one.
     pub(crate) async fn short(&self, guest: &str) -> Vec<String> {
         let lines = self.lines(guest).await.into_iter();
         let lines = lines.map(|line| {

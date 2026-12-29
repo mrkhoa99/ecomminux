@@ -4,7 +4,7 @@ use std::error::Error;
 use std::io;
 use std::time::Duration;
 
-use catalog::api::open_market;
+use catalog::api::{OpenMarket, open_market_by_id};
 use customer::api::{Messenger, ResetMessage, Sending};
 use ecomminux_kernel::command::{CommandError, Database, Temporary};
 use lettre::message::header::{ContentType, Header, HeaderName, HeaderValue};
@@ -33,26 +33,19 @@ impl Messenger for Mailer {
         message: &'a ResetMessage,
     ) -> Sending<'a> {
         Box::pin(async move {
-            let places = places(database, Some(message.channel)).await?;
+            let places = places(open_market_by_id(database.read(), message.channel).await?);
             let sent = send_reset(database, &places, To::Customer(message)).await;
             sent.map_err(|failure| failure.in_a_job(message.channel))
         })
     }
 }
 
-/// From the nearest to the farthest. A channel that is closed is not found.
-pub(crate) async fn places(
-    database: &Database,
-    channel: Option<i64>,
-) -> Result<Vec<PlaceOf>, CommandError> {
-    let Some(channel) = channel else {
-        return Ok(Vec::new());
-    };
-    let market = open_market(database.read(), channel).await?;
-    Ok(vec![
-        ("catalog.channel", channel),
-        ("catalog.market", market),
-    ])
+/// From the nearest to the farthest.
+pub(crate) fn places(open: OpenMarket) -> Vec<PlaceOf> {
+    vec![
+        ("catalog.channel", open.channel),
+        ("catalog.market", open.id),
+    ]
 }
 
 pub(crate) enum To<'a> {

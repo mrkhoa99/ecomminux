@@ -103,7 +103,7 @@ async fn a_product_has_its_lowest_price_in_the_market(db: PgPool) {
     product(&shop, "New", json!({})).await;
     shop.price(2, "SHIRT-L", Some("3200")).await;
     let mut indexer = ready(&shop).await;
-    let europe = list(&shop, "channel=1").await;
+    let europe = list(&shop, "channel=web").await;
     let expected = [
         "New none",
         "Gift 0.00 EUR",
@@ -112,7 +112,7 @@ async fn a_product_has_its_lowest_price_in_the_market(db: PgPool) {
         "Shirt 19.90 EUR+",
     ];
     assert_eq!(europe, expected);
-    let japan = list(&shop, "channel=2").await;
+    let japan = list(&shop, "channel=jp_web").await;
     assert_eq!(japan[4], "Shirt 3200 JPY");
     assert_eq!(japan[3], "Cap none");
 
@@ -125,7 +125,7 @@ async fn a_product_has_its_lowest_price_in_the_market(db: PgPool) {
     shop.run::<EditProduct>(archive).await.unwrap();
     shop.price(1, "CAP-L", Some("6")).await;
     work(&mut indexer).await;
-    let words = async |word: &str| list(&shop, &format!("channel=1&words={word}")).await;
+    let words = async |word: &str| list(&shop, &format!("channel=web&words={word}")).await;
     assert_eq!(words("shirt").await, ["Shirt 19.90 EUR+"]);
     assert_eq!(words("cap").await, ["Cap 6.00 EUR"]);
 
@@ -162,7 +162,7 @@ async fn lists_are_sorted_by_price(db: PgPool) {
                 let mut after = String::new();
                 loop {
                     let address = format!(
-                        "/search/products?channel=1&sort={sort}{more}&limit={limit}{after}"
+                        "/search/products?channel=web&sort={sort}{more}&limit={limit}{after}"
                     );
                     let (status, answer) = shop.get(None, &address).await;
                     assert_eq!(status, 200, "{address}: {answer}");
@@ -188,7 +188,7 @@ async fn one_variant_has_the_price_and_the_size(db: PgPool) {
     sizes(&shop, "Cup", &[("S", Some("30")), ("L", Some("15"))]).await;
     sizes(&shop, "Jug", &[("L", None)]).await;
     ready(&shop).await;
-    let found = async |more: &str| list(&shop, &format!("channel=1&{more}")).await;
+    let found = async |more: &str| list(&shop, &format!("channel=web&{more}")).await;
     let (mug, cup) = ("Mug 12.00 EUR+", "Cup 15.00 EUR+");
     for (price, expected) in [
         ("12..15", vec![cup, mug]),
@@ -222,7 +222,7 @@ async fn a_wrong_price_is_explained(db: PgPool) {
         "99999999999999999999",
     ] {
         for what in ["products", "filters"] {
-            let address = format!("/search/{what}?channel=1&price={price}");
+            let address = format!("/search/{what}?channel=web&price={price}");
             let (status, answer) = shop.get(None, &address).await;
             assert_eq!(status, 422, "{price}: {answer}");
             let problem = &answer["problems"][0];
@@ -250,10 +250,10 @@ async fn the_filters_have_the_range_of_prices(db: PgPool) {
         ("&price=16..20", "2 from 12.00 to 30.00"),
         ("&price=16..20&options=Size:L", "2 from 15.50 to 18.00"),
     ] {
-        let found = range(&shop, &format!("channel=1{fields}")).await;
+        let found = range(&shop, &format!("channel=web{fields}")).await;
         assert_eq!(found, expected, "{fields}");
     }
-    let address = "/search/filters?channel=1&price=16..20";
+    let address = "/search/filters?channel=web&price=16..20";
     let (_, answer) = shop.get(None, address).await;
     assert_eq!(answer["products"], 1);
     let values = &answer["options"][0]["values"];
@@ -274,9 +274,9 @@ async fn nobody_sees_a_future_price(db: PgPool) {
     let draft = shop.price_list(1, (None, None)).await;
     shop.in_list(draft, "MUG-S", 1, Some("6")).await;
     ready(&shop).await;
-    assert_eq!(list(&shop, "channel=1").await, ["Mug 12.00 EUR"]);
-    assert_eq!(list(&shop, "channel=1&price=..11").await, NOTHING);
-    assert_eq!(range(&shop, "channel=1").await, "1 from 12.00 to 12.00");
+    assert_eq!(list(&shop, "channel=web").await, ["Mug 12.00 EUR"]);
+    assert_eq!(list(&shop, "channel=web&price=..11").await, NOTHING);
+    assert_eq!(range(&shop, "channel=web").await, "1 from 12.00 to 12.00");
     let key = shop.app("catalog.view").await;
     let (_, answer) = shop.get(Some(&key), "/search/products/1").await;
     assert!(!answer.to_string().contains('7'), "{answer}");
@@ -288,11 +288,11 @@ async fn an_index_without_prices_is_not_read(db: PgPool) {
     let shop = open_shop(&db).await;
     product(&shop, "Mug", json!({})).await;
     let _indexer = ready(&shop).await;
-    assert_eq!(list(&shop, "channel=1").await, ["Mug none"]);
+    assert_eq!(list(&shop, "channel=web").await, ["Mug none"]);
     shop.sql("UPDATE kernel.index_state SET version = 2").await;
     for address in ["products", "filters"] {
         let (status, answer) = shop
-            .get(None, &format!("/search/{address}?channel=1"))
+            .get(None, &format!("/search/{address}?channel=web"))
             .await;
         assert_eq!(status, 503, "{answer}");
     }
@@ -324,13 +324,16 @@ async fn lists_have_the_prices_after_the_rules(db: PgPool) {
     sizes(&shop, "Shirt", &[("S", Some("9.2")), ("L", Some("9.8"))]).await;
     sizes(&shop, "Cap", &[("S", Some("9.9")), ("L", Some("10.1"))]).await;
     let _indexer = ready(&shop).await;
-    let sorted = list(&shop, "channel=1&sort=highest_price").await;
+    let sorted = list(&shop, "channel=web&sort=highest_price").await;
     // The variants of the shirt cost the same now. Both products do, so the order of the IDs counts.
     let mut both = sorted.clone();
     both.sort();
     assert_eq!(both, ["Cap 10.00 EUR+", "Shirt 10.00 EUR"]);
-    assert_eq!(list(&shop, "channel=1&price=10").await.len(), 2);
-    assert_eq!(list(&shop, "channel=1&price=..9.99").await, NOTHING);
-    assert_eq!(list(&shop, "channel=1&price=11").await, ["Cap 10.00 EUR+"]);
-    assert_eq!(range(&shop, "channel=1").await, "2 from 10.00 to 11.00");
+    assert_eq!(list(&shop, "channel=web&price=10").await.len(), 2);
+    assert_eq!(list(&shop, "channel=web&price=..9.99").await, NOTHING);
+    assert_eq!(
+        list(&shop, "channel=web&price=11").await,
+        ["Cap 10.00 EUR+"]
+    );
+    assert_eq!(range(&shop, "channel=web").await, "2 from 10.00 to 11.00");
 }

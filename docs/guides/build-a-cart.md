@@ -15,7 +15,7 @@ Send it as the header `Visitor` with every request of this guest. The cart belon
 **2. Add a variant.** The answer has what a cart symbol needs, such as `{"lines": 1, "pieces": 2}`:
 
 ```bash
-curl -X POST http://127.0.0.1:4000/v1/cart/channels/1/lines \
+curl -X POST http://127.0.0.1:4000/v1/cart/channels/eu_web/lines \
   -H "Visitor: $GUEST" -H "Idempotency-Key: add-1" -H "Content-Type: application/json" \
   -d '{"variant": "11", "quantity": 2}'
 ```
@@ -25,7 +25,7 @@ A variant that is in the cart already gets more pieces.
 **3. Show the cart:**
 
 ```bash
-curl -H "Visitor: $GUEST" http://127.0.0.1:4000/v1/cart/channels/1
+curl -H "Visitor: $GUEST" http://127.0.0.1:4000/v1/cart/channels/eu_web
 ```
 
 Each line has its `price` and `total` of now. Look at `problem` in each line:
@@ -39,13 +39,13 @@ Each line has its `price` and `total` of now. Look at `problem` in each line:
 **4. Change or remove a line:**
 
 ```bash
-curl -X PUT http://127.0.0.1:4000/v1/cart/channels/1/lines/11 \
+curl -X PUT http://127.0.0.1:4000/v1/cart/channels/eu_web/lines/11 \
   -H "Visitor: $GUEST" -H "Idempotency-Key: set-1" -H "Content-Type: application/json" -d '{"quantity": 3}'
-curl -X DELETE http://127.0.0.1:4000/v1/cart/channels/1/lines/11 \
+curl -X DELETE http://127.0.0.1:4000/v1/cart/channels/eu_web/lines/11 \
   -H "Visitor: $GUEST" -H "Idempotency-Key: remove-1" -H "Content-Type: application/json" -d '{}'
 ```
 
-`DELETE` on `/v1/cart/channels/1/lines` empties the cart. If a line is gone because another tab has removed it, `PUT` answers 404. Read the cart again.
+`DELETE` on `/v1/cart/channels/eu_web/lines` empties the cart. If a line is gone because another tab has removed it, `PUT` answers 404. Read the cart again.
 
 All requests and errors are in the [contract](../../specs/039-cart-lines/contracts/http.md).
 

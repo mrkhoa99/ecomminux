@@ -45,7 +45,7 @@ async fn the_choices_come_along(db: PgPool) {
     let eva = enter(&shop, ANNA, "accounts").await;
     let read = async || {
         let who = Some(("Authorization", &*eva));
-        let address = "checkout/channels/1";
+        let address = "checkout/channels/eu_web";
         shop.request(who, "GET", address, None, &Value::Null)
             .await
             .1

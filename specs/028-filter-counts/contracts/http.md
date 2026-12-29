@@ -6,7 +6,7 @@ Needs no permission. It has the fields `channel`, `language`, `category`, `words
 [list](../../027-search-filters/contracts/http.md), with the same meaning and errors.
 
 ```http
-GET /v1/search/filters?channel=1&language=fr&category=5&options=Colour:Red
+GET /v1/search/filters?channel=eu_web&language=fr&category=5&options=Colour:Red
 ```
 
 ```json

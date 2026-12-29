@@ -7,6 +7,7 @@ mod support;
 
 use std::time::Instant;
 
+use catalog::api::{ChannelCode, open_market, open_market_by_id};
 use serde_json::json;
 use sqlx::postgres::PgPool;
 use support::{shop, text};
@@ -235,7 +236,7 @@ async fn many_channels_are_fast(db: PgPool) {
         "INSERT INTO catalog.market (code, name, currency, countries, offers_all, open)
          SELECT 'm' || n, 'M', 'EUR', '{}', n <> 2, true FROM generate_series(1, 10) n;
          INSERT INTO catalog.channel (market_id, code, name, open)
-         SELECT (n - 1) % 10 + 1, 'c' || n, 'C', true FROM generate_series(1, 50) n;
+         SELECT (n - 1) % 10 + 1, n::text, 'C', true FROM generate_series(1, 50) n;
          INSERT INTO catalog.product (name, description, state)
          SELECT 'Product ' || n, repeat('text ', 50), 'active' FROM generate_series(1, 100000) n;
          INSERT INTO catalog.market_product (market_id, product_id, offered)
@@ -364,7 +365,7 @@ async fn many_special_values_are_fast(db: PgPool) {
         "INSERT INTO catalog.market (code, name, currency, countries, offers_all, open)
          SELECT 'm' || n, 'M', 'EUR', '{}', true, true FROM generate_series(1, 10) n;
          INSERT INTO catalog.channel (market_id, code, name, open)
-         SELECT (n - 1) % 10 + 1, 'c' || n, 'C', true FROM generate_series(1, 50) n;
+         SELECT (n - 1) % 10 + 1, n::text, 'C', true FROM generate_series(1, 50) n;
          INSERT INTO catalog.language (code, name, main)
          SELECT code, code, code = 'en' FROM unnest(ARRAY['en', 'fr', 'de', 'it', 'es']) code;
          INSERT INTO catalog.attribute (code, name, owner, kind, max_length, choices, required, public)
@@ -465,7 +466,7 @@ async fn many_words_are_fast(db: PgPool) {
     sqlx::raw_sql(
         "INSERT INTO catalog.market (code, name, currency, countries, offers_all, open)
          VALUES ('m', 'M', 'EUR', '{}', true, true);
-         INSERT INTO catalog.channel (market_id, code, name, open) VALUES (1, 'c', 'C', true);
+         INSERT INTO catalog.channel (market_id, code, name, open) VALUES (1, '1', 'C', true);
          INSERT INTO catalog.language (code, name, main)
          SELECT code, code, code = 'en' FROM unnest(ARRAY['en', 'fr', 'de', 'it', 'es']) code;
          INSERT INTO catalog.category (place, name, description, visible)
@@ -574,7 +575,7 @@ async fn many_images_are_fast(db: PgPool) {
     sqlx::raw_sql(
         "INSERT INTO catalog.market (code, name, currency, countries, offers_all, open)
          VALUES ('m', 'M', 'EUR', '{}', true, true);
-         INSERT INTO catalog.channel (market_id, code, name, open) VALUES (1, 'c', 'C', true);
+         INSERT INTO catalog.channel (market_id, code, name, open) VALUES (1, '1', 'C', true);
          INSERT INTO catalog.language (code, name, main)
          SELECT code, code, code = 'en' FROM unnest(ARRAY['en', 'fr', 'de', 'it', 'es']) code;
          INSERT INTO catalog.product (name, description, state)
@@ -747,4 +748,40 @@ async fn loading_places_is_fast(db: PgPool) {
         "5,000 products after a change of a category: {:?}",
         begin.elapsed()
     );
+}
+
+#[sqlx::test]
+#[ignore = "a measurement"]
+async fn a_code_is_as_fast_as_an_id(db: PgPool) {
+    let _shop = shop(&db).await;
+    sqlx::raw_sql(
+        "INSERT INTO catalog.market (code, name, currency, countries, offers_all, open)
+         SELECT 'm' || n, 'M', 'EUR', '{}', true, true FROM generate_series(1, 250) n;
+         INSERT INTO catalog.channel (market_id, code, name, open)
+         SELECT m.id, m.code || '_' || n, 'C', true FROM catalog.market m, generate_series(1, 4) n;
+         ANALYZE;",
+    )
+    .execute(&db)
+    .await
+    .unwrap();
+    let channels = "SELECT id, code FROM catalog.channel";
+    let channels: Vec<(i64, String)> = sqlx::query_as(channels).fetch_all(&db).await.unwrap();
+    let mut times = [Vec::new(), Vec::new()];
+    for (id, code) in channels {
+        let code = ChannelCode::new(code.as_str());
+        let begin = Instant::now();
+        let by_id = open_market_by_id(&db, id).await.unwrap();
+        times[0].push(begin.elapsed());
+        let begin = Instant::now();
+        let by_code = open_market(&db, &code).await.unwrap();
+        times[1].push(begin.elapsed());
+        assert_eq!(by_id.channel, by_code.channel);
+    }
+    for (name, mut times) in ["ID", "code"].into_iter().zip(times) {
+        times.sort();
+        println!(
+            "by {name}: middle {:?}, 99% below {:?}",
+            times[500], times[990]
+        );
+    }
 }

@@ -25,12 +25,16 @@ pub use crate::delivery::{
 pub use crate::load::images::LoadImage;
 pub use crate::load::places::LoadSpecial;
 pub use crate::load::{LoadState, LoadVariant};
-pub use crate::market::{MarketInfo, is_country, store::all_markets as markets};
+pub use crate::market::{
+    ChannelCode, CurrencyChange, MarketInfo, is_country,
+    store::{all_markets as markets, channel_codes},
+};
 pub use crate::product::{OptionValue, Product, ProductOption, State, Variant};
 pub use crate::shop::{
-    FilterAttribute, Look, MainImage, OpenChannel, PublicAttribute, ShopCategory, ShopChanges,
-    ShopProduct, ShopVariant, filter_attributes, main_images, next_active_products, open_channel,
-    open_market, option_names, public_attributes, shop_changes, shop_products,
+    FilterAttribute, Look, MainImage, OpenChannel, OpenMarket, PublicAttribute, ShopCategory,
+    ShopChanges, ShopProduct, ShopVariant, filter_attributes, main_images, next_active_products,
+    open_channel, open_market, open_market_by_id, option_names, public_attributes, shop_changes,
+    shop_products,
 };
 pub use crate::special::SpecialValues;
 pub use crate::variant::{
@@ -96,4 +100,11 @@ pub const BEFORE_SAVE_PRODUCT: CheckPlace<Product> = CheckPlace::new(
 pub const BEFORE_SAVE_SPECIAL_VALUES: CheckPlace<SpecialValues> = CheckPlace::new(
     "catalog.before_save_special_values",
     "Before the values of a product for a market, channel or language are changed",
+);
+
+/// A module that saves amounts in the currency of a market must refuse here if it has one, with the code `in_use`. To save an amount, it
+/// reads the currency with [`markets`] in the transaction of its command. Then no currency can change in between.
+pub const BEFORE_CHANGE_CURRENCY: CheckPlace<CurrencyChange> = CheckPlace::new(
+    "catalog.before_change_currency",
+    "Before the currency of a market is changed",
 );

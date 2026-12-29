@@ -6,12 +6,15 @@ mod cart;
 mod check;
 mod commands;
 mod coupons;
+mod currency;
 mod queries;
 mod record;
 mod store;
 
+use catalog::api::BEFORE_CHANGE_CURRENCY;
 use ecomminux_kernel::access::{Access, Permission};
 use ecomminux_kernel::api::{Endpoint, Method};
+use ecomminux_kernel::hook::Hook;
 use ecomminux_kernel::{Migrator, Module};
 
 /// The module, for the list in `main`.
@@ -26,6 +29,9 @@ impl Module for Promotions {
     }
     fn permissions(&self) -> &'static [Permission] {
         &[api::VIEW, api::EDIT]
+    }
+    fn hooks(&self) -> Vec<Hook> {
+        vec![Hook::check(&BEFORE_CHANGE_CURRENCY, currency::is_unused)]
     }
     fn endpoints(&self) -> Vec<Endpoint> {
         let view = Access::Needs(&api::VIEW);

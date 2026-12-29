@@ -46,7 +46,7 @@ async fn choices_do_not_disturb_each_other(db: PgPool) {
         assert_eq!(answer["codes"][0]["code"], format!("CODE{round}"));
         if round % 2 == 0 {
             let (status, _) = shop
-                .send(ANNA, "DELETE", "checkout/channels/1", Value::Null)
+                .send(ANNA, "DELETE", "checkout/channels/eu_web", Value::Null)
                 .await;
             assert_eq!(status, 200);
         }

@@ -42,7 +42,7 @@ async fn a_large_cart(db: PgPool) {
         .await;
     let mut times = Vec::new();
     for round in 0..10 {
-        shop.send(ANNA, "DELETE", "cart/channels/1/lines", Value::Null)
+        shop.send(ANNA, "DELETE", "cart/channels/eu_web/lines", Value::Null)
             .await;
         for n in 0..100 {
             shop.put_in(

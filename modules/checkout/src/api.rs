@@ -1,5 +1,6 @@
 //! What other modules can use.
 
+use catalog::api::ChannelCode;
 use ecomminux_kernel::access::Caller;
 use ecomminux_kernel::command::{CommandError, Database};
 
@@ -17,7 +18,7 @@ pub const CHOICE: &str = "checkout.choice";
 pub async fn totals(
     database: &Database,
     caller: &Caller,
-    channel: i64,
+    channel: &ChannelCode,
 ) -> Result<Totals, CommandError> {
     crate::totals::find(database, caller, channel).await
 }

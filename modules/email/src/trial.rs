@@ -1,5 +1,6 @@
 //! Staff see at once whether the settings work.
 
+use catalog::api::{ChannelCode, open_market};
 use ecomminux_kernel::access::{Access, Caller};
 use ecomminux_kernel::command::{Command, CommandError, Database, Prepare, Problems, Tx};
 use serde::{Deserialize, Serialize};
@@ -12,14 +13,17 @@ use crate::send::{Failure, To, places, send_reset};
 #[derive(Serialize, Deserialize)]
 pub(crate) struct SendTrial {
     /// With the settings of this channel. `None` for those of the whole shop.
-    channel: Option<i64>,
+    channel: Option<ChannelCode>,
 }
 
 impl Prepare for SendTrial {
     type Command = TrialSent;
 
     async fn prepare(&self, database: &Database, _: &Caller) -> Result<TrialSent, CommandError> {
-        let places = places(database, self.channel).await?;
+        let places = match &self.channel {
+            Some(channel) => places(open_market(database.read(), channel).await?),
+            None => Vec::new(),
+        };
         match send_reset(database, &places, To::Trial).await {
             Ok(()) => Ok(TrialSent),
             Err(Failure::Other(error)) => Err(error),

@@ -61,6 +61,10 @@ pub(crate) async fn shop_with(db: &PgPool, more: Vec<Box<dyn Module>>) -> Shop {
     let options = db.connect_options();
     let status = Status::new(&registry);
     set_up(&registry, &options, &status).await.unwrap();
+    sqlx::raw_sql(include_str!("../../../../tests/empty_shop.sql"))
+        .execute(db)
+        .await
+        .unwrap();
     let database = Database::new((*options).clone(), &registry);
     let router = Api::new(&registry).unwrap().router(database.clone());
     let mut shop = Shop {

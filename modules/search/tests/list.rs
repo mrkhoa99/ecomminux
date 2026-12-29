@@ -12,7 +12,7 @@ use serde_json::{Value, json};
 use sqlx::postgres::PgPool;
 use support::{Shop, active, category, encode, open_shop, photo, product, ready, work};
 
-const LIST: &str = "/search/products?channel=1";
+const LIST: &str = "/search/products?channel=web";
 
 /// The names that a visitor gets. `more` is the rest of the address.
 async fn names(shop: &Shop, more: &str) -> Vec<String> {
@@ -52,7 +52,8 @@ async fn a_closed_channel_does_not_exist_for_shoppers(db: PgPool) {
     let same = |answer: Value| assert_eq!(answer, unknown);
 
     // The index does not know it yet.
-    let edit = |version: &str, open: bool| json!({"id": "1", "version": version, "open": open});
+    let edit =
+        |version: &str, open: bool| json!({"channel": "web", "version": version, "open": open});
     shop.run::<EditChannel>(edit("1", false)).await.unwrap();
     same(shop.get(None, LIST).await.1);
     // Also not for staff, because it is the same request for all.
@@ -60,11 +61,13 @@ async fn a_closed_channel_does_not_exist_for_shoppers(db: PgPool) {
     same(shop.get(Some(&key), LIST).await.1);
     shop.run::<EditChannel>(edit("2", true)).await.unwrap();
     assert_eq!(names(&shop, "").await, ["Sofa"]);
-    shop.run::<EditMarket>(edit("1", false)).await.unwrap();
+    let close = json!({"id": "1", "version": "1", "open": false});
+    shop.run::<EditMarket>(close).await.unwrap();
     same(shop.get(None, LIST).await.1);
     work(&mut indexer).await;
     same(shop.get(None, LIST).await.1);
-    shop.run::<EditMarket>(edit("2", true)).await.unwrap();
+    let open = json!({"id": "1", "version": "2", "open": true});
+    shop.run::<EditMarket>(open).await.unwrap();
     assert_eq!(names(&shop, "").await, ["Sofa"]);
 }
 
@@ -108,7 +111,7 @@ async fn only_products_that_the_channel_sells_are_there(db: PgPool) {
     let old = product(&shop, "Old", json!({})).await;
     let archive = json!({"id": old.to_string(), "version": "2", "state": "archived"});
     shop.run::<SetProductState>(archive).await.unwrap();
-    let no = json!({"channel": "1", "products": [other.to_string()], "offered": "no"});
+    let no = json!({"channel": "web", "products": [other.to_string()], "offered": "no"});
     shop.run::<SetOffers>(no).await.unwrap();
     ready(&shop).await;
     assert_eq!(names(&shop, "").await, ["Sofa"]);
@@ -404,11 +407,8 @@ async fn mistakes_are_explained(db: PgPool) {
         let more = encode_values(more);
         assert_eq!(mistakes(&shop, &more).await, mistake(field, code), "{more}");
     }
-    let (status, answer) = shop.get(None, "/search/products").await;
-    assert_eq!(
-        (status, &answer["problems"][0]["field"]),
-        (422, &json!("channel"))
-    );
+    // This shop has no channel `default`.
+    assert_eq!(shop.get(None, "/search/products").await.0, 404);
 }
 
 // Story 3

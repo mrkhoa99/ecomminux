@@ -19,7 +19,7 @@ curl -X PUT http://127.0.0.1:4000/v1/tax/countries/FR \
 **2. Say whether the prices of the market include tax**, and how shipping is taxed:
 
 ```bash
-curl -X PUT http://127.0.0.1:4000/v1/tax/markets/1 \
+curl -X PUT http://127.0.0.1:4000/v1/tax/markets/2 \
   -H "Authorization: Bearer $KEY" -H "Idempotency-Key: market-1" -H "Content-Type: application/json" \
   -d '{"prices_include_tax": true, "shipping_class": "standard"}'
 ```
@@ -38,7 +38,7 @@ curl -X PUT http://127.0.0.1:4000/v1/tax/products \
 
 ```bash
 curl -H "Authorization: Bearer $KEY" \
-  "http://127.0.0.1:4000/v1/tax/markets/1/tax?lines=11:2&country=FR&shipping=4.90"
+  "http://127.0.0.1:4000/v1/tax/markets/2/tax?lines=11:2&country=FR&shipping=4.90"
 ```
 
 `net` is without tax, and `gross` with it. The buyer pays `gross`. All fields and errors are in the

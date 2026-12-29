@@ -28,7 +28,9 @@ pub(crate) use label::{
     list_untranslated_labels, list_words, one_word, translations_of_attribute,
     translations_of_category,
 };
-pub(crate) use market::{list_channel_products, list_channels, list_markets, offers_of_product};
+pub(crate) use market::{
+    list_channel_products, list_channels, list_markets, offers_of_product, one_open_channel,
+};
 pub(crate) use special::{list_languages, list_special_values, values_of_product};
 
 use image::{ShownImages, Texts, add_main_images, images_of};

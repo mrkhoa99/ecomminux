@@ -23,7 +23,7 @@ const PRODUCTS: &str = "
     INSERT INTO catalog.market (code, name, currency, countries, offers_all, open)
     VALUES ('eu', 'EU', 'EUR', '{FR}', true, true), ('us', 'US', 'USD', '{US}', true, true);
     INSERT INTO catalog.channel (market_id, code, name, open)
-    SELECT 1 + n % 2, 'c' || n, 'Channel', true FROM generate_series(1, 4) n;
+    SELECT 1 + n % 2, n::text, 'Channel', true FROM generate_series(1, 4) n;
     INSERT INTO catalog.language (code, name, main) VALUES ('en', 'English', true);
     INSERT INTO catalog.language (code, name, main) VALUES ('fr', 'French', false);
     INSERT INTO catalog.attribute (code, name, owner, kind, choices, required, public)

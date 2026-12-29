@@ -52,7 +52,7 @@ Who did it is in the [audit record](read-the-audit-record.md).
 Nothing can be sold before a market has locations. The first choice is first:
 
 ```bash
-curl -X PUT http://127.0.0.1:4000/v1/inventory/markets/1/locations \
+curl -X PUT http://127.0.0.1:4000/v1/inventory/markets/2/locations \
   -H "Authorization: Bearer $KEY" -H "Idempotency-Key: market-1" -H "Content-Type: application/json" \
   -d '{"locations": ["1", "2"]}'
 ```

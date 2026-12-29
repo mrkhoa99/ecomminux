@@ -94,7 +94,7 @@ async fn random_changes_of_one_cart(db: PgPool) {
                 for _ in 0..60 {
                     let which = dice.roll(2);
                     let pieces = 1 + i64::try_from(dice.roll(9)).unwrap();
-                    let line = format!("1/lines/{}", own[which]);
+                    let line = format!("eu_web/lines/{}", own[which]);
                     let (status, expected) = match dice.roll(4) {
                         0 => {
                             known[which] = 0;

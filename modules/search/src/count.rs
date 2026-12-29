@@ -3,7 +3,7 @@
 use std::collections::{BTreeMap, HashMap};
 
 use catalog::api::{
-    AttributeKind, FilterAttribute, PublicAttribute, filter_attributes, option_names,
+    AttributeKind, ChannelCode, FilterAttribute, PublicAttribute, filter_attributes, option_names,
     tags as catalog_tags,
 };
 use ecomminux_kernel::api::SharedRead;
@@ -27,7 +27,8 @@ const MOST_VALUES: usize = 100;
 /// The fields of a list, see `list.rs`.
 #[derive(Deserialize)]
 pub(crate) struct ReadFilters {
-    channel: i64,
+    /// Without it, the channel `default`.
+    channel: Option<ChannelCode>,
     language: Option<String>,
     category: Option<i64>,
     words: Option<String>,
@@ -134,7 +135,7 @@ pub(crate) async fn filters_of_list(
 ) -> Result<FiltersOfList, CommandError> {
     let (database, input) = (&read.database, &read.input);
     let fields = Fields {
-        channel: input.channel,
+        channel: input.channel.clone().unwrap_or_default(),
         language: input.language.clone(),
         category: input.category,
         words: input.words.clone(),

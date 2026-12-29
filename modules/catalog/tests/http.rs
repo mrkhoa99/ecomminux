@@ -237,9 +237,9 @@ async fn an_app_opens_a_market(db: PgPool) {
         ("market", ("POST", "/markets", Some(&market))),
         ("market", ("POST", "/channels", Some(&channel))),
         ("market", ("PATCH", "/markets/1", Some(&open))),
-        ("market", ("PATCH", "/channels/1", Some(&open))),
+        ("market", ("PATCH", "/channels/web", Some(&open))),
         // Here, the market is ready.
-        ("view", ("GET", "/channels/1/products", None)),
+        ("view", ("GET", "/channels/web/products", None)),
         ("view", ("GET", "/products/1/offers", None)),
         ("view", ("GET", "/markets", None)),
         ("view", ("GET", "/channels?market=1", None)),
@@ -314,10 +314,10 @@ async fn a_list_is_by_sku_or_type(db: PgPool) {
         ("/products?without_name_in=fr", 422),
         ("/products/9/values", 404),
         ("/products/9/values?language=fr", 422),
-        ("/products/9/values?channel=1", 422),
+        ("/products/9/values?channel=web", 422),
         ("/products/9/special-values", 404),
         ("/products/9/special-values?language=fr", 422),
-        ("/channels/1/products?language=fr", 422),
+        ("/channels/web/products?language=fr", 422),
     ] {
         let answer = send(&shop, Some(&viewer), "", ("GET", address, None)).await;
         assert_eq!(answer.0, status, "{address} {answer:?}");

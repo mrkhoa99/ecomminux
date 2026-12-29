@@ -129,7 +129,7 @@ async fn a_line_brings_everything(db: PgPool) {
         let expected = [
             json!([null, null, "fr", "Chemise", null, "Froid"]),
             json!(["1", null, "en", null, "For Europe", null]),
-            json!([null, "2", "fr", "Chemise US", null, null]),
+            json!([null, "us_web", "fr", "Chemise US", null, null]),
         ];
         assert_eq!(special(&shop, id).await, expected);
         let expected = [("eu", true), ("eu_web", false), ("us", false)];
@@ -209,7 +209,7 @@ async fn the_file_wins_for_what_it_contains(db: PgPool) {
     for (place, offered) in [
         (json!({"market": "1"}), "no"),
         (json!({"market": "2"}), "default"),
-        (json!({"channel": "2"}), "yes"),
+        (json!({"channel": "us_web"}), "yes"),
     ] {
         let mut set = place;
         set["products"] = json!(["1"]);
@@ -233,7 +233,7 @@ async fn the_file_wins_for_what_it_contains(db: PgPool) {
 
     // What the line does not contain stays.
     place("1", "put").await;
-    let edit = json!({"id": "1", "channel": "1", "name": "Outlet"});
+    let edit = json!({"id": "1", "channel": "eu_web", "name": "Outlet"});
     shop.run::<SetSpecialValues>(edit).await.unwrap();
     let before = log(&db).await;
     assert_eq!(

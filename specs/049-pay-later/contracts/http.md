@@ -20,12 +20,12 @@ The general rules are in the [HTTP API rules](../../008-http-api-rules/spec.md).
 | `days` outside of 1 to 90 | `methods[1].days` `out_of_range` |
 | `days` without a transfer | `methods[0].days` `not_used` |
 
-`GET /v1/payment/channels/1` has `later` for each method: `on_delivery`, `transfer` or null. With a value, no token is needed. It does not have the
+`GET /v1/payment/channels/eu_web` has `later` for each method: `on_delivery`, `transfer` or null. With a value, no token is needed. It does not have the
 instructions.
 
 ## Order
 
-`POST /v1/sales/channels/1/orders` with `"payment": {"provider": "cash_on_delivery"}`. 422 `payment.provider` `not_shipped` if anything in the cart is not
+`POST /v1/sales/channels/eu_web/orders` with `"payment": {"provider": "cash_on_delivery"}`. 422 `payment.provider` `not_shipped` if anything in the cart is not
 shipped, and `payment.token` `required` if another provider needs a token.
 
 `GET /v1/sales/my-orders/{number}` and `POST /v1/sales/my-orders/{number}/payment` have `to_pay` for the buyer, or null:

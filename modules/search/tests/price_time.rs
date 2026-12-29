@@ -64,10 +64,10 @@ async fn a_sale_begins_and_ends_by_itself(db: PgPool) {
     work(&mut indexer).await;
     drop(indexer);
     let pages = [
-        "products?channel=1&category=1",
-        "products?channel=1&category=1&sort=lowest_price",
-        "products?channel=1&sort=name&price=..10",
-        "filters?channel=1&category=1",
+        "products?channel=web&category=1",
+        "products?channel=web&category=1&sort=lowest_price",
+        "products?channel=web&sort=name&price=..10",
+        "filters?channel=web&category=1",
     ];
     let before = [
         "Mug 9.00, Pan 20.00",
@@ -106,7 +106,9 @@ async fn changes_of_lists_reach_the_index(db: PgPool) {
     let shop = prepare(&db).await;
     let mut indexer = ready(&shop).await;
     let price = async |shop: &Shop| {
-        let (_, answer) = shop.get(None, "/search/products?channel=1&words=pan").await;
+        let (_, answer) = shop
+            .get(None, "/search/products?channel=web&words=pan")
+            .await;
         answer["items"][0]["price"]["amount"]
             .as_str()
             .unwrap()
@@ -148,23 +150,23 @@ async fn a_price_clears_only_the_pages_that_it_changes(db: PgPool) {
     let mut indexer = ready(&shop).await;
     let cached = shop.cached().await;
     let pages = [
-        ("kitchen", "products?channel=1&category=1"),
-        ("kitchen, first", "products?channel=1&category=1&limit=1"),
+        ("kitchen", "products?channel=web&category=1"),
+        ("kitchen, first", "products?channel=web&category=1&limit=1"),
         (
             "kitchen by price",
-            "products?channel=1&category=1&sort=highest_price&limit=1",
+            "products?channel=web&category=1&sort=highest_price&limit=1",
         ),
-        ("kitchen, free", "products?channel=1&category=1&price=0"),
-        ("kitchen, filters", "filters?channel=1&category=1"),
-        ("living", "products?channel=1&category=2"),
+        ("kitchen, free", "products?channel=web&category=1&price=0"),
+        ("kitchen, filters", "filters?channel=web&category=1"),
+        ("living", "products?channel=web&category=2"),
         (
             "living by price",
-            "products?channel=1&category=2&sort=lowest_price",
+            "products?channel=web&category=2&sort=lowest_price",
         ),
-        ("living, filters", "filters?channel=1&category=2"),
+        ("living, filters", "filters?channel=web&category=2"),
         (
             "all by price",
-            "products?channel=1&sort=lowest_price&limit=1",
+            "products?channel=web&sort=lowest_price&limit=1",
         ),
     ];
     let mut made = async || {
@@ -220,7 +222,7 @@ async fn a_sale_of_a_dearer_variant_begins_by_itself(db: PgPool) {
     shop.in_list(sale, "L", 1, Some("15")).await;
     work(&mut indexer).await;
     tokio::time::sleep(Duration::from_secs(1)).await;
-    let (list, filters) = ("products?channel=1&price=14..16", "filters?channel=1");
+    let (list, filters) = ("products?channel=web&price=14..16", "filters?channel=web");
     assert_eq!(read(&cached, list).await, "");
     assert_eq!(read(&cached, filters).await, "9.00 to 20.00");
     until(begins + Duration::from_secs(1)).await;
@@ -242,7 +244,7 @@ async fn the_price_in_the_middle_changes(db: PgPool) {
     }
     let mut indexer = ready(&shop).await;
     let cached = shop.cached().await;
-    let (list, by_price) = ("products?channel=1", "products?channel=1&price=14..16");
+    let (list, by_price) = ("products?channel=web", "products?channel=web&price=14..16");
     assert_eq!(read(&cached, list).await, "Mug 9.00");
     assert_eq!(read(&cached, by_price).await, "");
     shop.price(1, "M", Some("15")).await;

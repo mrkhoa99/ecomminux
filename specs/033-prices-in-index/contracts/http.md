@@ -5,7 +5,7 @@
 New in the [list](../../027-search-filters/contracts/http.md):
 
 ```http
-GET /v1/search/products?channel=1&category=5&price=10..20&sort=lowest_price
+GET /v1/search/products?channel=eu_web&category=5&price=10..20&sort=lowest_price
 ```
 
 ```json

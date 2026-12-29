@@ -93,9 +93,9 @@ async fn an_edit_is_in_the_index(db: PgPool) {
     assert_eq!(shop.texts(LOOKS).await, [couch, lamp.clone()].concat());
 
     // Only in one channel, with its own name there.
-    let offers = json!({"channel": "2", "products": ["1"], "offered": "no"});
+    let offers = json!({"channel": "app", "products": ["1"], "offered": "no"});
     shop.run::<SetOffers>(offers).await.unwrap();
-    let special = json!({"id": "1", "channel": "1", "name": "Settee"});
+    let special = json!({"id": "1", "channel": "web", "name": "Settee"});
     shop.run::<SetSpecialValues>(special).await.unwrap();
     work(&mut indexer).await;
     let settee = vec![r#"1 1 Settee {"material": "Oak"}"#.to_owned()];
@@ -357,7 +357,7 @@ async fn an_attribute_becomes_public(db: PgPool) {
         let attribute = json!({"code": code, "name": code, "owner": owner, "kind": "text"});
         shop.run::<AddAttribute>(attribute).await.unwrap();
     }
-    let special = json!({"id": "1", "channel": "1", "attributes": {"fit": "Wide"}});
+    let special = json!({"id": "1", "channel": "web", "attributes": {"fit": "Wide"}});
     shop.run::<SetSpecialValues>(special).await.unwrap();
     let shirt = json!({"name": "Shirt", "variants": [{"sku": "S", "attributes": {"chest": "90"}}]});
     let id = shop.run::<CreateProduct>(shirt).await.unwrap().id;
@@ -397,7 +397,7 @@ async fn some_changes_cause_no_work(db: PgPool) {
     shop.run::<MoveCategory>(first).await.unwrap();
     let open = json!({"id": "1", "version": "1", "open": true});
     shop.run::<EditMarket>(open).await.unwrap();
-    let open = json!({"id": "1", "version": "1", "open": true});
+    let open = json!({"channel": "web", "version": "1", "open": true});
     shop.run::<EditChannel>(open).await.unwrap();
     let name = json!({"id": "1", "version": "1", "name": "Fabric"});
     shop.run::<EditAttribute>(name).await.unwrap();

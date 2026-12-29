@@ -94,7 +94,13 @@ pub(crate) async fn change_something(shop: &Shop, random: &mut Random) -> bool {
                 sql += &match value.filter(|_| is_free) {
                     Some(value) => {
                         json[field] = json!(value);
-                        format!(" AND {field}_id = {value}")
+                        match field {
+                            "market" => format!(" AND market_id = {value}"),
+                            // A number too, but not always that of the ID.
+                            _ => format!(
+                                " AND channel_id = (SELECT id FROM catalog.channel WHERE code = '{value}')"
+                            ),
+                        }
                     }
                     None => format!(" AND {field}_id IS NULL"),
                 };
@@ -227,7 +233,7 @@ async fn change_the_shop(shop: &Shop, random: &mut Random) -> bool {
             change::<EditMarket>(shop, json).await
         }
         1 => {
-            let code = random.one_of(&["one", "two", "three", "four"]);
+            let code = random.one_of(&["1", "2", "3", "4"]);
             let json = json!({"market": random.id(2), "code": code, "name": code});
             change::<AddChannel>(shop, json).await
         }

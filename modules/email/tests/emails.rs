@@ -16,7 +16,7 @@ const TRIAL: &str = "email/trials";
 #[sqlx::test]
 async fn a_customer_chooses_a_new_password_with_the_email(db: PgPool) {
     let shop = shop(&db).await;
-    shop.ask(1).await;
+    shop.ask("web").await;
     assert_eq!(shop.server.count(), 1);
     let (headers, text) = shop.server.last();
     for header in [
@@ -43,7 +43,7 @@ async fn a_customer_chooses_a_new_password_with_the_email(db: PgPool) {
 async fn a_failure_that_can_pass_is_tried_again(db: PgPool) {
     let shop = shop(&db).await;
     shop.server.becomes(Mood::Refuses(451));
-    shop.ask(1).await;
+    shop.ask("web").await;
     assert_eq!(shop.jobs().await[0].0, "waiting");
     shop.server.becomes(Mood::RefusesPassword);
     shop.try_again().await;
@@ -60,7 +60,7 @@ async fn a_failure_that_can_pass_is_tried_again(db: PgPool) {
 async fn an_address_that_does_not_exist_is_given_up(db: PgPool) {
     let shop = shop(&db).await;
     shop.server.becomes(Mood::Refuses(550));
-    shop.ask(1).await;
+    shop.ask("web").await;
     assert_eq!(shop.jobs().await[0].0, "given_up");
 }
 
@@ -68,7 +68,7 @@ async fn an_address_that_does_not_exist_is_given_up(db: PgPool) {
 async fn an_error_names_the_missing_setting(db: PgPool) {
     let shop = empty_shop(&db).await;
     let port = shop.server.port.to_string();
-    shop.ask(1).await;
+    shop.ask("web").await;
     for (name, value) in [
         ("server", "127.0.0.1"),
         ("sender", "shop@example.org"),
@@ -108,7 +108,7 @@ async fn a_channel_has_its_own_text_and_account(db: PgPool) {
         .await;
     let market = Some("catalog.market:1");
     shop.set(market, "reset_subject", "For all of Europe").await;
-    shop.ask(2).await;
+    shop.ask("fr").await;
     let (headers, text) = shop.server.last();
     assert!(
         headers.contains("Europe <boutique@example.fr>"),
@@ -121,7 +121,7 @@ async fn a_channel_has_its_own_text_and_account(db: PgPool) {
     );
     // "\0boutique\0secret" in base64.
     assert!(shop.server.heard("AUTH PLAIN AGJvdXRpcXVlAHNlY3JldA=="));
-    shop.ask(1).await;
+    shop.ask("web").await;
     let (headers, text) = shop.server.last();
     assert!(headers.contains("Europe <shop@example.org>"), "{headers}");
     assert!(text.contains("https://example.org/password#"));
@@ -138,7 +138,7 @@ async fn staff_send_a_trial_to_the_shop(db: PgPool) {
         (403, 0)
     );
     let key = shop.key(&["email.send_trial"]).await;
-    for body in [json!({}), json!({"channel": "2"})] {
+    for body in [json!({}), json!({"channel": "fr"})] {
         let sent = shop.send(Some(&key), "POST", TRIAL, body).await;
         assert_eq!(sent, (200, Value::Null));
     }
@@ -171,14 +171,14 @@ async fn without_encryption_nothing_is_sent(db: PgPool) {
     let market = Some("catalog.market:1");
     shop.set(market, "encryption", "starttls").await;
     let (status, answer) = shop
-        .send(Some(&key), "POST", TRIAL, json!({"channel": "1"}))
+        .send(Some(&key), "POST", TRIAL, json!({"channel": "web"}))
         .await;
     assert_eq!(status, 422);
     assert!(answer.to_string().contains("does not offer"), "{answer}");
     shop.set(Some("catalog.channel:2"), "encryption", "tls")
         .await;
     let (status, _) = shop
-        .send(Some(&key), "POST", TRIAL, json!({"channel": "2"}))
+        .send(Some(&key), "POST", TRIAL, json!({"channel": "fr"}))
         .await;
     assert_eq!(status, 422);
     assert!(!shop.server.heard("AUTH") && !shop.server.heard("MAIL"));
@@ -258,7 +258,7 @@ async fn a_certificate_that_nobody_knows_is_refused(db: PgPool) {
     shop.set(french, "encryption", "tls").await;
     let key = shop.key(&["email.send_trial"]).await;
     let (status, answer) = shop
-        .send(Some(&key), "POST", TRIAL, json!({"channel": "2"}))
+        .send(Some(&key), "POST", TRIAL, json!({"channel": "fr"}))
         .await;
     assert_eq!(status, 422);
     assert!(
@@ -272,11 +272,25 @@ async fn a_silent_server_does_not_hold_a_job(db: PgPool) {
     let shop = shop(&db).await;
     shop.server.becomes(Mood::Silent);
     let begin = Instant::now();
-    shop.ask(1).await;
+    shop.ask("web").await;
     assert!(
         begin.elapsed() < Duration::from_secs(30),
         "{:?}",
         begin.elapsed()
     );
     assert_eq!(shop.jobs().await[0].0, "waiting");
+}
+
+#[sqlx::test]
+async fn a_channel_that_has_closed_sends_nothing(db: PgPool) {
+    let shop = shop(&db).await;
+    shop.server.becomes(Mood::Refuses(451));
+    shop.ask("web").await;
+    assert_eq!(shop.jobs().await[0].0, "waiting");
+    let tried = shop.server.count();
+    shop.sql("UPDATE catalog.channel SET open = false WHERE code = 'web'")
+        .await;
+    shop.server.becomes(Mood::Works);
+    shop.try_again().await;
+    assert_eq!(shop.server.count(), tried);
 }

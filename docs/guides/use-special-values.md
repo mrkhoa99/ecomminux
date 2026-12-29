@@ -4,14 +4,14 @@ A product has one name, one description and one value for each attribute. These 
 values**, a market, a channel or a language gets its own. This guide is for developers of clients.
 
 You need a key with the permissions `catalog.manage_markets`, `catalog.view` and `catalog.edit`, see
-[Control access](control-access.md). The market 1 and the channel 1 must exist, see [Sell in markets](sell-in-markets.md).
+[Control access](control-access.md). A market and the channel `eu_web` must exist, see [Sell in markets](sell-in-markets.md).
 
 **1. Use another name in one market:**
 
 ```bash
 curl -X PATCH http://127.0.0.1:4000/v1/catalog/products/9/special-values \
   -H "Authorization: Bearer $KEY" -H "Idempotency-Key: couch-1" -H "Content-Type: application/json" \
-  -d '{"market": "1", "name": "Couch"}'
+  -d '{"market": "2", "name": "Couch"}'
 ```
 
 **2. Add languages.** The first one is the main language, in which your normal values are:
@@ -39,7 +39,7 @@ curl -H "Authorization: Bearer $KEY" "http://127.0.0.1:4000/v1/catalog/products?
 **4. Read what a shopper gets**, and where each value comes from:
 
 ```bash
-curl -H "Authorization: Bearer $KEY" "http://127.0.0.1:4000/v1/catalog/products/9/values?channel=1&language=fr"
+curl -H "Authorization: Bearer $KEY" "http://127.0.0.1:4000/v1/catalog/products/9/values?channel=eu_web&language=fr"
 ```
 
 All requests are in the [contract](../../specs/015-market-values/contracts/http.md).

@@ -12,7 +12,7 @@ use serde_json::{Value, json};
 use sqlx::postgres::PgPool;
 use support::{Shop, active, category, encode, open_shop, product, ready, work};
 
-const FILTERS: &str = "/search/filters?channel=1";
+const FILTERS: &str = "/search/filters?channel=web";
 
 async fn filters(shop: &Shop, more: &str) -> Value {
     let (status, answer) = shop.get(None, &format!("{FILTERS}{more}")).await;
@@ -196,7 +196,7 @@ async fn shoppers_learn_nothing_that_is_hidden(db: PgPool) {
         json!({"price": null, "products": 0, "attributes": [], "options": []})
     );
 
-    let json = json!({"id": "1", "version": "1", "open": false});
+    let json = json!({"channel": "web", "version": "1", "open": false});
     shop.run::<EditChannel>(json).await.unwrap();
     let (status, closed) = shop.get(None, FILTERS).await;
     let (other, missing) = shop.get(None, "/search/filters?channel=99").await;
@@ -228,7 +228,7 @@ async fn a_number_is_that_of_the_list(db: PgPool) {
                 escape(name),
                 escape(value["value"].as_str().unwrap())
             );
-            let address = format!("/search/products?channel=1&options={}", encode(&filter));
+            let address = format!("/search/products?channel=web&options={}", encode(&filter));
             let (status, list) = shop.get(None, &address).await;
             assert_eq!(status, 200, "{filter}: {list}");
             let length = list["items"].as_array().unwrap().len();

@@ -10,6 +10,11 @@ const CODES: &str = "\
     SA SB SC SD SE SG SH SI SJ SK SL SM SN SO SR SS ST SV SX SY SZ TC TD TF TG TH TJ TK TL TM TN TO \
     TR TT TV TW TZ UA UG UM US UY UZ VA VC VE VG VI VN VU WF WS YE YT ZA ZM ZW";
 
+/// In the order of the alphabet.
+pub(super) fn all_countries() -> impl Iterator<Item = &'static str> {
+    CODES.split_ascii_whitespace()
+}
+
 pub fn is_country(code: &str) -> bool {
     CODES.split_ascii_whitespace().any(|known| known == code)
 }

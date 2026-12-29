@@ -54,9 +54,9 @@ impl Module for Checkout {
 
 #[derive(Deserialize)]
 struct OneChannel {
-    channel: i64,
+    channel: catalog::api::ChannelCode,
 }
 
 async fn read(read: Read<OneChannel>) -> Result<api::Totals, CommandError> {
-    api::totals(&read.database, &read.caller, read.input.channel).await
+    api::totals(&read.database, &read.caller, &read.input.channel).await
 }

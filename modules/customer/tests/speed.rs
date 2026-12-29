@@ -33,7 +33,9 @@ async fn recognising_a_customer(db: PgPool) {
     for _ in 0..ROUNDS {
         for (who, times) in [None, Some(&*own)].into_iter().zip(&mut times) {
             let begin = Instant::now();
-            let answer = shop.send(who, "GET", "cart/channels/1", Value::Null).await;
+            let answer = shop
+                .send(who, "GET", "cart/channels/web", Value::Null)
+                .await;
             times.push(begin.elapsed());
             assert_eq!(answer.0, 200);
         }

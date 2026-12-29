@@ -49,7 +49,7 @@ These requests now also take `language`: `GET /categories`, `GET /categories/{id
 
 ## What a reader gets
 
-`GET /products/{id}/values?channel=1&language=fr` answers as before, and also with:
+`GET /products/{id}/values?channel=eu_web&language=fr` answers as before, and also with:
 
 ```json
 {

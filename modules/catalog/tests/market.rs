@@ -28,7 +28,7 @@ async fn a_market_and_a_channel_are_added_and_opened(db: PgPool) {
         first(&shop, "/markets").await,
         json!({
             "id": "1", "version": "1", "code": "eu", "name": "Europe", "currency": "EUR",
-            "countries": ["DE", "FR"], "offers_all": true, "open": false,
+            "countries": ["DE", "FR"], "rest": false, "offers_all": true, "open": false,
         })
     );
     let channel = json!({
@@ -54,7 +54,7 @@ async fn a_market_and_a_channel_are_added_and_opened(db: PgPool) {
         assert_eq!(market[name], edit[name]);
     }
     for version in ["1", "2"] {
-        let edit = json!({"id": "1", "version": version, "name": "Shop", "open": true});
+        let edit = json!({"channel": "web", "version": version, "name": "Shop", "open": true});
         shop.run::<EditChannel>(edit).await.unwrap();
     }
     let channel = first(&shop, "/channels").await;
@@ -67,8 +67,9 @@ async fn a_market_and_a_channel_are_added_and_opened(db: PgPool) {
     let channel = ["created", "edited"];
     assert_eq!(shop.changes_of("catalog.channel", 1).await, channel);
     let old = json!({"id": "1", "version": "1", "name": "Old"});
-    let error = shop.run::<EditMarket>(old.clone()).await.unwrap_err();
+    let error = shop.run::<EditMarket>(old).await.unwrap_err();
     assert_eq!(error.kind(), "conflict");
+    let old = json!({"channel": "web", "version": "1", "name": "Old"});
     assert_eq!(
         shop.run::<EditChannel>(old).await.unwrap_err().kind(),
         "conflict"
@@ -124,8 +125,9 @@ async fn all_problems_are_named_together(db: PgPool) {
         ]
     );
     let missing = json!({"id": "9", "version": "1"});
-    let error = shop.run::<EditMarket>(missing.clone()).await.unwrap_err();
+    let error = shop.run::<EditMarket>(missing).await.unwrap_err();
     assert_eq!(error.kind(), "not_found");
+    let missing = json!({"channel": "9", "version": "1"});
     assert_eq!(
         shop.run::<EditChannel>(missing).await.unwrap_err().kind(),
         "not_found"
