@@ -2,7 +2,7 @@ use std::sync::Arc;
 
 use sqlx::migrate::Migrator;
 
-use crate::access::{Gatekeeper, Permission};
+use crate::access::{Gatekeeper, Permission, Sessions};
 use crate::api::Endpoint;
 use crate::change::Follower;
 use crate::file::Accept;
@@ -88,6 +88,11 @@ pub trait Module: Send + Sync + 'static {
     /// Knows staff, apps and agents, and what they may do. Two modules with one stop the start. Without one, they are all
     /// refused.
     fn gatekeeper(&self) -> Option<Arc<dyn Gatekeeper>> {
+        None
+    }
+
+    /// Knows which customers are signed in. Two modules with one stop the start. Without one, every session is refused.
+    fn sessions(&self) -> Option<Arc<dyn Sessions>> {
         None
     }
 

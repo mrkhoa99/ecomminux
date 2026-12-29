@@ -13,7 +13,7 @@ use support::{PASSWORD, session, shop};
 const ROUNDS: usize = 1000;
 
 /// A shop with a million accounts and two million sessions.
-#[sqlx::test]
+#[sqlx::test(migrations = false)]
 #[ignore = "a measurement"]
 async fn recognising_a_customer(db: PgPool) {
     let shop = shop(&db).await;
@@ -21,7 +21,7 @@ async fn recognising_a_customer(db: PgPool) {
     shop.sql(
         "INSERT INTO customer.account (email, name, password)
          SELECT n || '@example.org', 'Ben', 'x' FROM generate_series(1, 1000000) n;
-         INSERT INTO kernel.session (customer_id, fingerprint, expires_at)
+         INSERT INTO customer.session (customer_id, fingerprint, expires_at)
          SELECT n % 1000000, sha256(n::text::bytea), now() + interval '9 days'
          FROM generate_series(1, 2000000) n",
     )

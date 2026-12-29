@@ -2,6 +2,8 @@
 
 ## `kernel.session`
 
+> The sessions moved to the module `customer` with [spec 071](../071-customer-sessions/spec.md).
+
 | Column | Rules |
 |---|---|
 | `id` | |

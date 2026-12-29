@@ -133,6 +133,29 @@ if let Some(customer) = tx.caller().customer_id() {
 - A customer never has a permission. "Is this order yours?" is a check of your module.
 - **An email address is not proven.** Do not show something to a customer only because the address is the same.
 
+## Without the module
+
+The framework keeps no list of sessions. It asks the module before each command of a customer. Without the module, with an error, or
+without an answer in time, the customer is refused, and visitors can still shop.
+
+A project can sign customers in with another system instead. Its module gives `Sessions`:
+
+```rust
+impl Module for OwnAccounts {
+    fn sessions(&self) -> Option<Arc<dyn Sessions>> { Some(Arc::new(Desk)) }
+}
+```
+
+- Make the text of a session with `random_text(SESSION_START)`, and save only its `fingerprint`.
+- `Sessions::is_open` runs in the transaction of the command. It must not change anything, and it must ask again each time.
+- To end the session of a request, delete the one with `tx.caller().session_id()`.
+- A project has one such module at most. Two stop the start.
+
+## Update from a version before spec 071
+
+Stop **all** copies of the old version, and start the new one. Customers stay signed in. In your own code, `Tx::start_session`,
+`Tx::end_session` and `Tx::end_sessions` do not exist any more.
+
 ## Good to know
 
 - After 10 wrong passwords in a row, an account is blocked for 15 minutes. Choosing a new password opens it.

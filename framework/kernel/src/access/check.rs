@@ -1,14 +1,23 @@
+use std::sync::Arc;
 use std::time::Duration;
 
 use sqlx::{Acquire, PgConnection};
 use tokio::time::timeout;
 
 use super::caller::Who;
-use super::{Access, Caller, Gatekeeper, Permission, Question, session};
+use super::session::{SessionOwner, Sessions, is_session};
+use super::{Access, Caller, Gatekeeper, Permission, Question};
 use crate::command::{CommandError, Database, Temporary, Tx};
 
 /// The longest time for a check outside a command.
-const CHECK_WITHIN: Duration = Duration::from_secs(5);
+pub(super) const CHECK_WITHIN: Duration = Duration::from_secs(5);
+
+/// The modules that know who a caller is.
+#[derive(Clone, Default)]
+pub(crate) struct Guards {
+    pub(crate) gatekeeper: Option<Arc<dyn Gatekeeper>>,
+    pub(crate) sessions: Option<Arc<dyn Sessions>>,
+}
 
 /// What is known about a caller and a permission.
 struct Answer {
@@ -37,17 +46,17 @@ impl Database {
         access: Access,
         what: &str,
     ) -> Result<(), CommandError> {
-        let gatekeeper = self.gatekeeper();
+        let guards = self.guards();
         let mut connection = self.read().acquire().await?;
         let check = async {
-            if caller.id().is_none() || gatekeeper.is_none() {
+            if caller.is_visitor() || caller.is_system() {
                 let db = &mut *connection;
-                return check(db, gatekeeper, caller, access, what, CHECK_WITHIN).await;
+                return check(db, guards, caller, access, what, CHECK_WITHIN).await;
             }
-            // The time limit counts for the statements of the gatekeeper too.
+            // The time limit counts for the statements of the modules too.
             let mut transaction = connection.begin().await?;
             let db = &mut *transaction;
-            let staff = check(db, gatekeeper, caller, access, what, CHECK_WITHIN).await?;
+            let staff = check(db, guards, caller, access, what, CHECK_WITHIN).await?;
             transaction.rollback().await?;
             Ok(staff)
         };
@@ -58,10 +67,10 @@ impl Database {
             .map(drop)
     }
 
-    /// The app or agent that an access key belongs to, or the customer of a [`Session`](super::Session). The error is the same
+    /// The app or agent that an access key belongs to, or the customer of a [session](Sessions). The error is the same
     /// for a key that is unknown, expired or cancelled.
     pub async fn caller_of(&self, key: &str) -> Result<Caller, CommandError> {
-        if session::is_session(key) {
+        if is_session(key) {
             return self.customer_of(key).await;
         }
         let found = match self.gatekeeper() {
@@ -93,10 +102,11 @@ impl Database {
 /// Limits the time of the transaction and checks the caller. Nothing is kept in memory, so a change of access counts at once
 /// on every copy of the program. `what` names the command, for the log.
 ///
-/// The framework decides about everybody who needs no list of staff. Returns the staff member behind the caller.
+/// A module says whether a customer is still signed in, and the framework decides the rest about everybody who is not staff,
+/// an app or an agent. Returns the staff member behind the caller.
 pub(crate) async fn check(
     db: &mut PgConnection,
-    gatekeeper: Option<&dyn Gatekeeper>,
+    guards: &Guards,
     caller: &Caller,
     access: Access,
     what: &str,
@@ -114,7 +124,7 @@ pub(crate) async fn check(
             return Err(CommandError::internal("a visitor without an ID"));
         }
         Who::Staff { .. } | Who::App { .. } | Who::Agent { .. } => {
-            let (Some(gatekeeper), Some(id)) = (gatekeeper, caller.id()) else {
+            let (Some(gatekeeper), Some(id)) = (&guards.gatekeeper, caller.id()) else {
                 return Err(CommandError::UnknownCaller);
             };
             let declared = is_declared(db, &limit, needs).await?;
@@ -131,7 +141,20 @@ pub(crate) async fn check(
                 allowed: decision.allowed,
             }
         }
-        Who::Customer { id, session } => ask_customer(db, &limit, *id, *session, needs).await?,
+        Who::Customer { id, session } => {
+            let sessions = guards.sessions.as_ref();
+            let sessions = sessions.ok_or(CommandError::UnknownCaller)?;
+            let (customer, session) = (*id, *session);
+            let declared = is_declared(db, &limit, needs).await?;
+            Answer {
+                known: sessions
+                    .is_open(db, SessionOwner { customer, session })
+                    .await?,
+                declared,
+                // A customer never has a permission, whatever the module says.
+                allowed: false,
+            }
+        }
         Who::System(_) | Who::Visitor(_) => Answer {
             known: true,
             declared: is_declared(db, &limit, needs).await?,
@@ -165,33 +188,6 @@ impl Tx {
         let declared = sqlx::query_scalar(sql).bind(names).fetch_all(self.db());
         Ok(declared.await?)
     }
-}
-
-/// A customer never has a permission.
-async fn ask_customer(
-    db: &mut PgConnection,
-    limit: &str,
-    id: i64,
-    session: i64,
-    needs: Option<&str>,
-) -> Result<Answer, sqlx::Error> {
-    let (_, known, declared): (String, bool, bool) = sqlx::query_as(
-        "SELECT set_config('transaction_timeout', $1, true),
-             EXISTS (SELECT FROM kernel.session
-                 WHERE id = $2 AND customer_id = $3 AND expires_at > statement_timestamp()),
-             EXISTS (SELECT FROM kernel.permission WHERE name = $4)",
-    )
-    .bind(limit)
-    .bind(session)
-    .bind(id)
-    .bind(needs)
-    .fetch_one(db)
-    .await?;
-    Ok(Answer {
-        known,
-        declared,
-        allowed: false,
-    })
 }
 
 async fn is_declared(

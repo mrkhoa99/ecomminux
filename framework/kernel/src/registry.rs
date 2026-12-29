@@ -2,7 +2,7 @@ use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 use crate::Module;
-use crate::access::{Gatekeeper, KERNEL_PERMISSIONS};
+use crate::access::{Guards, KERNEL_PERMISSIONS};
 use crate::api::Endpoint;
 use crate::change::Follower;
 use crate::encryption::{Encryption, InvalidKeys, KEYS_VARIABLE};
@@ -158,6 +158,13 @@ pub enum RegistryError {
         first: &'static str,
         second: &'static str,
     },
+    #[error(
+        "module \"{first}\" and module \"{second}\" both sign customers in: a project can have only one such module"
+    )]
+    TwoSessions {
+        first: &'static str,
+        second: &'static str,
+    },
     #[error("{InvalidKeys}")]
     InvalidEncryptionKeys,
     #[error("module \"{module}\", index {index:?}: {problem}")]
@@ -183,7 +190,7 @@ pub struct Registry {
     followers: Vec<Follower>,
     indexes: Vec<IndexKind>,
     recorder: Option<Arc<dyn Recorder>>,
-    gatekeeper: Option<Arc<dyn Gatekeeper>>,
+    guards: Guards,
     reporter: Option<Arc<dyn Reporter>>,
 }
 
@@ -205,6 +212,12 @@ impl Registry {
             .map_err(|(first, second)| RegistryError::TwoRecorders { first, second })?;
         let gatekeeper = only_one(&modules, |module| module.gatekeeper())
             .map_err(|(first, second)| RegistryError::TwoGatekeepers { first, second })?;
+        let sessions = only_one(&modules, |module| module.sessions())
+            .map_err(|(first, second)| RegistryError::TwoSessions { first, second })?;
+        let guards = Guards {
+            gatekeeper,
+            sessions,
+        };
         let reporter = only_one(&modules, |module| module.reporter())
             .map_err(|(first, second)| RegistryError::TwoReporters { first, second })?;
         Ok(Self {
@@ -217,7 +230,7 @@ impl Registry {
             followers,
             indexes,
             recorder,
-            gatekeeper,
+            guards,
             reporter,
         })
     }
@@ -278,8 +291,8 @@ impl Registry {
         self.reporter.as_ref()
     }
 
-    pub(crate) fn shared_gatekeeper(&self) -> Option<Arc<dyn Gatekeeper>> {
-        self.gatekeeper.clone()
+    pub(crate) fn shared_guards(&self) -> Guards {
+        self.guards.clone()
     }
 
     pub(crate) fn shared_hooks(&self) -> Arc<Hooks> {

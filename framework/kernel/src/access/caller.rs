@@ -82,6 +82,14 @@ impl Caller {
         }
     }
 
+    /// The ID of the session of a customer, so that it can be ended.
+    pub const fn session_id(&self) -> Option<i64> {
+        match self.0 {
+            Who::Customer { session, .. } => Some(session),
+            _ => None,
+        }
+    }
+
     /// The platform itself.
     pub const fn is_system(&self) -> bool {
         matches!(self.0, Who::System(_))

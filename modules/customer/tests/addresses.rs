@@ -52,7 +52,7 @@ async fn list(shop: &Shop, who: &str) -> String {
     all.collect::<Vec<_>>().join(", ")
 }
 
-#[sqlx::test]
+#[sqlx::test(migrations = false)]
 async fn a_customer_saves_and_chooses_addresses(db: PgPool) {
     let shop = shop(&db).await;
     let anna = customer(&shop, "anna").await;
@@ -105,7 +105,7 @@ async fn a_customer_saves_and_chooses_addresses(db: PgPool) {
     assert_eq!(shop.texts(log).await, expected);
 }
 
-#[sqlx::test]
+#[sqlx::test(migrations = false)]
 async fn an_address_has_the_form_of_an_order(db: PgPool) {
     let shop = shop(&db).await;
     let anna = customer(&shop, "anna").await;
@@ -156,7 +156,7 @@ async fn staff(shop: &Shop) -> String {
     key.reveal().to_owned()
 }
 
-#[sqlx::test]
+#[sqlx::test(migrations = false)]
 async fn nobody_else_has_the_address(db: PgPool) {
     let shop = shop(&db).await;
     let anna = customer(&shop, "anna").await;
@@ -195,7 +195,7 @@ async fn nobody_else_has_the_address(db: PgPool) {
 }
 
 /// SC-001.
-#[sqlx::test]
+#[sqlx::test(migrations = false)]
 async fn many_at_once(db: PgPool) {
     let shop = shop(&db).await;
     let anna = customer(&shop, "anna").await;

@@ -61,7 +61,7 @@ async fn ids(shop: &Shop, staff: &str, search: &str) -> Value {
     ids.map(|one| one["id"].clone()).collect()
 }
 
-#[sqlx::test]
+#[sqlx::test(migrations = false)]
 async fn staff_add_rename_and_delete_a_group(db: PgPool) {
     let (shop, staff) = start(&db).await;
     let group = add(&shop, &staff, "resellers").await;
@@ -145,7 +145,7 @@ async fn staff_add_rename_and_delete_a_group(db: PgPool) {
     assert_eq!(shop.number(sql).await, 5);
 }
 
-#[sqlx::test]
+#[sqlx::test(migrations = false)]
 async fn staff_find_customers_and_move_them(db: PgPool) {
     let (shop, staff) = start(&db).await;
     let put = async |group: &str, customers: Value| {
@@ -218,7 +218,7 @@ async fn staff_find_customers_and_move_them(db: PgPool) {
     assert_eq!(shop.number(sql).await, 5);
 }
 
-#[sqlx::test]
+#[sqlx::test(migrations = false)]
 async fn only_staff_see_customers_and_groups(db: PgPool) {
     let (shop, staff) = start(&db).await;
     let rename = json!({"version": "1", "name": "Pays late"});
@@ -274,7 +274,7 @@ async fn only_staff_see_customers_and_groups(db: PgPool) {
 }
 
 /// Otherwise it would see the old group, and say that there is nothing to change.
-#[sqlx::test]
+#[sqlx::test(migrations = false)]
 async fn a_move_waits_for_the_one_before(db: PgPool) {
     let (shop, _) = start(&db).await;
     let mut other = db.begin().await.unwrap();
@@ -303,7 +303,7 @@ async fn a_move_waits_for_the_one_before(db: PgPool) {
 }
 
 /// Each round has a group. Some put customers in it, and one deletes it at the same time.
-#[sqlx::test]
+#[sqlx::test(migrations = false)]
 async fn nobody_is_in_a_group_that_is_gone(db: PgPool) {
     let (shop, _) = start(&db).await;
     let shop = Arc::new(shop);
@@ -347,7 +347,7 @@ async fn nobody_is_in_a_group_that_is_gone(db: PgPool) {
 }
 
 /// Measures SC-002. Run it with `cargo test -p customer --test groups -- --ignored --nocapture`.
-#[sqlx::test]
+#[sqlx::test(migrations = false)]
 #[ignore = "a measurement"]
 async fn a_page_of_a_million_customers(db: PgPool) {
     let (shop, staff) = start(&db).await;
