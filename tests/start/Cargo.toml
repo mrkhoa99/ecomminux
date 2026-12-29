@@ -42,6 +42,7 @@ search.workspace = true
 second_step.workspace = true
 serde_json.workspace = true
 setting.workspace = true
+sha2.workspace = true
 shipping.workspace = true
 tax.workspace = true
 tokio = { workspace = true, features = ["net"] }

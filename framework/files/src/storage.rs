@@ -99,6 +99,34 @@ impl Storage {
         Ok(Self(Place::Folder(Folder::new(PathBuf::from(address)))))
     }
 
+    /// The same for copies of log files. Those in a folder keep their names there.
+    pub fn for_backups(address: &str, endpoint: Option<&str>) -> Result<Self, InvalidStorage> {
+        let Self(place) = Self::new(address, endpoint)?;
+        Ok(Self(match place {
+            Place::Folder(folder) => Place::Folder(Folder::flat(folder.root().to_owned())),
+            s3 @ Place::S3(_) => s3,
+        }))
+    }
+
+    /// Replaces a file with this name, so look first. Nobody can read a half one.
+    pub async fn write_backup(&self, name: &str, bytes: Vec<u8>) -> Result<(), StorageError> {
+        let mut writer = self.write(name).await?;
+        writer.write(Bytes::from(bytes), &Nowhere).await?;
+        writer.finish(&Nowhere).await
+    }
+
+    /// `None` if there is none with this name.
+    pub async fn read_backup(&self, name: &str) -> Result<Option<Vec<u8>>, StorageError> {
+        let Some(size) = self.size(name).await? else {
+            return Ok(None);
+        };
+        if size == 0 {
+            return Ok(Some(Vec::new()));
+        }
+        let read: Vec<Bytes> = self.read(name, 0..size).await?.try_collect().await?;
+        Ok(Some(read.concat()))
+    }
+
     /// For messages to the operator.
     pub fn name(&self) -> String {
         match &self.0 {

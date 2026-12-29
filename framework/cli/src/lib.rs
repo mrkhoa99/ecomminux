@@ -5,6 +5,8 @@ mod hooks;
 mod indexes;
 mod jobs;
 mod log;
+mod log_backup;
+mod log_file;
 mod operator;
 mod ops;
 mod report;
@@ -36,9 +38,11 @@ use tokio::time::{Instant, sleep, timeout, timeout_at};
 
 use config::{
     Cli, Command, DatabaseArgs, FilesArgs, FilesCommand, FilesMistake, IndexesCommand, JobsCommand,
-    RunArgs,
+    LogMistake, RunArgs,
 };
-use log::LogFormat;
+use log::{LogFormat, Places};
+use log_backup::Backup;
+use log_file::LogFile;
 use ops::Ops;
 
 const RETRY_EVERY: Duration = Duration::from_millis(500);
@@ -151,13 +155,27 @@ pub fn run(modules: Vec<Box<dyn Module>>) -> ExitCode {
     };
 
     let is_shop = matches!(command, Command::Run(_));
+    let mut backup = None;
     let reports = if let Command::Run(args) = &command {
+        let files = match args.log.files() {
+            Ok(files) => files,
+            Err(error) => return fail(&error, MISTAKE),
+        };
+        let mut all = None;
+        if let Some(files) = files {
+            match LogFile::new(files.names.clone(), files.limits.megabytes, format) {
+                Ok(file) => all = Some(file),
+                Err(error) => return fail(&LogMistake::File(error), MISTAKE),
+            }
+            backup = Some(Backup::new(files.names, files.limits, files.backup));
+        }
         let file = args.schedule_log.as_deref().map(log::open_file);
         let file = match file.transpose() {
             Ok(file) => file,
             Err(error) => return fail(&RunError::ScheduleLog(error), MISTAKE),
         };
-        log::start_and_report(format, &registry, file)
+        let places = Places { all, jobs: file };
+        log::start_and_report(format, &registry, places)
     } else {
         log::start(format);
         None
@@ -168,6 +186,10 @@ pub fn run(modules: Vec<Box<dyn Module>>) -> ExitCode {
         .and_then(|runtime| match command {
             Command::Run(args) => {
                 let files = storages.0.map(|storage| Files::new(&registry, storage));
+                if let Some(backup) = backup {
+                    // It ends with the program.
+                    runtime.spawn(backup.run());
+                }
                 runtime.block_on(start(args, registry, api, files, database))
             }
             Command::Files(command) => {

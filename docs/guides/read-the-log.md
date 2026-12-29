@@ -1,6 +1,6 @@
 # Read the log
 
-The program writes a log to its error output (stderr). Docker, systemd or your hosting keeps it. For who did what in the
+The program writes a log to its error output (stderr). Docker, systemd or your hosting keeps it. It can also go [to files](#have-the-log-in-files). For who did what in the
 shop, use the [audit record](read-the-audit-record.md) instead.
 
 ## Choose how much
@@ -22,6 +22,39 @@ ECOMMINUX_LOG_FORMAT=json ecomminux run
 
 `--log-format json` does the same. Panics are in the log too, with their place in the code. With `RUST_BACKTRACE=1`, they
 also have the way to it.
+
+## Have the log in files
+
+```bash
+export ECOMMINUX_LOG_FILE=/var/log/shop/shop.log
+export ECOMMINUX_LOG_BACKUP=s3://my-backups/shop-logs    # or a folder, such as /mnt/backup/logs
+ecomminux run
+```
+
+Each day has its own file, such as `/var/log/shop/shop.2026-12-30.log`. A large day has more: `shop.2026-12-30.2.log`. The days are in UTC, as the times in the log.
+The files have everything that the error output has. To follow it: `tail -F /var/log/shop/shop.$(date -u +%F).log`.
+
+**Old files are backed up before they are removed:**
+
+- When a file is finished, it is compressed and copied to `ECOMMINUX_LOG_BACKUP`. The program reads the copy back and compares it.
+- Only then may the file go: after 14 days (`ECOMMINUX_LOG_DAYS`), or earlier if all files together have more than 1,000 MB (`ECOMMINUX_LOG_MB`).
+- If the backup does not work, the files stay, and the log has an error each hour.
+- **Without `ECOMMINUX_LOG_BACKUP`, nothing is ever removed.** The log warns once a day when there is too much. A full disk stops the shop, so set it on a real server.
+- The program never deletes or replaces anything in the backup. How long it is kept is your decision, for example with a rule of S3.
+
+A folder for backups must exist. The program does not create it, because it may be a disk that is not connected. S3 uses the same `AWS_` variables as the
+[files of the shop](store-files.md). For S3 that is not Amazon's, set `ECOMMINUX_LOG_BACKUP_ENDPOINT` too. **Do not take a place that is public,** because the log can have private data.
+
+Several copies on one machine can share the files, and several machines can share a backup. `ecomminux run` does not start if it cannot write the file. If that happens
+later, the shop goes on, and the error output says so. The other commands write no file.
+
+## Write a line in your module
+
+```rust
+tracing::info!(supplier = id, lines, "the price list was loaded");
+```
+
+The line is in the error output and in the files, without any setting. `error`, `warn` and `info` are there by default. Read [Private data](#private-data) first.
 
 ## Have the scheduled jobs in a file
 

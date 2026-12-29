@@ -18,11 +18,17 @@ const PIECE: usize = 64 * 1024;
 #[derive(Clone, Debug)]
 pub(crate) struct Folder {
     root: PathBuf,
+    /// All files are in one folder, because people look for them.
+    flat: bool,
 }
 
 impl Folder {
     pub(crate) fn new(root: PathBuf) -> Self {
-        Self { root }
+        Self { root, flat: false }
+    }
+
+    pub(crate) fn flat(root: PathBuf) -> Self {
+        Self { root, flat: true }
     }
 
     pub(crate) fn root(&self) -> &Path {
@@ -30,6 +36,9 @@ impl Folder {
     }
 
     fn path(&self, key: &str) -> PathBuf {
+        if self.flat {
+            return self.root.join(key);
+        }
         self.root.join(key.get(..2).unwrap_or_default()).join(key)
     }
 
@@ -40,7 +49,7 @@ impl Folder {
 
     pub(crate) async fn write(&self, key: &str) -> Result<FolderWriter, StorageError> {
         let (part, path) = (self.part(key), self.path(key));
-        if let Some(folder) = path.parent() {
+        if let Some(folder) = path.parent().filter(|_| !self.flat) {
             match fs::create_dir(folder).await {
                 // A new folder is lost with the power, unless the one above is saved too.
                 Ok(()) => File::open(&self.root).await?.sync_all().await?,
