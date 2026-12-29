@@ -50,7 +50,6 @@ The folders are described in [Project structure](../docs/guides/project-structur
 | F25 | [Audit as a module](068-audit-module/spec.md), `audit` | The framework has no audit tables, and every entry is still saved together with its change | F7, F23 | done |
 | F26 | [Access as a module](069-access-module/spec.md), `access` | Staff, apps, agents, roles and keys belong to a module, and without an answer from it everything is refused | F6, F25 | done |
 | F27 | [Sessions in the module `customer`](071-customer-sessions/spec.md) | The framework has no table for sessions of customers | U1, F26 | done |
-| F28 | List of files as a module, `file` | The framework keeps files, and a module knows which there are | F17 | planned |
 | F29 | [Logs and error reports](070-logs-and-error-reports/spec.md) | An operator can choose JSON for the log, and a module can send each error and warning to another service, without private data and without slowing requests | F9 | done |
 
 ## Stage 2: catalog and search
