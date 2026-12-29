@@ -313,6 +313,29 @@ impl Files {
 }
 
 impl FileWork for Files {
+    fn read_part<'a>(
+        &'a self,
+        database: &'a Database,
+        kind: &'a FileKind,
+        file: i64,
+        part: Range<u64>,
+    ) -> Doing<'a, Option<Vec<u8>>> {
+        Box::pin(async move {
+            let Some(file) = database.stored_file_by_id(kind, file).await? else {
+                return Ok(None);
+            };
+            let end = part.end.min(file.size.unsigned_abs());
+            let mut bytes = Vec::new();
+            if part.start < end {
+                let mut pieces = self.read(&file, part.start..end).await?;
+                while let Some(piece) = pieces.next().await {
+                    bytes.extend_from_slice(&piece.map_err(StorageError::into_command_error)?);
+                }
+            }
+            Ok(Some(bytes))
+        })
+    }
+
     fn make_copies<'a>(
         &'a self,
         work: &'a Work,

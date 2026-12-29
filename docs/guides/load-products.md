@@ -3,6 +3,8 @@
 This guide shows how to send many products from another program, and how to send them again when something has changed. It
 is for developers of clients.
 
+For a large file, or one that the shop should fetch every night, see [Import in the background](import-in-the-background.md).
+
 You need a key with the permissions `catalog.view` and `catalog.edit`, see [Control access](control-access.md).
 
 **1. Write the file,** with one product on each line. `key` is the name of the product in the other program:

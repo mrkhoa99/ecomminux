@@ -11,6 +11,7 @@ use customer::Customers;
 use download::Downloads;
 use email::Emails;
 use fulfilment::Fulfilment;
+use import::Imports;
 use inventory::Inventory;
 use invoicing::Invoicing;
 use payment::Payments;
@@ -28,6 +29,7 @@ fn main() -> ExitCode {
         Box::new(AccessControl),
         Box::new(Audit),
         Box::new(Schedules),
+        Box::new(Imports),
         Box::new(Settings),
         Box::new(Catalog),
         Box::new(Inventory),

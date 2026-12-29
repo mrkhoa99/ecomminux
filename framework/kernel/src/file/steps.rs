@@ -112,6 +112,16 @@ impl Database {
         Ok(file)
     }
 
+    pub async fn stored_file_by_id(
+        &self,
+        kind: &FileKind,
+        id: i64,
+    ) -> Result<Option<StoredFile>, CommandError> {
+        let sql = "SELECT * FROM kernel.file WHERE id = $1 AND kind = $2 AND state = 'sent'";
+        let file = sqlx::query_as(sql).bind(id).bind(kind.name());
+        Ok(file.fetch_optional(self.read()).await?)
+    }
+
     /// Some files with an ID after this one. An empty list means that there are no more.
     pub async fn stored_files(&self, after: i64) -> Result<Vec<StoredFile>, CommandError> {
         let files = sqlx::query_as(

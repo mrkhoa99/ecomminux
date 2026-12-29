@@ -117,12 +117,14 @@ The folders are described in [Project structure](../docs/guides/project-structur
 | O5 | [Cancel an order](052-cancel-order/spec.md) | Cancelling returns stock and money correctly | Y3 | done |
 | O6 | [Fulfil an order](053-fulfil-order/spec.md), in its own module `fulfilment` | Staff can ship an order in several parcels | O5 | done |
 | N1 | [Invoices and credit notes](054-invoices/spec.md), in their own module `invoicing` | An invoice never changes, and its numbers have no gaps | O4, Y3 | done |
-| C15 | Imports in the background | A worker loads a file that staff upload or that the shop fetches at a fixed time, and staff see the progress and the refused lines | C7, F14 | planned |
+| C15 | [Imports in the background](074-background-imports/spec.md), in their own module `import` | A worker loads a file that staff upload or that the shop fetches at a fixed time, and staff see the progress and the refused lines | C7, F6, F14 | done |
+| C17 | [Channels by their code](075-channel-codes/spec.md) | Every request of a client names a channel by its code, such as `fr`, and never by its ID. A new shop has the channel `default`, which counts if a request names none. Anybody can look up an open channel | C4, O2 | planned |
+| C16 | Time zones for markets and channels | A daily job can run once for each channel at its local time, and an invoice shows the day of its market | F14, C17, N1 | planned |
 | C8 | [Downloadable products](055-downloads/spec.md), in their own module `download` | A buyer can download a file after payment, within its limits | C1, F17, O2 | done |
 
 O4 must be done before the first real order. An order saved without its inputs can never be replayed.
 
 ## Later
 
-Plugins, change sets, agent tools, importers, the admin and the storefront get their own rows when
+Plugins, change sets, agent tools, importers from other platforms, the admin and the storefront get their own rows when
 the stage they depend on is close to done.

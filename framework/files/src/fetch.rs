@@ -8,7 +8,7 @@ use std::sync::{Arc, OnceLock};
 use std::time::Duration;
 
 use ecomminux_kernel::command::CommandError;
-use ecomminux_kernel::file::{FetchFailure, Fetched, FileKind};
+use ecomminux_kernel::file::{FetchFailure, Fetched, FileKind, MB};
 use ecomminux_kernel::job::Work;
 use reqwest::dns::{Addrs, Name, Resolve, Resolving};
 use reqwest::header::{ACCEPT, LOCATION};
@@ -22,6 +22,8 @@ use crate::{Files, SendError};
 
 /// For everything together, also redirects.
 const FETCH_WITHIN: Duration = Duration::from_secs(2 * 60);
+/// And this for each megabyte that a file of the kind can have.
+const FETCH_MEGABYTE_WITHIN: Duration = Duration::from_secs(2);
 const CONNECT_WITHIN: Duration = Duration::from_secs(10);
 const MOST_REDIRECTS: usize = 5;
 
@@ -266,7 +268,8 @@ impl Files {
         };
         let name = name_of(&address);
         let accept: Vec<_> = kind.types().iter().map(|one| one.media_type()).collect();
-        let end = Instant::now() + FETCH_WITHIN;
+        let megabytes = u32::try_from(kind.largest() / MB).unwrap_or(u32::MAX);
+        let end = Instant::now() + FETCH_WITHIN + FETCH_MEGABYTE_WITHIN * megabytes;
         let answer = self.web.ask(client, address, &accept.join(", "), end).await;
         let answer = match answer {
             Ok(answer) => answer,

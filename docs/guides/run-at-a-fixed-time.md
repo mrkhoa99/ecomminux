@@ -80,5 +80,6 @@ A scheduled job that has failed is not in `ecomminux jobs list`, because it come
 | 2:30 | `schedule.remove_old_audit` | [Audit entries](read-the-audit-record.md) after 1 year |
 | 2:40 | `schedule.remove_unused_files` | [Files](store-files.md) that nothing has used for a day |
 | 2:50 | `schedule.remove_old_runs` | Runs from the list for staff after 30 days |
+| 3:00 | `import.remove_old` | [Imports](import-in-the-background.md) after 30 days |
 
 If you must keep something for longer, switch its schedule off before the first night with this version.

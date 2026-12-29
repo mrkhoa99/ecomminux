@@ -1,6 +1,7 @@
 //! What jobs can do with files. It needs the bytes or the network, so the crate `ecomminux-files` does it.
 
 use std::fmt;
+use std::ops::Range;
 use std::pin::Pin;
 
 use super::FileKind;
@@ -45,6 +46,15 @@ pub trait FileWork: fmt::Debug + Send + Sync {
         kind: &'a FileKind,
         address: &'a str,
     ) -> Doing<'a, Fetched>;
+
+    /// See [`Work::read_file`].
+    fn read_part<'a>(
+        &'a self,
+        database: &'a Database,
+        kind: &'a FileKind,
+        file: i64,
+        part: Range<u64>,
+    ) -> Doing<'a, Option<Vec<u8>>>;
 
     /// See [`Work::remove_unused_files`].
     fn clean<'a>(&'a self, database: &'a Database) -> Doing<'a, u64>;

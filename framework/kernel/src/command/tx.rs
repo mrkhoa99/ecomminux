@@ -5,8 +5,9 @@ use serde::Serialize;
 use sqlx::postgres::PgConnection;
 use sqlx::{Postgres, Transaction};
 
-use super::{Command, CommandError, Problems};
-use crate::access::{Access, Caller, Guards, check};
+use super::{Command, CommandError, Database, Problems};
+use crate::access::{Access, Caller, Guards, Permission, check};
+use crate::api::LoadKind;
 use crate::encryption::Encryption;
 use crate::hook::Hooks;
 use crate::record::{Ended, Recorder};
@@ -21,6 +22,7 @@ pub struct Tx {
     services: Arc<Services>,
     encryption: Arc<Encryption>,
     job_kinds: Arc<[&'static str]>,
+    loads: Arc<[LoadKind]>,
     guards: Guards,
     /// The staff member that the command is done for.
     staff: Option<i64>,
@@ -56,19 +58,17 @@ impl Tx {
         caller: Caller,
         transaction: Transaction<'static, Postgres>,
         hooks: Arc<Hooks>,
-        services: Arc<Services>,
-        encryption: Arc<Encryption>,
-        job_kinds: Arc<[&'static str]>,
-        guards: Guards,
+        database: &Database,
     ) -> Self {
         Self {
             caller,
             transaction,
             hooks,
-            services,
-            encryption,
-            job_kinds,
-            guards,
+            services: Arc::clone(&database.services),
+            encryption: Arc::clone(&database.encryption),
+            job_kinds: Arc::clone(&database.job_kinds),
+            loads: Arc::clone(&database.loads),
+            guards: database.guards.clone(),
             staff: None,
             failed: false,
             entries: Vec::new(),
@@ -95,6 +95,17 @@ impl Tx {
         Ok(())
     }
 
+    /// Checks one more permission, for a command that needs different ones for different inputs.
+    pub async fn check_permission(
+        &mut self,
+        permission: &'static Permission,
+    ) -> Result<(), CommandError> {
+        let access = Access::Needs(permission);
+        let (db, limit) = (&mut self.transaction, Duration::from_secs(5));
+        check(db, &self.guards, &self.caller, access, "a check", limit).await?;
+        Ok(())
+    }
+
     /// The connection, for sqlx queries. Do not run `COMMIT` or `ROLLBACK` on it.
     pub fn db(&mut self) -> &mut PgConnection {
         &mut self.transaction
@@ -103,6 +114,11 @@ impl Tx {
     /// The hooks of the project, for [`AdjustPlace::run`](crate::hook::AdjustPlace::run).
     pub fn hooks(&self) -> &Hooks {
         &self.hooks
+    }
+
+    /// Everything that can be loaded from a file in this project.
+    pub fn loads(&self) -> &[LoadKind] {
+        &self.loads
     }
 
     /// The services of the project, for [`Service::get`](crate::service::Service::get).

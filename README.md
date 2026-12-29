@@ -32,6 +32,7 @@ The tests also need an S3 server, see [Test with S3](docs/guides/store-files.md#
 - [Add an endpoint](docs/guides/add-an-endpoint.md)
 - [Try a change](docs/guides/try-a-change.md): ask what would happen, before it does
 - [Add a hook](docs/guides/add-a-hook.md)
+- [Import in the background](docs/guides/import-in-the-background.md): large files, and files that are fetched every night
 - [Run at a fixed time](docs/guides/run-at-a-fixed-time.md): every night or every few minutes, with a log
 - [Add a setting](docs/guides/add-a-setting.md): a value that staff can change, or a password that nobody can read
 - [Encrypt a secret](docs/guides/encrypt-a-secret.md): set the key, and replace it
