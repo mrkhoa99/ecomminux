@@ -8,6 +8,7 @@ use std::io::Write;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+use audit::Audit;
 use ecomminux_kernel::access::{Access, AddApp, Caller, CancelKey, CreateKey};
 use ecomminux_kernel::command::{Command, CommandError, Database, Problems, RetryKey, Tx};
 use ecomminux_kernel::{Registry, Status, set_up};
@@ -68,15 +69,15 @@ fn greet(sql: &'static str) -> Greet {
 }
 
 async fn entries(db: &PgPool) -> i64 {
-    sqlx::query_scalar("SELECT count(*) FROM kernel.audit")
+    sqlx::query_scalar("SELECT count(*) FROM audit.entry")
         .fetch_one(db)
         .await
         .unwrap()
 }
 
-#[sqlx::test]
+#[sqlx::test(migrations = false)]
 async fn the_log_has_what_the_audit_record_cannot_have(db: PgPool) {
-    let registry = Registry::new(vec![]).unwrap();
+    let registry = Registry::new(vec![Box::new(Audit)]).unwrap();
     set_up(&registry, &db.connect_options(), &Status::new(&registry))
         .await
         .unwrap();
@@ -102,7 +103,7 @@ async fn the_log_has_what_the_audit_record_cannot_have(db: PgPool) {
     assert_eq!(entries(&db).await, 5);
     let record: String = sqlx::query_scalar(
         "SELECT string_agg(a::text, ' ') || (SELECT string_agg(c::text, ' ')
-         FROM kernel.audit_change c) FROM kernel.audit a",
+         FROM audit.entry_change c) FROM audit.entry a",
     )
     .fetch_one(&db)
     .await
@@ -158,11 +159,11 @@ async fn the_log_has_what_the_audit_record_cannot_have(db: PgPool) {
     assert_eq!(entries(&db).await, before);
 
     // The entry of a failure cannot be saved. The caller gets the first error, and the log has both.
-    sqlx::raw_sql("ALTER TABLE kernel.audit ADD CHECK (result <> 'invalid_input')")
+    sqlx::raw_sql("ALTER TABLE audit.entry ADD CHECK (result <> 'invalid_input')")
         .execute(&db)
         .await
         .unwrap_err();
-    sqlx::raw_sql("ALTER TABLE kernel.audit ADD CHECK (result <> 'invalid_input') NOT VALID")
+    sqlx::raw_sql("ALTER TABLE audit.entry ADD CHECK (result <> 'invalid_input') NOT VALID")
         .execute(&db)
         .await
         .unwrap();

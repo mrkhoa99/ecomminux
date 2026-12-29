@@ -77,7 +77,7 @@ async fn no_secret_is_in_the_database_or_the_log(db: PgPool) {
     for personal in [email, "ben@example.com", "Anna"] {
         assert!(!ours.contains(personal), "{personal}");
     }
-    let audit = shop.texts("SELECT a::text FROM kernel.audit a").await;
+    let audit = shop.texts("SELECT a::text FROM audit.entry a").await;
     assert!(audit.iter().all(|entry| !entry.contains(email)));
 }
 

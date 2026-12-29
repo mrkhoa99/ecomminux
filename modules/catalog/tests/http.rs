@@ -684,7 +684,7 @@ async fn an_app_loads_a_file(db: PgPool) {
         assert_eq!(answer.0, status, "{address} {answer:?}");
     }
     // The audit record shows who has loaded the product.
-    let audit = "SELECT count(*) FROM kernel.audit WHERE command = 'catalog.load_product'
+    let audit = "SELECT count(*) FROM audit.entry WHERE command = 'catalog.load_product'
         AND caller LIKE 'app%'";
     let audit: i64 = sqlx::query_scalar(audit).fetch_one(&db).await.unwrap();
     assert_eq!(audit, 2);

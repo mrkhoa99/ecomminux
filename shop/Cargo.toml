@@ -8,6 +8,7 @@ license.workspace = true
 publish.workspace = true
 
 [dependencies]
+audit.workspace = true
 cart.workspace = true
 catalog.workspace = true
 checkout.workspace = true

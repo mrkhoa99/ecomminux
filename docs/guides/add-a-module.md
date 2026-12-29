@@ -57,6 +57,7 @@ The table is `visits.visit`. Each module has its own PostgreSQL schema.
 - List the module's permissions in `permissions()`, see [Control access](control-access.md).
 - For values that staff can change, see [Add a setting](add-a-setting.md).
 - To add a rule to another module, use a [hook](add-a-hook.md).
+- For a command that operators type, such as `audit`, use `operator_commands()`. `modules/audit/src/operator.rs` is an example.
 - Never edit a storage change after a release. Add `0002_...sql` instead.
 - Do not write `BEGIN`, `COMMIT` or `-- no-transaction` in a storage change.
 - Do not read or change another module's tables.

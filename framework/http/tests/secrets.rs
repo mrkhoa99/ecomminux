@@ -112,8 +112,8 @@ async fn keys_and_visitors_are_not_in_the_log_or_the_database(db: PgPool) {
         "the log explains an internal error once"
     );
     assert_eq!(lines("address=\"/v1/shop/broken\""), 1);
-    // The audit entry of a failure is written by its own task, and still belongs to the request.
-    assert!(lines("INSERT INTO kernel.audit") >= 1);
+    // The recorder hears of a failure in its own task, and that still belongs to the request.
+    assert_eq!(lines("the recorder heard of shop.break"), 1);
     // SQL statements at the lowest level have values of commands. Those lines are not ours.
     let ours: String = text
         .lines()

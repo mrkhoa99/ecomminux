@@ -5,9 +5,8 @@ mod caller;
 mod check;
 mod key;
 mod manage;
+mod names;
 mod session;
-
-use crate::audit::READ_AUDIT;
 
 pub use caller::Caller;
 pub(crate) use check::{CHECK_WITHIN, check};
@@ -24,11 +23,11 @@ pub const MANAGE_ACCESS: Permission = Permission::new(
     "Manage staff, apps, agents and their access",
 );
 
-/// For the platform's own cleaning commands.
-pub(crate) const MAINTAIN: Permission =
+/// For commands that only the platform itself runs, such as the removal of old records.
+pub const MAINTAIN: Permission =
     Permission::new("kernel.maintain", "Remove old records of the platform");
 
-pub(crate) const KERNEL_PERMISSIONS: &[Permission] = &[MANAGE_ACCESS, READ_AUDIT, MAINTAIN];
+pub(crate) const KERNEL_PERMISSIONS: &[Permission] = &[MANAGE_ACCESS, MAINTAIN];
 
 /// A named right, such as `catalog.edit`. A module lists its permissions in
 /// [`Module::permissions`](crate::Module::permissions).

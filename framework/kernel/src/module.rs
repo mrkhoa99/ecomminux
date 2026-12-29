@@ -1,3 +1,5 @@
+use std::sync::Arc;
+
 use sqlx::migrate::Migrator;
 
 use crate::access::Permission;
@@ -7,6 +9,8 @@ use crate::file::Accept;
 use crate::hook::{Hook, Place};
 use crate::index::IndexKind;
 use crate::job::JobKind;
+use crate::operator::OperatorCommand;
+use crate::record::Recorder;
 use crate::service::{Offer, Replacement};
 
 /// A named part of the platform with its own storage.
@@ -72,6 +76,16 @@ pub trait Module: Send + Sync + 'static {
 
     /// Copies of data for fast reading, which the platform keeps up to date.
     fn indexes(&self) -> Vec<IndexKind> {
+        Vec::new()
+    }
+
+    /// Keeps a record of who did what. Two modules with one stop the start.
+    fn recorder(&self) -> Option<Arc<dyn Recorder>> {
+        None
+    }
+
+    /// What operators can type after the name of the program, such as `audit`.
+    fn operator_commands(&self) -> Vec<OperatorCommand> {
         Vec::new()
     }
 

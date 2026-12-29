@@ -189,7 +189,7 @@ async fn staff_have_the_money(db: PgPool) {
     assert_eq!(shop.bank.requests(), "");
     assert_eq!(shop.changes().await, log);
     // The audit record knows who it was.
-    let staff = "SELECT count(*) FROM kernel.audit WHERE command = 'payment.receive' AND caller LIKE 'app %' AND result = 'saved'";
+    let staff = "SELECT count(*) FROM audit.entry WHERE command = 'payment.receive' AND caller LIKE 'app %' AND result = 'saved'";
     assert_eq!(shop.number(staff).await, 2);
 }
 

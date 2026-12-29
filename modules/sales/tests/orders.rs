@@ -92,7 +92,7 @@ async fn an_order_is_saved_with_everything(db: PgPool) {
         "SELECT concat_ws(' ', record_id, action) FROM kernel.change WHERE kind = 'sales.order'";
     assert_eq!(shop.texts(log).await, ["1 created"]);
     // Names and addresses are in the order only.
-    for table in ["change", "audit", "audit_change", "job", "request"] {
+    for table in ["change", "job", "request"] {
         let sql = format!(
             "SELECT count(*) FROM kernel.{table} t WHERE t::text ~* 'ada|long road|paris|approve'"
         );

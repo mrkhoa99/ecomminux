@@ -5,6 +5,7 @@
 use std::process::{Child, Command};
 use std::time::{Duration, Instant};
 
+use audit::Audit;
 use ecomminux_kernel::{Registry, Status, set_up};
 use sqlx::ConnectOptions;
 use sqlx::postgres::PgPool;
@@ -44,7 +45,7 @@ async fn a_request_sent_again_after_a_kill_has_one_effect(db: PgPool) {
 const COUNT: &str = "SELECT count(*) FROM change";
 
 async fn prepare(db: &PgPool) {
-    let registry = Registry::new(vec![]).unwrap();
+    let registry = Registry::new(vec![Box::new(Audit)]).unwrap();
     set_up(&registry, &db.connect_options(), &Status::new(&registry))
         .await
         .unwrap();
@@ -72,7 +73,7 @@ async fn kill_during_a_command(db: &PgPool, project: &str) {
         tokio::time::sleep(Duration::from_millis(20)).await;
     }
     assert_eq!(number(db, COUNT).await, 0);
-    assert_eq!(number(db, "SELECT count(*) FROM kernel.audit").await, 0);
+    assert_eq!(number(db, "SELECT count(*) FROM audit.entry").await, 0);
 }
 
 /// Two copies of a real program send commands without a break. Some commands are refused, fail or
@@ -84,7 +85,7 @@ async fn changes_and_audit_entries_match_after_many_kills(db: PgPool) {
         .execute(&db)
         .await
         .unwrap();
-    let ended = "SELECT count(*) FROM kernel.audit WHERE command LIKE 'test.%'";
+    let ended = "SELECT count(*) FROM audit.entry WHERE command LIKE 'test.%'";
     let begin = Instant::now();
     let mut copies = [start(&db, "audit"), start(&db, "audit")];
     let mut kills = 0;
@@ -114,17 +115,17 @@ async fn changes_and_audit_entries_match_after_many_kills(db: PgPool) {
             SELECT id FROM made) m
         FULL JOIN (
             SELECT c.record_id AS id, count(*) AS entries, min(a.result) AS result
-            FROM kernel.audit a JOIN kernel.audit_change c ON c.audit_id = a.id
+            FROM audit.entry a JOIN audit.entry_change c ON c.entry_id = a.id
             WHERE c.kind = 'test.made' GROUP BY c.record_id) e USING (id)
         WHERE m.id IS NULL OR e.entries IS DISTINCT FROM 1 OR e.result <> 'saved'";
     assert_eq!(number(&db, different).await, 0);
-    let wrong = "SELECT count(*) FROM kernel.audit a WHERE changes <>
-        (SELECT count(*) FROM kernel.audit_change WHERE audit_id = a.id)
+    let wrong = "SELECT count(*) FROM audit.entry a WHERE changes <>
+        (SELECT count(*) FROM audit.entry_change WHERE entry_id = a.id)
         OR (command = 'test.make' AND (result = 'saved') <> (changes = 1))";
     assert_eq!(number(&db, wrong).await, 0);
     // Every kind of result really happened.
     for result in ["saved", "repeated", "conflict", "not_allowed"] {
-        let count: i64 = sqlx::query_scalar("SELECT count(*) FROM kernel.audit WHERE result = $1")
+        let count: i64 = sqlx::query_scalar("SELECT count(*) FROM audit.entry WHERE result = $1")
             .bind(result)
             .fetch_one(&db)
             .await

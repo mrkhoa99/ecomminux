@@ -134,7 +134,7 @@ async fn killed_workers_lose_and_repeat_nothing(db: PgPool) {
     let copies = "SELECT count(*) FROM background.item JOIN background.copy USING (id, name)";
     wait_until(&db, copies, all).await;
     // It was built only once, and never again after a crash.
-    let builds = "SELECT count(*) FROM kernel.audit
+    let builds = "SELECT count(*) FROM audit.entry
         WHERE command = 'background.copy_items' AND caller = 'system background.copies'";
     println!(
         "{lost} jobs were lost in all kills, {} updates",

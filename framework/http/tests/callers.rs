@@ -43,7 +43,6 @@ async fn compare(server: &Server, key: Option<&str>, label: &str) {
             "club.join",
             request("POST", "/v1/club/members").json(&json!({"name": "a"})),
         ),
-        ("kernel.read_audit", request("GET", "/v1/kernel/audit")),
     ];
     for (place, (permission, request)) in requests.into_iter().enumerate() {
         let caller = match key {
@@ -62,11 +61,7 @@ async fn compare(server: &Server, key: Option<&str>, label: &str) {
                 server.database.execute(&caller, &add).await.map(drop)
             }
             (Ok(caller), "shop.view") => server.database.check(&caller, &VIEW).await,
-            (Ok(caller), "club.join") => server.database.check(&caller, &JOIN).await,
-            (Ok(caller), _) => {
-                let all = ecomminux_kernel::audit::AuditSearch::default();
-                server.database.audit(&caller, &all).await.map(drop)
-            }
+            (Ok(caller), _) => server.database.check(&caller, &JOIN).await,
         };
         let mut request = request.retry(&format!("{label} {place}"));
         if let Some(key) = key {
@@ -91,10 +86,10 @@ async fn compare(server: &Server, key: Option<&str>, label: &str) {
 async fn http_decides_like_the_command(db: PgPool) {
     let server = start(&db).await;
     compare(&server, None, "visitor").await;
-    let all = [EDIT.name(), VIEW.name(), JOIN.name(), "kernel.read_audit"];
+    let all = [EDIT.name(), VIEW.name(), JOIN.name()];
     // Every combination of permissions.
-    for set in 0..16_u32 {
-        let mine: Vec<_> = (0..4)
+    for set in 0..8_u32 {
+        let mine: Vec<_> = (0..3)
             .filter(|n| set >> n & 1 == 1)
             .map(|n| all[n])
             .collect();

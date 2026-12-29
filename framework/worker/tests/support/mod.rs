@@ -2,6 +2,9 @@
 
 #![allow(dead_code, reason = "not every test file needs everything")]
 
+#[path = "../../../kernel/tests/support/notes.rs"]
+mod notes;
+
 use std::time::Duration;
 
 use ecomminux_kernel::access::{Access, Caller};
@@ -10,6 +13,7 @@ use ecomminux_kernel::command::{Command, CommandError, Database, Problems, Tempo
 use ecomminux_kernel::job::{Job, JobKind, Work};
 use ecomminux_kernel::{Migrator, Module, Registry, Status, set_up};
 use ecomminux_worker::Worker;
+use notes::Notes;
 use serde::{Deserialize, Serialize};
 use sqlx::migrate::{Migration, MigrationType};
 use sqlx::postgres::PgPool;
@@ -318,10 +322,12 @@ pub(crate) struct Project {
     pub(crate) db: PgPool,
     pub(crate) database: Database,
     pub(crate) registry: Registry,
+    pub(crate) notes: Notes,
 }
 
 pub(crate) async fn project(db: &PgPool) -> Project {
-    let registry = Registry::new(vec![Box::new(Shop)]).unwrap();
+    let notes = Notes::default();
+    let registry = Registry::new(vec![Box::new(Shop), Box::new(notes.clone())]).unwrap();
     let options = (*db.connect_options()).clone();
     let status = Status::new(&registry);
     set_up(&registry, &options, &status).await.unwrap();
@@ -330,6 +336,7 @@ pub(crate) async fn project(db: &PgPool) -> Project {
         db: db.clone(),
         database,
         registry,
+        notes,
     }
 }
 

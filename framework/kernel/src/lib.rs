@@ -2,7 +2,6 @@
 
 pub mod access;
 pub mod api;
-pub mod audit;
 pub mod cache;
 pub mod change;
 pub mod command;
@@ -13,7 +12,9 @@ pub mod index;
 pub mod job;
 mod module;
 pub mod money;
+pub mod operator;
 mod panic;
+pub mod record;
 mod registry;
 pub mod service;
 mod setup;

@@ -22,13 +22,11 @@ const CHANGES: [(&str, &str); 6] = [
     ("PUT", "/v1/shop/broken"),
     ("POST", "/v1/club/members"),
 ];
-const READS: [&str; 6] = [
+const READS: [&str; 4] = [
     "/v1/shop/items",
     "/v1/shop/items/1",
     "/v1/shop/public/1",
     "/v1/shop/broken/panic",
-    "/v1/kernel/audit",
-    "/v1/kernel/audit/1/changes",
 ];
 
 fn pairs(list: &[(&str, &str)]) -> Vec<(String, String)> {
@@ -40,9 +38,7 @@ fn pairs(list: &[(&str, &str)]) -> Vec<(String, String)> {
 #[sqlx::test]
 async fn every_wrong_request_gets_the_same_form(db: PgPool) {
     let server = start(&db).await;
-    let key = server
-        .app(&["shop.view", "shop.edit", "club.join", "kernel.read_audit"])
-        .await;
+    let key = server.app(&["shop.view", "shop.edit", "club.join"]).await;
     let mut ids = HashSet::new();
     let mut check = |answer: Answer, status: u16, code: &str| {
         assert_eq!(answer.error(), (status, code.to_owned()), "{answer:?}");
@@ -261,7 +257,7 @@ async fn a_client_that_leaves_never_gets_half_a_change(db: PgPool) {
     }
     let (items, names, changes): (i64, i64, i64) = sqlx::query_as(
         "SELECT count(*), count(DISTINCT name),
-            (SELECT count(*) FROM kernel.audit_change WHERE kind = 'shop.item') FROM shop.item",
+            (SELECT count(*) FROM kernel.change WHERE kind = 'shop.item') FROM shop.item",
     )
     .fetch_one(&db)
     .await

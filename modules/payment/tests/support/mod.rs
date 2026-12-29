@@ -7,6 +7,7 @@ use std::collections::{HashMap, VecDeque};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 
+use audit::Audit;
 use axum::body::Body;
 use axum::http::Request;
 use catalog::Catalog;
@@ -354,7 +355,8 @@ pub(crate) async fn shop_with(
     more: impl FnOnce(Arc<Bank>) -> Vec<Box<dyn Module>>,
 ) -> Shop {
     let bank = Bank::new();
-    let mut modules: Vec<Box<dyn Module>> = vec![Box::new(Payments), Box::new(Catalog)];
+    let mut modules: Vec<Box<dyn Module>> =
+        vec![Box::new(Audit), Box::new(Payments), Box::new(Catalog)];
     modules.extend(more(Arc::clone(&bank)));
     let registry = Registry::new(modules).unwrap();
     let options = db.connect_options();

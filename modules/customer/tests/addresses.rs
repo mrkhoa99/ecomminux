@@ -190,7 +190,7 @@ async fn nobody_else_has_the_address(db: PgPool) {
     assert_eq!(read(&ben, 1).await.0, 403);
     assert_eq!(list(&shop, &anna).await, "1 Long Road *");
     // The change log and the audit record name only the ID.
-    let sql = "SELECT count(*) FROM kernel.audit a WHERE a::text LIKE '%Long Road%'";
+    let sql = "SELECT count(*) FROM audit.entry a WHERE a::text LIKE '%Long Road%'";
     assert_eq!(shop.number(sql).await, 0);
 }
 

@@ -129,7 +129,7 @@ async fn a_customer_has_one_cart_on_all_devices(db: PgPool) {
     assert_eq!(lines(Some(&ben)).await, 0);
     assert_eq!(lines(None).await, 0);
     // What shoppers do is not in the audit record.
-    let audit = "SELECT caller FROM kernel.audit WHERE command = 'cart.add_line'";
+    let audit = "SELECT caller FROM audit.entry WHERE command = 'cart.add_line'";
     assert!(shop.texts(audit).await.is_empty());
 }
 
@@ -278,7 +278,7 @@ async fn a_session_ends_after_90_days(db: PgPool) {
 async fn a_customer_has_no_permission(db: PgPool) {
     let shop = shop(&db).await;
     let own = session(shop.register(ANNA).await);
-    let audit = shop.send(Some(&own), "GET", "kernel/audit", Value::Null);
+    let audit = shop.send(Some(&own), "GET", "audit/entries", Value::Null);
     let (status, answer) = audit.await;
     assert_eq!((status, &answer["code"]), (403, &json!("not_allowed")));
     let market = json!({"code": "us", "name": "US", "currency": "USD", "countries": ["US"]});

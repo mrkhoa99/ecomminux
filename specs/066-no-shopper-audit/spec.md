@@ -54,3 +54,4 @@ by what nobody asks for.
 - **Nobody can look up later who changed a cart.** The log of the program has the commands, for as long as the operator keeps it.
 - Entries that exist already stay until they are too old.
 - A shop that must keep them can get a setting for it later.
+- **Changed by [spec 068](../068-audit-module/spec.md)**: the module `audit` decides this now. The framework tells it of every caller.
