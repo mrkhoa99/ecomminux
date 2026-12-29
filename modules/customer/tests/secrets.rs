@@ -26,7 +26,7 @@ impl Write for Log {
     }
 }
 
-#[sqlx::test]
+#[sqlx::test(migrations = false)]
 async fn no_secret_is_in_the_database_or_the_log(db: PgPool) {
     let log = Log::default();
     let writer = log.clone();

@@ -108,6 +108,8 @@ impl Module for OwnStaff {
 - It is never asked about visitors, customers and the system.
 - A project has one gatekeeper at most. Two stop the start.
 
+Customers who are signed in come from another module, see [Sign in customers](sign-in-customers.md#without-the-module).
+
 ## Update from a version before the module
 
 1. Add `AccessControl` to the list of modules in `main`. Without it, all staff, apps and agents are refused.

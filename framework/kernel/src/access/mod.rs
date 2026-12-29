@@ -1,6 +1,6 @@
 //! Who may do what. Each command names the permission it needs, and each request names its
 //! [`Caller`]. The platform compares them before the command runs. A module knows staff, apps and agents, see
-//! [`Gatekeeper`].
+//! [`Gatekeeper`], and one knows which customers are signed in, see [`Sessions`].
 
 mod caller;
 mod check;
@@ -8,9 +8,9 @@ mod gatekeeper;
 mod session;
 
 pub use caller::Caller;
-pub(crate) use check::check;
+pub(crate) use check::{Guards, check};
 pub use gatekeeper::{Answering, Decision, Gatekeeper, KeyOwner, Question};
-pub use session::Session;
+pub use session::{SESSION_START, SessionOwner, Sessions};
 
 /// For commands that only the platform itself runs, such as the removal of old records.
 pub const MAINTAIN: Permission =

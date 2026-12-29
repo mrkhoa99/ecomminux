@@ -141,7 +141,7 @@ impl Command for SavePassword {
         still.ok_or_else(wrong_code)?;
         store::set_password(tx.db(), account, &self.hash).await?;
         store::delete_resets(tx.db(), account).await?;
-        tx.end_sessions(account).await?;
+        store::end_sessions(tx.db(), account).await?;
         tx.record(ACCOUNT, account, "password_reset");
         start(tx, account).await
     }

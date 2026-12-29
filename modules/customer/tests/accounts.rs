@@ -7,6 +7,11 @@ mod support;
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
 
+use customer::Customers;
+use customer::api::VIEW;
+use ecomminux_kernel::Module;
+use ecomminux_kernel::access::SessionOwner;
+use ecomminux_kernel::command::CommandError;
 use serde_json::{Value, json};
 use sqlx::postgres::PgPool;
 use support::{PASSWORD, mistake, session, shop, shop_with};
@@ -18,7 +23,7 @@ const FAILURES: &str = "SELECT failures::bigint FROM customer.account WHERE id =
 
 // Story 1
 
-#[sqlx::test]
+#[sqlx::test(migrations = false)]
 async fn a_shopper_registers_and_is_signed_in(db: PgPool) {
     let shop = shop(&db).await;
     let new = json!({"name": " Anna ", "email": " Anna@Example.com ", "password": PASSWORD});
@@ -32,7 +37,7 @@ async fn a_shopper_registers_and_is_signed_in(db: PgPool) {
     assert_eq!(shop.texts(log).await, ["customer.account 1 created"]);
 }
 
-#[sqlx::test]
+#[sqlx::test(migrations = false)]
 async fn an_address_has_one_account(db: PgPool) {
     let shop = shop(&db).await;
     let own = session(shop.register(ANNA).await);
@@ -44,7 +49,7 @@ async fn an_address_has_one_account(db: PgPool) {
     assert_eq!(mistake(&shop.sign_in(ANNA, NEW).await), "password wrong");
 }
 
-#[sqlx::test]
+#[sqlx::test(migrations = false)]
 async fn many_registrations_at_once_make_one_account(db: PgPool) {
     let shop = Arc::new(shop(&db).await);
     let mut work = JoinSet::new();
@@ -58,11 +63,11 @@ async fn many_registrations_at_once_make_one_account(db: PgPool) {
     assert!(bad.iter().all(|one| mistake(one) == "email taken"));
     let count = shop.number("SELECT count(*) FROM customer.account").await;
     assert_eq!(count, 1);
-    let sessions = shop.number("SELECT count(*) FROM kernel.session").await;
+    let sessions = shop.number("SELECT count(*) FROM customer.session").await;
     assert_eq!(sessions, 1);
 }
 
-#[sqlx::test]
+#[sqlx::test(migrations = false)]
 async fn wrong_input_is_refused(db: PgPool) {
     let shop = shop(&db).await;
     let long = |count: usize| "x".repeat(count);
@@ -110,7 +115,7 @@ async fn wrong_input_is_refused(db: PgPool) {
     }
 }
 
-#[sqlx::test]
+#[sqlx::test(migrations = false)]
 async fn a_customer_has_one_cart_on_all_devices(db: PgPool) {
     let shop = shop(&db).await;
     let phone = session(shop.register(ANNA).await);
@@ -135,7 +140,7 @@ async fn a_customer_has_one_cart_on_all_devices(db: PgPool) {
 
 // Story 2
 
-#[sqlx::test]
+#[sqlx::test(migrations = false)]
 async fn a_wrong_password_and_an_unknown_address_look_the_same(db: PgPool) {
     let shop = shop(&db).await;
     shop.register(ANNA).await;
@@ -150,7 +155,7 @@ async fn a_wrong_password_and_an_unknown_address_look_the_same(db: PgPool) {
     assert_eq!(wrong, empty);
 }
 
-#[sqlx::test]
+#[sqlx::test(migrations = false)]
 async fn an_unknown_address_takes_as_long(db: PgPool) {
     let shop = shop(&db).await;
     shop.register(ANNA).await;
@@ -170,7 +175,7 @@ async fn an_unknown_address_takes_as_long(db: PgPool) {
     assert!(unknown * 2 > known, "{unknown:?} and {known:?}");
 }
 
-#[sqlx::test]
+#[sqlx::test(migrations = false)]
 async fn many_wrong_passwords_block_an_account(db: PgPool) {
     let shop = Arc::new(shop(&db).await);
     let own = session(shop.register(ANNA).await);
@@ -209,7 +214,7 @@ async fn many_wrong_passwords_block_an_account(db: PgPool) {
 }
 
 /// The right password was checked before the block, and arrives after it.
-#[sqlx::test]
+#[sqlx::test(migrations = false)]
 async fn a_block_counts_also_for_a_password_that_is_checked_now(db: PgPool) {
     let shop = Arc::new(shop(&db).await);
     shop.register(ANNA).await;
@@ -237,7 +242,7 @@ async fn wait_for_locks(db: &PgPool, count: i64) {
     panic!("nobody waits");
 }
 
-#[sqlx::test]
+#[sqlx::test(migrations = false)]
 async fn signing_out_ends_one_session(db: PgPool) {
     let shop = shop(&db).await;
     let phone = session(shop.register(ANNA).await);
@@ -260,21 +265,77 @@ async fn signing_out_ends_one_session(db: PgPool) {
     assert_eq!(guest.0, 401);
 }
 
-#[sqlx::test]
+#[sqlx::test(migrations = false)]
 async fn a_session_ends_after_90_days(db: PgPool) {
     let shop = shop(&db).await;
     let (_, answer) = shop.register(ANNA).await;
     let days = "SELECT round(extract(epoch FROM expires_at - now()) / 86400)::bigint
-         FROM kernel.session";
+         FROM customer.session";
     assert_eq!(shop.number(days).await, 90);
     assert!(answer["expires_at"].as_str().unwrap().ends_with('Z'));
     let own = session((200, answer));
-    shop.sql("UPDATE kernel.session SET expires_at = now()")
+    shop.sql("UPDATE customer.session SET expires_at = now()")
         .await;
     assert_eq!(shop.me(&own).await.0, 401);
+    // A new one deletes the old ones, and leaves those of others.
+    let ben = session(shop.register("ben@example.com").await);
+    let new = session(shop.sign_in(ANNA, PASSWORD).await);
+    let sessions = shop.number("SELECT count(*) FROM customer.session").await;
+    assert_eq!(sessions, 2);
+    for one in [ben, new] {
+        assert_eq!(shop.me(&one).await.0, 200);
+    }
 }
 
-#[sqlx::test]
+#[sqlx::test(migrations = false)]
+async fn a_session_is_checked_again_after_the_customer_is_known(db: PgPool) {
+    let shop = shop(&db).await;
+    let phone = session(shop.register(ANNA).await);
+    let laptop = session(shop.sign_in(ANNA, PASSWORD).await);
+    let known = |error| matches!(error, Err(CommandError::NotAllowed(_)));
+    let unknown = Err(CommandError::UnknownCaller);
+    let phone = shop.database.caller_of(&phone).await.unwrap();
+    let laptop = shop.database.caller_of(&laptop).await.unwrap();
+    assert!(known(shop.database.check(&phone, &VIEW).await));
+    let end = "UPDATE customer.session SET expires_at = now() WHERE id = 1";
+    shop.sql(end).await;
+    assert_eq!(shop.database.check(&phone, &VIEW).await, unknown);
+    assert!(known(shop.database.check(&laptop, &VIEW).await));
+    shop.sql("DELETE FROM customer.session WHERE id = 2").await;
+    assert_eq!(shop.database.check(&laptop, &VIEW).await, unknown);
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_session_is_open_only_for_its_customer(db: PgPool) {
+    let shop = shop(&db).await;
+    session(shop.register(ANNA).await);
+    session(shop.register("ben@example.com").await);
+    let sessions = Customers.sessions().unwrap();
+    let mut connection = shop.db.acquire().await.unwrap();
+    for (customer, session, open) in [(1, 1, true), (2, 2, true), (1, 2, false), (2, 1, false)] {
+        let owner = SessionOwner { customer, session };
+        let answer = sessions.is_open(&mut connection, owner).await;
+        assert_eq!(answer, Ok(open), "{owner:?}");
+    }
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_changed_text_is_nobody(db: PgPool) {
+    let shop = shop(&db).await;
+    let text = session(shop.register(ANNA).await);
+    let wrong = [
+        "ecomminux_customer_".to_owned(),
+        text.replace("customer_", ""),
+        format!("{text}0"),
+        text.to_uppercase(),
+    ];
+    for wrong in wrong {
+        assert_eq!(shop.me(&wrong).await.0, 401, "{wrong}");
+    }
+    assert_eq!(shop.me(&text).await.0, 200);
+}
+
+#[sqlx::test(migrations = false)]
 async fn a_customer_has_no_permission(db: PgPool) {
     let shop = shop(&db).await;
     let own = session(shop.register(ANNA).await);
@@ -288,7 +349,7 @@ async fn a_customer_has_no_permission(db: PgPool) {
 
 // Story 3
 
-#[sqlx::test]
+#[sqlx::test(migrations = false)]
 async fn a_customer_chooses_a_new_password(db: PgPool) {
     let shop = shop(&db).await;
     let old = session(shop.register(ANNA).await);
@@ -317,7 +378,7 @@ async fn a_customer_chooses_a_new_password(db: PgPool) {
     assert_eq!(shop.texts(log).await, ["created", "password_reset"]);
 }
 
-#[sqlx::test]
+#[sqlx::test(migrations = false)]
 async fn an_unknown_address_gets_no_message(db: PgPool) {
     let shop = shop(&db).await;
     shop.register(ANNA).await;
@@ -332,7 +393,7 @@ async fn an_unknown_address_gets_no_message(db: PgPool) {
     assert_eq!(elsewhere.await.0, 404);
 }
 
-#[sqlx::test]
+#[sqlx::test(migrations = false)]
 async fn an_old_used_or_unknown_code_does_nothing(db: PgPool) {
     let shop = shop(&db).await;
     shop.register(ANNA).await;
@@ -357,7 +418,7 @@ async fn an_old_used_or_unknown_code_does_nothing(db: PgPool) {
     session(shop.sign_in(ANNA, NEW).await);
 }
 
-#[sqlx::test]
+#[sqlx::test(migrations = false)]
 async fn one_of_many_uses_of_a_code_wins(db: PgPool) {
     let shop = Arc::new(shop(&db).await);
     shop.register(ANNA).await;
@@ -379,7 +440,7 @@ async fn one_of_many_uses_of_a_code_wins(db: PgPool) {
 }
 
 /// Both have found the code before one of them gets the lock.
-#[sqlx::test]
+#[sqlx::test(migrations = false)]
 async fn a_code_that_two_requests_have_found_works_once(db: PgPool) {
     let shop = Arc::new(shop(&db).await);
     shop.register(ANNA).await;
@@ -399,7 +460,7 @@ async fn a_code_that_two_requests_have_found_works_once(db: PgPool) {
     assert_eq!(good, 1);
 }
 
-#[sqlx::test]
+#[sqlx::test(migrations = false)]
 async fn an_address_gets_three_messages_in_an_hour(db: PgPool) {
     let shop = Arc::new(shop(&db).await);
     shop.register(ANNA).await;
@@ -422,7 +483,7 @@ async fn an_address_gets_three_messages_in_an_hour(db: PgPool) {
     assert_eq!(left, 1, "old ones are deleted");
 }
 
-#[sqlx::test]
+#[sqlx::test(migrations = false)]
 async fn a_reset_opens_a_blocked_account(db: PgPool) {
     let shop = shop(&db).await;
     shop.register(ANNA).await;
@@ -435,7 +496,7 @@ async fn a_reset_opens_a_blocked_account(db: PgPool) {
     session(shop.sign_in(ANNA, NEW).await);
 }
 
-#[sqlx::test]
+#[sqlx::test(migrations = false)]
 async fn a_message_that_fails_is_sent_again(db: PgPool) {
     let shop = shop(&db).await;
     shop.register(ANNA).await;
@@ -452,7 +513,7 @@ async fn a_message_that_fails_is_sent_again(db: PgPool) {
     assert_eq!(shop.number("SELECT count(*) FROM kernel.job").await, 0);
 }
 
-#[sqlx::test]
+#[sqlx::test(migrations = false)]
 async fn a_message_is_not_sent_after_a_new_password(db: PgPool) {
     let shop = shop(&db).await;
     shop.register(ANNA).await;
@@ -464,7 +525,7 @@ async fn a_message_is_not_sent_after_a_new_password(db: PgPool) {
     assert_eq!(shop.number("SELECT count(*) FROM kernel.job").await, 0);
 }
 
-#[sqlx::test]
+#[sqlx::test(migrations = false)]
 async fn a_shop_without_messages_keeps_the_job(db: PgPool) {
     let shop = shop_with(&db, false).await;
     shop.register(ANNA).await;
@@ -474,7 +535,7 @@ async fn a_shop_without_messages_keeps_the_job(db: PgPool) {
 }
 
 /// SC-003. A sign-in that has checked the old password must not win against a new one.
-#[sqlx::test]
+#[sqlx::test(migrations = false)]
 async fn no_sign_in_with_an_old_password_stays(db: PgPool) {
     let shop = Arc::new(shop(&db).await);
     shop.register(ANNA).await;
@@ -500,7 +561,7 @@ async fn no_sign_in_with_an_old_password_stays(db: PgPool) {
 }
 
 /// The same, but the new password comes exactly between the check and the command.
-#[sqlx::test]
+#[sqlx::test(migrations = false)]
 async fn a_password_that_changes_during_the_check_is_refused(db: PgPool) {
     let shop = Arc::new(shop(&db).await);
     shop.register(ANNA).await;

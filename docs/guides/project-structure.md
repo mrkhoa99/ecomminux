@@ -7,7 +7,7 @@ Folders marked `*` do not exist yet. Each one is created by the first spec that 
 ```text
 framework/
   kernel/       module contract and setup, money, commands, endpoints, hooks, services, files, change log, indexes, cache,
-                the check of permissions, sessions of customers
+                the check of permissions
   cli/          starts a project, writes its log, and has the commands for operators
   files/        keeps files in a folder or in S3, and fetches them from the web
   http/         API rules: callers, errors, retry keys, versions. Later: sign-in of staff

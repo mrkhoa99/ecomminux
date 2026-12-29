@@ -54,6 +54,13 @@ fn the_framework_names_no_table_of_a_module() {
         "access.access_key",
     ];
     only_in("kernel/migrations/kernel/0003_access.sql", &access);
+    let customer = [
+        "kernel.session",
+        "TABLE session",
+        "customer.session",
+        "customer.account",
+    ];
+    only_in("kernel/migrations/kernel/0012_session.sql", &customer);
 }
 
 fn only_in(old: &str, tables: &[&str]) {

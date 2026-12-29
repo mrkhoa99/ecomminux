@@ -1,5 +1,8 @@
 //! The only place with SQL.
 
+use std::time::Duration;
+
+use ecomminux_kernel::access::SessionOwner;
 use ecomminux_kernel::command::{CommandError, Version};
 use sqlx::QueryBuilder;
 use sqlx::postgres::{PgConnection, PgExecutor};
@@ -7,7 +10,7 @@ use sqlx::postgres::{PgConnection, PgExecutor};
 use crate::address::Address;
 use crate::queries::{ListedCustomer, ListedGroup, Me};
 
-/// How many old resets go when a new one comes.
+/// How many old resets or sessions go when a new one comes.
 const MOST_DELETED: i64 = 10;
 
 /// What a sign-in needs to know. Not `Debug`, because the hash helps somebody who guesses.
@@ -359,4 +362,60 @@ pub(crate) async fn delete_address(db: &mut PgConnection, id: i64) -> Result<(),
 pub(crate) async fn account_exists(db: impl PgExecutor<'_>, id: i64) -> Result<bool, CommandError> {
     let sql = "SELECT EXISTS (SELECT FROM customer.account WHERE id = $1)";
     Ok(sqlx::query_scalar(sql).bind(id).fetch_one(db).await?)
+}
+
+/// Never waits for somebody who holds one.
+pub(crate) async fn delete_old_sessions(db: &mut PgConnection) -> Result<(), CommandError> {
+    let sql = "DELETE FROM customer.session WHERE id IN (
+             SELECT id FROM customer.session WHERE expires_at < now()
+             ORDER BY expires_at LIMIT $1 FOR UPDATE SKIP LOCKED)";
+    sqlx::query(sql).bind(MOST_DELETED).execute(db).await?;
+    Ok(())
+}
+
+pub(crate) async fn add_session(
+    db: &mut PgConnection,
+    customer: i64,
+    fingerprint: &[u8],
+    keep: Duration,
+) -> Result<(), CommandError> {
+    let sql = "INSERT INTO customer.session (customer_id, fingerprint, expires_at)
+         VALUES ($1, $2, now() + make_interval(secs => $3))";
+    let row = sqlx::query(sql).bind(customer).bind(fingerprint);
+    row.bind(keep.as_secs_f64()).execute(db).await?;
+    Ok(())
+}
+
+pub(crate) async fn session_owner(
+    db: impl PgExecutor<'_>,
+    fingerprint: &[u8],
+) -> Result<Option<SessionOwner>, CommandError> {
+    let sql = "SELECT customer_id, id FROM customer.session
+         WHERE fingerprint = $1 AND expires_at > statement_timestamp()";
+    let row = sqlx::query_as(sql).bind(fingerprint);
+    let found: Option<(i64, i64)> = row.fetch_optional(db).await?;
+    Ok(found.map(|(customer, session)| SessionOwner { customer, session }))
+}
+
+pub(crate) async fn is_open(
+    db: &mut PgConnection,
+    owner: SessionOwner,
+) -> Result<bool, CommandError> {
+    let sql = "SELECT EXISTS (SELECT FROM customer.session
+         WHERE id = $1 AND customer_id = $2 AND expires_at > statement_timestamp())";
+    let row = sqlx::query_scalar(sql).bind(owner.session);
+    Ok(row.bind(owner.customer).fetch_one(db).await?)
+}
+
+pub(crate) async fn end_session(db: &mut PgConnection, id: i64) -> Result<(), CommandError> {
+    let sql = "DELETE FROM customer.session WHERE id = $1";
+    sqlx::query(sql).bind(id).execute(db).await?;
+    Ok(())
+}
+
+/// Signs a customer out on every device. It counts for every request that starts after the command.
+pub(crate) async fn end_sessions(db: &mut PgConnection, customer: i64) -> Result<(), CommandError> {
+    let sql = "DELETE FROM customer.session WHERE customer_id = $1";
+    sqlx::query(sql).bind(customer).execute(db).await?;
+    Ok(())
 }

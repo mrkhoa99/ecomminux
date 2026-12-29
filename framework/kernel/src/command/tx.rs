@@ -6,7 +6,7 @@ use sqlx::postgres::PgConnection;
 use sqlx::{Postgres, Transaction};
 
 use super::{Command, CommandError, Problems};
-use crate::access::{Access, Caller, Gatekeeper, check};
+use crate::access::{Access, Caller, Guards, check};
 use crate::encryption::Encryption;
 use crate::hook::Hooks;
 use crate::record::{Ended, Recorder};
@@ -21,7 +21,7 @@ pub struct Tx {
     services: Arc<Services>,
     encryption: Arc<Encryption>,
     job_kinds: Arc<[&'static str]>,
-    gatekeeper: Option<Arc<dyn Gatekeeper>>,
+    guards: Guards,
     /// The staff member that the command is done for.
     staff: Option<i64>,
     /// A nested command or a place has failed, so nothing can be saved.
@@ -59,7 +59,7 @@ impl Tx {
         services: Arc<Services>,
         encryption: Arc<Encryption>,
         job_kinds: Arc<[&'static str]>,
-        gatekeeper: Option<Arc<dyn Gatekeeper>>,
+        guards: Guards,
     ) -> Self {
         Self {
             caller,
@@ -68,7 +68,7 @@ impl Tx {
             services,
             encryption,
             job_kinds,
-            gatekeeper,
+            guards,
             staff: None,
             failed: false,
             entries: Vec::new(),
@@ -90,9 +90,8 @@ impl Tx {
         what: &str,
         limit: Duration,
     ) -> Result<(), CommandError> {
-        let gatekeeper = self.gatekeeper.as_deref();
         let db = &mut self.transaction;
-        self.staff = check(db, gatekeeper, &self.caller, access, what, limit).await?;
+        self.staff = check(db, &self.guards, &self.caller, access, what, limit).await?;
         Ok(())
     }
 

@@ -9,7 +9,7 @@ use tokio::time::{Instant, sleep, timeout, timeout_at};
 
 use super::{Command, CommandError, PlannedChange, Problems, Temporary, Tx};
 use crate::Registry;
-use crate::access::{Caller, Gatekeeper};
+use crate::access::{Caller, Gatekeeper, Guards, Sessions};
 use crate::api::LoadLimits;
 use crate::cache::Cache;
 use crate::encryption::Encryption;
@@ -46,7 +46,7 @@ pub struct Database {
     load_limits: LoadLimits,
     cache: Option<Cache>,
     recorder: Option<Arc<dyn Recorder>>,
-    gatekeeper: Option<Arc<dyn Gatekeeper>>,
+    guards: Guards,
 }
 
 impl fmt::Debug for Database {
@@ -84,7 +84,7 @@ impl Database {
             load_limits: LoadLimits::new(),
             cache: None,
             recorder: registry.shared_recorder(),
-            gatekeeper: registry.shared_gatekeeper(),
+            guards: registry.shared_guards(),
         }
     }
 
@@ -100,7 +100,15 @@ impl Database {
     }
 
     pub(crate) fn gatekeeper(&self) -> Option<&dyn Gatekeeper> {
-        self.gatekeeper.as_deref()
+        self.guards.gatekeeper.as_deref()
+    }
+
+    pub(crate) fn sessions(&self) -> Option<&dyn Sessions> {
+        self.guards.sessions.as_deref()
+    }
+
+    pub(crate) const fn guards(&self) -> &Guards {
+        &self.guards
     }
 
     /// Connections for reading. PostgreSQL refuses a change through them.
@@ -200,7 +208,7 @@ impl Database {
             _ => None,
         };
         let (db, caller, error) = (self.write.clone(), caller.clone(), error.clone());
-        let gatekeeper = self.gatekeeper.clone();
+        let gatekeeper = self.guards.gatekeeper.clone();
         let failure = Failure {
             command: record.command,
             caller,
@@ -256,7 +264,7 @@ impl Database {
             Arc::clone(&self.services),
             Arc::clone(&self.encryption),
             Arc::clone(&self.job_kinds),
-            self.gatekeeper.clone(),
+            self.guards.clone(),
         );
         let change = async {
             // This also limits the time in PostgreSQL. Without that, it would continue a query after we

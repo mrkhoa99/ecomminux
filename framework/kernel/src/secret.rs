@@ -1,4 +1,4 @@
-//! Secret texts that prove who somebody is, such as an access key. Only a fingerprint of them is saved.
+//! Secret texts that prove who somebody is, such as an access key or a session. Only a fingerprint of them is saved.
 
 use sha2::{Digest, Sha256};
 

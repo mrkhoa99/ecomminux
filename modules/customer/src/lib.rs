@@ -9,12 +9,13 @@ mod password;
 mod queries;
 mod register;
 mod reset;
+mod session;
 mod sign_in;
 mod store;
 
 use std::sync::Arc;
 
-use ecomminux_kernel::access::{Access, Permission};
+use ecomminux_kernel::access::{Access, Permission, Sessions};
 use ecomminux_kernel::api::{Endpoint, Method};
 use ecomminux_kernel::hook::Place;
 use ecomminux_kernel::job::JobKind;
@@ -85,6 +86,9 @@ impl Module for Customers {
     }
     fn jobs(&self) -> Vec<JobKind> {
         vec![JobKind::of::<reset::SendReset>()]
+    }
+    fn sessions(&self) -> Option<Arc<dyn Sessions>> {
+        Some(Arc::new(session::Desk))
     }
     fn migrations(&self) -> Option<Migrator> {
         Some(sqlx::migrate!())
