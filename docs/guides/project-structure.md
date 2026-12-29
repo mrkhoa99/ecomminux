@@ -11,8 +11,8 @@ framework/
   cli/          starts a project, writes its log, and has the commands for operators
   files/        keeps files in a folder or in S3, and fetches them from the web
   http/         API rules: callers, errors, retry keys, versions. Later: sign-in of staff
-  worker/       runs jobs, followers and indexes in the background. Later: scheduled jobs
-modules/        access, audit, cart, catalog, checkout, customer, download, fulfilment, inventory, invoicing, payment, pricing, promotion, sales, search, shipping, tax
+  worker/       runs jobs, rounds, followers and indexes in the background
+modules/        access, audit, cart, catalog, checkout, customer, download, fulfilment, inventory, invoicing, payment, pricing, promotion, sales, schedule, search, setting, shipping, tax
 shop/           the default project: the program `ecomminux` with all core modules
 examples/       sample projects
 tests/          tests that start a whole project

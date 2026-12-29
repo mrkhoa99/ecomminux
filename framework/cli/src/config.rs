@@ -1,4 +1,5 @@
 use std::net::SocketAddr;
+use std::path::PathBuf;
 use std::str::FromStr;
 use std::time::Duration;
 
@@ -84,6 +85,11 @@ pub(crate) struct RunArgs {
     /// They say in X-Forwarded-For who sends a request
     #[arg(long, env = "ECOMMINUX_PROXIES", default_value = "127.0.0.1,::1", value_parser = proxies)]
     pub(crate) proxies: Proxies,
+
+    /// A file with the log of all scheduled jobs, for the roles "worker" and "all". Nothing is ever removed from it. The usual
+    /// log has these lines too
+    #[arg(long, env = "ECOMMINUX_SCHEDULE_LOG")]
+    pub(crate) schedule_log: Option<PathBuf>,
 
     /// Public address, for the roles "server" and "all"
     #[arg(long, env = "ECOMMINUX_LISTEN", default_value = "127.0.0.1:4000")]

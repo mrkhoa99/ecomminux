@@ -8,10 +8,10 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 use serde_json::Value;
-use sqlx::PgExecutor;
+use sqlx::PgConnection;
 use tokio::time::timeout;
 
-use super::{JobKind, Work};
+use super::{JobEvent, JobFollower, JobKind, Work};
 use crate::command::{CommandError, Database, Problem, Temporary};
 use crate::file::FileWork;
 
@@ -32,6 +32,8 @@ pub struct TakenJob {
     pub input: Value,
     /// With this one. The first is 1.
     pub attempts: i32,
+    /// Is there a module that is told how it goes?
+    pub followed: bool,
 }
 
 /// What happens after a failed attempt.
@@ -89,20 +91,26 @@ impl JobKind {
     }
 }
 
-/// Deletes the job if the worker still has it.
-pub(super) async fn delete(
-    db: impl PgExecutor<'_>,
+/// Ends the job if the worker still has it.
+pub(super) async fn end(
+    db: &mut PgConnection,
+    follower: Option<&dyn JobFollower>,
     id: i64,
     attempts: i32,
-) -> Result<bool, sqlx::Error> {
-    let sql = "DELETE FROM kernel.job WHERE id = $1 AND attempts = $2 AND state = 'running'";
-    let deleted = sqlx::query(sql).bind(id).bind(attempts).execute(db).await?;
-    Ok(deleted.rows_affected() == 1)
+) -> Result<bool, CommandError> {
+    let sql = "DELETE FROM kernel.job WHERE id = $1 AND attempts = $2 AND state = 'running'
+         RETURNING followed";
+    let ended = sqlx::query_scalar(sql).bind(id).bind(attempts);
+    let followed: Option<bool> = ended.fetch_optional(&mut *db).await?;
+    if let (Some(true), Some(follower)) = (followed, follower) {
+        follower.happened(db, id, JobEvent::Done).await?;
+    }
+    Ok(followed.is_some())
 }
 
-async fn within<T>(step: impl Future<Output = Result<T, sqlx::Error>>) -> Result<T, CommandError> {
+async fn within<T>(step: impl Future<Output = Result<T, CommandError>>) -> Result<T, CommandError> {
     match timeout(STEP_WITHIN, step).await {
-        Ok(result) => Ok(result?),
+        Ok(result) => result,
         Err(_) => Err(CommandError::Temporary(Temporary::TimeLimit)),
     }
 }
@@ -130,10 +138,23 @@ impl Database {
              UPDATE kernel.job SET state = 'running', attempts = attempts + 1,
                  next_at = clock_timestamp() + make_interval(secs => $3)
              WHERE id = ANY (ARRAY(SELECT id FROM next))
-             RETURNING id, kind, input, attempts",
+             RETURNING id, kind, input, attempts, followed",
         );
         let take = take.bind(kinds).bind(counts).bind(keep.as_secs_f64());
-        within(take.fetch_all(self.write())).await
+        within(async {
+            let mut tx = self.write().begin().await?;
+            let jobs: Vec<TakenJob> = take.fetch_all(&mut *tx).await?;
+            if let Some(follower) = self.job_follower() {
+                for job in jobs.iter().filter(|job| job.followed) {
+                    let attempt = job.attempts;
+                    let event = JobEvent::Began { attempt };
+                    follower.happened(&mut tx, job.id, event).await?;
+                }
+            }
+            tx.commit().await?;
+            Ok(jobs)
+        })
+        .await
     }
 
     /// Keeps a job for longer. `false` means that another worker has it, or that it has ended.
@@ -148,17 +169,22 @@ impl Database {
              WHERE id = $1 AND attempts = $2 AND state = 'running'",
         );
         let renew = renew.bind(id).bind(attempts).bind(keep.as_secs_f64());
-        let renewed = within(renew.execute(self.write())).await?;
-        Ok(renewed.rows_affected() == 1)
+        within(async { Ok(renew.execute(self.write()).await?.rows_affected() == 1) }).await
     }
 
     /// Ends a job that did not use [`Work::finish_with`]. `false` as in [`renew_job`](Self::renew_job).
     pub async fn end_job(&self, id: i64, attempts: i32) -> Result<bool, CommandError> {
-        within(delete(self.write(), id, attempts)).await
+        within(async {
+            let mut tx = self.write().begin().await?;
+            let ended = end(&mut tx, self.job_follower(), id, attempts).await?;
+            tx.commit().await?;
+            Ok(ended)
+        })
+        .await
     }
 
-    /// Saves why an attempt failed, and when the next one is. `false` as in
-    /// [`renew_job`](Self::renew_job).
+    /// Saves why an attempt failed, and when the next one is. A job that is given up stays for operators, except if a
+    /// module follows it and has the reason. `false` as in [`renew_job`](Self::renew_job).
     pub async fn fail_job(
         &self,
         id: i64,
@@ -171,30 +197,56 @@ impl Database {
             Failure::GiveUp => "given_up",
         };
         // Up to 20% more at random, so that jobs that failed together do not come back together.
-        let fail = sqlx::query(
+        let fail = sqlx::query_scalar(
             "UPDATE kernel.job SET state = $3, error = $4,
                  next_at = clock_timestamp() + make_interval(secs => $5 * (1 + random() * 0.2))
-             WHERE id = $1 AND attempts = $2 AND state = 'running'",
+             WHERE id = $1 AND attempts = $2 AND state = 'running' RETURNING followed",
         );
+        let reason = reason(error);
         let fail = fail
             .bind(id)
             .bind(attempts)
             .bind(state)
-            .bind(reason(error))
+            .bind(&reason)
             .bind(pause_after(attempts).as_secs_f64());
-        let failed = within(fail.execute(self.write())).await?;
-        Ok(failed.rows_affected() == 1)
+        within(async {
+            let mut tx = self.write().begin().await?;
+            let followed: Option<bool> = fail.fetch_optional(&mut *tx).await?;
+            if let (Some(true), Some(follower)) = (followed, self.job_follower()) {
+                let reason = reason.as_str();
+                let event = match failure {
+                    Failure::TryAgain => JobEvent::Failed { reason },
+                    Failure::GiveUp => JobEvent::GivenUp { reason },
+                };
+                follower.happened(&mut tx, id, event).await?;
+                if failure == Failure::GiveUp {
+                    let delete = sqlx::query("DELETE FROM kernel.job WHERE id = $1");
+                    delete.bind(id).execute(&mut *tx).await?;
+                }
+            }
+            tx.commit().await?;
+            Ok(followed.is_some())
+        })
+        .await
     }
 
     /// Gives a job back that was stopped for no fault of its own. This attempt does not count.
     pub async fn give_back_job(&self, id: i64, attempts: i32) -> Result<bool, CommandError> {
-        let give_back = sqlx::query(
+        let give_back = sqlx::query_scalar(
             "UPDATE kernel.job SET state = 'waiting', attempts = attempts - 1, next_at = now()
-             WHERE id = $1 AND attempts = $2 AND state = 'running'",
+             WHERE id = $1 AND attempts = $2 AND state = 'running' RETURNING followed",
         );
         let give_back = give_back.bind(id).bind(attempts);
-        let given = within(give_back.execute(self.write())).await?;
-        Ok(given.rows_affected() == 1)
+        within(async {
+            let mut tx = self.write().begin().await?;
+            let followed: Option<bool> = give_back.fetch_optional(&mut *tx).await?;
+            if let (Some(true), Some(follower)) = (followed, self.job_follower()) {
+                follower.happened(&mut tx, id, JobEvent::GivenBack).await?;
+            }
+            tx.commit().await?;
+            Ok(followed.is_some())
+        })
+        .await
     }
 }
 

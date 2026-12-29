@@ -81,7 +81,7 @@ that. Let the update add a [job](work-in-the-background.md) for it.
 - Load the current data. The record may have changed again, or be gone.
 - Never do network work inside the update.
 - When you no longer use a follower, call `database.remove_reader(name)`.
-- Entries are kept for 7 days, when `remove_old_changes` runs. A follower that stopped for longer builds everything again.
+- Entries are kept for 7 days, and then [removed at night](run-at-a-fixed-time.md#what-the-platform-removes-every-night). A follower that stopped for longer builds everything again.
 - Followers need a direct connection to PostgreSQL, not PgBouncer in transaction mode.
 - A major upgrade of PostgreSQL gives the server a new identity, so all followers build again after it.
 

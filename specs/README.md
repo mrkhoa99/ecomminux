@@ -37,7 +37,7 @@ The folders are described in [Project structure](../docs/guides/project-structur
 | F11 | [Hooks](009-hooks/spec.md) | A module adds a check or adjustment at a named place, in a clear order | F3 | done |
 | F12 | [Replaceable services](040-replaceable-services/spec.md) | A module replaces a named service, and two replacements stop the start | F1 | done |
 | F13 | [Settings](057-settings/spec.md), in their own module `setting` | A module declares a setting with a type and default, and staff can change it | F3, F6 | done |
-| F14 | Scheduled jobs | A job runs on time, once, however many workers there are | F8 | planned |
+| F14 | [Scheduled jobs](073-scheduled-jobs/spec.md), in their own module `schedule` | A job runs on time, once, however many workers there are, and staff see how it went | F8, F25 | done |
 | F15 | [Tagged cache](029-tagged-cache/spec.md) | Clearing a tag removes every answer that used it, on every copy | F8 | done |
 | F16 | [Indexing engine](024-indexing-engine/spec.md) | An index follows the change log, and can be rebuilt while it is read | F4, F8 | done |
 | F17 | [File storage](017-file-storage/spec.md) | A module saves and serves files, on disk or in cloud storage | F3 | done |
@@ -117,6 +117,7 @@ The folders are described in [Project structure](../docs/guides/project-structur
 | O5 | [Cancel an order](052-cancel-order/spec.md) | Cancelling returns stock and money correctly | Y3 | done |
 | O6 | [Fulfil an order](053-fulfil-order/spec.md), in its own module `fulfilment` | Staff can ship an order in several parcels | O5 | done |
 | N1 | [Invoices and credit notes](054-invoices/spec.md), in their own module `invoicing` | An invoice never changes, and its numbers have no gaps | O4, Y3 | done |
+| C15 | Imports in the background | A worker loads a file that staff upload or that the shop fetches at a fixed time, and staff see the progress and the refused lines | C7, F14 | planned |
 | C8 | [Downloadable products](055-downloads/spec.md), in their own module `download` | A buyer can download a file after payment, within its limits | C1, F17, O2 | done |
 
 O4 must be done before the first real order. An order saved without its inputs can never be replayed.

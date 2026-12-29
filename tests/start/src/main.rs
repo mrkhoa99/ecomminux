@@ -605,6 +605,7 @@ fn main() -> ExitCode {
         Ok("files") => modules = vec![Box::new(Pictures)],
         Ok("record") => modules.push(Box::new(Audit)),
         Ok("trouble") => modules = vec![Box::new(Trouble)],
+        Ok("schedule") => modules = vec![Box::new(Audit), Box::new(schedule::Schedules)],
         Ok("board") => modules = vec![Box::new(Board)],
         Ok("background") => modules = vec![Box::new(Audit), Box::new(Background)],
         Ok("catalog") => modules = vec![Box::new(catalog::Catalog)],

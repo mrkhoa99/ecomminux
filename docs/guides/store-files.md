@@ -94,11 +94,12 @@ A project whose modules accept files does not start without `ECOMMINUX_FILES`:
 ## Look after the files
 
 ```bash
-ecomminux files clean     # once a day: removes what nothing has used for a day
+ecomminux files clean     # removes now what nothing has used for a day
 ecomminux files check     # reads every file, and shows the missing and damaged ones
 ```
 
-`clean` can be stopped at any moment. The next one continues.
+A worker does the same as `clean` [every night](run-at-a-fixed-time.md#what-the-platform-removes-every-night), if the project has the
+module `schedule`. `clean` can be stopped at any moment. The next one continues.
 
 ## Move to another storage
 
@@ -111,7 +112,8 @@ ecomminux files check                            # 4. with the new setting
 ```
 
 - All addresses stay the same. Until step 3 is done, files that arrived after step 1 cannot be read.
-- Do not run `clean` between step 1 and step 3. The copies of removed files would stay in the new storage.
+- Do step 3 soon after step 1. If a clean-up comes between them, copies of removed files stay in the new storage. They need
+  space, and do no harm.
 - For S3 that is not Amazon's, add `--to-endpoint`. Both storages use the same `AWS_` variables. If they need different
   ones, copy to a folder first.
 - If a copy to S3 is stopped in the middle of a large file, parts of it can stay there. Let your provider remove

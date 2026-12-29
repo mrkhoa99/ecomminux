@@ -32,6 +32,7 @@ payment = { path = "modules/payment" }
 pricing = { path = "modules/pricing" }
 promotion = { path = "modules/promotion" }
 search = { path = "modules/search" }
+schedule = { path = "modules/schedule" }
 setting = { path = "modules/setting" }
 shipping = { path = "modules/shipping" }
 tax = { path = "modules/tax" }

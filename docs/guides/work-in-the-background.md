@@ -83,6 +83,8 @@ that a payment has ended.
 
 Start the project and add a person. The initials are there after about a second.
 
+To do it at a fixed time instead, see [Run at a fixed time](run-at-a-fixed-time.md).
+
 ## What the platform does
 
 - The job is saved with the command. If the command fails, there is no job.
