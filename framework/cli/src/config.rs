@@ -3,13 +3,15 @@ use std::path::PathBuf;
 use std::str::FromStr;
 use std::time::Duration;
 
-use clap::{Args, Parser, Subcommand, ValueEnum};
+use clap::{Args, Parser, Subcommand, ValueEnum, value_parser};
 use ecomminux_files::{InvalidStorage, Storage};
 use ecomminux_http::{InvalidNetwork, Network};
 use serde::Serialize;
 use sqlx::postgres::PgConnectOptions;
 
 use crate::log::LogFormat;
+use crate::log_backup::Limits;
+use crate::log_file::Names;
 
 #[derive(Parser)]
 #[command(version, about = "Runs an ecomminux project")]
@@ -86,6 +88,9 @@ pub(crate) struct RunArgs {
     #[arg(long, env = "ECOMMINUX_PROXIES", default_value = "127.0.0.1,::1", value_parser = proxies)]
     pub(crate) proxies: Proxies,
 
+    #[command(flatten)]
+    pub(crate) log: LogArgs,
+
     /// A file with the log of all scheduled jobs, for the roles "worker" and "all". Nothing is ever removed from it. The usual
     /// log has these lines too
     #[arg(long, env = "ECOMMINUX_SCHEDULE_LOG")]
@@ -98,6 +103,72 @@ pub(crate) struct RunArgs {
     /// Operator address, for health and status. Do not make it public
     #[arg(long, env = "ECOMMINUX_OPS_LISTEN", default_value = "127.0.0.1:4001")]
     pub(crate) ops_listen: SocketAddr,
+}
+
+#[derive(Args)]
+pub(crate) struct LogArgs {
+    /// The whole log goes to files too, one or more for each day: with /var/log/shop/shop.log, the first one of a day is
+    /// /var/log/shop/shop.2026-12-30.log
+    #[arg(long = "log-file", env = "ECOMMINUX_LOG_FILE")]
+    file: Option<String>,
+
+    /// Where finished log files are copied, compressed: a folder, or s3://bucket/folder. Without it, no log file is
+    /// ever removed
+    #[arg(long = "log-backup", env = "ECOMMINUX_LOG_BACKUP")]
+    backup: Option<String>,
+
+    /// Only for S3 that is not Amazon's
+    #[arg(long = "log-backup-endpoint", env = "ECOMMINUX_LOG_BACKUP_ENDPOINT")]
+    backup_endpoint: Option<String>,
+
+    /// How many days a log file stays here after its backup
+    #[arg(long = "log-days", env = "ECOMMINUX_LOG_DAYS", default_value_t = 14, value_parser = value_parser!(u32).range(1..))]
+    days: u32,
+
+    /// How many megabytes all log files may have together. Then the oldest are removed that have a backup
+    #[arg(long = "log-mb", env = "ECOMMINUX_LOG_MB", default_value_t = 1000, value_parser = value_parser!(u32).range(10..))]
+    megabytes: u32,
+}
+
+/// Where the log goes besides the error output.
+pub(crate) struct LogFiles {
+    pub(crate) names: Names,
+    pub(crate) limits: Limits,
+    pub(crate) backup: Option<Storage>,
+}
+
+impl LogArgs {
+    pub(crate) fn files(&self) -> Result<Option<LogFiles>, LogMistake> {
+        // An empty variable is the same as none.
+        let set = |text: &Option<String>| text.clone().filter(|text| !text.trim().is_empty());
+        let backup = set(&self.backup);
+        let Some(file) = set(&self.file) else {
+            return match backup {
+                Some(_) => Err(LogMistake::NoFile),
+                None => Ok(None),
+            };
+        };
+        let endpoint = set(&self.backup_endpoint);
+        let backup = backup.map(|place| Storage::for_backups(&place, endpoint.as_deref()));
+        Ok(Some(LogFiles {
+            names: Names::new(file.as_ref()).map_err(LogMistake::File)?,
+            limits: Limits {
+                days: self.days,
+                megabytes: self.megabytes,
+            },
+            backup: backup.transpose().map_err(LogMistake::Backup)?,
+        }))
+    }
+}
+
+#[derive(Debug, thiserror::Error)]
+pub(crate) enum LogMistake {
+    #[error("ECOMMINUX_LOG_BACKUP needs ECOMMINUX_LOG_FILE, or there is nothing to copy")]
+    NoFile,
+    #[error("cannot write the log file (ECOMMINUX_LOG_FILE): {0}")]
+    File(#[source] std::io::Error),
+    #[error("the place for log files (ECOMMINUX_LOG_BACKUP) is wrong: {0}")]
+    Backup(#[source] InvalidStorage),
 }
 
 #[derive(Clone)]

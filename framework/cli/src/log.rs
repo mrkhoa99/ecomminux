@@ -17,6 +17,7 @@ use tracing_subscriber::registry::LookupSpan;
 use tracing_subscriber::util::SubscriberInitExt;
 use tracing_subscriber::{Layer, fmt};
 
+use crate::log_file::LogFile;
 use crate::report::{Reports, reports};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, ValueEnum)]
@@ -33,7 +34,16 @@ const SHOWN: &str = "ecomminux_cli::shown";
 
 /// The log of a command for operators. They see errors themselves, so nothing is reported.
 pub(crate) fn start(format: LogFormat) {
-    start_with(format, None, None);
+    start_with(format, None, Places::default());
+}
+
+/// Where the lines go besides the error output.
+#[derive(Default)]
+pub(crate) struct Places {
+    /// Everything.
+    pub(crate) all: Option<LogFile>,
+    /// Only the lines of the scheduled jobs.
+    pub(crate) jobs: Option<File>,
 }
 
 /// Opens the file for the log of the scheduled jobs. New lines come after the old ones, and nothing is ever removed.
@@ -45,25 +55,25 @@ pub(crate) fn open_file(path: &Path) -> io::Result<File> {
     File::options().create(true).append(true).open(path)
 }
 
-/// The log of the running shop. `file` gets the lines of the scheduled jobs.
+/// The log of the running shop.
 pub(crate) fn start_and_report(
     format: LogFormat,
     registry: &Registry,
-    file: Option<File>,
+    places: Places,
 ) -> Option<Reports> {
     let Some(reporter) = registry.reporter() else {
-        start_with(format, None, file);
+        start_with(format, None, places);
         return None;
     };
     let crates = registry.modules().map(|module| module.source());
     match reports(Arc::clone(reporter), crates) {
         Ok((listener, reports)) => {
             let listener = listener.with_filter(LevelFilter::WARN);
-            start_with(format, Some(listener), file);
+            start_with(format, Some(listener), places);
             Some(reports)
         }
         Err(error) => {
-            start_with(format, None, file);
+            start_with(format, None, places);
             tracing::error!(%error, "errors are not reported, because there is no thread for it");
             None
         }
@@ -95,8 +105,25 @@ where
         .with_filter(is_followed)
 }
 
-fn start_with(format: LogFormat, listener: Option<Listener>, file: Option<File>) {
-    let filter = EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new("info"));
+fn filter() -> EnvFilter {
+    EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new("info"))
+}
+
+/// Everything, also what the error output shows in another way.
+fn all_lines<S>(format: LogFormat, file: LogFile) -> impl Layer<S>
+where
+    S: Subscriber + for<'a> LookupSpan<'a>,
+{
+    let lines = fmt::layer().with_ansi(false).with_writer(file);
+    let lines = match format {
+        LogFormat::Json => lines.json().with_current_span(false).boxed(),
+        LogFormat::Text => lines.boxed(),
+    };
+    lines.with_filter(filter())
+}
+
+fn start_with(format: LogFormat, listener: Option<Listener>, places: Places) {
+    let filter = filter();
     let lines = fmt::layer().with_writer(io::stderr);
     let lines = match format {
         LogFormat::Json => lines
@@ -111,8 +138,9 @@ fn start_with(format: LogFormat, listener: Option<Listener>, file: Option<File>)
     };
     tracing_subscriber::registry()
         .with(listener)
-        // Before the other one: both share the text of the spans, and a file must not have codes for colours.
-        .with(file.map(|file| lines_of_jobs(format, file)))
+        // Before the error output: they share the text of the spans, and a file must not have codes for colours.
+        .with(places.all.map(|file| all_lines(format, file)))
+        .with(places.jobs.map(|file| lines_of_jobs(format, file)))
         .with(lines)
         .init();
     let before = std::panic::take_hook();

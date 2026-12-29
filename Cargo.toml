@@ -45,6 +45,7 @@ axum = { version = "0.8.9", default-features = false, features = ["http1", "json
 bytes = "1"
 clap = { version = "4.6", features = ["derive", "env"] }
 fast_image_resize = { version = "6.2", features = ["image"] }
+flate2 = "1.1"
 futures-util = { version = "0.3", default-features = false, features = ["std"] }
 getrandom = "0.4"
 # Reads images from strangers, so only with code in Rust.
