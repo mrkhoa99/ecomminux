@@ -122,7 +122,7 @@ impl Prepare for ChoosePassword {
         // A stranger without a code must not keep the processor busy.
         let known = store::account_of_code(database.read(), &code).await?;
         known.ok_or_else(wrong_code)?;
-        let hash = password::protect(self.password.clone()).await?;
+        let hash = password::PASSWORDS.protect(self.password.clone()).await?;
         Ok(SavePassword { code, hash })
     }
 }

@@ -23,6 +23,12 @@ first.old_save (check): Before a note is saved
 first.save (check): Before a note is saved
   1. late
   2. a_last
+access.sign_in_steps (adjustment): Steps after the password of a staff member
+  no hooks
+access.before_sign_in (check): Before a staff member is signed in
+  no hooks
+access.before_password (check): Before a new password of a staff member is saved
+  no hooks
 ";
     assert_eq!(String::from_utf8(output.stdout).unwrap(), expected);
 }

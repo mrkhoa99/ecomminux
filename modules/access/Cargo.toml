@@ -14,7 +14,16 @@ sqlx.workspace = true
 
 [dev-dependencies]
 audit.workspace = true
+axum.workspace = true
+catalog.workspace = true
+customer.workspace = true
+ecomminux-http.workspace = true
+ecomminux-worker.workspace = true
+pricing.workspace = true
+promotion.workspace = true
+serde_json.workspace = true
 tokio = { workspace = true, features = ["macros", "rt-multi-thread", "sync", "time"] }
+tower.workspace = true
 tracing.workspace = true
 tracing-subscriber.workspace = true
 

@@ -48,7 +48,7 @@ let people = sqlx::query("SELECT ...").fetch_all(database.read()).await?;
 | Caller | How to get one |
 |---|---|
 | App or agent | `database.caller_of(key).await?` |
-| Staff member | `Caller::staff(id)`. Only for sign-in code, the command line and tests |
+| Staff member | `database.caller_of(session).await?`, see [Manage staff](manage-staff.md). `Caller::staff(id)` is only for the command line and tests |
 | The platform itself | `Caller::system("clean_up")`. It may do everything |
 | Customer | `database.caller_of(session).await?`, see [Sign in customers](sign-in-customers.md). Never has a permission |
 | Visitor | `Caller::visitor(id)`, with a random ID that is different for each visitor |
@@ -60,12 +60,14 @@ Two errors are possible:
 
 ## Give access
 
-Create the first owner on the command line. It prints the owner's ID:
+Staff, roles and sign-ins have requests of their own, see [Manage staff](manage-staff.md). Apps, agents and their keys do not have them yet.
+
+Create the first owner on the command line. It prints the owner's ID and a code for the password:
 
 ```bash
 docker compose up --wait postgres
 export DATABASE_URL=postgres://postgres:postgres@127.0.0.1:54320/postgres
-cargo run -p hello -- add-owner --name "Anna"
+cargo run -p hello -- add-owner --name "Anna" --email anna@example.com
 ```
 
 `add-owner` belongs to the module `access`, so the module must be in the list in `main`. An owner can do everything. The

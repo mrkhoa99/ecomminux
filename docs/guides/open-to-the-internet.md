@@ -29,8 +29,10 @@ location / {
 
 - This is a second lock. The platform still checks the permission of each request.
 - A program that manages the shop from outside, such as an agent or the system of your warehouse, needs a line with `allow` too.
-- **Staff who work from home** need a VPN that ends in your office network. Without it, they reach nothing below `/v1/admin`.
-- **If you leave it open to the internet,** only the access keys and permissions protect the management. Give each key only what it needs, and an end date.
+- **Staff sign in below `/v1/admin` too.** So those who work from home need a VPN that ends in your office network. Without it, they cannot even sign in.
+- **If you leave it open to the internet,** only passwords, access keys and permissions protect the management. Anybody can then try to sign in, and one stolen
+  password is enough. So first add a second step to the sign-in, see [Make the sign-in of staff stricter](add-a-sign-in-step.md). The platform has none of its own yet.
+  Give each key only what it needs, and an end date.
 - Uploads of large files are below `/v1/admin` as well, so set `client_max_body_size` there.
 
 ## Name your proxies
@@ -56,7 +58,7 @@ Each network address has two limits. They are on without a setting:
 | `ECOMMINUX_REQUESTS_PER_MINUTE` | 3000, and 500 of them at once | 429 with the header `Retry-After` |
 | `ECOMMINUX_REQUESTS_AT_ONCE` | 8 | The others wait, for up to 10 seconds. Then 429 |
 
-- Registering, signing in, and asking for or choosing a new password count as 50 requests each. So these are 60 in a minute.
+- Registering, signing in (staff too), and asking for or choosing a new password count as 50 requests each. So these are 60 in a minute.
 - 0 switches a limit off, for example for a load test.
 - Each copy of the program counts for itself. With 4 copies, a sender can do up to 4 times as much.
 - A program that loads many products should [send a file](load-products.md), which is one request.

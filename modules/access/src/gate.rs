@@ -2,10 +2,12 @@
 
 use std::collections::HashMap;
 
-use ecomminux_kernel::access::{Answering, Decision, Gatekeeper, KeyOwner, Question};
+use ecomminux_kernel::access::{Answering, Decision, Gatekeeper, KeyKind, KeyOwner, Question};
 use ecomminux_kernel::secret::fingerprint;
 use sqlx::PgConnection;
 use sqlx::postgres::PgPool;
+
+use crate::login::{STAFF_START, session_owner};
 
 pub(crate) struct Gate;
 
@@ -29,7 +31,10 @@ impl Gatekeeper for Gate {
                  FROM access.caller me
                  WHERE me.id = $1 AND me.active
                      AND (me.expires_at IS NULL OR me.expires_at > statement_timestamp())
-                     AND CASE WHEN $2::bigint IS NULL THEN me.kind = 'staff' ELSE EXISTS (
+                     AND CASE WHEN me.kind = 'staff' THEN $2::bigint IS NULL AND ($4::bigint IS NULL OR EXISTS (
+                         SELECT FROM access.session o
+                         WHERE o.id = $4 AND o.caller_id = me.id AND o.expires_at > statement_timestamp()))
+                     ELSE EXISTS (
                          SELECT FROM access.access_key k
                          WHERE k.id = $2 AND k.caller_id = me.id AND k.cancelled_at IS NULL
                              AND (k.expires_at IS NULL OR k.expires_at > statement_timestamp())) END
@@ -39,6 +44,7 @@ impl Gatekeeper for Gate {
             .bind(question.caller)
             .bind(question.key)
             .bind(question.permission)
+            .bind(question.sign_in)
             .fetch_optional(db)
             .await?;
             Ok(
@@ -53,6 +59,14 @@ impl Gatekeeper for Gate {
 
     fn owner_of<'a>(&'a self, db: &'a PgPool, key: &'a str) -> Answering<'a, Option<KeyOwner>> {
         Box::pin(async move {
+            if key.starts_with(STAFF_START) {
+                let found = session_owner(db, &fingerprint(key)).await?;
+                return Ok(found.map(|(caller, key)| KeyOwner {
+                    caller,
+                    key,
+                    kind: KeyKind::SignIn,
+                }));
+            }
             let found: Option<(i64, i64, bool)> = sqlx::query_as(
                 "SELECT c.id, k.id, c.kind = 'agent'
                  FROM access.access_key k JOIN access.caller c ON c.id = k.caller_id
@@ -64,7 +78,11 @@ impl Gatekeeper for Gate {
             Ok(found.map(|(caller, key, is_agent)| KeyOwner {
                 caller,
                 key,
-                is_agent,
+                kind: if is_agent {
+                    KeyKind::Agent
+                } else {
+                    KeyKind::App
+                },
             }))
         })
     }

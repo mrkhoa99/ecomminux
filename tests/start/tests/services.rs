@@ -24,6 +24,8 @@ words.greeter: Greets a customer
   replaced by casual
 words.second: Greets again
   not replaced
+access.messenger: Sends messages to staff
+  not replaced
 ";
     assert_eq!(String::from_utf8(output.stdout).unwrap(), expected);
 }

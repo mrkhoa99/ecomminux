@@ -894,6 +894,34 @@ async fn a_key_counts_only_for_its_own_caller(db: PgPool) {
         let question = Question {
             caller,
             key: Some(key),
+            sign_in: None,
+            permission: Some("shop.view"),
+        };
+        let mut connection = db.acquire().await.unwrap();
+        let decision = gatekeeper.ask(&mut connection, question).await.unwrap();
+        assert_eq!((decision.known, decision.allowed), (known, known));
+    }
+}
+
+#[sqlx::test(migrations = false)]
+async fn a_sign_in_counts_only_for_its_own_staff_member(db: PgPool) {
+    let database = prepare(&db).await;
+    let viewer = role(&database, "Viewer", &["shop.view"]).await;
+    let one = staff(&database, &[viewer]).await;
+    let two = staff(&database, &[viewer]).await;
+    let sql = "INSERT INTO access.session (caller_id, fingerprint, expires_at)
+         VALUES ($1, 'x', now() + interval '1 hour') RETURNING id";
+    let sign_in: i64 = sqlx::query_scalar(sql)
+        .bind(one)
+        .fetch_one(&db)
+        .await
+        .unwrap();
+    let gatekeeper = AccessControl.gatekeeper().unwrap();
+    for (caller, key, known) in [(one, None, true), (two, None, false), (one, Some(1), false)] {
+        let question = Question {
+            caller,
+            key,
+            sign_in: Some(sign_in),
             permission: Some("shop.view"),
         };
         let mut connection = db.acquire().await.unwrap();

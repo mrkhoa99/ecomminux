@@ -14,6 +14,7 @@ mod module;
 pub mod money;
 pub mod operator;
 mod panic;
+pub mod password;
 pub mod record;
 mod registry;
 pub mod report;

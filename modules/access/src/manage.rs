@@ -6,9 +6,10 @@
 //!
 //! Commands lock a role before a caller, so they never wait for each other in a circle.
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 use crate::key::{AccessKey, START};
+use crate::login;
 use ecomminux_kernel::access::{Access, Permission};
 use ecomminux_kernel::command::{Command, CommandError, Problems, Tx, Version};
 use ecomminux_kernel::secret::{fingerprint, random_text};
@@ -23,12 +24,12 @@ const MAX_NAME_LENGTH: usize = 100;
 const MAX_DAYS: u16 = 365;
 const MAX_KEYS: i64 = 2;
 
-const CALLER: &str = "access.caller";
+pub(crate) const CALLER: &str = "access.caller";
 const ROLE: &str = "access.role";
 
 /// Who runs the command.
 #[derive(Clone, Copy)]
-enum Manager {
+pub(crate) enum Manager {
     /// May do everything.
     System,
     Saved(i64),
@@ -37,7 +38,7 @@ enum Manager {
 impl Manager {
     /// Refuses agents. An agent could otherwise create an app, which has no expiry date and no staff
     /// member behind it.
-    fn of(tx: &Tx) -> Result<Self, CommandError> {
+    pub(crate) fn of(tx: &Tx) -> Result<Self, CommandError> {
         let caller = tx.caller();
         if caller.is_system() {
             return Ok(Self::System);
@@ -79,7 +80,7 @@ impl Manager {
     }
 
     /// Rule 2. The target must be locked, so that it cannot become an owner meanwhile.
-    async fn may_change(self, tx: &mut Tx, target: i64) -> Result<(), CommandError> {
+    pub(crate) async fn may_change(self, tx: &mut Tx, target: i64) -> Result<(), CommandError> {
         if is_owner(tx, target).await? {
             self.must_be_owner(tx).await?;
         }
@@ -87,7 +88,7 @@ impl Manager {
     }
 
     /// Both rules, for a command that lets the target use what it already has.
-    async fn may_enable(self, tx: &mut Tx, target: i64) -> Result<(), CommandError> {
+    pub(crate) async fn may_enable(self, tx: &mut Tx, target: i64) -> Result<(), CommandError> {
         self.may_change(tx, target).await?;
         let has: Vec<String> = sqlx::query_scalar(
             "SELECT DISTINCT p.permission
@@ -112,7 +113,7 @@ async fn is_owner(tx: &mut Tx, caller: i64) -> Result<bool, sqlx::Error> {
 }
 
 /// Locks a caller, and returns its kind.
-async fn lock_caller(tx: &mut Tx, id: i64) -> Result<String, CommandError> {
+pub(crate) async fn lock_caller(tx: &mut Tx, id: i64) -> Result<String, CommandError> {
     sqlx::query_scalar("SELECT kind FROM access.caller WHERE id = $1 FOR UPDATE")
         .bind(id)
         .fetch_optional(tx.db())
@@ -147,7 +148,7 @@ async fn another_owner_must_stay(tx: &mut Tx, target: i64) -> Result<(), Command
     Ok(())
 }
 
-fn check_name(problems: &mut Problems, name: &str) {
+pub(crate) fn check_name(problems: &mut Problems, name: &str) {
     let valid = !name.trim().is_empty()
         && name.chars().count() <= MAX_NAME_LENGTH
         && !name.contains(char::is_control);
@@ -277,8 +278,8 @@ impl Command for AddOwner {
     }
 }
 
-/// Stops a staff member, app or agent. The agents of a staff member stop too.
-#[derive(Clone, Debug, Serialize)]
+/// Stops a staff member, app or agent. The agents of a staff member stop too, and the staff member is signed out everywhere.
+#[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct SwitchOff {
     pub caller: i64,
 }
@@ -298,13 +299,15 @@ impl Command for SwitchOff {
             .bind(self.caller)
             .execute(tx.db())
             .await?;
+        // Switching on again must not bring them back.
+        login::end_all(tx.db(), self.caller).await?;
         tx.record(CALLER, self.caller, "switched_off");
         Ok(())
     }
 }
 
 /// Lets a caller work again, with the roles and keys that it had.
-#[derive(Clone, Debug, Serialize)]
+#[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct SwitchOn {
     pub caller: i64,
 }
@@ -364,7 +367,7 @@ impl Command for RenewAgent {
 }
 
 /// Creates a named group of permissions.
-#[derive(Clone, Debug, Serialize)]
+#[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct AddRole {
     pub name: String,
     /// Names of permissions, such as `catalog.edit`.
@@ -396,7 +399,7 @@ impl Command for AddRole {
 }
 
 /// Changes the name and the permissions of a role, for everyone who has it.
-#[derive(Clone, Debug, Serialize)]
+#[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct EditRole {
     pub role: i64,
     /// The version that the caller read.
@@ -442,7 +445,7 @@ impl Command for EditRole {
 }
 
 /// Removes a role, and takes it away from everyone who has it.
-#[derive(Clone, Debug, Serialize)]
+#[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct RemoveRole {
     pub role: i64,
 }
@@ -531,7 +534,7 @@ fn name_is_taken(error: sqlx::Error) -> CommandError {
 }
 
 /// Gives a caller one more role.
-#[derive(Clone, Debug, Serialize)]
+#[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct GiveRole {
     pub caller: i64,
     pub role: i64,
@@ -575,7 +578,7 @@ impl Command for GiveRole {
 }
 
 /// Takes a role away from a caller.
-#[derive(Clone, Debug, Serialize)]
+#[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct TakeRole {
     pub caller: i64,
     pub role: i64,

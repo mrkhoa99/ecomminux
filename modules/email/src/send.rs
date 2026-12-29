@@ -4,8 +4,10 @@ use std::error::Error;
 use std::io;
 use std::time::Duration;
 
+use access::api::{StaffMessage, StaffMessageKind, StaffMessenger};
 use catalog::api::{OpenMarket, open_market_by_id};
 use customer::api::{Messenger, ResetMessage, Sending};
+use ecomminux_kernel::access::Answering;
 use ecomminux_kernel::command::{CommandError, Database, Temporary};
 use lettre::message::header::{ContentType, Header, HeaderName, HeaderValue};
 use lettre::message::{Mailbox, Message};
@@ -16,14 +18,14 @@ use lettre::{Address, AsyncTransport, Tokio1Executor};
 use setting::api::PlaceOf;
 use tokio::time::timeout;
 
-use crate::settings::{self, Sender, Server};
+use crate::settings::{self, Sender, Server, Text};
 
 /// For each answer of the server.
 const ANSWER_WITHIN: Duration = Duration::from_secs(10);
 /// For the whole email. A job has 60 seconds, and a request 30.
 const SEND_WITHIN: Duration = Duration::from_secs(25);
 
-/// Replaces the service of the customer module.
+/// Replaces the services of the modules `customer` and `access`.
 pub(crate) struct Mailer;
 
 impl Messenger for Mailer {
@@ -34,8 +36,18 @@ impl Messenger for Mailer {
     ) -> Sending<'a> {
         Box::pin(async move {
             let places = places(open_market_by_id(database.read(), message.channel).await?);
-            let sent = send_reset(database, &places, To::Customer(message)).await;
-            sent.map_err(|failure| failure.in_a_job(message.channel))
+            let sent = send_link(database, &places, To::Customer(message)).await;
+            sent.map_err(|failure| failure.in_a_job(Some(message.channel)))
+        })
+    }
+}
+
+impl StaffMessenger for Mailer {
+    /// Staff belong to no channel, so the settings of the whole shop count.
+    fn send<'a>(&'a self, database: &'a Database, message: &'a StaffMessage) -> Answering<'a, ()> {
+        Box::pin(async move {
+            let sent = send_link(database, &[], To::Staff(message)).await;
+            sent.map_err(|failure| failure.in_a_job(None))
         })
     }
 }
@@ -50,27 +62,42 @@ pub(crate) fn places(open: OpenMarket) -> Vec<PlaceOf> {
 
 pub(crate) enum To<'a> {
     Customer(&'a ResetMessage),
+    Staff(&'a StaffMessage),
     /// The sender, with a code that does not work.
     Trial,
 }
 
-pub(crate) async fn send_reset(
+/// Sends a link for a password.
+pub(crate) async fn send_link(
     database: &Database,
     places: &[PlaceOf],
     to: To<'_>,
 ) -> Result<(), Failure> {
     let server = settings::server(database, places).await?;
     let sender = settings::sender(database, places).await?;
-    let (address, code, mark) = match to {
+    let read = |email: &str| email.parse().map_err(|_| Failure::NoAddress);
+    let (address, code, mark, text) = match to {
         // Not with the name of the customer. Anybody can register the address of somebody else with any words as the name, and the
         // shop would send them.
-        To::Customer(message) => {
-            let address = message.email.parse().map_err(|_| Failure::NoAddress)?;
-            (address, &*message.code, "")
+        To::Customer(message) => (
+            read(&message.email)?,
+            &*message.code,
+            "",
+            Text::CustomerReset,
+        ),
+        To::Staff(message) => {
+            let text = match message.kind {
+                StaffMessageKind::Invitation => Text::Invitation,
+                StaffMessageKind::Reset => Text::StaffReset,
+            };
+            (read(&message.email)?, &*message.code, "", text)
         }
-        To::Trial => (sender.address.clone(), "trial", "[Trial] "),
+        To::Trial => {
+            let address = sender.address.clone();
+            (address, "trial", "[Trial] ", Text::CustomerReset)
+        }
     };
-    let (subject, text) = settings::reset(database, places, code).await?;
+    let (subject, text) = settings::write(database, places, text, code).await?;
     let email = write(&sender, address, format!("{mark}{subject}"), text)?;
     let transport = connect(server, &sender)?;
     match timeout(SEND_WITHIN, transport.send(email)).await {
@@ -221,7 +248,7 @@ impl Failure {
     }
 
     /// Decides whether the job tries again. Staff can repair most things meanwhile.
-    fn in_a_job(self, channel: i64) -> CommandError {
+    fn in_a_job(self, channel: Option<i64>) -> CommandError {
         if let Self::Other(error) = self {
             return error;
         }

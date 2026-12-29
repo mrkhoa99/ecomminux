@@ -6,7 +6,7 @@ use ecomminux_kernel::command::{Command, CommandError, Database, Prepare, Proble
 use serde::{Deserialize, Serialize};
 
 use crate::api::SEND_TRIAL;
-use crate::send::{Failure, To, places, send_reset};
+use crate::send::{Failure, To, places, send_link};
 
 /// Sends the email for a new password to the sender, with a link that does not work. Nobody can choose another address, so it cannot
 /// be used to write to strangers.
@@ -24,7 +24,7 @@ impl Prepare for SendTrial {
             Some(channel) => places(open_market(database.read(), channel).await?),
             None => Vec::new(),
         };
-        match send_reset(database, &places, To::Trial).await {
+        match send_link(database, &places, To::Trial).await {
             Ok(()) => Ok(TrialSent),
             Err(Failure::Other(error)) => Err(error),
             Err(failure) => {

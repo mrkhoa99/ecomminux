@@ -9,7 +9,7 @@ mod session;
 
 pub use caller::Caller;
 pub(crate) use check::{Guards, check};
-pub use gatekeeper::{Answering, Decision, Gatekeeper, KeyOwner, Question};
+pub use gatekeeper::{Answering, Decision, Gatekeeper, KeyKind, KeyOwner, Question};
 pub use session::{SESSION_START, SessionOwner, Sessions};
 
 /// For commands that only the platform itself runs, such as the removal of old records.

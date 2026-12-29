@@ -162,7 +162,8 @@ async fn operators_see_and_repair_jobs(db: PgPool) {
         jobs.to_owned()
     };
     let waiting = jobs(&server);
-    let start = "[{\"kind\":\"background.make_result\",\"listed\":true,\"waiting\":2,\"running\":0,\
+    let start = "[{\"kind\":\"access.send_code\",\"listed\":true,\"waiting\":0,\"running\":0,\"given_up\":0,\
+        \"oldest_seconds\":null},{\"kind\":\"background.make_result\",\"listed\":true,\"waiting\":2,\"running\":0,\
         \"given_up\":0,\"oldest_seconds\":";
     assert!(waiting.starts_with(start), "{waiting}");
 

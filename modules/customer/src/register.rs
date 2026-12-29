@@ -53,7 +53,7 @@ impl Prepare for Register {
         let email = read_email(&self.email, &mut problems);
         password::check_new(&self.password, &mut problems);
         problems.into_result()?;
-        let password = password::protect(self.password.clone()).await?;
+        let password = password::PASSWORDS.protect(self.password.clone()).await?;
         Ok(SaveAccount {
             name,
             email,

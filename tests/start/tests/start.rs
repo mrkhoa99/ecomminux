@@ -46,7 +46,10 @@ async fn each_role_reports_itself_and_does_only_its_work(db: PgPool) {
                 { "name": "access", "state": "ready" },
             ],
             "readers": [],
-            "jobs": [],
+            "jobs": [{
+                "kind": "access.send_code", "listed": true, "waiting": 0, "running": 0,
+                "given_up": 0, "oldest_seconds": null,
+            }],
             "indexes": [],
             "cache": cache,
             "limits": public.then(|| json!({ "senders": 0, "refused": 0 })),
@@ -306,7 +309,8 @@ fn a_wrong_address_ends_with_code_2_and_hides_the_password() {
 async fn an_operator_can_add_the_first_owner(db: PgPool) {
     let add = |name: &str| {
         Command::new(env!("CARGO_BIN_EXE_start-tests"))
-            .args(["add-owner", "--name", name])
+            .args(["add-owner", "--name", name, "--email"])
+            .arg(format!("{}@example.com", name.trim().to_lowercase()))
             .env("DATABASE_URL", url(&db))
             .output()
             .unwrap()
@@ -314,12 +318,13 @@ async fn an_operator_can_add_the_first_owner(db: PgPool) {
     // The database is empty, so this also sets up the storage.
     let anna = add("Anna");
     assert!(anna.status.success(), "{anna:?}");
-    // The output is only the ID, so that a script can use it.
-    let id: i64 = String::from_utf8(anna.stdout)
-        .unwrap()
-        .trim()
-        .parse()
-        .unwrap();
+    // The output is only the ID and the code, so that a script can use it.
+    let out = String::from_utf8(anna.stdout).unwrap();
+    let [id, code] = out.lines().collect::<Vec<_>>()[..] else {
+        panic!("{out}")
+    };
+    let id: i64 = id.parse().unwrap();
+    assert_eq!(code.len(), 64);
 
     let database = Database::new(
         (*db.connect_options()).clone(),
@@ -345,6 +350,64 @@ async fn an_operator_can_add_the_first_owner(db: PgPool) {
     assert!(message.contains("name: Enter 1 to 100"), "{message}");
 }
 
+/// Emails do not work, and the only owner has lost the password.
+#[sqlx::test]
+async fn an_operator_can_give_a_new_code(db: PgPool) {
+    let run = |args: &[&str]| {
+        let output = Command::new(env!("CARGO_BIN_EXE_start-tests"))
+            .args(args)
+            .env("DATABASE_URL", url(&db))
+            .output()
+            .unwrap();
+        let text = |bytes| String::from_utf8(bytes).unwrap();
+        (
+            output.status.code(),
+            text(output.stdout),
+            text(output.stderr),
+        )
+    };
+    let email = "anna@example.com";
+    let (_, first, _) = run(&["add-owner", "--name", "Anna", "--email", email]);
+    let id = first.lines().next().unwrap();
+    let mut codes = vec![first.lines().nth(1).unwrap().to_owned()];
+    for args in [
+        &["staff-code", "--email", " Anna@example.com"][..],
+        &["staff-code", "--id", id],
+        &["staff-code", "--id", id, "--email", "new@example.com"],
+    ] {
+        let (status, code, error) = run(args);
+        assert_eq!(status, Some(0), "{error}");
+        assert!(!error.contains(code.trim()), "the code is in the log");
+        codes.push(code.trim().to_owned());
+    }
+    // The last one also changed the address, so the codes before do not count any more.
+    let left: Vec<Vec<u8>> = sqlx::query_scalar("SELECT fingerprint FROM access.code")
+        .fetch_all(&db)
+        .await
+        .unwrap();
+    let last = ecomminux_kernel::secret::fingerprint(codes.last().unwrap());
+    assert_eq!(left, [last]);
+    let saved: String = sqlx::query_scalar("SELECT email FROM access.login")
+        .fetch_one(&db)
+        .await
+        .unwrap();
+    assert_eq!(saved, "new@example.com");
+    for (args, code, message) in [
+        (&["staff-code"][..], 1, "Enter the ID or the address"),
+        (
+            &["staff-code", "--email", email],
+            1,
+            "staff member not found",
+        ),
+        (&["staff-code", "--id", "99"], 1, "staff member not found"),
+        (&["staff-code", "--id", "x"], 2, "enter a number"),
+    ] {
+        let (status, _, error) = run(args);
+        assert_eq!(status, Some(code), "{error}");
+        assert!(error.contains(message), "{error}");
+    }
+}
+
 #[sqlx::test]
 async fn an_operator_can_search_the_audit_record(db: PgPool) {
     let run = |args: &[&str]| {
@@ -358,8 +421,8 @@ async fn an_operator_can_search_the_audit_record(db: PgPool) {
         let (out, error) = (text(output.stdout), text(output.stderr));
         (output.status.code(), out, error)
     };
-    let (_, id, _) = run(&["add-owner", "--name", "Anna"]);
-    let anna = Caller::staff(id.trim().parse().unwrap());
+    let (_, id, _) = run(&["add-owner", "--name", "Anna", "--email", "a@example.com"]);
+    let anna = Caller::staff(id.lines().next().unwrap().parse().unwrap());
     let database = Database::new(
         (*db.connect_options()).clone(),
         &Registry::new(vec![Box::new(AccessControl), Box::new(audit::Audit)]).unwrap(),
@@ -376,7 +439,7 @@ async fn an_operator_can_search_the_audit_record(db: PgPool) {
     let expected = [
         format!("staff {bo} (Bo)  access.add_staff  not_allowed  needs access.manage"),
         format!("staff 1 (Anna)  access.add_staff  saved  access.caller:{bo} created"),
-        "system add_owner  access.add_owner  saved  access.caller:1 created".to_owned(),
+        "system add_owner  access.add_owner_with_code  saved  access.caller:1 created".to_owned(),
     ];
     assert_eq!(lines.len(), 3, "{all}");
     for (line, end) in lines.iter().zip(&expected) {
