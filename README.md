@@ -51,6 +51,7 @@ The tests also need an S3 server, see [Test with S3](docs/guides/store-files.md#
 - [Customer groups](docs/guides/customer-groups.md): such as wholesale
 - [Send emails](docs/guides/send-emails.md): through your mail server, with other words for each website
 - [Read the audit record](docs/guides/read-the-audit-record.md)
+- [Read the log](docs/guides/read-the-log.md)
 - [Work in the background](docs/guides/work-in-the-background.md): jobs that may be slow or fail
 - [Follow changes](docs/guides/follow-changes.md)
 - [Keep an index](docs/guides/keep-an-index.md): a copy for fast reading, which can be built again while it is read

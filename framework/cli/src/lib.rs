@@ -4,8 +4,10 @@ mod config;
 mod hooks;
 mod indexes;
 mod jobs;
+mod log;
 mod operator;
 mod ops;
+mod report;
 mod services;
 
 use std::future::Future;
@@ -31,12 +33,12 @@ use tokio::net::TcpListener;
 use tokio::sync::watch;
 use tokio::task::JoinSet;
 use tokio::time::{Instant, sleep, timeout, timeout_at};
-use tracing_subscriber::EnvFilter;
 
 use config::{
     Cli, Command, DatabaseArgs, FilesArgs, FilesCommand, FilesMistake, IndexesCommand, JobsCommand,
     RunArgs,
 };
+use log::LogFormat;
 use ops::Ops;
 
 const RETRY_EVERY: Duration = Duration::from_millis(500);
@@ -97,13 +99,15 @@ pub fn run(modules: Vec<Box<dyn Module>>) -> ExitCode {
     };
     let all = own.subcommands(added.iter().map(operator::for_clap));
     let matches = all.get_matches();
+    let format = matches.get_one::<LogFormat>("log_format");
+    let format = format.copied().unwrap_or_default();
     if let Some((name, matches)) = matches.subcommand()
         && let Some(command) = added.iter().find(|command| command.name() == name)
     {
         let given = operator::given(command, matches);
         let database = DatabaseArgs::from_arg_matches(matches);
         let database = database.unwrap_or_else(|error| error.exit());
-        return run_added(command, given, &database, modules);
+        return run_added(command, given, &database, modules, format);
     }
     let command = Cli::from_arg_matches(&matches);
     let command = command.unwrap_or_else(|error| error.exit()).command;
@@ -144,7 +148,13 @@ pub fn run(modules: Vec<Box<dyn Module>>) -> ExitCode {
         Err(error) => return fail(&error, MISTAKE),
     };
 
-    start_log();
+    let is_shop = matches!(command, Command::Run(_));
+    let reports = if is_shop {
+        log::start_and_report(format, &registry)
+    } else {
+        log::start(format);
+        None
+    };
 
     let result = tokio::runtime::Runtime::new()
         .map_err(RunError::from)
@@ -165,18 +175,18 @@ pub fn run(modules: Vec<Box<dyn Module>>) -> ExitCode {
             // Done above, without a database.
             Command::Hooks | Command::Services | Command::NewKey => Ok(()),
         });
-    match result {
+    let code = match result {
         Ok(()) => ExitCode::SUCCESS,
+        Err(error) if is_shop => {
+            log::stopped(format, &error);
+            ExitCode::FAILURE
+        }
         Err(error) => fail(&error, 1),
+    };
+    if let Some(reports) = reports {
+        reports.finish();
     }
-}
-
-fn start_log() {
-    let filter = EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new("info"));
-    tracing_subscriber::fmt()
-        .with_env_filter(filter)
-        .with_writer(io::stderr)
-        .init();
+    code
 }
 
 /// Runs a command that a module has added.
@@ -185,6 +195,7 @@ fn run_added(
     given: Given,
     args: &DatabaseArgs,
     modules: Vec<Box<dyn Module>>,
+    format: LogFormat,
 ) -> ExitCode {
     let registry = match Registry::new(modules) {
         Ok(registry) => registry,
@@ -194,7 +205,7 @@ fn run_added(
         Ok(options) => options,
         Err(error) => return fail(&error, MISTAKE),
     };
-    start_log();
+    log::start(format);
     let work = async {
         wait_for_database(&options, args.wait()).await?;
         set_up(&registry, &options, &Status::new(&registry)).await?;
@@ -449,7 +460,7 @@ async fn wait_for_database(database: &PgConnectOptions, wait: Duration) -> Resul
         if Instant::now() + RETRY_EVERY >= deadline {
             return Err(RunError::DatabaseUnavailable { waited: wait, last });
         }
-        tracing::warn!("waiting for the database: {last}");
+        tracing::warn!(error = last, "waiting for the database");
         sleep(RETRY_EVERY).await;
     }
 }

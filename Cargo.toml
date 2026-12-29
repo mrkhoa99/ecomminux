@@ -68,7 +68,7 @@ thiserror = "2"
 tokio = "1.55"
 tower = { version = "0.5.3", default-features = false, features = ["util"] }
 tracing = "0.1"
-tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+tracing-subscriber = { version = "0.3", features = ["env-filter", "json"] }
 # Only writes images, with the library of Google in C.
 webp = { version = "0.3.1", default-features = false }
 

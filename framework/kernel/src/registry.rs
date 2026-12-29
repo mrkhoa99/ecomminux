@@ -11,6 +11,7 @@ use crate::hook::{Hooks, Place};
 use crate::index::IndexKind;
 use crate::job::JobKind;
 use crate::record::Recorder;
+use crate::report::Reporter;
 use crate::service::{Offer, Replacement, Services};
 
 const MAX_NAME_LENGTH: usize = 40;
@@ -143,6 +144,13 @@ pub enum RegistryError {
         second: &'static str,
     },
     #[error(
+        "the modules \"{first}\" and \"{second}\" both send reports of errors. Keep one of them"
+    )]
+    TwoReporters {
+        first: &'static str,
+        second: &'static str,
+    },
+    #[error(
         "module \"{first}\" and module \"{second}\" both decide who may do what: a project can have only one \
          such module"
     )]
@@ -176,6 +184,7 @@ pub struct Registry {
     indexes: Vec<IndexKind>,
     recorder: Option<Arc<dyn Recorder>>,
     gatekeeper: Option<Arc<dyn Gatekeeper>>,
+    reporter: Option<Arc<dyn Reporter>>,
 }
 
 impl Registry {
@@ -196,6 +205,8 @@ impl Registry {
             .map_err(|(first, second)| RegistryError::TwoRecorders { first, second })?;
         let gatekeeper = only_one(&modules, |module| module.gatekeeper())
             .map_err(|(first, second)| RegistryError::TwoGatekeepers { first, second })?;
+        let reporter = only_one(&modules, |module| module.reporter())
+            .map_err(|(first, second)| RegistryError::TwoReporters { first, second })?;
         Ok(Self {
             modules,
             hooks,
@@ -207,6 +218,7 @@ impl Registry {
             indexes,
             recorder,
             gatekeeper,
+            reporter,
         })
     }
 
@@ -260,6 +272,10 @@ impl Registry {
 
     pub(crate) fn shared_recorder(&self) -> Option<Arc<dyn Recorder>> {
         self.recorder.clone()
+    }
+
+    pub fn reporter(&self) -> Option<&Arc<dyn Reporter>> {
+        self.reporter.as_ref()
     }
 
     pub(crate) fn shared_gatekeeper(&self) -> Option<Arc<dyn Gatekeeper>> {

@@ -2,11 +2,12 @@
 //! `command` or `command once`, it runs one slow command instead, and with `audit` it runs commands until
 //! it is killed.
 
-use access::AccessControl;
+use std::io::Write;
 use std::process::ExitCode;
 use std::sync::Arc;
 use std::time::Duration;
 
+use access::AccessControl;
 use access::api::{AddStaff, MANAGE};
 use audit::Audit;
 use ecomminux_kernel::access::{Access, Caller, Permission};
@@ -17,6 +18,7 @@ use ecomminux_kernel::command::{Command, CommandError, Database, RetryKey, Tx};
 use ecomminux_kernel::file::{Accept, FileKind, FileType, MB};
 use ecomminux_kernel::hook::{CheckPlace, Checking, Hook, Place};
 use ecomminux_kernel::job::{Job, JobKind, Work};
+use ecomminux_kernel::report::{Report, Reporter, Sending};
 use ecomminux_kernel::service::{Offer, Replacement, Service};
 use ecomminux_kernel::{Migrator, Module, Registry};
 use sqlx::migrate::{Migration, MigrationType};
@@ -325,6 +327,64 @@ impl Module for Board {
     }
 }
 
+/// Its reads go wrong, and it writes reports into the file `TEST_REPORTS`.
+struct Trouble;
+
+impl Module for Trouble {
+    fn name(&self) -> &'static str {
+        "trouble"
+    }
+    fn endpoints(&self) -> Vec<Endpoint> {
+        vec![
+            Endpoint::read("/error", Access::Public, broken),
+            Endpoint::read("/panic", Access::Public, panics),
+        ]
+    }
+    fn reporter(&self) -> Option<Arc<dyn Reporter>> {
+        Some(Arc::new(Self))
+    }
+}
+
+async fn broken(_: Read<NoInput>) -> Result<(), CommandError> {
+    tracing::warn!(customer = "Anna Private", tries = 2, "this will not work");
+    Err(CommandError::internal("the machine is broken"))
+}
+
+async fn panics(_: Read<NoInput>) -> Result<(), CommandError> {
+    panic!("Anna Private\nwas here")
+}
+
+impl Reporter for Trouble {
+    fn send<'a>(&'a self, reports: &'a [Report]) -> Sending<'a> {
+        Box::pin(async move {
+            tracing::error!("the reporter has a problem");
+            let task = tokio::spawn(async { tracing::error!("its task has a problem") });
+            task.await.map_err(|error| error.to_string())?;
+            let path = std::env::var("TEST_REPORTS").map_err(|error| error.to_string())?;
+            let mut options = std::fs::OpenOptions::new();
+            options.create(true).append(true);
+            let mut file = options.open(path).map_err(|error| error.to_string())?;
+            for report in reports {
+                let request = report.request.as_deref().unwrap_or("-");
+                let message = report.message.as_deref().unwrap_or("-");
+                let Report {
+                    source,
+                    count,
+                    fields,
+                    level,
+                    ..
+                } = report;
+                writeln!(
+                    file,
+                    "{level:?} {count} {request} {source} {message} {fields:?}"
+                )
+                .map_err(|error| error.to_string())?;
+            }
+            Ok(())
+        })
+    }
+}
+
 #[derive(serde::Deserialize)]
 struct NoInput {}
 
@@ -544,6 +604,7 @@ fn main() -> ExitCode {
         }
         Ok("files") => modules = vec![Box::new(Pictures)],
         Ok("record") => modules.push(Box::new(Audit)),
+        Ok("trouble") => modules = vec![Box::new(Trouble)],
         Ok("board") => modules = vec![Box::new(Board)],
         Ok("background") => modules = vec![Box::new(Audit), Box::new(Background)],
         Ok("catalog") => modules = vec![Box::new(catalog::Catalog)],

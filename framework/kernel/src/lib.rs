@@ -16,6 +16,7 @@ pub mod operator;
 mod panic;
 pub mod record;
 mod registry;
+pub mod report;
 pub mod secret;
 pub mod service;
 mod setup;

@@ -11,6 +11,7 @@ use crate::index::IndexKind;
 use crate::job::JobKind;
 use crate::operator::OperatorCommand;
 use crate::record::Recorder;
+use crate::report::Reporter;
 use crate::service::{Offer, Replacement};
 
 /// A named part of the platform with its own storage.
@@ -88,6 +89,17 @@ pub trait Module: Send + Sync + 'static {
     /// refused.
     fn gatekeeper(&self) -> Option<Arc<dyn Gatekeeper>> {
         None
+    }
+
+    /// Sends errors and warnings to another service. Two modules with one stop the start.
+    fn reporter(&self) -> Option<Arc<dyn Reporter>> {
+        None
+    }
+
+    /// The type of the module. Its crate is one whose log lines we know, see [`Report`](crate::report::Report).
+    #[doc(hidden)]
+    fn source(&self) -> &'static str {
+        std::any::type_name::<Self>()
     }
 
     /// What operators can type after the name of the program, such as `audit`.
