@@ -32,7 +32,7 @@ ecomminux run
 ```
 
 Each day has its own file, such as `/var/log/shop/shop.2026-12-30.log`. A large day has more: `shop.2026-12-30.2.log`. The days are in UTC, as the times in the log.
-The files have everything that the error output has. To follow it: `tail -F /var/log/shop/shop.$(date -u +%F).log`.
+The files have everything that the error output has. Modules can have [logs of their own](#give-your-module-a-log-of-its-own) next to them. To follow it: `tail -F /var/log/shop/shop.$(date -u +%F).log`.
 
 **Old files are backed up before they are removed:**
 
@@ -55,6 +55,29 @@ tracing::info!(supplier = id, lines, "the price list was loaded");
 ```
 
 The line is in the error output and in the files, without any setting. `error`, `warn` and `info` are there by default. Read [Private data](#private-data) first.
+
+## Give your module a log of its own
+
+For many lines that would hide the others, such as those of an import, open a log by name. The name can be made while the shop runs:
+
+```rust
+use ecomminux_kernel::{log::OwnLog, own_log};
+
+let log = OwnLog::new(format!("prices-{supplier}"))?;
+own_log!(log, INFO, lines, "the price list was loaded");
+own_log!(log, ERROR, %error, "the price list is broken"); // in the usual log, too
+```
+
+With `ECOMMINUX_LOG_FILE=/var/log/shop/shop.log`, the lines are in `/var/log/shop/shop.own/prices-12.2026-12-30.log`. Nobody has to set up anything or start the shop again.
+
+- After the level, everything is the same as in `tracing::info!`, but the field `log` is taken.
+- `INFO` is only in the own file. `WARN` and `ERROR` are also in the usual log, and are [reported](#send-errors-to-another-service). Lines below `INFO` are not in the file.
+- **Without `ECOMMINUX_LOG_FILE`, and in commands for operators, all lines are in the usual log**, with the name in the field `log`.
+- A name has 1 to 64 small letters, digits, `_` and `-`, and begins with a letter or digit. Everything else is an error. Begin it with your module, because the same name is
+  the same log. Do not use names of people or email addresses, because the name of a file is not private.
+- Take a name for each supplier, not for each order. After 1,000 names, the lines of new ones are in the usual log, which says so once.
+- The files are backed up and removed with those of the shop. The days and the megabytes count for all of them together.
+- `RUST_LOG` does not change what is in them. Lines of a scheduled job are in [its file](#have-the-scheduled-jobs-in-a-file), too.
 
 ## Have the scheduled jobs in a file
 

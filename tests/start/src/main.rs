@@ -18,6 +18,8 @@ use ecomminux_kernel::command::{Command, CommandError, Database, RetryKey, Tx};
 use ecomminux_kernel::file::{Accept, FileKind, FileType, MB};
 use ecomminux_kernel::hook::{CheckPlace, Checking, Hook, Place};
 use ecomminux_kernel::job::{Job, JobKind, Work};
+use ecomminux_kernel::log::OwnLog;
+use ecomminux_kernel::own_log;
 use ecomminux_kernel::report::{Report, Reporter, Sending};
 use ecomminux_kernel::service::{Offer, Replacement, Service};
 use ecomminux_kernel::{Migrator, Module, Registry};
@@ -338,6 +340,7 @@ impl Module for Trouble {
         vec![
             Endpoint::read("/error", Access::Public, broken),
             Endpoint::read("/panic", Access::Public, panics),
+            Endpoint::read("/own-log", Access::Public, writes_own_log),
         ]
     }
     fn reporter(&self) -> Option<Arc<dyn Reporter>> {
@@ -348,6 +351,24 @@ impl Module for Trouble {
 async fn broken(_: Read<NoInput>) -> Result<(), CommandError> {
     tracing::warn!(customer = "Anna Private", tries = 2, "this will not work");
     Err(CommandError::internal("the machine is broken"))
+}
+
+#[derive(serde::Deserialize)]
+struct LogName {
+    log: String,
+}
+
+async fn writes_own_log(read: Read<LogName>) -> Result<(), CommandError> {
+    let log =
+        OwnLog::new(read.input.log).map_err(|error| CommandError::internal(error.to_string()))?;
+    own_log!(log, INFO, lines = 3, "the price list was loaded");
+    own_log!(
+        log,
+        WARN,
+        supplier = "Anna Private",
+        "the price list is old"
+    );
+    Ok(())
 }
 
 async fn panics(_: Read<NoInput>) -> Result<(), CommandError> {

@@ -1,11 +1,13 @@
 //! The log in files: one or more for each day. See [`log_backup`](crate::log_backup) for what happens to old ones.
 
-use std::fs::File;
+use std::collections::HashMap;
+use std::fs::{DirEntry, File};
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
-use std::sync::{Mutex, PoisonError};
+use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant, SystemTime};
 
+use ecomminux_kernel::log::OwnLog;
 use humantime::format_rfc3339_seconds;
 use tracing_subscriber::fmt::MakeWriter;
 
@@ -26,6 +28,9 @@ fn most_of_one(megabytes: u32) -> u64 {
 /// The day, such as `2026-12-29`, and the number of the file on this day. A later file is greater.
 pub(crate) type Age = (String, u32);
 
+/// The files of one log, with their sizes.
+type Found = Vec<(Age, u64)>;
+
 /// The names of the files. Everything else in the folder belongs to somebody else.
 #[derive(Clone, Debug)]
 pub(crate) struct Names {
@@ -33,6 +38,8 @@ pub(crate) struct Names {
     /// `shop` and `.log` for `shop.log`.
     start: String,
     end: String,
+    /// Before the name in the backup, where all files are in one folder.
+    before: String,
 }
 
 impl Names {
@@ -57,7 +64,18 @@ impl Names {
             folder: path.parent().map(Path::to_owned).unwrap_or_default(),
             start: text(path.file_stem().ok_or_else(wrong)?)?,
             end: end.map(|end| format!(".{end}")).unwrap_or_default(),
+            before: String::new(),
         })
+    }
+
+    /// The files of a log of a module. Their folder is only for them, so no module gets into another log.
+    pub(crate) fn own(&self, log: &OwnLog) -> Self {
+        Self {
+            folder: self.folder.join(format!("{}.own", self.start)),
+            start: log.name().to_owned(),
+            end: self.end.clone(),
+            before: format!("{}.own.", self.start),
+        }
     }
 
     fn folder(&self) -> &Path {
@@ -66,6 +84,34 @@ impl Names {
             true => Path::new("."),
             false => &self.folder,
         }
+    }
+
+    /// The log of the shop, and all logs of modules that have a file, also if no module uses them any more.
+    pub(crate) fn with_own(&self) -> io::Result<Vec<(Self, Found)>> {
+        let mut logs = vec![(self.clone(), self.all()?)];
+        let files = match std::fs::read_dir(self.folder.join(format!("{}.own", self.start))) {
+            Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(logs),
+            files => files?,
+        };
+        // The folder is read only once, because there can be many logs.
+        let mut own: HashMap<OwnLog, (Self, Found)> = HashMap::new();
+        for file in files {
+            let file = file?;
+            let name = file.file_name();
+            let name = name.to_str().and_then(|name| name.split('.').next());
+            let Some(Ok(log)) = name.map(OwnLog::new) else {
+                continue;
+            };
+            let (names, found) = own
+                .entry(log)
+                .or_insert_with_key(|log| (self.own(log), Vec::new()));
+            found.extend(names.file(&file));
+        }
+        for (_, (names, mut found)) in own {
+            found.sort_unstable();
+            logs.push((names, found));
+        }
+        Ok(logs)
     }
 
     pub(crate) fn path(&self, (day, number): &Age) -> PathBuf {
@@ -78,8 +124,8 @@ impl Names {
 
     /// The fingerprint makes it another one for each server.
     pub(crate) fn in_backup(&self, (day, number): &Age, fingerprint: &str) -> String {
-        let (start, end) = (&self.start, &self.end);
-        format!("{start}.{day}.{number}.{fingerprint}{end}.gz")
+        let (before, start, end) = (&self.before, &self.start, &self.end);
+        format!("{before}{start}.{day}.{number}.{fingerprint}{end}.gz")
     }
 
     fn age(&self, name: &str) -> Option<Age> {
@@ -100,20 +146,18 @@ impl Names {
         is_own.then_some(age)
     }
 
+    fn file(&self, file: &DirEntry) -> Option<(Age, u64)> {
+        let age = self.age(file.file_name().to_str()?)?;
+        // Another copy can have deleted it just now. A link is not a file, so it stays.
+        let about = file.metadata().ok().filter(|about| about.is_file())?;
+        Some((age, about.len()))
+    }
+
     /// The oldest first, with their sizes.
-    pub(crate) fn all(&self) -> io::Result<Vec<(Age, u64)>> {
+    pub(crate) fn all(&self) -> io::Result<Found> {
         let mut all = Vec::new();
         for file in std::fs::read_dir(self.folder())? {
-            let file = file?;
-            let Some(age) = file.file_name().to_str().and_then(|name| self.age(name)) else {
-                continue;
-            };
-            // Another copy can have deleted it just now. A link is not a file, so it stays.
-            if let Ok(about) = file.metadata()
-                && about.is_file()
-            {
-                all.push((age, about.len()));
-            }
+            all.extend(self.file(&file?));
         }
         all.sort_unstable();
         Ok(all)
@@ -134,18 +178,62 @@ struct Open {
     written: u64,
 }
 
+/// Says that a file cannot be written, but not too often. All files share it, because they have the same problem.
+pub(crate) struct Complaints {
+    format: LogFormat,
+    last: Mutex<Option<Instant>>,
+}
+
+impl Complaints {
+    pub(crate) fn new(format: LogFormat) -> Self {
+        Self {
+            format,
+            last: Mutex::default(),
+        }
+    }
+
+    fn add(&self, error: &io::Error) {
+        let mut last = self.last.lock().unwrap_or_else(PoisonError::into_inner);
+        if last.is_none_or(|last| last.elapsed() >= COMPLAIN_EVERY) {
+            *last = Some(Instant::now());
+            complain(self.format, error);
+        }
+    }
+}
+
 /// Chooses the file for each line.
-struct Files {
+pub(crate) struct Files {
     names: Names,
     most: u64,
-    format: LogFormat,
     open: Option<Open>,
+    /// The file that was closed.
+    last: Option<Age>,
     /// When opening has failed.
     failed: Option<Instant>,
-    complained: Option<Instant>,
+    complaints: Arc<Complaints>,
 }
 
 impl Files {
+    pub(crate) fn new(names: Names, megabytes: u32, complaints: Arc<Complaints>) -> Self {
+        Self {
+            names,
+            most: most_of_one(megabytes),
+            open: None,
+            last: None,
+            failed: None,
+            complaints,
+        }
+    }
+
+    pub(crate) fn is_open(&self) -> bool {
+        self.open.is_some()
+    }
+
+    /// The next line opens it again.
+    pub(crate) fn close(&mut self) {
+        self.last = self.open.take().map(|open| open.age);
+    }
+
     /// The file for now, opened if needed.
     fn current(&mut self, now: SystemTime) -> io::Result<&mut Open> {
         let is_right = self
@@ -171,6 +259,13 @@ impl Files {
             return Ok(());
         }
         self.open = None;
+        // Looking at all files takes long if there are many logs.
+        if let Some(age) = self.last.take()
+            && age.0 == today
+            && std::fs::metadata(self.names.path(&age)).is_ok_and(|about| about.len() < limit)
+        {
+            return self.open(age);
+        }
         std::fs::create_dir_all(self.names.folder())?;
         let newest = self.names.all()?.pop().filter(|(age, _)| age.0 == today);
         let number = match newest {
@@ -178,7 +273,10 @@ impl Files {
             Some(((_, number), size)) if size < limit => number,
             Some(((_, number), _)) => number + 1,
         };
-        let age = (today.to_owned(), number);
+        self.open((today.to_owned(), number))
+    }
+
+    fn open(&mut self, age: Age) -> io::Result<()> {
         let file = open(&self.names.path(&age))?;
         self.open = Some(Open {
             age,
@@ -189,7 +287,8 @@ impl Files {
         Ok(())
     }
 
-    fn write(&mut self, line: &[u8]) {
+    /// Never fails: the shop goes on without the file.
+    pub(crate) fn write(&mut self, line: &[u8]) {
         if self
             .failed
             .is_some_and(|failed| failed.elapsed() < LOOK_EVERY)
@@ -206,13 +305,7 @@ impl Files {
             // The next try opens it again.
             self.open = None;
             self.failed = Some(Instant::now());
-            if self
-                .complained
-                .is_none_or(|last| last.elapsed() >= COMPLAIN_EVERY)
-            {
-                self.complained = Some(Instant::now());
-                complain(self.format, &error);
-            }
+            self.complaints.add(&error);
         }
     }
 }
@@ -263,15 +356,12 @@ pub(crate) struct LogFile(Mutex<Files>);
 
 impl LogFile {
     /// Opens the file at once, so that a mistake is found at the start.
-    pub(crate) fn new(names: Names, megabytes: u32, format: LogFormat) -> io::Result<Self> {
-        let mut files = Files {
-            names,
-            most: most_of_one(megabytes),
-            format,
-            open: None,
-            failed: None,
-            complained: None,
-        };
+    pub(crate) fn new(
+        names: Names,
+        megabytes: u32,
+        complaints: Arc<Complaints>,
+    ) -> io::Result<Self> {
+        let mut files = Files::new(names, megabytes, complaints);
         files.current(SystemTime::now())?;
         Ok(Self(Mutex::new(files)))
     }
@@ -333,7 +423,7 @@ mod tests {
 
         fn log(&self, megabytes: u32) -> LogFile {
             let names = Names::new(&self.0.join("shop.log")).unwrap();
-            LogFile::new(names, megabytes, LogFormat::Text).unwrap()
+            LogFile::new(names, megabytes, Arc::new(Complaints::new(LogFormat::Text))).unwrap()
         }
 
         fn names(&self) -> Vec<String> {
@@ -510,7 +600,16 @@ mod tests {
         std::fs::write(&folder.0, "").unwrap();
         wait(&log);
         log.write(b"lost\n");
-        assert!(log.0.lock().unwrap().complained.is_some());
+        assert!(
+            log.0
+                .lock()
+                .unwrap()
+                .complaints
+                .last
+                .lock()
+                .unwrap()
+                .is_some()
+        );
         std::fs::remove_file(&folder.0).unwrap();
         log.write(b"too early\n");
         wait(&log);

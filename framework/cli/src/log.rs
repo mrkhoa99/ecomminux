@@ -11,13 +11,14 @@ use clap::ValueEnum;
 use ecomminux_kernel::Registry;
 use ecomminux_kernel::job::FOLLOWED;
 use tracing::Subscriber;
-use tracing_subscriber::filter::{EnvFilter, LevelFilter, dynamic_filter_fn};
+use tracing_subscriber::filter::{EnvFilter, FilterExt, LevelFilter, dynamic_filter_fn};
 use tracing_subscriber::layer::SubscriberExt;
 use tracing_subscriber::registry::LookupSpan;
 use tracing_subscriber::util::SubscriberInitExt;
 use tracing_subscriber::{Layer, fmt};
 
 use crate::log_file::LogFile;
+use crate::own_logs::{IsOwn, Named, NotOwn, OwnLogs, ToOwn};
 use crate::report::{Reports, reports};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, ValueEnum)]
@@ -42,6 +43,8 @@ pub(crate) fn start(format: LogFormat) {
 pub(crate) struct Places {
     /// Everything.
     pub(crate) all: Option<LogFile>,
+    /// The lines that modules write to logs of their own.
+    pub(crate) own: Option<Arc<OwnLogs>>,
     /// Only the lines of the scheduled jobs.
     pub(crate) jobs: Option<File>,
 }
@@ -109,8 +112,26 @@ fn filter() -> EnvFilter {
     EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new("info"))
 }
 
+/// Only the lines of logs of modules, each in the file of its log. `RUST_LOG` does not change them.
+pub(crate) fn own_lines<S>(format: LogFormat, logs: Arc<OwnLogs>) -> impl Layer<S>
+where
+    S: Subscriber + for<'a> LookupSpan<'a>,
+{
+    let filter = LevelFilter::INFO.and(IsOwn(Arc::clone(&logs)));
+    let lines = fmt::layer().with_ansi(false).with_writer(ToOwn(logs));
+    let lines = match format {
+        LogFormat::Json => lines
+            .json()
+            .with_current_span(false)
+            .map_event_format(Named)
+            .boxed(),
+        LogFormat::Text => lines.map_event_format(Named).boxed(),
+    };
+    lines.with_filter(filter)
+}
+
 /// Everything, also what the error output shows in another way.
-fn all_lines<S>(format: LogFormat, file: LogFile) -> impl Layer<S>
+fn all_lines<S>(format: LogFormat, file: LogFile, own: Option<Arc<OwnLogs>>) -> impl Layer<S>
 where
     S: Subscriber + for<'a> LookupSpan<'a>,
 {
@@ -119,11 +140,11 @@ where
         LogFormat::Json => lines.json().with_current_span(false).boxed(),
         LogFormat::Text => lines.boxed(),
     };
-    lines.with_filter(filter())
+    lines.with_filter(filter().and(NotOwn(own)))
 }
 
 fn start_with(format: LogFormat, listener: Option<Listener>, places: Places) {
-    let filter = filter();
+    let filter = filter().and(NotOwn(places.own.clone()));
     let lines = fmt::layer().with_writer(io::stderr);
     let lines = match format {
         LogFormat::Json => lines
@@ -139,7 +160,8 @@ fn start_with(format: LogFormat, listener: Option<Listener>, places: Places) {
     tracing_subscriber::registry()
         .with(listener)
         // Before the error output: they share the text of the spans, and a file must not have codes for colours.
-        .with(places.all.map(|file| all_lines(format, file)))
+        .with(places.own.clone().map(|logs| own_lines(format, logs)))
+        .with(places.all.map(|file| all_lines(format, file, places.own)))
         .with(places.jobs.map(|file| lines_of_jobs(format, file)))
         .with(lines)
         .init();

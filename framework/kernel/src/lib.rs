@@ -10,6 +10,7 @@ pub mod file;
 pub mod hook;
 pub mod index;
 pub mod job;
+pub mod log;
 mod module;
 pub mod money;
 pub mod operator;
