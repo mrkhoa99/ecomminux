@@ -6,7 +6,7 @@ use tokio::time::timeout;
 
 use super::caller::Who;
 use super::session::{SessionOwner, Sessions, is_session};
-use super::{Access, Caller, Gatekeeper, Permission, Question};
+use super::{Access, Caller, Gatekeeper, KeyKind, Permission, Question};
 use crate::command::{CommandError, Database, Temporary, Tx};
 
 /// The longest time for a check outside a command.
@@ -67,8 +67,8 @@ impl Database {
             .map(drop)
     }
 
-    /// The app or agent that an access key belongs to, or the customer of a [session](Sessions). The error is the same
-    /// for a key that is unknown, expired or cancelled.
+    /// The app or agent that an access key belongs to, the staff member who has signed in, or the customer of a
+    /// [session](Sessions). The error is the same for a key that is unknown, expired or cancelled.
     pub async fn caller_of(&self, key: &str) -> Result<Caller, CommandError> {
         if is_session(key) {
             return self.customer_of(key).await;
@@ -83,17 +83,22 @@ impl Database {
             tracing::warn!("an unknown access key was used");
             return Err(CommandError::UnknownCaller);
         };
-        let caller = if owner.is_agent {
-            Caller::agent(owner.caller, owner.key)
-        } else {
-            Caller::app(owner.caller, owner.key)
+        let caller = match owner.kind {
+            KeyKind::Agent => Caller::agent(owner.caller, owner.key),
+            KeyKind::App => Caller::app(owner.caller, owner.key),
+            KeyKind::SignIn => Caller::signed_in(owner.caller, owner.key),
         };
         // The same rules as for a command, so that they are written only once.
         let known = self.check_read(&caller, Access::Public, "a key").await;
         if known == Err(CommandError::UnknownCaller) {
             // The audit record has only commands, so this is the only trace.
             let (caller, key) = (caller.to_string(), owner.key);
-            tracing::warn!(caller, key, "an access key that no longer works was used");
+            if owner.kind == KeyKind::SignIn {
+                // Normal after 12 hours.
+                tracing::info!(caller, key, "a sign-in that has ended was used");
+            } else {
+                tracing::warn!(caller, key, "an access key that no longer works was used");
+            }
         }
         known.map(|()| caller)
     }
@@ -131,6 +136,7 @@ pub(crate) async fn check(
             let question = Question {
                 caller: id,
                 key: caller.key(),
+                sign_in: caller.sign_in_id(),
                 permission: needs,
             };
             let decision = gatekeeper.ask(db, question).await?;
@@ -176,6 +182,15 @@ pub(crate) async fn check(
         return Err(CommandError::NotAllowed(permission.to_owned()));
     }
     Ok(staff)
+}
+
+impl Database {
+    /// The name and the description of every permission, in the order of their names. It can still have those of a module that
+    /// was removed.
+    pub async fn permissions(&self) -> Result<Vec<(String, String)>, CommandError> {
+        let sql = "SELECT name, description FROM kernel.permission ORDER BY name";
+        Ok(sqlx::query_as(sql).fetch_all(self.read()).await?)
+    }
 }
 
 impl Tx {

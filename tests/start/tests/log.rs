@@ -161,7 +161,8 @@ fn the_format_can_be_set_for_every_command() {
             .unwrap()
     };
     // One of the framework, and one of a module.
-    for args in [&["jobs", "list"][..], &["add-owner", "--name", "Anna"]] {
+    let owner = ["add-owner", "--name", "Anna", "--email", "a@example.com"];
+    for args in [&["jobs", "list"][..], &owner] {
         let text = |output: Output| String::from_utf8(output.stderr).unwrap();
         let json = text(run(args, "json"));
         let first: Value = serde_json::from_str(json.lines().next().unwrap()).unwrap();

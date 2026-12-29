@@ -59,10 +59,10 @@ pub enum ApiError {
     Duplicate { method: Method, address: String },
 }
 
-/// Everything that needs a permission is below `/v1/admin`, so that a proxy can close it with one rule. The module has no say
-/// in it, because one that forgets it would leave its management open to the internet.
-fn join(version: u16, needs_permission: bool, module: &str, address: &str) -> String {
-    let admin = if needs_permission { "/admin" } else { "" };
+/// Everything that needs a permission is below `/v1/admin`, so that a proxy can close it with one rule. A module cannot take it out,
+/// because one that forgets it would leave its management open to the internet.
+fn join(version: u16, for_staff: bool, module: &str, address: &str) -> String {
+    let admin = if for_staff { "/admin" } else { "" };
     format!("/v{version}{admin}/{module}{address}")
 }
 
@@ -124,7 +124,6 @@ impl Api {
                 address,
                 newest,
             };
-            let needs_permission = matches!(endpoint.access(), Access::Needs(_));
             let since = endpoint.first_version();
             let (last, deprecated) = match endpoint.last_version() {
                 None => (newest, None),
@@ -137,7 +136,7 @@ impl Api {
                 return Err(invalid);
             }
             for version in since..=last {
-                let address = join(version, needs_permission, module, address);
+                let address = join(version, endpoint.is_for_staff(), module, address);
                 let route = route(&address);
                 let method = endpoint.method();
                 if !seen.insert((method, route.clone())) {

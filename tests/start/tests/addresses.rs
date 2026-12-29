@@ -50,7 +50,8 @@ fn the_public_requests_are_known() {
     for (method, address, access) in api.requests() {
         let method = format!("{method:?}").to_uppercase();
         let is_admin = address.starts_with("/v1/admin/");
-        assert_eq!(is_admin, access != Access::Public, "{method} {address}");
+        // A public one below it, such as the sign-in of staff, is in the file too.
+        assert!(is_admin || access == Access::Public, "{method} {address}");
         if access == Access::Public {
             public.insert(format!("{method} {address}"));
         }

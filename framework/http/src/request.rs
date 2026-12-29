@@ -177,9 +177,10 @@ impl Served {
         Ok(fields.zip(values).collect())
     }
 
-    async fn run(&self, database: Database, request: Request) -> Result<Response, Failure> {
+    async fn run(&self, mut database: Database, request: Request) -> Result<Response, Failure> {
         if let Some(counted) = request.extensions().get::<Counted>() {
             counted.count_as(self.endpoint.cost())?;
+            database = database.with_sender(counted.sender());
         }
         if self.endpoint.kind() == Kind::Message {
             return self.take(database, request).await;

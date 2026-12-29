@@ -7,10 +7,19 @@ name = "access"
 version = "0.1.0"
 dependencies = [
  "audit",
+ "axum",
+ "catalog",
+ "customer",
+ "ecomminux-http",
  "ecomminux-kernel",
+ "ecomminux-worker",
+ "pricing",
+ "promotion",
  "serde",
+ "serde_json",
  "sqlx",
  "tokio",
+ "tower",
  "tracing",
  "tracing-subscriber",
 ]
@@ -550,7 +559,6 @@ name = "customer"
 version = "0.1.0"
 dependencies = [
  "access",
- "argon2",
  "audit",
  "axum",
  "cart",
@@ -558,12 +566,10 @@ dependencies = [
  "ecomminux-http",
  "ecomminux-kernel",
  "ecomminux-worker",
- "getrandom 0.4.4",
  "inventory",
  "pricing",
  "serde",
  "serde_json",
- "sha2",
  "sqlx",
  "tokio",
  "tower",
@@ -755,6 +761,7 @@ dependencies = [
 name = "ecomminux-kernel"
 version = "0.1.0"
 dependencies = [
+ "argon2",
  "getrandom 0.4.4",
  "humantime",
  "ring",

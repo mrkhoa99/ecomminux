@@ -42,7 +42,7 @@ The folders are described in [Project structure](../docs/guides/project-structur
 | F16 | [Indexing engine](024-indexing-engine/spec.md) | An index follows the change log, and can be rebuilt while it is read | F4, F8 | done |
 | F17 | [File storage](017-file-storage/spec.md) | A module saves and serves files, on disk or in cloud storage | F3 | done |
 | F18 | Create a module | One command creates a new module that starts and passes its tests | F9, F11 | planned |
-| F19 | Staff sign-in, and managing staff and roles | A staff member can sign in, sign out and reset a password. An admin adds staff over the API, and gives them roles with only some permissions, such as promotions. Built right after C18 | F6, F9, F22, C18 | planned |
+| F19 | [Staff sign-in, and managing staff and roles](077-staff-sign-in/spec.md) | A staff member can sign in, sign out and reset a password. An admin adds staff over the API, and gives them roles with only some permissions, such as promotions. Built right after C18 | F6, F9, F22, C18 | done |
 | F20 | [Request limits](063-request-limits/spec.md) | One caller that sends too much does not slow down the others | F9 | done |
 | F21 | API description | A program can read which endpoints exist, and a client library is made from it | F9 | planned |
 | F22 | [Send emails](058-send-emails/spec.md), in their own module `email` | Messages of the shop reach a customer through the mail server of the merchant | F8, F12, F13, U1 | done |
@@ -53,6 +53,7 @@ The folders are described in [Project structure](../docs/guides/project-structur
 | F29 | [Logs and error reports](070-logs-and-error-reports/spec.md) | An operator can choose JSON for the log, and a module can send each error and warning to another service, without private data and without slowing requests | F9 | done |
 | F30 | Second step at staff sign-in, in its own module | After the password, a staff member enters a code from their phone. A setting says whether this is off, free to choose, or needed for everybody or for some roles. A lost phone locks nobody out for good. It uses only the places that every developer can use. Before a shop opens `/v1/admin` to the internet | F19 | planned |
 | F31 | Security review | Before the first real shop, the whole platform is checked for ways to get in, to get more permissions and to read private data. Each finding is fixed, or is on this map | F19, F30, C18 | planned |
+| F32 | Log file | A setting names a file, and the whole log goes there too, not only to the error output. The file does not fill the disk. The scheduled jobs keep their own file | F29, F14 | planned |
 
 ## Stage 2: catalog and search
 

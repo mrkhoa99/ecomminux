@@ -7,7 +7,7 @@ use access::AccessControl;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 
-use access::api::{AddApp, AddRole, CreateKey, GiveRole};
+use access::api::{AddApp, AddOwner, AddRole, CreateKey, GiveRole};
 use axum::body::Body;
 use axum::http::Request;
 use catalog::Catalog;
@@ -294,7 +294,12 @@ impl Shop {
             Some(key) => request.header("Authorization", format!("Bearer {key}")),
             None => request.header("Visitor", GUEST),
         };
-        if !["customer/accounts", "customer/password"].contains(&address) {
+        let without = [
+            "customer/accounts",
+            "customer/password",
+            "admin/access/password",
+        ];
+        if !without.contains(&address) && !address.starts_with("admin/setting/secrets") {
             let next = format!("test-{}", NEXT.fetch_add(1, Ordering::Relaxed));
             request = request.header("Idempotency-Key", next);
         }
@@ -345,6 +350,13 @@ impl Shop {
         let create = CreateKey { caller, days: None };
         let key = self.database.execute(&TEST, &create).await.unwrap();
         key.reveal().to_owned()
+    }
+
+    /// The ID of an owner without an address.
+    pub(crate) async fn owner(&self) -> i64 {
+        let name = "Olga".to_owned();
+        let owner = self.database.execute(&TEST, &AddOwner { name }).await;
+        owner.unwrap()
     }
 
     pub(crate) async fn sql(&self, sql: &str) {

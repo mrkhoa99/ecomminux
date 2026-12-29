@@ -4,6 +4,7 @@ use ecomminux_kernel::command::{CommandError, Database};
 use lettre::Address;
 use setting::api::{Declared, PlaceOf, Secret, SecretText, Setting};
 
+use crate::api::EDIT_SERVER;
 use crate::send::Failure;
 
 const PLACES: &[&str] = &["catalog.channel", "catalog.market"];
@@ -19,7 +20,8 @@ const SERVER: Setting<String> = Setting::text(
     is_server,
     "Enter the name of a server, without a port",
 )
-.also_for(PLACES);
+.also_for(PLACES)
+.also_needs(&EDIT_SERVER);
 
 const PORT: Setting<i64> = Setting::number(
     "email.port",
@@ -27,7 +29,8 @@ const PORT: Setting<i64> = Setting::number(
     587,
     (1, 65_535),
 )
-.also_for(PLACES);
+.also_for(PLACES)
+.also_needs(&EDIT_SERVER);
 
 const ENCRYPTION: Setting<String> = Setting::word(
     "email.encryption",
@@ -35,7 +38,8 @@ const ENCRYPTION: Setting<String> = Setting::word(
     "starttls",
     &["starttls", "tls", "none"],
 )
-.also_for(PLACES);
+.also_for(PLACES)
+.also_needs(&EDIT_SERVER);
 
 const USER: Setting<String> = Setting::text(
     "email.user",
@@ -44,14 +48,16 @@ const USER: Setting<String> = Setting::text(
     is_line,
     "Enter at most 200 characters in one line",
 )
-.also_for(PLACES);
+.also_for(PLACES)
+.also_needs(&EDIT_SERVER);
 
 const PASSWORD: Secret = Secret::new(
     "email.password",
     "The password at the mail server",
     "ECOMMINUX_EMAIL_PASSWORD",
 )
-.also_for(PLACES);
+.also_for(PLACES)
+.also_needs(&EDIT_SERVER);
 
 const SENDER: Setting<String> = Setting::text(
     "email.sender",
@@ -100,6 +106,63 @@ const RESET_TEXT: Setting<String> = Setting::text(
 )
 .also_for(PLACES);
 
+const STAFF_LINK: Setting<String> = Setting::text(
+    "email.staff_link",
+    "The page where staff choose a password. Whoever changes it can take over accounts of staff",
+    "",
+    is_link,
+    "Enter an address with https and one {code}, such as https://staff.example.com/password#{code}",
+)
+.also_needs(&EDIT_SERVER);
+
+const INVITATION_SUBJECT: Setting<String> = Setting::text(
+    "email.invitation_subject",
+    "The subject of the email for a new staff member",
+    "You can work in the shop now",
+    is_subject,
+    "Enter 1 to 200 characters in one line",
+)
+.also_needs(&EDIT_SERVER);
+
+const INVITATION_TEXT: Setting<String> = Setting::text(
+    "email.invitation_text",
+    "The text of the email for a new staff member. {link} is the place for the link",
+    "You have been added to the staff of the shop.\n\n\
+     To choose your password, open this link within 3 days:\n{link}\n\n\
+     If you do not know this shop, ignore this email.\n",
+    is_text,
+    "Enter a text with {link} in it",
+)
+.also_needs(&EDIT_SERVER);
+
+const STAFF_RESET_SUBJECT: Setting<String> = Setting::text(
+    "email.staff_reset_subject",
+    "The subject of the email for a new password of a staff member",
+    "Choose a new password",
+    is_subject,
+    "Enter 1 to 200 characters in one line",
+)
+.also_needs(&EDIT_SERVER);
+
+const STAFF_RESET_TEXT: Setting<String> = Setting::text(
+    "email.staff_reset_text",
+    "The text of the email for a new password of a staff member. {link} is the place for the link",
+    "Somebody has asked for a new password for your staff account.\n\n\
+     To choose one, open this link within an hour:\n{link}\n\n\
+     If it was not you, ignore this email and tell the owner of the shop. Your password stays the same.\n",
+    is_text,
+    "Enter a text with {link} in it",
+)
+.also_needs(&EDIT_SERVER);
+
+/// Which text a message has.
+#[derive(Clone, Copy)]
+pub(crate) enum Text {
+    CustomerReset,
+    StaffReset,
+    Invitation,
+}
+
 pub(crate) fn all() -> Vec<Declared> {
     vec![
         SERVER.declared(),
@@ -112,6 +175,11 @@ pub(crate) fn all() -> Vec<Declared> {
         RESET_LINK.declared(),
         RESET_SUBJECT.declared(),
         RESET_TEXT.declared(),
+        STAFF_LINK.declared(),
+        INVITATION_SUBJECT.declared(),
+        INVITATION_TEXT.declared(),
+        STAFF_RESET_SUBJECT.declared(),
+        STAFF_RESET_TEXT.declared(),
     ]
 }
 
@@ -167,15 +235,21 @@ pub(crate) async fn sender(database: &Database, places: &[PlaceOf]) -> Result<Se
     })
 }
 
-/// The subject and the text for a new password.
-pub(crate) async fn reset(
+/// The subject and the text, with the link in it.
+pub(crate) async fn write(
     database: &Database,
     places: &[PlaceOf],
+    text: Text,
     code: &str,
 ) -> Result<(String, String), Failure> {
-    let link = needed(&RESET_LINK, database, places).await?;
-    let subject = RESET_SUBJECT.get(database, places).await?;
-    let text = RESET_TEXT.get(database, places).await?;
+    let (link, subject, text) = match text {
+        Text::CustomerReset => (&RESET_LINK, &RESET_SUBJECT, &RESET_TEXT),
+        Text::StaffReset => (&STAFF_LINK, &STAFF_RESET_SUBJECT, &STAFF_RESET_TEXT),
+        Text::Invitation => (&STAFF_LINK, &INVITATION_SUBJECT, &INVITATION_TEXT),
+    };
+    let link = needed(link, database, places).await?;
+    let subject = subject.get(database, places).await?;
+    let text = text.get(database, places).await?;
     Ok((subject, text.replace(LINK, &link.replace(CODE, code))))
 }
 

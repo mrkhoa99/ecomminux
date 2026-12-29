@@ -1,5 +1,6 @@
 use std::marker::PhantomData;
 
+use ecomminux_kernel::access::Permission;
 use ecomminux_kernel::command::CommandError;
 use ecomminux_kernel::hook::{AdjustPlace, Hook, Hooks};
 
@@ -191,6 +192,8 @@ pub struct Declared {
     pub(crate) description: &'static str,
     pub(crate) scope: Scope,
     pub(crate) form: Form,
+    /// Besides `setting.edit`.
+    pub(crate) needs: Option<&'static Permission>,
 }
 
 /// A setting with values of the type `T`: `bool`, `i64` or `String`. Make it a constant: then a wrong name, an empty description
@@ -219,6 +222,7 @@ impl<T> Setting<T> {
                 description,
                 scope: Scope::SHOP,
                 form,
+                needs: None,
             },
             form: PhantomData,
         }
@@ -244,6 +248,14 @@ impl<T> Setting<T> {
     #[must_use]
     pub const fn only_in(mut self, places: &'static [PlaceOf]) -> Self {
         self.declared.scope = Scope::only_in(places);
+        self
+    }
+
+    /// Whoever changes it needs this permission too, and not only `setting.edit`. For a setting with which somebody could get more
+    /// permissions, such as the server that sends the codes for new passwords.
+    #[must_use]
+    pub const fn also_needs(mut self, permission: &'static Permission) -> Self {
+        self.declared.needs = Some(permission);
         self
     }
 
@@ -339,6 +351,7 @@ impl Secret {
                 description,
                 scope: Scope::SHOP,
                 form: Form::Secret(variable),
+                needs: None,
             },
         }
     }
@@ -363,6 +376,14 @@ impl Secret {
     #[must_use]
     pub const fn only_in(mut self, places: &'static [PlaceOf]) -> Self {
         self.declared.scope = Scope::only_in(places);
+        self
+    }
+
+    /// Whoever changes it needs this permission too, and not only `setting.edit`. For a setting with which somebody could get more
+    /// permissions, such as the server that sends the codes for new passwords.
+    #[must_use]
+    pub const fn also_needs(mut self, permission: &'static Permission) -> Self {
+        self.declared.needs = Some(permission);
         self
     }
 

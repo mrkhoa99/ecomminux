@@ -7,7 +7,7 @@ use std::collections::HashMap;
 use std::sync::Arc;
 
 use ecomminux_kernel::Module;
-use ecomminux_kernel::access::{Answering, Decision, Gatekeeper, KeyOwner, Question};
+use ecomminux_kernel::access::{Answering, Decision, Gatekeeper, KeyKind, KeyOwner, Question};
 use sqlx::PgConnection;
 use sqlx::postgres::PgPool;
 
@@ -106,7 +106,11 @@ impl Gatekeeper for Gate {
             Ok(found.map(|(caller, is_agent)| KeyOwner {
                 caller,
                 key: caller,
-                is_agent,
+                kind: if is_agent {
+                    KeyKind::Agent
+                } else {
+                    KeyKind::App
+                },
             }))
         })
     }

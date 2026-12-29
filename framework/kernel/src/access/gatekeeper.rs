@@ -10,8 +10,10 @@ use crate::command::{CommandError, Database};
 #[derive(Clone, Copy, Debug)]
 pub struct Question<'a> {
     pub caller: i64,
-    /// The ID of the access key that was used. `None` for a staff member, who has none.
+    /// The ID of the access key of an app or agent. `None` for a staff member, who has none.
     pub key: Option<i64>,
+    /// The ID of the sign-in of a staff member. `None` for work inside the platform, such as an import that goes on later.
+    pub sign_in: Option<i64>,
     /// `None` if everybody may do it. The caller must still be known then.
     pub permission: Option<&'a str>,
 }
@@ -27,13 +29,22 @@ pub struct Decision {
     pub staff: Option<i64>,
 }
 
-/// Who an access key belongs to. It says nothing about whether the key still works.
+/// What a secret text belongs to.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum KeyKind {
+    App,
+    Agent,
+    /// A staff member who has signed in on one device.
+    SignIn,
+}
+
+/// Who an access key or a sign-in belongs to. It says nothing about whether it still works.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct KeyOwner {
     pub caller: i64,
-    /// The ID of the key.
+    /// The ID of the key or the sign-in.
     pub key: i64,
-    pub is_agent: bool,
+    pub kind: KeyKind,
 }
 
 pub type Answering<'a, T> = Pin<Box<dyn Future<Output = Result<T, CommandError>> + Send + 'a>>;

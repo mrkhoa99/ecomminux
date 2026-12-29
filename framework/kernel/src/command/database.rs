@@ -1,5 +1,6 @@
 use std::fmt;
 use std::hash::{BuildHasher, RandomState};
+use std::net::IpAddr;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -49,6 +50,7 @@ pub struct Database {
     recorder: Option<Arc<dyn Recorder>>,
     job_follower: Option<Arc<dyn JobFollower>>,
     pub(super) guards: Guards,
+    sender: Option<IpAddr>,
 }
 
 impl fmt::Debug for Database {
@@ -89,6 +91,7 @@ impl Database {
             recorder: registry.shared_recorder(),
             job_follower: registry.shared_job_follower(),
             guards: registry.shared_guards(),
+            sender: None,
         }
     }
 
@@ -122,6 +125,19 @@ impl Database {
     /// Connections for reading. PostgreSQL refuses a change through them.
     pub fn read(&self) -> &PgPool {
         &self.read
+    }
+
+    /// For the server, which knows who has sent the request.
+    #[must_use]
+    pub fn with_sender(mut self, sender: IpAddr) -> Self {
+        self.sender = Some(sender);
+        self
+    }
+
+    /// The network address that has sent the request, and `None` outside of one. An IPv6 address has only its first half. Do not
+    /// write it to a log.
+    pub fn sender(&self) -> Option<IpAddr> {
+        self.sender
     }
 
     /// The hooks of the project, for [`AdjustPlace::run`](crate::hook::AdjustPlace::run).

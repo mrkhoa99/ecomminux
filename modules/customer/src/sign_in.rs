@@ -72,7 +72,9 @@ impl Prepare for SignIn {
             return Err(blocked());
         }
         let hash = found.as_ref().map(|account| account.password.clone());
-        let fits = password::fits(self.password.clone(), hash).await?;
+        let fits = password::PASSWORDS
+            .fits(self.password.clone(), hash)
+            .await?;
         let Some(account) = found else {
             return Err(wrong());
         };

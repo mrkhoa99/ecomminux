@@ -5,7 +5,7 @@ this (SMTP).
 
 ## Set it up
 
-You need a key with `setting.edit`, and `ECOMMINUX_ENCRYPTION_KEYS` for the password, see [Encrypt a secret](encrypt-a-secret.md).
+You need a key or a sign-in with `setting.edit` and `email.edit_server`, and `ECOMMINUX_ENCRYPTION_KEYS` for the password, see [Encrypt a secret](encrypt-a-secret.md).
 
 ```bash
 set_it() {
@@ -17,6 +17,7 @@ set_it email.user shop@example.com
 set_it email.sender shop@example.com
 set_it email.sender_name "My shop"
 set_it email.reset_link "https://example.com/password#{code}"
+set_it email.staff_link "https://staff.example.com/password#{code}"
 
 curl -X PUT http://127.0.0.1:4000/v1/admin/setting/secrets/email.password \
   -H "Authorization: Bearer $KEY" -H "Content-Type: application/json" -d '{"value": "..."}'
@@ -32,6 +33,9 @@ With the first two, nothing is sent without encryption, and the certificate must
 
 The link is the page of your website where a customer chooses a new password, with `{code}` for the code. After a `#`, the code does not get into the log of your
 website. `email.reset_subject` and `email.reset_text` change the words. The text needs `{link}`.
+
+`email.staff_link` is the page where staff choose a password, after an invitation or when they have forgotten it. The words are in `email.invitation_subject`,
+`email.invitation_text`, `email.staff_reset_subject` and `email.staff_reset_text`. Staff belong to no channel, so only the values of the whole shop count.
 
 ## Try it
 
@@ -60,7 +64,9 @@ Try it with `{"channel": "fr"}`, the code of the channel.
 
 ## Good to know
 
-- **Whoever can change `email.reset_link` or `email.server` can take over accounts of customers.** Give `setting.edit` only to people whom you trust.
+- **`email.edit_server` is as strong as being an owner.** The server, its user and password, and all settings for staff need it besides `setting.edit`. Whoever
+  changes them could get the code for the password of an owner. Only owners have it at first. Who could change these settings before this version needs it now.
+- **Whoever can change `email.reset_link` or `email.reset_text` can take over accounts of customers.** Give `setting.edit` only to people whom you trust.
 - Emails are plain text.
 - The email does not have the name of the customer, because anybody can register an address that is not theirs with any name.
 - Ask your company for emails how to set SPF, DKIM and DMARC for your domain. Without them, many emails become spam.

@@ -113,6 +113,10 @@ pub(crate) struct Counted {
 }
 
 impl Counted {
+    pub(crate) fn sender(&self) -> IpAddr {
+        self.sender
+    }
+
     /// One was already counted when the request came.
     pub(crate) fn count_as(&self, cost: u32) -> Result<(), Failure> {
         match cost {

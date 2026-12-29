@@ -8,14 +8,10 @@ license.workspace = true
 publish.workspace = true
 
 [dependencies]
-argon2.workspace = true
 catalog.workspace = true
 ecomminux-kernel.workspace = true
-getrandom.workspace = true
 serde.workspace = true
-sha2.workspace = true
 sqlx.workspace = true
-tokio = { workspace = true, features = ["rt", "sync"] }
 
 [dev-dependencies]
 access.workspace = true

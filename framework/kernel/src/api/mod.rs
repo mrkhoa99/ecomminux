@@ -58,6 +58,7 @@ pub struct Endpoint {
     since: u16,
     until: Option<Until>,
     cost: u32,
+    for_staff: bool,
     can_dry_run: bool,
     run: Run,
     /// Only for [`Kind::Load`].
@@ -264,6 +265,7 @@ impl Endpoint {
             since: 1,
             until: None,
             cost: 1,
+            for_staff: false,
             can_dry_run: false,
             run: Arc::new(move |request| Box::pin(run(request))),
             begin: None,
@@ -302,6 +304,19 @@ impl Endpoint {
     pub fn counts_as(mut self, requests: u32) -> Self {
         self.cost = requests;
         self
+    }
+
+    /// Puts a public endpoint below `/v1/admin`, such as the sign-in of staff. Everybody who gets through the proxy can still
+    /// call it. What needs a permission is always there.
+    #[must_use]
+    pub fn for_staff(mut self) -> Self {
+        self.for_staff = true;
+        self
+    }
+
+    /// Is it below `/v1/admin`?
+    pub fn is_for_staff(&self) -> bool {
+        self.for_staff || matches!(self.access, Access::Needs(_))
     }
 
     pub fn method(&self) -> Method {

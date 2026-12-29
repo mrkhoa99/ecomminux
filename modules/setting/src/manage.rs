@@ -2,7 +2,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use ecomminux_kernel::access::Access;
+use ecomminux_kernel::access::{Access, Permission};
 use ecomminux_kernel::api::{Endpoint, Method, Read};
 use ecomminux_kernel::command::{Command, CommandError, Problems, Tx, Version};
 
@@ -137,13 +137,22 @@ async fn lock(
 
 const CHANGED: CommandError = CommandError::Conflict("the setting has changed, so read it again");
 
+/// Some settings need another permission too.
+async fn find_to_change(tx: &mut Tx, name: &str) -> Result<Declared, CommandError> {
+    let found = find(tx, name)?;
+    if let Some(permission) = found.needs {
+        tx.check_permission(permission).await?;
+    }
+    Ok(found)
+}
+
 impl Command for SetSetting {
     const NAME: &'static str = "setting.set_setting";
     const ACCESS: Access = Access::Needs(&EDIT);
     type Output = SavedSetting;
 
     async fn run(&self, tx: &mut Tx) -> Result<SavedSetting, CommandError> {
-        let found = find(tx, &self.name)?;
+        let found = find_to_change(tx, &self.name).await?;
         let place = check_place(&found, self.place.as_deref())?;
         if let Some(message) = found.mistake(&self.value) {
             let mut problems = Problems::default();
@@ -184,7 +193,7 @@ impl Command for SetSecret {
     type Output = SavedSetting;
 
     async fn run(&self, tx: &mut Tx) -> Result<SavedSetting, CommandError> {
-        let found = find(tx, &self.name)?;
+        let found = find_to_change(tx, &self.name).await?;
         let place = check_place(&found, self.place.as_deref())?;
         if !matches!(found.form, Form::Secret(_)) {
             return Err(CommandError::NotFound("secret"));
@@ -267,7 +276,7 @@ impl Command for ResetSetting {
     type Output = ();
 
     async fn run(&self, tx: &mut Tx) -> Result<(), CommandError> {
-        let found = find(tx, &self.name)?;
+        let found = find_to_change(tx, &self.name).await?;
         // Also a place that a new version of the module does not allow any more.
         let place = read_place(self.place.as_deref()).map_err(|()| CHANGED)?;
         let old = lock(tx, found.name, &place).await?;
@@ -306,6 +315,8 @@ struct Shown {
     variable: Option<&'static str>,
     /// `environment` or `database`. `None` if it is not set, and for all other settings.
     source: Option<&'static str>,
+    /// The permission that is needed besides `setting.edit`.
+    also_needs: Option<&'static str>,
 }
 
 #[derive(Serialize)]
@@ -368,6 +379,7 @@ async fn list(read: Read<NoInput>) -> Result<ShownAll, CommandError> {
             } else {
                 None
             },
+            also_needs: one.needs.map(Permission::name),
         }
     };
     Ok(ShownAll {

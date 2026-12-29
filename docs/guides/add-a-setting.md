@@ -37,6 +37,9 @@ Say who can have a value. This works for a `Secret` too:
 
 A wrong name or default is an error of the compiler.
 
+**Could somebody get more permissions with it?** For example, codes for passwords go through the mail server. Then ask for a permission besides `setting.edit`:
+`.also_needs(&EDIT_SERVER)`.
+
 **2. Add it**, and name `setting` in `needs()`:
 
 ```rust
@@ -57,7 +60,7 @@ In a command, use `SENDER.get_in(tx, &places)`. The value of the first place cou
 
 ## Change one
 
-You need a key with `setting.view` and `setting.edit`:
+You need a key with `setting.view` and `setting.edit`. The list names another permission in `also_needs`, if a setting has one:
 
 ```bash
 curl -H "Authorization: Bearer $KEY" http://127.0.0.1:4000/v1/admin/setting/settings
@@ -85,7 +88,7 @@ value needs a restart. In Magento, `env.php` does the same.
 ## Rules
 
 - **A password is always a `Secret`.** Everything else can be read in the database, in its backups, and by staff with `setting.view`.
-- **`setting.edit` is only for people whom you trust with the whole shop.** They could send the password of the mail server to their own server.
+- **`setting.edit` is only for people whom you trust.** Without `also_needs`, they could send the password of another company to their own server.
 - An empty default means "not set yet". Say clearly what is missing when your module needs it.
 - If you allow fewer places later, the values of the others do not count any more. Staff still see them, and can remove them.
 - Do not change the name later, or the saved values are lost. If the type changes, values that do not fit are ignored, and the log says so.

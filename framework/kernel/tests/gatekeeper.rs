@@ -7,7 +7,7 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use ecomminux_kernel::access::{
-    Access, Answering, Caller, Decision, Gatekeeper, KeyOwner, Permission, Question,
+    Access, Answering, Caller, Decision, Gatekeeper, KeyKind, KeyOwner, Permission, Question,
 };
 use ecomminux_kernel::command::{Command, CommandError, Database, RetryKey, Tx};
 use ecomminux_kernel::{Module, Registry, RegistryError, Status, set_up};
@@ -63,6 +63,7 @@ impl Gatekeeper for Sample {
             caller,
             key,
             permission,
+            sign_in: _,
         } = question;
         let line = format!("{caller} {key:?} {permission:?}");
         self.asked.lock().unwrap().push(line);
@@ -95,7 +96,7 @@ impl Gatekeeper for Sample {
             Ok(Some(KeyOwner {
                 caller: 5,
                 key: 6,
-                is_agent: true,
+                kind: KeyKind::Agent,
             }))
         })
     }

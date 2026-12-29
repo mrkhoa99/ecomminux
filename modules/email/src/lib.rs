@@ -7,6 +7,7 @@ mod trial;
 
 use std::sync::Arc;
 
+use access::api::MESSENGER as STAFF_MESSENGER;
 use customer::api::MESSENGER;
 use ecomminux_kernel::Module;
 use ecomminux_kernel::access::Permission;
@@ -23,10 +24,10 @@ impl Module for Emails {
         "email"
     }
     fn needs(&self) -> &'static [&'static str] {
-        &["catalog", "customer", "setting"]
+        &["access", "catalog", "customer", "setting"]
     }
     fn permissions(&self) -> &'static [Permission] {
-        &[api::SEND_TRIAL]
+        &[api::EDIT_SERVER, api::SEND_TRIAL]
     }
     fn endpoints(&self) -> Vec<Endpoint> {
         vec![Endpoint::prepared::<trial::SendTrial>(
@@ -38,6 +39,9 @@ impl Module for Emails {
         vec![add_settings(settings::all())]
     }
     fn replacements(&self) -> Vec<Replacement> {
-        vec![MESSENGER.replace(Arc::new(send::Mailer))]
+        vec![
+            MESSENGER.replace(Arc::new(send::Mailer)),
+            STAFF_MESSENGER.replace(Arc::new(send::Mailer)),
+        ]
     }
 }
