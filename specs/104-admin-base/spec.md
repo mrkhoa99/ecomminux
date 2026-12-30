@@ -94,6 +94,6 @@ Pages look and work the same because they use the same parts.
 
 - **The admin and the API have the same web address.** The API does not accept requests from other addresses, and this is safer. So the web server gives out the admin and passes `/v1/admin` on. The guide has an example.
 - The admin is a separate app in the same repository, as decided. A shop can replace it.
-- **It is built with React, TypeScript and Vite**, as decided on 2026-12-30. Modules write their pages with the same, so a later change would be work for every shop.
+- **It is built with React, TypeScript, Vite and TanStack** (Router, Query, Table, Form, and Virtual for long lists), as decided on 2026-12-30. Next.js was refused for the admin: it needs a server of its own, and staff sign in first, so pages from a server bring little. Modules write their pages with the same, so a later change would be work for every shop.
 - The start page is simple. Numbers and charts come later.
 - Managing staff, roles and settings are pages of later specs.
