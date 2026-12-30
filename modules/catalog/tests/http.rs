@@ -308,6 +308,10 @@ async fn a_list_is_by_sku_or_type(db: PgPool) {
     for (address, status) in [
         ("/products?type=1&sku=A", 422),
         ("/products?type=1", 200),
+        ("/products?find=a&type=1&state=draft", 200),
+        ("/products?find=a&sku=A", 422),
+        ("/products?find=a&without_name_in=fr", 422),
+        ("/products?find=a&source=x&key=1", 422),
         ("/product-types/9", 404),
         ("/products?type=1&without_name_in=fr", 422),
         ("/products?sku=A&without_name_in=fr", 422),

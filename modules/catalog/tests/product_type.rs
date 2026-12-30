@@ -425,3 +425,56 @@ async fn products_are_listed_by_type(db: PgPool) {
     let after = format!("&limit=2&after={}", text(&page["next"]));
     assert_eq!(list(&after).await, ["Boot 3"]);
 }
+
+#[sqlx::test]
+async fn products_are_found_by_their_name(db: PgPool) {
+    let shop = shop(&db).await;
+    let names = [
+        "Crème Brûlée Set",
+        "Blue T-Shirt",
+        "Red t-shirt, large",
+        "Straßen-Schild 5.5",
+        "Shirt 'O''Neil' & (co):*",
+        "Old shirt",
+    ];
+    let mut ids = Vec::new();
+    for (n, name) in names.iter().enumerate() {
+        let product = json!({"name": name, "variants": [{"sku": format!("N-{n}")}]});
+        ids.push(shop.create(product).await.unwrap().id);
+    }
+    shop.set_state(ids[1], "active").await.unwrap();
+    shop.set_state(ids[5], "archived").await.unwrap();
+    for (find, found) in [
+        ("shirt", vec![1, 2, 4]),
+        ("SHI", vec![1, 2, 4]),
+        ("shirt t", vec![1, 2]),
+        ("shirt red", vec![2]),
+        // The words may be in any order, but all of them must be there.
+        ("shirt green", vec![]),
+        ("hirt", vec![]),
+        ("creme BRULEE", vec![0]),
+        ("crème", vec![0]),
+        ("strassen", vec![3]),
+        ("5.5", vec![3]),
+        // Signs with a meaning for the database are only signs.
+        ("o'neil (co):*", vec![4]),
+        ("shirt | blue", vec![1]),
+        ("!shirt", vec![1, 2, 4]),
+        ("\\", vec![]),
+        ("", vec![]),
+        ("shirt&state=active", vec![1]),
+        ("shirt&state=archived", vec![5]),
+        ("shirt&type=1", vec![]),
+    ] {
+        let expected: Vec<_> = found.iter().map(|&n| names[n]).collect();
+        assert_eq!(shop.list(&format!("find={find}")).await, expected, "{find}");
+    }
+    let page = shop.get("/products?find=shirt&limit=2").await;
+    let after = format!("find=shirt&limit=2&after={}", text(&page["next"]));
+    assert_eq!(shop.list(&after).await, [names[4]]);
+
+    let new_name = json!({"name": "Blue jacket"});
+    shop.edit(ids[1], new_name).await.unwrap();
+    assert_eq!(shop.list("find=blue shirt").await, [""; 0]);
+    assert_eq!(shop.list("find=jacket").await, ["Blue jacket"]);
+}
