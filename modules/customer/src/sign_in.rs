@@ -69,12 +69,16 @@ impl Prepare for SignIn {
         let email = read_email(&self.email, &mut Problems::default());
         let found = store::by_email(database.read(), &email).await?;
         if found.as_ref().is_some_and(|account| account.blocked) {
+            database.wrong_password(&email);
             return Err(blocked());
         }
         let hash = found.as_ref().map(|account| account.password.clone());
         let fits = password::PASSWORDS
             .fits(self.password.clone(), hash)
             .await?;
+        if !fits {
+            database.wrong_password(&email);
+        }
         let Some(account) = found else {
             return Err(wrong());
         };

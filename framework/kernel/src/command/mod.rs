@@ -2,6 +2,7 @@
 
 mod database;
 mod error;
+mod guesses;
 mod once;
 mod problems;
 mod tx;

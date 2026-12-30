@@ -57,7 +57,7 @@ The folders are described in [Project structure](../docs/guides/project-structur
 | F33 | [Own log files of modules](080-own-log-files/spec.md) | A developer opens a log by name in the code, also with a name that is only known while the shop runs, such as one for each supplier. It gets its own files next to the log file, without a setting or a new start. They are backed up like the others | F32 | done |
 | F34 | Strangers cannot block an account | Somebody who knows the address of a customer or staff member cannot keep them from signing in with wrong passwords, and guessing stays as slow as now | F19, U1, F20 | planned |
 | F35 | Old logs are deleted | The log of the scheduled jobs is backed up and removed like the others, and an operator can say how long copies of logs are kept | F32, F33 | planned |
-| F36 | Attacks on sign-ins are seen | When an account of staff is blocked, or one sender tries many accounts, an operator sees it in the log, with the sender and without passwords | F19, F20, F29 | planned |
+| F36 | [Attacks on sign-ins are seen](083-attacks-are-seen/spec.md) | When an account of staff is blocked, or one sender tries many accounts, an operator sees it in the log, without passwords and addresses. The ID of the request leads to the sender in the log of the proxy | F19, F20, F29 | done |
 
 ## Stage 2: catalog and search
 

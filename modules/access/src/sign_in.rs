@@ -11,7 +11,7 @@ use ecomminux_kernel::password::Passwords;
 use serde::{Deserialize, Serialize};
 
 use crate::api::CALLER;
-use crate::login;
+use crate::login::{self, Counted, tell_blocked};
 use crate::step::{BEFORE_SIGN_IN, SigningIn, Steps};
 
 /// Not shared with the customers.
@@ -82,17 +82,21 @@ impl Prepare for SignIn {
         let email = read_email(&self.email, &mut Problems::default());
         let found = login::by_email(database.read(), &email).await?;
         if found.as_ref().is_some_and(|login| login.blocked) {
+            database.wrong_password(&email);
             return Err(blocked());
         }
         let hash = found.as_ref().and_then(|login| login.password.clone());
         let fits = PASSWORDS.fits(self.password.clone(), hash).await?;
         let Some(login) = found else {
             // Counts for nobody, so that the answer takes as long as for a known address.
-            count(database, caller, 0, wrong()).await?;
+            count(database, caller, 0).await?;
+            database.wrong_password(&email);
             return Err(wrong());
         };
         let (true, Some(password)) = (fits, login.password) else {
-            return Err(count(database, caller, login.caller_id, wrong()).await?);
+            let counted = count(database, caller, login.caller_id).await?;
+            database.wrong_password(&email);
+            return Err(refuse(login.caller_id, counted, wrong()));
         };
         let proof = Proof::Password(password);
         go_on(database, login.caller_id, proof, Vec::new()).await
@@ -205,29 +209,33 @@ impl Prepare for AnswerStep {
             return Err(problem("answer", "invalid", "This is too long"));
         }
         // Counted before the check, so that many answers at once are not free. A finished sign-in forgets them.
+        let counted = count(database, caller, open.caller_id).await?;
         let wrong = problem("answer", "wrong", "This is not right");
-        let wrong = count(database, caller, open.caller_id, wrong).await?;
-        if is_blocked(&wrong) || !step.check(database, open.caller_id, &self.answer).await? {
-            return Err(wrong);
+        if counted == Counted::BlockedBefore
+            || !step.check(database, open.caller_id, &self.answer).await?
+        {
+            return Err(refuse(open.caller_id, counted, wrong));
         }
         open.done.push(open.step);
         go_on(database, open.caller_id, Proof::Step(open.id), open.done).await
     }
 }
 
-fn is_blocked(error: &CommandError) -> bool {
-    *error == blocked()
+/// The error after a wrong answer: `wrong`, or another one if the login was blocked before.
+fn refuse(staff: i64, counted: Counted, wrong: CommandError) -> CommandError {
+    match counted {
+        Counted::Open => wrong,
+        Counted::BlockedNow => {
+            tell_blocked(staff);
+            wrong
+        }
+        Counted::BlockedBefore => blocked(),
+    }
 }
 
-/// A command of its own, because one that fails saves nothing. Gives `wrong`, or another error if the login is blocked already.
-async fn count(
-    database: &Database,
-    caller: &Caller,
-    staff: i64,
-    wrong: CommandError,
-) -> Result<CommandError, CommandError> {
-    let counted = database.execute(caller, &CountWrong { staff }).await?;
-    Ok(if counted { wrong } else { blocked() })
+/// A command of its own, because one that fails saves nothing.
+async fn count(database: &Database, caller: &Caller, staff: i64) -> Result<Counted, CommandError> {
+    database.execute(caller, &CountWrong { staff }).await
 }
 
 struct CountWrong {
@@ -237,10 +245,9 @@ struct CountWrong {
 impl Command for CountWrong {
     const NAME: &'static str = "access.count_wrong_answer";
     const ACCESS: Access = Access::Public;
-    /// False if the login was blocked already.
-    type Output = bool;
+    type Output = Counted;
 
-    async fn run(&self, tx: &mut Tx) -> Result<bool, CommandError> {
+    async fn run(&self, tx: &mut Tx) -> Result<Counted, CommandError> {
         tx.nothing_to_record();
         login::count_failure(tx.db(), self.staff).await
     }

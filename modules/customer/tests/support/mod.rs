@@ -17,7 +17,7 @@ use catalog::api::{
 };
 use customer::Customers;
 use customer::api::{MESSENGER, Messenger, ResetMessage, Sending};
-use ecomminux_http::Api;
+use ecomminux_http::{Api, Limits};
 use ecomminux_kernel::access::Caller;
 use ecomminux_kernel::api::Input;
 use ecomminux_kernel::command::{Command, CommandError, Database, Temporary};
@@ -88,6 +88,8 @@ pub(crate) struct Shop {
     pub(crate) db: PgPool,
     pub(crate) database: Database,
     pub(crate) router: axum::Router,
+    /// Knows who sends a request. It needs an address of the sender.
+    pub(crate) limited: axum::Router,
     pub(crate) worker: Worker,
     pub(crate) mailbox: Arc<Mailbox>,
 }
@@ -123,6 +125,10 @@ pub(crate) async fn shop_with(db: &PgPool, sends: bool) -> Shop {
     let shop = Shop {
         db: db.clone(),
         router: Api::new(&registry).unwrap().router(database.clone()),
+        limited: Api::new(&registry)
+            .unwrap()
+            .with_limits(Limits::new(0, 0, Vec::new()))
+            .router(database.clone()),
         worker: Worker::new(database.clone(), &registry),
         database,
         mailbox,

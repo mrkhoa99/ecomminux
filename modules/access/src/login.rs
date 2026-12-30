@@ -62,13 +62,39 @@ pub(crate) async fn is_blocked(db: impl PgExecutor<'_>, staff: i64) -> Result<bo
     Ok(sqlx::query_scalar(sql).bind(staff).fetch_one(db).await?)
 }
 
-/// Says false, and counts nothing, if the login is blocked already.
-pub(crate) async fn count_failure(db: &mut PgConnection, staff: i64) -> Result<bool, CommandError> {
+/// What a wrong answer has done to a login.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Counted {
+    /// Also for a login that does not exist.
+    Open,
+    /// This one has blocked it.
+    BlockedNow,
+    /// It was blocked already, so this one did not count.
+    BlockedBefore,
+}
+
+pub(crate) async fn count_failure(
+    db: &mut PgConnection,
+    staff: i64,
+) -> Result<Counted, CommandError> {
     let sql = "UPDATE access.login SET failed_at = clock_timestamp(), failures = CASE
              WHEN failed_at > clock_timestamp() - interval '15 minutes' THEN failures + 1 ELSE 1 END
-         WHERE caller_id = $1 AND (failures < 10 OR failed_at <= clock_timestamp() - interval '15 minutes')";
-    let done = sqlx::query(sql).bind(staff).execute(db).await?;
-    Ok(done.rows_affected() > 0)
+         WHERE caller_id = $1 AND (failures < 10 OR failed_at <= clock_timestamp() - interval '15 minutes')
+         RETURNING failures >= 10";
+    let done = sqlx::query_scalar(sql).bind(staff);
+    Ok(match done.fetch_optional(db).await? {
+        Some(false) => Counted::Open,
+        Some(true) => Counted::BlockedNow,
+        None => Counted::BlockedBefore,
+    })
+}
+
+/// Only the ID, because an email address is private. The line also has the ID of the request.
+pub(crate) fn tell_blocked(staff: i64) {
+    tracing::warn!(
+        staff,
+        "a staff member is blocked for 15 minutes after 10 wrong passwords or codes"
+    );
 }
 
 pub(crate) async fn forget_failures(db: &mut PgConnection, staff: i64) -> Result<(), CommandError> {

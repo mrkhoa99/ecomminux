@@ -4,7 +4,7 @@ use ecomminux_kernel::command::{CommandError, Database, Problems, Tx};
 use ecomminux_kernel::email::read_email;
 use sqlx::PgExecutor;
 
-use crate::login;
+use crate::login::{self, Counted, tell_blocked};
 use crate::manage::Manager;
 use crate::sign_in::blocked;
 use crate::staff::lock_staff;
@@ -49,7 +49,10 @@ pub async fn must_not_be_blocked(tx: &mut Tx, staff: i64) -> Result<(), CommandE
 /// For a wrong answer outside of the sign-in. It counts together with wrong passwords. The command must be saved, or nothing is
 /// counted. During the sign-in, the platform counts by itself.
 pub async fn count_wrong_answer(tx: &mut Tx, staff: i64) -> Result<(), CommandError> {
-    login::count_failure(tx.db(), staff).await.map(drop)
+    if login::count_failure(tx.db(), staff).await? == Counted::BlockedNow {
+        tell_blocked(staff);
+    }
+    Ok(())
 }
 
 pub async fn staff_with_email(
