@@ -31,6 +31,11 @@ impl LocalTime {
     pub fn as_str(&self) -> &str {
         &self.0
     }
+
+    /// Such as `2026-12-31`. A later day is also a later text.
+    pub fn day(&self) -> &str {
+        self.0.split('T').next().unwrap_or_default()
+    }
 }
 
 /// A time zone of the IANA list, such as `Europe/Paris`. It knows when the clock changes. The default is UTC.

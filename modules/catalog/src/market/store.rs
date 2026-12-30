@@ -97,6 +97,15 @@ pub async fn channel_places(
     Ok(places.collect())
 }
 
+/// All channels, open or not, in the order of their IDs. For a job that needs the local day of each, see `schedule::api::new_days`.
+pub async fn channel_time_zones(
+    db: impl PgExecutor<'_>,
+) -> Result<Vec<(i64, TimeZone)>, CommandError> {
+    let sql = "SELECT c.id, coalesce(c.time_zone, m.time_zone) FROM catalog.channel c
+         JOIN catalog.market m ON m.id = c.market_id ORDER BY c.id";
+    Ok(sqlx::query_as(sql).fetch_all(db).await?)
+}
+
 /// For what belongs to a market and not to a channel, such as an invoice.
 pub async fn market_time_zone(
     db: impl PgExecutor<'_>,
