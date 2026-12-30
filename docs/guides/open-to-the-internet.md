@@ -92,7 +92,7 @@ The log has a warning for each of these. Let your program for logs tell you:
 
 | Warning | What it means | What to do |
 |---|---|---|
-| `a staff member is blocked for 15 minutes after 10 wrong passwords or codes` | Somebody guesses for the staff member with this ID, or they have forgotten the password | Ask them |
+| `a staff member is blocked for 15 minutes after 10 wrong passwords or codes` | Somebody guesses for the staff member with this ID, or they have forgotten the password | Ask them. With `known_device=true`, it happened on a device that they have used before, and only that one is blocked |
 | `one sender enters wrong passwords for many accounts` | One address had wrong passwords for 20 accounts in 15 minutes. Often somebody tries stolen passwords | Block the address in the proxy |
 
 The log never has the address of the sender, because it is personal data. But each line has the `id` of the request, and the proxy can write the same ID next to the address:

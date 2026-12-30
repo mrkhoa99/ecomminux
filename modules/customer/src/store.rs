@@ -4,6 +4,7 @@ use std::time::Duration;
 
 use ecomminux_kernel::access::SessionOwner;
 use ecomminux_kernel::command::{CommandError, Version};
+use ecomminux_kernel::secret::{fingerprint, random_text};
 use sqlx::QueryBuilder;
 use sqlx::postgres::{PgConnection, PgExecutor};
 
@@ -13,13 +14,20 @@ use crate::queries::{ListedCustomer, ListedGroup, Me};
 /// How many old resets or sessions go when a new one comes.
 const MOST_DELETED: i64 = 10;
 
+/// Known devices of one customer.
+const MOST_DEVICES: i64 = 5;
+/// The text of a known device begins with it.
+const DEVICE_START: &str = "ecomminux_customer_device_";
+
 /// What a sign-in needs to know. Not `Debug`, because the hash helps somebody who guesses.
 #[derive(sqlx::FromRow)]
 pub(crate) struct Account {
     pub(crate) id: i64,
     pub(crate) password: String,
-    /// After 10 wrong passwords in a row, for 15 minutes.
+    /// After 10 wrong passwords in a row, for 15 minutes. A known device has its own.
     pub(crate) blocked: bool,
+    /// The known device that asks.
+    pub(crate) device: Option<i64>,
 }
 
 /// Gives nothing if the address has an account.
@@ -35,23 +43,49 @@ pub(crate) async fn add_account(
     Ok(row.bind(password).fetch_optional(db).await?)
 }
 
+/// `device` is the text of the device, if it has one.
 pub(crate) async fn by_email(
     db: impl PgExecutor<'_>,
     email: &str,
+    device: Option<&str>,
 ) -> Result<Option<Account>, CommandError> {
-    let sql = "SELECT id, password, coalesce(failures >= 10
-             AND failed_at > clock_timestamp() - interval '15 minutes', false) AS blocked
-         FROM customer.account WHERE email = $1";
-    Ok(sqlx::query_as(sql).bind(email).fetch_optional(db).await?)
+    let sql = "SELECT a.id, a.password, d.id AS device, coalesce(o.failures >= 10
+             AND o.failed_at > clock_timestamp() - interval '15 minutes', false) AS blocked
+         FROM customer.account a
+         LEFT JOIN customer.device d ON d.account_id = a.id AND d.fingerprint = $2,
+         LATERAL (SELECT CASE WHEN d.id IS NULL THEN a.failures ELSE d.failures END AS failures,
+             CASE WHEN d.id IS NULL THEN a.failed_at ELSE d.failed_at END AS failed_at) o
+         WHERE a.email = $1";
+    let row = sqlx::query_as(sql)
+        .bind(email)
+        .bind(device.map(fingerprint));
+    Ok(row.fetch_optional(db).await?)
 }
 
 /// Nobody else can sign in, count a wrong password or change the password until the end of the command.
-pub(crate) async fn lock(db: &mut PgConnection, id: i64) -> Result<Account, CommandError> {
-    let sql = "SELECT id, password, coalesce(failures >= 10
+pub(crate) async fn lock(
+    db: &mut PgConnection,
+    id: i64,
+    device: Option<i64>,
+) -> Result<Account, CommandError> {
+    let sql = "SELECT id, password, NULL::bigint AS device, coalesce(failures >= 10
              AND failed_at > clock_timestamp() - interval '15 minutes', false) AS blocked
          FROM customer.account WHERE id = $1 FOR UPDATE";
-    let found = sqlx::query_as(sql).bind(id).fetch_optional(db).await?;
-    found.ok_or(CommandError::NotFound("customer"))
+    let found = sqlx::query_as(sql)
+        .bind(id)
+        .fetch_optional(&mut *db)
+        .await?;
+    let mut account: Account = found.ok_or(CommandError::NotFound("customer"))?;
+    let sql = "SELECT id, coalesce(failures >= 10
+             AND failed_at > clock_timestamp() - interval '15 minutes', false)
+         FROM customer.device WHERE id = $1 AND account_id = $2 FOR UPDATE";
+    let row = sqlx::query_as(sql).bind(device).bind(id);
+    // It can have been forgotten meanwhile.
+    if let Some((device, blocked)) = row.fetch_optional(db).await? {
+        account.device = Some(device);
+        account.blocked = blocked;
+    }
+    Ok(account)
 }
 
 pub(crate) async fn lock_by_email(
@@ -63,22 +97,69 @@ pub(crate) async fn lock_by_email(
     Ok(row.fetch_optional(db).await?)
 }
 
-/// Says false, and counts nothing, if the account is blocked already.
-pub(crate) async fn count_failure(db: &mut PgConnection, id: i64) -> Result<bool, CommandError> {
-    let sql = "UPDATE customer.account SET failed_at = clock_timestamp(), failures = CASE
+/// Says false, and counts nothing, if the account or the known device is blocked already. An account that does not exist is too.
+pub(crate) async fn count_failure(
+    db: &mut PgConnection,
+    id: i64,
+    device: Option<i64>,
+) -> Result<bool, CommandError> {
+    let of_device = "UPDATE customer.device SET failed_at = clock_timestamp(), failures = CASE
              WHEN failed_at > clock_timestamp() - interval '15 minutes' THEN failures + 1 ELSE 1 END
          WHERE id = $1 AND (failures < 10 OR failed_at <= clock_timestamp() - interval '15 minutes')";
-    let done = sqlx::query(sql).bind(id).execute(db).await?;
-    Ok(done.rows_affected() > 0)
+    let of_strangers = "UPDATE customer.account SET failed_at = clock_timestamp(), failures = CASE
+             WHEN failed_at > clock_timestamp() - interval '15 minutes' THEN failures + 1 ELSE 1 END
+         WHERE id = $1 AND (failures < 10 OR failed_at <= clock_timestamp() - interval '15 minutes')";
+    let count = match device {
+        Some(device) => sqlx::query(of_device).bind(device),
+        None => sqlx::query(of_strangers).bind(id),
+    };
+    Ok(count.execute(db).await?.rows_affected() > 0)
 }
 
-pub(crate) async fn forget_failures(db: &mut PgConnection, id: i64) -> Result<(), CommandError> {
+/// Remembers the device of somebody who has just shown who they are. Gives its ID and the text that it keeps. Only the fingerprint
+/// is saved. The command must hold the lock of the account.
+pub(crate) async fn add_device(
+    db: &mut PgConnection,
+    id: i64,
+) -> Result<(i64, String), CommandError> {
+    // Each one can guess for itself, so there must not be many.
+    let sql = "DELETE FROM customer.device WHERE account_id = $1 AND id NOT IN (
+             SELECT id FROM customer.device WHERE account_id = $1 ORDER BY used_at DESC, id DESC LIMIT $2)";
+    let delete = sqlx::query(sql).bind(id).bind(MOST_DEVICES - 1);
+    delete.execute(&mut *db).await?;
+    let sql = "DELETE FROM customer.device WHERE id IN (
+             SELECT id FROM customer.device WHERE used_at < now() - interval '1 year'
+             ORDER BY used_at LIMIT $1 FOR UPDATE SKIP LOCKED)";
+    sqlx::query(sql)
+        .bind(MOST_DELETED)
+        .execute(&mut *db)
+        .await?;
+    let text = random_text(DEVICE_START)?;
+    let sql = "INSERT INTO customer.device (account_id, fingerprint) VALUES ($1, $2) RETURNING id";
+    let row = sqlx::query_scalar(sql).bind(id).bind(fingerprint(&text));
+    Ok((row.fetch_one(db).await?, text))
+}
+
+/// After a sign-in. A known device forgets only its own, because the others can be of a stranger who guesses.
+pub(crate) async fn forget_failures(
+    db: &mut PgConnection,
+    id: i64,
+    device: Option<i64>,
+) -> Result<(), CommandError> {
+    if let Some(device) = device {
+        let sql =
+            "UPDATE customer.device SET failures = 0, failed_at = NULL, used_at = clock_timestamp()
+             WHERE id = $1";
+        sqlx::query(sql).bind(device).execute(db).await?;
+        return Ok(());
+    }
     let sql = "UPDATE customer.account SET failures = 0, failed_at = NULL
          WHERE id = $1 AND failures > 0";
     sqlx::query(sql).bind(id).execute(db).await?;
     Ok(())
 }
 
+/// Forgets the known devices too.
 pub(crate) async fn set_password(
     db: &mut PgConnection,
     id: i64,
@@ -87,7 +168,9 @@ pub(crate) async fn set_password(
     let sql = "UPDATE customer.account SET password = $2, failures = 0, failed_at = NULL
          WHERE id = $1";
     let save = sqlx::query(sql).bind(id).bind(password);
-    save.execute(db).await?;
+    save.execute(&mut *db).await?;
+    let sql = "DELETE FROM customer.device WHERE account_id = $1";
+    sqlx::query(sql).bind(id).execute(db).await?;
     Ok(())
 }
 

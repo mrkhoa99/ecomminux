@@ -55,7 +55,8 @@ ecomminux remove-phone --email olga@example.com    # in your own project: cargo 
 ## Rules
 
 - Each code works once. The one before and the one after count too, so the clock of a phone can be 30 seconds wrong. The clock of the server must be right.
-- 10 wrong passwords or codes in a row block the account for 15 minutes.
+- 10 wrong passwords or codes in a row block the account for 15 minutes, except on [known devices](manage-staff.md#know-the-device-again). Each of those has 10 tries of its own.
+- While the account is blocked, nobody can change or remove its phone, also on a known device.
 - **Before you remove an old key for encryption,** run `ecomminux encrypt-phones`, or all phones stop working. Spare codes need no key.
 - Apps and agents have access keys, and no second step.
 - It does not help if somebody types the password and the code into a false website. For that, a shop needs hardware keys, which can be a step of another module.

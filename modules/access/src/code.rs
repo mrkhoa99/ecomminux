@@ -12,7 +12,7 @@ use sqlx::postgres::{PgConnection, PgExecutor};
 
 use crate::api::{CALLER, MESSENGER, StaffMessage, StaffMessageKind};
 use crate::login;
-use crate::sign_in::{Done, PASSWORDS, Proof, go_on, problem};
+use crate::sign_in::{Device, Done, PASSWORDS, Proof, go_on, problem};
 use crate::step::{BEFORE_PASSWORD, NewPassword};
 
 /// Otherwise strangers could fill the mailbox of a staff member.
@@ -34,10 +34,10 @@ impl Command for AskReset {
         let mut problems = Problems::default();
         let email = read_email(&self.email, &mut problems);
         problems.into_result()?;
-        let Some(found) = login::by_email(tx.db(), &email).await? else {
+        let Some(found) = login::by_email(tx.db(), &email, None).await? else {
             return Ok(());
         };
-        if login::lock(tx.db(), found.caller_id).await?.is_none() {
+        if login::lock(tx.db(), found.caller_id, None).await?.is_none() {
             return Ok(());
         }
         let sql = "DELETE FROM access.code WHERE id IN (
@@ -201,12 +201,12 @@ impl Prepare for ChoosePassword {
             hash: hash.clone(),
             about: NewPassword::new(staff, self.password.clone()),
         };
-        match database.execute(&Caller::staff(staff), &save).await {
+        let device = match database.execute(&Caller::staff(staff), &save).await {
             Err(CommandError::UnknownCaller) => return Err(wrong_code()),
             saved => saved?,
-        }
+        };
         // The steps of other modules count here too. The code shows only who reads the mailbox.
-        go_on(database, staff, Proof::Password(hash), Vec::new()).await
+        go_on(database, staff, Proof::Password(hash), Vec::new(), device).await
     }
 }
 
@@ -219,18 +219,25 @@ struct SavePassword {
 impl Command for SavePassword {
     const NAME: &'static str = "access.set_password";
     const ACCESS: Access = Access::Public;
-    type Output = ();
+    type Output = Device;
 
-    async fn run(&self, tx: &mut Tx) -> Result<(), CommandError> {
+    async fn run(&self, tx: &mut Tx) -> Result<Device, CommandError> {
         let staff = self.about.staff;
-        login::lock(tx.db(), staff).await?.ok_or_else(wrong_code)?;
+        login::lock(tx.db(), staff, None)
+            .await?
+            .ok_or_else(wrong_code)?;
         // Another request can have used the code before this one got the lock.
         if staff_of_code(tx.db(), &self.code).await? != Some(staff) {
             return Err(wrong_code());
         }
         BEFORE_PASSWORD.run(tx, &self.about).await?;
         login::set_password(tx.db(), staff, &self.hash).await?;
+        // Before the steps of other modules. Otherwise a stranger who guesses could block the login again before they are done.
+        let (id, text) = login::add_device(tx.db(), staff).await?;
         tx.record(CALLER, staff, "password_changed");
-        Ok(())
+        Ok(Device {
+            id: Some(id),
+            new: Some(text),
+        })
     }
 }

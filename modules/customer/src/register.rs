@@ -58,6 +58,6 @@ impl Command for SaveAccount {
             return Err(CommandError::Invalid(problems));
         };
         tx.record(ACCOUNT, id, "created");
-        start(tx, id).await
+        start(tx, id, None).await
     }
 }
