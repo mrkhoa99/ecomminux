@@ -1,0 +1,4 @@
+# Made by `npm install`, `npm run build` and the tests
+/node_modules/
+/dist/
+/test-results/

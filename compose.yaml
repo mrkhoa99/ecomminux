@@ -1,6 +1,7 @@
 # For local use only: the password is public.
 #
-#   docker compose up --build --wait       PostgreSQL and the program
+#   docker compose up --build --wait       PostgreSQL, the program and the admin
+#   docker compose up --build --wait app   without the admin
 #   docker compose up --wait postgres      only PostgreSQL, to run the program with cargo
 name: ecomminux
 services:
@@ -32,6 +33,8 @@ services:
       ECOMMINUX_OPS_LISTEN: 0.0.0.0:4001
       ECOMMINUX_FILES: /files
       ECOMMINUX_SCHEDULE_LOG: /logs/schedule.log
+      # The admin sends the address of each person. These are all private networks, which is fine only on your own computer.
+      ECOMMINUX_PROXIES: 172.16.0.0/12,192.168.0.0/16
     ports:
       - "127.0.0.1:4000:4000"
       - "127.0.0.1:4001:4001"
@@ -40,6 +43,17 @@ services:
       - logs:/logs
     depends_on:
       postgres:
+        condition: service_healthy
+
+  # The website for staff, at http://127.0.0.1:4100.
+  admin:
+    build:
+      context: .
+      target: admin
+    ports:
+      - "127.0.0.1:4100:8080"
+    depends_on:
+      app:
         condition: service_healthy
 
   # Only to test the file storage with S3. See docs/guides/store-files.md.

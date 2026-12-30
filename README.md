@@ -11,7 +11,7 @@ docker compose up --build --wait
 curl -s 127.0.0.1:4001/status
 ```
 
-This starts PostgreSQL and the shop. Stop it with `docker compose down`. Add `-v` to delete the data too.
+This starts PostgreSQL, the shop and the [admin](docs/guides/run-the-admin.md). Stop it with `docker compose down`. Add `-v` to delete the data too.
 
 ## Develop
 
@@ -32,6 +32,8 @@ The tests also need an S3 server, see [Test with S3](docs/guides/store-files.md#
 - [Add an endpoint](docs/guides/add-an-endpoint.md)
 - [Try a change](docs/guides/try-a-change.md): ask what would happen, before it does
 - [Use the API from a program](docs/guides/use-the-api.md): the description of all requests, and a client for TypeScript
+- [Run the admin](docs/guides/run-the-admin.md): the website for staff, on your computer and on a server
+- [Pages of the admin](docs/guides/admin-pages.md): how to write one, and when to use which component
 - [Add a hook](docs/guides/add-a-hook.md)
 - [Import in the background](docs/guides/import-in-the-background.md): large files, and files that are fetched every night
 - [Run at a fixed time](docs/guides/run-at-a-fixed-time.md): every night or every few minutes, with a log
