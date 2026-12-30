@@ -80,21 +80,27 @@ With `ECOMMINUX_LOG_FILE=/var/log/shop/shop.log`, the lines are in `/var/log/sho
 - **Each month has its own file,** because these logs are often small. A large month has more: `prices-12.2026-12.2.log`.
 - The files are backed up and removed with those of the shop, and the megabytes count for all of them together. A month is backed up when it has ended, and stays until its
   last day is 14 days ago. **If the server is lost before, so are the `INFO` lines of this month.** `WARN` and `ERROR` are in the log of the shop too, which is backed up each day.
-- `RUST_LOG` does not change what is in them. Lines of a scheduled job are in [its file](#have-the-scheduled-jobs-in-a-file), too.
+- `RUST_LOG` does not change what is in them. Lines of a scheduled job are in [their files](#have-the-scheduled-jobs-in-files), too.
 
-## Have the scheduled jobs in a file
+## Have the scheduled jobs in files
 
 ```bash
-ECOMMINUX_SCHEDULE_LOG=/var/log/ecomminux/schedule.log ecomminux run
+export ECOMMINUX_SCHEDULE_LOG=/var/log/shop/schedule.log
+export ECOMMINUX_LOG_BACKUP=s3://my-backups/shop-logs
+ecomminux run
 ```
 
-This file has every line of the [scheduled jobs](run-at-a-fixed-time.md), and nothing else. The usual log has them too.
+Each month has its own file, such as `/var/log/shop/schedule.2026-12.log`, with every line of the [scheduled jobs](run-at-a-fixed-time.md), and nothing else. A large month
+has more. The usual log has these lines too.
 
-- The program only adds lines, and never removes any. So look at its size from time to time. If you move it away, start the
-  program again, or it goes on writing to the old one.
+- The files are backed up and removed [like the others](#have-the-log-in-files), and the megabytes count for all of them together. It also works without `ECOMMINUX_LOG_FILE`.
+- A month is backed up when it has ended, and stays until its last day is 14 days ago. If the server is lost before, this file is lost. With `ECOMMINUX_LOG_FILE`, the
+  lines are also in the log of the shop, which is backed up each day.
 - It has the format that you chose above. `RUST_LOG` does not change what is in it.
-- Copies of the program on one machine can share a file. On several machines, each has its own.
+- Copies of the program on one machine can share the files. On several machines, each has its own.
 - The program does not start if it cannot write the file.
+
+**Before spec 086, there was only one file,** `/var/log/shop/schedule.log`. The program does not write to it any more, and never copies or removes it. Copy it to your backup once.
 
 ## Find a request
 

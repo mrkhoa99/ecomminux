@@ -1,5 +1,4 @@
 use std::net::SocketAddr;
-use std::path::PathBuf;
 use std::str::FromStr;
 use std::time::Duration;
 
@@ -91,11 +90,6 @@ pub(crate) struct RunArgs {
     #[command(flatten)]
     pub(crate) log: LogArgs,
 
-    /// A file with the log of all scheduled jobs, for the roles "worker" and "all". Nothing is ever removed from it. The usual
-    /// log has these lines too
-    #[arg(long, env = "ECOMMINUX_SCHEDULE_LOG")]
-    pub(crate) schedule_log: Option<PathBuf>,
-
     /// Public address, for the roles "server" and "all"
     #[arg(long, env = "ECOMMINUX_LISTEN", default_value = "127.0.0.1:4000")]
     pub(crate) listen: SocketAddr,
@@ -111,6 +105,12 @@ pub(crate) struct LogArgs {
     /// /var/log/shop/shop.2026-12-30.log
     #[arg(long = "log-file", env = "ECOMMINUX_LOG_FILE")]
     file: Option<String>,
+
+    /// The log of all scheduled jobs in files of its own, for the roles "worker" and "all", one or more for each month: with
+    /// /var/log/shop/schedule.log, the first one of a month is /var/log/shop/schedule.2026-12.log. The usual log has these lines
+    /// too
+    #[arg(long = "schedule-log", env = "ECOMMINUX_SCHEDULE_LOG")]
+    schedule: Option<String>,
 
     /// Where finished log files are copied, compressed: a folder, or s3://bucket/folder. Without it, no log file is
     /// ever removed
@@ -132,7 +132,10 @@ pub(crate) struct LogArgs {
 
 /// Where the log goes besides the error output.
 pub(crate) struct LogFiles {
-    pub(crate) names: Names,
+    /// Of the shop. Logs of modules are next to them.
+    pub(crate) shop: Option<Names>,
+    /// Of the scheduled jobs.
+    pub(crate) jobs: Option<Names>,
     pub(crate) limits: Limits,
     pub(crate) backup: Option<Storage>,
 }
@@ -142,16 +145,20 @@ impl LogArgs {
         // An empty variable is the same as none.
         let set = |text: &Option<String>| text.clone().filter(|text| !text.trim().is_empty());
         let backup = set(&self.backup);
-        let Some(file) = set(&self.file) else {
+        let (shop, jobs) = (set(&self.file), set(&self.schedule));
+        if shop.is_none() && jobs.is_none() {
             return match backup {
                 Some(_) => Err(LogMistake::NoFile),
                 None => Ok(None),
             };
-        };
+        }
+        let shop = shop.map(|file| Names::new(file.as_ref()));
+        let jobs = jobs.map(|file| Names::new(file.as_ref()).map(Names::by_month));
         let endpoint = set(&self.backup_endpoint);
         let backup = backup.map(|place| Storage::for_backups(&place, endpoint.as_deref()));
         Ok(Some(LogFiles {
-            names: Names::new(file.as_ref()).map_err(LogMistake::File)?,
+            shop: shop.transpose().map_err(LogMistake::File)?,
+            jobs: jobs.transpose().map_err(LogMistake::Jobs)?,
             limits: Limits {
                 days: self.days,
                 megabytes: self.megabytes,
@@ -163,10 +170,14 @@ impl LogArgs {
 
 #[derive(Debug, thiserror::Error)]
 pub(crate) enum LogMistake {
-    #[error("ECOMMINUX_LOG_BACKUP needs ECOMMINUX_LOG_FILE, or there is nothing to copy")]
+    #[error(
+        "ECOMMINUX_LOG_BACKUP needs ECOMMINUX_LOG_FILE or ECOMMINUX_SCHEDULE_LOG, or there is nothing to copy"
+    )]
     NoFile,
     #[error("cannot write the log file (ECOMMINUX_LOG_FILE): {0}")]
     File(#[source] std::io::Error),
+    #[error("cannot write the log of the scheduled jobs (ECOMMINUX_SCHEDULE_LOG): {0}")]
+    Jobs(#[source] std::io::Error),
     #[error("the place for log files (ECOMMINUX_LOG_BACKUP) is wrong: {0}")]
     Backup(#[source] InvalidStorage),
 }

@@ -66,8 +66,8 @@ When the clock changes, a daily job still runs once on that day. All answers are
 ## Two logs
 
 - **For staff:** the list of runs above. A run is removed after 30 days.
-- **For operators:** [one file](read-the-log.md#have-the-scheduled-jobs-in-a-file) with every line of all scheduled jobs. Nothing is
-  removed from it.
+- **For operators:** [files](read-the-log.md#have-the-scheduled-jobs-in-files) with every line of all scheduled jobs, one for each month. They are
+  backed up like the other logs.
 
 A scheduled job that has failed is not in `ecomminux jobs list`, because it comes again by itself. Look at the runs instead.
 

@@ -25,8 +25,22 @@ impl Folder {
         self.0.join("logs/schedule.log")
     }
 
+    /// The files of all months, because a month can begin during the test.
+    fn files(&self) -> Vec<PathBuf> {
+        let files = std::fs::read_dir(self.0.join("logs")).unwrap();
+        let mut files: Vec<_> = files.map(|file| file.unwrap().path()).collect();
+        files.sort_unstable();
+        for file in &files {
+            let name = file.file_name().unwrap().to_str().unwrap();
+            assert!(name.starts_with("schedule.20"), "{name}");
+            assert_eq!(name.len(), "schedule.2026-12.log".len(), "{name}");
+        }
+        files
+    }
+
     fn text(&self) -> String {
-        std::fs::read_to_string(self.file()).unwrap()
+        let texts = self.files().into_iter().map(std::fs::read_to_string);
+        texts.map(Result::unwrap).collect()
     }
 }
 
@@ -76,8 +90,10 @@ async fn scheduled_jobs_have_a_file_of_their_own(db: PgPool) {
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;
-        let about = std::fs::metadata(folder.file()).unwrap();
-        assert_eq!(about.permissions().mode() & 0o007, 0);
+        for file in folder.files() {
+            let about = std::fs::metadata(file).unwrap();
+            assert_eq!(about.permissions().mode() & 0o007, 0);
+        }
     }
     assert_eq!(text.matches("result=\"done\"").count(), 4, "{text}");
     assert_eq!(text.matches("result=\"failed\"").count(), 1, "{text}");
@@ -133,8 +149,49 @@ async fn a_file_that_cannot_be_used_stops_the_start(db: PgPool) {
     assert_eq!(copy.exit_code(), 2);
     let log = copy.log();
     assert!(
-        log.starts_with("error: cannot write the log of the scheduled jobs: "),
+        log.starts_with(
+            "error: cannot write the log of the scheduled jobs (ECOMMINUX_SCHEDULE_LOG): "
+        ),
         "{log}"
     );
     assert_eq!(log.lines().count(), 1, "{log}");
+}
+
+/// The log of the shop is not needed for it.
+#[sqlx::test(migrations = false)]
+async fn an_old_file_goes_to_the_backup(db: PgPool) {
+    let folder = Folder::new("schedule-backup");
+    let (logs, backup) = (folder.0.join("logs"), folder.0.join("backup"));
+    std::fs::create_dir_all(&logs).unwrap();
+    std::fs::create_dir(&backup).unwrap();
+    let old = logs.join("schedule.2020-01.log");
+    std::fs::write(&old, "an old line\n").unwrap();
+    let long_ago = std::time::SystemTime::now() - Duration::from_secs(3600);
+    let file = std::fs::File::options().append(true).open(&old).unwrap();
+    file.set_modified(long_ago).unwrap();
+    // From an older version, which had one file for ever.
+    std::fs::write(folder.file(), "every line from before\n").unwrap();
+    let path = folder.file();
+    let places = [
+        ("ECOMMINUX_SCHEDULE_LOG", path.to_str().unwrap()),
+        ("ECOMMINUX_LOG_BACKUP", backup.to_str().unwrap()),
+    ];
+    let copy = Copy::start_with(&url(&db), "schedule", &[], &places);
+    for _ in 0..200 {
+        if !old.exists() {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+    assert!(!old.exists(), "{}", copy.log());
+    let saved: Vec<_> = std::fs::read_dir(&backup).unwrap().collect();
+    assert_eq!(saved.len(), 1);
+    let name = saved[0].as_ref().unwrap().file_name();
+    let name = name.to_str().unwrap();
+    assert!(
+        name.starts_with("schedule.2020-01.1.") && name.ends_with(".log.gz"),
+        "{name}"
+    );
+    let left = std::fs::read_to_string(folder.file()).unwrap();
+    assert_eq!(left, "every line from before\n");
 }

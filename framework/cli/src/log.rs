@@ -1,10 +1,8 @@
 //! The log of the program, as text or as JSON.
 
 use std::backtrace::{Backtrace, BacktraceStatus};
-use std::fs::File;
 use std::io;
 use std::panic::PanicHookInfo;
-use std::path::Path;
 use std::sync::Arc;
 
 use clap::ValueEnum;
@@ -17,7 +15,7 @@ use tracing_subscriber::registry::LookupSpan;
 use tracing_subscriber::util::SubscriberInitExt;
 use tracing_subscriber::{Layer, fmt};
 
-use crate::log_file::{self, LogFile};
+use crate::log_file::LogFile;
 use crate::own_logs::{IsOwn, Named, NotOwn, OwnLogs, ToOwn};
 use crate::report::{Reports, reports};
 
@@ -46,16 +44,7 @@ pub(crate) struct Places {
     /// The lines that modules write to logs of their own.
     pub(crate) own: Option<Arc<OwnLogs>>,
     /// Only the lines of the scheduled jobs.
-    pub(crate) jobs: Option<File>,
-}
-
-/// Opens the file for the log of the scheduled jobs. New lines come after the old ones, and nothing is ever removed.
-pub(crate) fn open_file(path: &Path) -> io::Result<File> {
-    if let Some(folder) = path.parent() {
-        std::fs::create_dir_all(folder)?;
-    }
-    // Each line is written at once, so several copies of the program can share the file.
-    log_file::open(path)
+    pub(crate) jobs: Option<LogFile>,
 }
 
 /// The log of the running shop.
@@ -90,7 +79,7 @@ type Listener = tracing_subscriber::filter::Filtered<
 >;
 
 /// Only the lines of followed jobs. `RUST_LOG` does not change it, so that a quiet log does not make this one empty.
-fn lines_of_jobs<S>(format: LogFormat, file: File) -> impl Layer<S>
+fn lines_of_jobs<S>(format: LogFormat, file: LogFile) -> impl Layer<S>
 where
     S: Subscriber + for<'a> LookupSpan<'a>,
 {
