@@ -18,6 +18,20 @@ pub trait Messenger: Send + Sync {
         database: &'a Database,
         message: &'a ResetMessage,
     ) -> Sending<'a>;
+
+    /// Sends a link to a new email address, with which the customer shows that it is theirs. The code in it works once and for an hour.
+    fn confirm_email<'a>(
+        &'a self,
+        database: &'a Database,
+        message: &'a ConfirmMessage,
+    ) -> Sending<'a>;
+
+    /// Tells the old address that somebody with the password wants another one. If it was not the customer, a new password stops it.
+    fn warn_old_email<'a>(
+        &'a self,
+        database: &'a Database,
+        message: &'a WarnMessage,
+    ) -> Sending<'a>;
 }
 
 pub const MESSENGER: Service<dyn Messenger> =
@@ -46,6 +60,35 @@ impl ResetMessage {
     }
 }
 
+/// What is in the message to a new address. Do not write any of it to a log.
+#[non_exhaustive]
+pub struct ConfirmMessage {
+    /// The new one. Perhaps it belongs to a stranger, so the message must not say anything about the customer.
+    pub email: String,
+    pub channel: i64,
+    /// For `PUT /v1/customer/me/email`, while the customer is signed in.
+    pub code: String,
+}
+
+/// What is in the warning to the old address. Do not write any of it to a log.
+#[non_exhaustive]
+pub struct WarnMessage {
+    pub email: String,
+    pub channel: i64,
+}
+
+impl fmt::Debug for ConfirmMessage {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("ConfirmMessage(hidden)")
+    }
+}
+
+impl fmt::Debug for WarnMessage {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("WarnMessage(hidden)")
+    }
+}
+
 impl fmt::Debug for ResetMessage {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str("ResetMessage(hidden)")
@@ -55,9 +98,21 @@ impl fmt::Debug for ResetMessage {
 /// A shop without a module for messages. The error is in the log and in the list of jobs, so that the operator sees it.
 pub(crate) struct Nobody;
 
-impl Messenger for Nobody {
-    fn reset_password<'a>(&'a self, _: &'a Database, _: &'a ResetMessage) -> Sending<'a> {
+impl Nobody {
+    fn fails<'a>() -> Sending<'a> {
         let error = "no module replaces the service customer.messenger, so nothing was sent";
         Box::pin(async move { Err(CommandError::internal(error)) })
+    }
+}
+
+impl Messenger for Nobody {
+    fn reset_password<'a>(&'a self, _: &'a Database, _: &'a ResetMessage) -> Sending<'a> {
+        Self::fails()
+    }
+    fn confirm_email<'a>(&'a self, _: &'a Database, _: &'a ConfirmMessage) -> Sending<'a> {
+        Self::fails()
+    }
+    fn warn_old_email<'a>(&'a self, _: &'a Database, _: &'a WarnMessage) -> Sending<'a> {
+        Self::fails()
     }
 }

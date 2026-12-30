@@ -22,7 +22,11 @@ DELETE /v1/customer/addresses/{id}
 PUT /v1/customer/addresses/{id}
 DELETE /v1/customer/me
 GET /v1/customer/me
+PUT /v1/customer/me
 GET /v1/customer/me/data
+PUT /v1/customer/me/email
+POST /v1/customer/me/email-changes
+PUT /v1/customer/me/password
 PUT /v1/customer/password
 POST /v1/customer/password-resets
 DELETE /v1/customer/sessions

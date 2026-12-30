@@ -9,9 +9,9 @@ use ecomminux_kernel::secret::random_text;
 
 pub(crate) static PASSWORDS: LazyLock<Passwords> = LazyLock::new(Passwords::default);
 
-pub(crate) fn check_new(password: &str, problems: &mut Problems) {
+pub(crate) fn check_new(field: &str, password: &str, problems: &mut Problems) {
     let valid = (8..=200).contains(&password.chars().count());
-    problems.check(valid, "password", "invalid", "Enter 8 to 200 characters");
+    problems.check(valid, field, "invalid", "Enter 8 to 200 characters");
 }
 
 /// 32 random bytes as text, so that nobody can guess it.

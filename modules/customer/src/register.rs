@@ -9,6 +9,16 @@ use crate::{password, store};
 
 const LONGEST_NAME: usize = 100;
 
+/// As it is saved.
+pub(crate) fn check_name(name: &str, problems: &mut Problems) -> String {
+    let name = name.trim();
+    // Control characters could add lines to a message.
+    let valid =
+        (1..=LONGEST_NAME).contains(&name.chars().count()) && !name.contains(char::is_control);
+    problems.check(valid, "name", "invalid", "Enter 1 to 100 characters");
+    name.to_owned()
+}
+
 /// Not `Debug`, because it has a password.
 #[derive(Deserialize)]
 pub(crate) struct Register {
@@ -28,13 +38,9 @@ impl Prepare for Register {
 
     async fn prepare(&self, _: &Database, _: &Caller) -> Result<SaveAccount, CommandError> {
         let mut problems = Problems::default();
-        let name = self.name.trim().to_owned();
-        // Control characters could add lines to a message.
-        let valid =
-            (1..=LONGEST_NAME).contains(&name.chars().count()) && !name.contains(char::is_control);
-        problems.check(valid, "name", "invalid", "Enter 1 to 100 characters");
+        let name = check_name(&self.name, &mut problems);
         let email = read_email(&self.email, &mut problems);
-        password::check_new(&self.password, &mut problems);
+        password::check_new("password", &self.password, &mut problems);
         problems.into_result()?;
         let password = password::PASSWORDS.protect(self.password.clone()).await?;
         Ok(SaveAccount {

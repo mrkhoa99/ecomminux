@@ -16,7 +16,7 @@ use catalog::api::{
     AddChannel, AddMarket, CreateProduct, EditChannel, EditMarket, SetProductState,
 };
 use customer::Customers;
-use customer::api::{MESSENGER, Messenger, ResetMessage, Sending};
+use customer::api::{ConfirmMessage, MESSENGER, Messenger, ResetMessage, Sending, WarnMessage};
 use ecomminux_http::{Api, Limits};
 use ecomminux_kernel::access::Caller;
 use ecomminux_kernel::api::Input;
@@ -50,6 +50,8 @@ pub(crate) struct Mail {
 #[derive(Default)]
 pub(crate) struct Mailbox {
     pub(crate) messages: Mutex<Vec<Mail>>,
+    /// Links to new addresses with their code, and warnings without one.
+    pub(crate) changes: Mutex<Vec<(String, Option<String>)>>,
     pub(crate) fails: AtomicBool,
 }
 
@@ -62,6 +64,22 @@ impl Messenger for Mailbox {
             code: message.code.clone(),
         };
         self.messages.lock().unwrap().push(mail);
+        self.answer()
+    }
+    fn confirm_email<'a>(&'a self, _: &'a Database, message: &'a ConfirmMessage) -> Sending<'a> {
+        let mail = (message.email.clone(), Some(message.code.clone()));
+        self.changes.lock().unwrap().push(mail);
+        self.answer()
+    }
+    fn warn_old_email<'a>(&'a self, _: &'a Database, message: &'a WarnMessage) -> Sending<'a> {
+        let mail = (message.email.clone(), None);
+        self.changes.lock().unwrap().push(mail);
+        self.answer()
+    }
+}
+
+impl Mailbox {
+    fn answer<'a>(&self) -> Sending<'a> {
         let answer = match self.fails.load(Ordering::Relaxed) {
             true => Err(CommandError::Temporary(Temporary::Outside)),
             false => Ok(()),
@@ -181,8 +199,13 @@ impl Shop {
             request = request.header("Content-Type", "application/json");
             // Their answers have a secret.
             let without = ["accounts", "sessions", "password"].map(|one| format!("customer/{one}"));
-            let deletes_own = (method, address) == ("DELETE", "customer/me");
-            if !deletes_own && !without.iter().any(|one| one == address) {
+            let own = [
+                "DELETE customer/me",
+                "PUT customer/me/password",
+                "POST customer/me/email-changes",
+            ];
+            let has_password = own.contains(&&*format!("{method} {address}"));
+            if !has_password && !without.iter().any(|one| one == address) {
                 let next = format!("test-{}", NEXT.fetch_add(1, Ordering::Relaxed));
                 request = request.header("Idempotency-Key", next);
             }

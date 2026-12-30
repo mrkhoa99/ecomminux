@@ -47,6 +47,41 @@ The second answer is a new session. All others of this customer have ended. **Un
 
 All requests and errors are in the [contract](../../specs/056-customer-accounts/contracts/http.md).
 
+## Change the own details
+
+All of these need the session of the customer:
+
+```bash
+curl -X PUT http://127.0.0.1:4000/v1/customer/me -H "Authorization: Bearer $SESSION" \
+  -H "Idempotency-Key: name-1" -H "Content-Type: application/json" -d '{"name": "Anna Example"}'
+curl -X PUT http://127.0.0.1:4000/v1/customer/me/password -H "Authorization: Bearer $SESSION" \
+  -H "Content-Type: application/json" -d '{"password": "correct horse", "new_password": "another password"}'
+```
+
+- **The name** changes at once. Orders and invoices keep the old one.
+- **The password** needs the one until now. The answer has a new `session` and `device`, as after signing in. Save both, because all old ones have ended, also on this device.
+
+**A new email address** counts after the customer has opened a link:
+
+```bash
+curl -X POST http://127.0.0.1:4000/v1/customer/me/email-changes -H "Authorization: Bearer $SESSION" \
+  -H "Content-Type: application/json" -d '{"email": "anna@example.org", "password": "correct horse", "channel": "eu_web"}'
+curl -X PUT http://127.0.0.1:4000/v1/customer/me/email -H "Authorization: Bearer $SESSION" \
+  -H "Idempotency-Key: email-1" -H "Content-Type: application/json" -d '{"code": "..."}'
+```
+
+1. The new address gets the link, which works once and for an hour. The old address gets a warning. Until the second request, the old address counts.
+2. The page of the link sends the code. **The customer must be signed in there**, with the old address. If not, let them sign in first, and keep the code meanwhile. So a stranger
+   who gets the link after a typing mistake can do nothing with it.
+
+- Write "You will get a message at the new address". If somebody has an account with it already, the answer is the same, but no link is sent.
+- Asking again makes the earlier link useless. A customer can ask 3 times in an hour.
+- A new password stops a change that is not confirmed. This is what the warning tells the customer to do.
+- For the password, you can send `device` too, see [Know the device again](#know-the-device-again).
+- Set `email.confirm_link` first, see [Send emails](send-emails.md).
+
+All requests and errors are in the [contract](../../specs/089-own-details/contracts/http.md).
+
 ## Rules for a storefront
 
 - **Keep the session where scripts of the page cannot read it**, such as on your server or in a cookie with `HttpOnly`, `Secure` and `SameSite=Lax`.
@@ -117,6 +152,7 @@ impl Messenger for Emails {
                 .map_err(|_| CommandError::Temporary(Temporary::Outside))
         })
     }
+    // Also `confirm_email`, with a code for the new address, and `warn_old_email`, without one.
 }
 ```
 

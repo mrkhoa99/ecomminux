@@ -109,6 +109,55 @@ const RESET_TEXT: Setting<String> = Setting::text(
 // The link can become a part of the address of another server.
 .also_needs(&EDIT_RESET);
 
+const CONFIRM_LINK: Setting<String> = Setting::text(
+    "email.confirm_link",
+    "The page of your website where a customer confirms a new email address",
+    "",
+    is_link,
+    "Enter an address with https and one {code}, such as https://example.com/email#{code}",
+)
+.also_for(PLACES);
+
+const CONFIRM_SUBJECT: Setting<String> = Setting::text(
+    "email.confirm_subject",
+    "The subject of the email to a new address of a customer",
+    "Confirm your new email address",
+    is_subject,
+    "Enter 1 to 200 characters in one line",
+)
+.also_for(PLACES);
+
+const CONFIRM_TEXT: Setting<String> = Setting::text(
+    "email.confirm_text",
+    "The text of the email to a new address of a customer. {link} is the place for the link",
+    "Somebody wants to use this email address for an account in our shop.\n\n\
+     If it was you, sign in and open this link within an hour:\n{link}\n\n\
+     If it was not you, ignore this email. Then nothing changes.\n",
+    is_text,
+    "Enter a text with {link} in it",
+)
+.also_for(PLACES);
+
+const WARNING_SUBJECT: Setting<String> = Setting::text(
+    "email.warning_subject",
+    "The subject of the email to the old address, when a customer wants another one",
+    "Your email address will change",
+    is_subject,
+    "Enter 1 to 200 characters in one line",
+)
+.also_for(PLACES);
+
+const WARNING_TEXT: Setting<String> = Setting::text(
+    "email.warning_text",
+    "The text of the email to the old address, when a customer wants another one",
+    "Somebody who knows your password wants to use another email address for your account.\n\n\
+     If it was you, there is nothing to do.\n\n\
+     If it was not you, choose a new password in our shop now. This stops the change, and signs everybody out.\n",
+    is_warning,
+    "Enter a text",
+)
+.also_for(PLACES);
+
 const STAFF_LINK: Setting<String> = Setting::text(
     "email.staff_link",
     "The page where staff choose a password. Whoever changes it can take over accounts of staff",
@@ -162,6 +211,9 @@ const STAFF_RESET_TEXT: Setting<String> = Setting::text(
 #[derive(Clone, Copy)]
 pub(crate) enum Text {
     CustomerReset,
+    NewAddress,
+    /// Without a link.
+    OldAddress,
     StaffReset,
     Invitation,
 }
@@ -178,6 +230,11 @@ pub(crate) fn all() -> Vec<Declared> {
         RESET_LINK.declared(),
         RESET_SUBJECT.declared(),
         RESET_TEXT.declared(),
+        CONFIRM_LINK.declared(),
+        CONFIRM_SUBJECT.declared(),
+        CONFIRM_TEXT.declared(),
+        WARNING_SUBJECT.declared(),
+        WARNING_TEXT.declared(),
         STAFF_LINK.declared(),
         INVITATION_SUBJECT.declared(),
         INVITATION_TEXT.declared(),
@@ -238,7 +295,7 @@ pub(crate) async fn sender(database: &Database, places: &[PlaceOf]) -> Result<Se
     })
 }
 
-/// The subject and the text, with the link in it.
+/// The subject and the text, with the link in it if there is one.
 pub(crate) async fn write(
     database: &Database,
     places: &[PlaceOf],
@@ -246,13 +303,18 @@ pub(crate) async fn write(
     code: &str,
 ) -> Result<(String, String), Failure> {
     let (link, subject, text) = match text {
-        Text::CustomerReset => (&RESET_LINK, &RESET_SUBJECT, &RESET_TEXT),
-        Text::StaffReset => (&STAFF_LINK, &STAFF_RESET_SUBJECT, &STAFF_RESET_TEXT),
-        Text::Invitation => (&STAFF_LINK, &INVITATION_SUBJECT, &INVITATION_TEXT),
+        Text::CustomerReset => (Some(&RESET_LINK), &RESET_SUBJECT, &RESET_TEXT),
+        Text::NewAddress => (Some(&CONFIRM_LINK), &CONFIRM_SUBJECT, &CONFIRM_TEXT),
+        Text::OldAddress => (None, &WARNING_SUBJECT, &WARNING_TEXT),
+        Text::StaffReset => (Some(&STAFF_LINK), &STAFF_RESET_SUBJECT, &STAFF_RESET_TEXT),
+        Text::Invitation => (Some(&STAFF_LINK), &INVITATION_SUBJECT, &INVITATION_TEXT),
     };
-    let link = needed(link, database, places).await?;
     let subject = subject.get(database, places).await?;
     let text = text.get(database, places).await?;
+    let Some(link) = link else {
+        return Ok((subject, text));
+    };
+    let link = needed(link, database, places).await?;
     Ok((subject, text.replace(LINK, &link.replace(CODE, code))))
 }
 
@@ -266,8 +328,16 @@ fn is_subject(text: &str) -> bool {
 }
 
 fn is_text(text: &str) -> bool {
+    text.contains(LINK) && has_only_lines(text)
+}
+
+fn is_warning(text: &str) -> bool {
+    !text.trim().is_empty() && has_only_lines(text)
+}
+
+fn has_only_lines(text: &str) -> bool {
     let is_wrong = |c: char| c.is_control() && !matches!(c, '\n' | '\r' | '\t');
-    text.contains(LINK) && !text.contains(is_wrong)
+    !text.contains(is_wrong)
 }
 
 fn is_address(text: &str) -> bool {

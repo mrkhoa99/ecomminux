@@ -41,17 +41,17 @@ pub(crate) async fn start(
 /// Not `Debug`, because it has a password.
 #[derive(Deserialize)]
 pub(crate) struct SignIn {
-    pub(crate) email: String,
-    pub(crate) password: String,
+    email: String,
+    password: String,
     /// From an earlier sign-in on this device.
-    pub(crate) device: Option<String>,
+    device: Option<String>,
 }
 
 /// Somebody has entered the password that belongs to this hash.
 pub(crate) struct StartSession {
     account: i64,
     device: Option<i64>,
-    pub(crate) hash: String,
+    hash: String,
 }
 
 struct CountWrong {
@@ -59,7 +59,7 @@ struct CountWrong {
     device: Option<i64>,
 }
 
-pub(crate) fn wrong() -> CommandError {
+fn wrong() -> CommandError {
     let mut problems = Problems::default();
     let message = "The address or the password is wrong";
     problems.add("password", "wrong", message);
@@ -156,6 +156,58 @@ impl Command for StartSession {
         }
         store::forget_failures(tx.db(), self.account, account.device).await?;
         start(tx, self.account, account.device).await
+    }
+}
+
+/// A customer who is signed in has entered their password again.
+pub(crate) struct CheckedPassword {
+    customer: i64,
+    /// The address at that moment.
+    pub(crate) email: String,
+    hash: String,
+}
+
+/// For a change that a stolen session alone must not make. It is the same check as for signing in, so wrong passwords count in the
+/// same way.
+pub(crate) async fn check_own_password(
+    database: &Database,
+    caller: &Caller,
+    password: &str,
+    device: Option<&str>,
+) -> Result<CheckedPassword, CommandError> {
+    let customer = caller.customer_id().ok_or(CommandError::UnknownCaller)?;
+    let account = store::account(database.read(), customer).await?;
+    let (_, email, _) = account.ok_or(CommandError::UnknownCaller)?;
+    let sign_in = SignIn {
+        email: email.clone(),
+        password: password.to_owned(),
+        device: device.map(str::to_owned),
+    };
+    let hash = sign_in.prepare(database, caller).await?.hash;
+    Ok(CheckedPassword {
+        customer,
+        email,
+        hash,
+    })
+}
+
+impl CheckedPassword {
+    /// Locks the account, and gives the customer. Somebody can have chosen a new password or address while this one was checked.
+    pub(crate) async fn lock(&self, tx: &mut Tx) -> Result<i64, CommandError> {
+        if tx.caller().customer_id() != Some(self.customer) {
+            return Err(CommandError::UnknownCaller);
+        }
+        let account = store::lock(tx.db(), self.customer, None).await?;
+        let now = store::account(tx.db(), self.customer).await?;
+        let has_email = now.is_some_and(|(_, email, _)| email == self.email);
+        if account.password != self.hash || !has_email {
+            return Err(wrong());
+        }
+        Ok(self.customer)
+    }
+
+    pub(crate) fn customer(&self) -> i64 {
+        self.customer
     }
 }
 
