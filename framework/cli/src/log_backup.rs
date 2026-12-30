@@ -14,6 +14,7 @@ use flate2::write::GzEncoder;
 use sha2::{Digest, Sha256};
 use tokio::task::spawn_blocking;
 
+use crate::config::LogFiles;
 use crate::log_file::{Age, DAY, MB, Names};
 use crate::own_logs::OwnLogs;
 
@@ -39,7 +40,7 @@ pub(crate) struct Limits {
     pub(crate) megabytes: u32,
 }
 
-/// A file of the log of the shop, or of a module.
+/// A file of the log of the shop, of a module or of the scheduled jobs.
 struct Item {
     age: Age,
     path: PathBuf,
@@ -59,10 +60,8 @@ impl Item {
 }
 
 pub(crate) struct Backup {
-    names: Names,
-    own: Arc<OwnLogs>,
-    limits: Limits,
-    place: Option<Storage>,
+    files: LogFiles,
+    own: Option<Arc<OwnLogs>>,
     /// Files whose backup this copy of the program has read back, with their size then.
     safe: HashMap<PathBuf, u64>,
     complained: Option<Instant>,
@@ -71,17 +70,10 @@ pub(crate) struct Backup {
 }
 
 impl Backup {
-    pub(crate) fn new(
-        names: Names,
-        limits: Limits,
-        place: Option<Storage>,
-        own: Arc<OwnLogs>,
-    ) -> Self {
+    pub(crate) fn new(files: LogFiles, own: Option<Arc<OwnLogs>>) -> Self {
         Self {
-            names,
+            files,
             own,
-            limits,
-            place,
             safe: HashMap::new(),
             complained: None,
             warned: None,
@@ -92,7 +84,7 @@ impl Backup {
     /// Until the program ends.
     pub(crate) async fn run(mut self) {
         loop {
-            if !self.told_too_many && self.own.has_too_many() {
+            if !self.told_too_many && self.own.as_ref().is_some_and(|own| own.has_too_many()) {
                 self.told_too_many = true;
                 tracing::warn!(
                     "modules use too many names for logs, so the lines of new ones are in the usual log"
@@ -112,7 +104,7 @@ impl Backup {
 
     async fn round(&mut self, now: SystemTime) -> Result<(), BackupError> {
         let files = self.files()?;
-        let result = match self.place.clone() {
+        let result = match self.files.backup.clone() {
             Some(place) => self.copy(&place, &files, now).await,
             None => Ok(()),
         };
@@ -124,7 +116,14 @@ impl Backup {
     /// Of all logs together, the oldest first.
     fn files(&self) -> io::Result<Vec<Item>> {
         let mut files = Vec::new();
-        for (names, found) in self.names.with_own()? {
+        let mut logs = match &self.files.shop {
+            Some(names) => names.with_own()?,
+            None => Vec::new(),
+        };
+        if let Some(names) = &self.files.jobs {
+            logs.push((names.clone(), names.all()?));
+        }
+        for (names, found) in logs {
             let names = Arc::new(names);
             let count = found.len();
             files.extend(found.into_iter().enumerate().map(|(at, (age, size))| Item {
@@ -163,9 +162,9 @@ impl Backup {
     }
 
     fn remove(&mut self, files: Vec<Item>, now: SystemTime) -> io::Result<()> {
-        let days = DAY * self.limits.days.saturating_sub(1);
+        let days = DAY * self.files.limits.days.saturating_sub(1);
         let first = now.checked_sub(days).unwrap_or(SystemTime::UNIX_EPOCH);
-        let most = u64::from(self.limits.megabytes) * MB;
+        let most = u64::from(self.files.limits.megabytes) * MB;
         let mut size: u64 = files.iter().map(|file| file.size).sum();
         for Item {
             age,
@@ -194,7 +193,7 @@ impl Backup {
             let megabytes = size / MB;
             tracing::warn!(
                 megabytes,
-                has_backup = self.place.is_some(),
+                has_backup = self.files.backup.is_some(),
                 "the log files need more space than allowed, and stay until they are backed up"
             );
         }
@@ -342,6 +341,17 @@ mod tests {
             Names::new(&self.0.join("logs/shop.log")).unwrap()
         }
 
+        fn jobs(&self) -> Names {
+            let names = Names::new(&self.0.join("logs/schedule.log")).unwrap();
+            names.by_month()
+        }
+
+        fn add_jobs(&self, month: &str, number: u32, text: &str) -> PathBuf {
+            let path = self.jobs().path(&(month.to_owned(), number));
+            std::fs::write(&path, text).unwrap();
+            path
+        }
+
         fn own(&self) -> Arc<OwnLogs> {
             let complaints = Arc::new(Complaints::new(LogFormat::Text));
             Arc::new(OwnLogs::new(self.names(), 1000, complaints))
@@ -350,8 +360,13 @@ mod tests {
         fn backup(&self, days: u32, megabytes: u32, has_place: bool) -> Backup {
             let place = self.0.join("backup");
             let place = Storage::for_backups(place.to_str().unwrap(), None).unwrap();
-            let limits = Limits { days, megabytes };
-            Backup::new(self.names(), limits, has_place.then_some(place), self.own())
+            let files = LogFiles {
+                shop: Some(self.names()),
+                jobs: Some(self.jobs()),
+                limits: Limits { days, megabytes },
+                backup: has_place.then_some(place),
+            };
+            Backup::new(files, Some(self.own()))
         }
 
         fn list(&self, folder: &str) -> Vec<PathBuf> {
@@ -449,6 +464,38 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn the_log_of_the_scheduled_jobs_follows_the_same_rules() {
+        // 2024-10-13 and 2024-10-14.
+        let before = SystemTime::UNIX_EPOCH + DAY * 20_009;
+        let after = before + DAY;
+        let folder = Folder::new();
+        let old = folder.add_jobs("2024-08", 1, "old\n");
+        let last = folder.add_jobs("2024-09", 1, "last\n");
+        let full = folder.add_jobs("2024-10", 1, "full\n");
+        let current = folder.add_jobs("2024-10", 2, "now\n");
+        // From a version before spec 086.
+        let single = folder.0.join("logs/schedule.log");
+        std::fs::write(&single, "every line from before").unwrap();
+        // Without a log of the shop, too.
+        let mut backup = folder.backup(14, 1000, true);
+        (backup.files.shop, backup.own) = (None, None);
+        backup.round(before).await.unwrap();
+        assert_eq!(folder.saved(), ["full\n", "last\n", "old\n"]);
+        for saved in folder.list("backup") {
+            let name = saved.file_name().unwrap().to_str().unwrap();
+            assert!(name.starts_with("schedule.2024-"), "{name}");
+        }
+        assert!(!old.exists() && last.exists());
+        backup.round(after).await.unwrap();
+        assert!(!last.exists() && full.exists() && current.exists());
+        assert_eq!(std::fs::read(&single).unwrap(), b"every line from before");
+        // Without a place, nothing is removed.
+        let old = folder.add_jobs("2024-08", 1, "old\n");
+        folder.backup(1, 10, false).round(after).await.unwrap();
+        assert!(old.exists());
+    }
+
+    #[tokio::test]
     async fn the_size_counts_for_all_logs_together() {
         let now = SystemTime::UNIX_EPOCH + DAY * 20_004; // 2024-10-08
         let folder = Folder::new();
@@ -462,10 +509,11 @@ mod tests {
         let gone = of_shop("2024-09-29", &large("a"));
         // It can have lines of the last day of the month.
         let month = folder.add_own("stock", "2024-09", 1, &large("b"));
+        let jobs = folder.add_jobs("2024-09", 1, "of the scheduled jobs\n");
         let newer = of_shop("2024-10-01", &large("c"));
         // `now` is long ago, so the files do not look like new ones.
         folder.backup(14, 10, true).round(now).await.unwrap();
-        assert!(!gone.exists() && month.exists() && newer.exists());
+        assert!(!gone.exists() && month.exists() && jobs.exists() && newer.exists());
     }
 
     #[tokio::test]
@@ -519,7 +567,7 @@ mod tests {
         file.set_modified(SystemTime::now() - DAY).unwrap();
         // A later line is not lost, although the file was backed up before.
         let files = backup.files().unwrap();
-        let place = backup.place.clone().unwrap();
+        let place = backup.files.backup.clone().unwrap();
         backup
             .copy(&place, &files, SystemTime::now())
             .await
@@ -539,18 +587,14 @@ mod tests {
         let (one, two) = (Folder::new(), Folder::new());
         one.add(1, 1, "server one\n");
         two.add(1, 1, "server two\n");
-        let place = one.backup(14, 1000, true).place;
+        let place = one.backup(14, 1000, true).files.backup;
         let mut copies = [one.backup(14, 1000, true), one.backup(14, 1000, true)];
         let [first, second] = &mut copies;
         let (first, second) = tokio::join!(round(first), round(second));
         first.unwrap();
         second.unwrap();
-        let mut other = Backup::new(
-            two.names(),
-            two.backup(14, 1000, true).limits,
-            place,
-            two.own(),
-        );
+        let mut other = two.backup(14, 1000, true);
+        other.files.backup = place;
         round(&mut other).await.unwrap();
         assert_eq!(one.saved(), ["server one\n", "server two\n"]);
     }

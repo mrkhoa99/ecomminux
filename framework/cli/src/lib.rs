@@ -43,7 +43,7 @@ use config::{
 };
 use log::{LogFormat, Places};
 use log_backup::Backup;
-use log_file::{Complaints, LogFile};
+use log_file::{Complaints, LogFile, Names};
 use ops::Ops;
 use own_logs::OwnLogs;
 
@@ -70,8 +70,6 @@ enum RunError {
     Command(#[from] CommandError),
     #[error("cannot use the file storage {name}: {source}")]
     Storage { name: String, source: StorageError },
-    #[error("cannot write the log of the scheduled jobs: {0}")]
-    ScheduleLog(#[source] io::Error),
     #[error(transparent)]
     Files(#[from] StorageError),
     #[error("{0} files are missing or damaged")]
@@ -163,28 +161,30 @@ pub fn run(modules: Vec<Box<dyn Module>>) -> ExitCode {
             Ok(files) => files,
             Err(error) => return fail(&error, MISTAKE),
         };
-        let (mut all, mut own) = (None, None);
+        let mut places = Places::default();
         if let Some(files) = files {
             let complaints = Arc::new(Complaints::new(format));
             let megabytes = files.limits.megabytes;
-            match LogFile::new(files.names.clone(), megabytes, Arc::clone(&complaints)) {
-                Ok(file) => all = Some(file),
+            let open =
+                |names: &Names| LogFile::new(names.clone(), megabytes, Arc::clone(&complaints));
+            match files.shop.as_ref().map(open).transpose() {
+                Ok(file) => places.all = file,
                 Err(error) => return fail(&LogMistake::File(error), MISTAKE),
             }
-            let logs = Arc::new(OwnLogs::new(files.names.clone(), megabytes, complaints));
-            own = Some(Arc::clone(&logs));
-            backup = Some(Backup::new(files.names, files.limits, files.backup, logs));
+            match files.jobs.as_ref().map(open).transpose() {
+                Ok(file) => places.jobs = file,
+                Err(error) => return fail(&LogMistake::Jobs(error), MISTAKE),
+            }
+            let own = |names: &Names| {
+                Arc::new(OwnLogs::new(
+                    names.clone(),
+                    megabytes,
+                    Arc::clone(&complaints),
+                ))
+            };
+            places.own = files.shop.as_ref().map(own);
+            backup = Some(Backup::new(files, places.own.clone()));
         }
-        let file = args.schedule_log.as_deref().map(log::open_file);
-        let file = match file.transpose() {
-            Ok(file) => file,
-            Err(error) => return fail(&RunError::ScheduleLog(error), MISTAKE),
-        };
-        let places = Places {
-            all,
-            own,
-            jobs: file,
-        };
         log::start_and_report(format, &registry, places)
     } else {
         log::start(format);

@@ -56,7 +56,7 @@ The folders are described in [Project structure](../docs/guides/project-structur
 | F32 | [Log file](079-log-file/spec.md) | A setting names a file, and the whole log goes there too, not only to the error output. Finished files are backed up before they are removed. The scheduled jobs keep their own file | F29, F14 | done |
 | F33 | [Own log files of modules](080-own-log-files/spec.md) | A developer opens a log by name in the code, also with a name that is only known while the shop runs, such as one for each supplier. It gets its own files next to the log file, without a setting or a new start. They are backed up like the others | F32 | done |
 | F34 | [Strangers cannot block an account](084-known-devices/spec.md) | Somebody who knows the address of a customer or staff member cannot keep them from signing in with wrong passwords, and guessing stays as slow as now | F19, U1, F20 | done |
-| F35 | The log of the scheduled jobs is backed up | It is copied to the backup like the others. No log is ever lost: a file leaves the server only when its copy was checked, and the backup keeps everything | F32, F33 | planned |
+| F35 | [The log of the scheduled jobs is backed up](086-schedule-log-backup/spec.md) | It is copied to the backup like the others. No log is ever lost: a file leaves the server only when its copy was checked, and the backup keeps everything | F32, F33 | done |
 | F36 | [Attacks on sign-ins are seen](083-attacks-are-seen/spec.md) | When an account of staff is blocked, or one sender tries many accounts, an operator sees it in the log, without passwords and addresses. The ID of the request leads to the sender in the log of the proxy | F19, F20, F29 | done |
 
 ## Stage 2: catalog and search

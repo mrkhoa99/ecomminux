@@ -82,7 +82,7 @@ A shop in Paris is busy at 2:10 in UTC. Staff set the time zone of the shop and 
 - **FR-007**: Staff with the permission MUST be able to switch a schedule on or off, to set another time for a daily one, and to start one now. Each of these MUST be in the change log.
 - **FR-008**: Times of the day MUST be in the time zone of the shop, which staff can set and which is UTC at first. A daily job MUST run exactly once on every day.
 - **FR-009**: Every night, the platform MUST remove retry keys after 1 day, changes after 7 days, audit entries after 1 year, and files that nothing has used for a day.
-- **FR-010**: The operator MUST be able to have one file with every log line of the scheduled jobs and nothing else. The platform MUST NOT remove anything from it.
+- **FR-010**: The operator MUST be able to have one file with every log line of the scheduled jobs and nothing else. The platform MUST NOT remove anything from it. (Changed by [spec 086](../086-schedule-log-backup/spec.md): one file for each month, and a file goes when its backup was checked.)
 
 ### Key Entities
 

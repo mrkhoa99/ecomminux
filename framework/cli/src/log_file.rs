@@ -1,4 +1,4 @@
-//! The log in files: one or more for each day, and for each month in logs of modules. See [`log_backup`](crate::log_backup) for what happens to old ones.
+//! The log in files: one or more for each day, and for each month in logs of modules and of the scheduled jobs. See [`log_backup`](crate::log_backup) for what happens to old ones.
 
 use std::collections::HashMap;
 use std::fs::{DirEntry, File};
@@ -44,7 +44,7 @@ pub(crate) struct Names {
     end: String,
     /// Before the name in the backup, where all files are in one folder.
     before: String,
-    /// Logs of modules are often small, so each day would make too many files.
+    /// Logs of modules and of the scheduled jobs are often small, so each day would make too many files.
     by_month: bool,
 }
 
@@ -73,6 +73,13 @@ impl Names {
             before: String::new(),
             by_month: false,
         })
+    }
+
+    pub(crate) fn by_month(self) -> Self {
+        Self {
+            by_month: true,
+            ..self
+        }
     }
 
     /// The files of a log of a module. Their folder is only for them, so no module gets into another log.
