@@ -98,7 +98,9 @@ The folders are described in [Project structure](../docs/guides/project-structur
 | P5 | [Customer group prices](060-customer-group-prices/spec.md) | A customer group, such as wholesale, can have its own prices | P2, U2 | done |
 | I1 | [Stock levels](037-stock-levels/spec.md) | Staff can count and correct stock at each location | F4, C1 | done |
 | I2 | [Stock reservation](038-stock-reservation/spec.md) | Many buyers cannot reserve more units than exist | I1 | done |
-| C9 | Bundles | Several variants are sold together, with the right price and stock | C1, P3, I2 | planned |
+| C9 | [Bundles](094-bundles/spec.md), in their own module `bundle` | Staff put a product together from options with parts, and only allowed choices are accepted | C1, C4, F11 | draft |
+| C20 | [Price of a bundle](095-bundle-prices/spec.md) | A choice costs the sum of its parts, or the own price of the bundle with extras | C9, P3, P5 | draft |
+| C21 | [Bundles in lists](096-bundles-in-lists/spec.md) | A list shows from which price on a bundle can be bought, and follows its parts | C9, C20, P4, X3 | draft |
 
 ## Stage 4: cart and totals
 
@@ -111,6 +113,7 @@ The folders are described in [Project structure](../docs/guides/project-structur
 | S1 | [Shipping rates](041-shipping-rates/spec.md) | A cart and address give the available methods and prices | F2, C4, F12 | done |
 | T1 | [Tax calculation](042-tax-calculation/spec.md) | Tax is correct for prices with and without tax included | F2, C4, F12 | done |
 | A3 | [Cart totals](043-cart-totals/spec.md) | Subtotal, discount, shipping and tax always add up | A1, M1, S1, T1 | done |
+| A4 | [Bundles in the cart](097-bundles-in-cart/spec.md) | The same bundle can be in a cart with different choices, with the right price and stock | C9, C20, A1, A2 | draft |
 
 ## Stage 5: payment and orders
 
@@ -128,6 +131,10 @@ The folders are described in [Project structure](../docs/guides/project-structur
 | O7 | [Guest flag of an order](087-guest-flag/spec.md) | Staff see if a guest or a customer has ordered, also for old orders | O1, U1 | done |
 | O6 | [Fulfil an order](053-fulfil-order/spec.md), in its own module `fulfilment` | Staff can ship an order in several parcels | O5 | done |
 | N1 | [Invoices and credit notes](054-invoices/spec.md), in their own module `invoicing` | An invoice never changes, and its numbers have no gaps | O4, Y3 | done |
+| A5 | [Totals with bundles](098-bundle-totals/spec.md) | Discounts, tax and shipping of a bundle always add up | A4, A3, M1, S1, T1, O4 | draft |
+| O8 | [Order a bundle](099-order-bundles/spec.md) | An order reserves the parts, and keeps what was in the bundle | A5, O1, O2, O5, I2 | draft |
+| O9 | [Send a bundle](100-send-bundles/spec.md) | A bundle is sent together or in parts, as staff have decided | O8, O6 | draft |
+| N2 | [Bundles on invoices](101-bundles-on-invoices/spec.md) | An invoice shows a bundle, its parts and the right tax of each rate | O8, N1 | draft |
 | C15 | [Imports in the background](074-background-imports/spec.md), in their own module `import` | A worker loads a file that staff upload or that the shop fetches at a fixed time, and staff see the progress and the refused lines | C7, F6, F14 | done |
 | C17 | [Channels by their code](075-channel-codes/spec.md) | Every request of a client names a channel by its code, such as `fr`, and never by its ID. A new shop has the channel `default`, which counts if a request names none. Anybody can look up an open channel | C4, O2 | done |
 | C18 | [Addresses for staff](076-staff-addresses/spec.md) | Every request that needs a permission is below `/v1/admin`, so a shop can block it from the internet. Settings, coupon codes and all other management stay closed for customers and visitors | C17 | done |
