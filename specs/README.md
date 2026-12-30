@@ -54,7 +54,7 @@ The folders are described in [Project structure](../docs/guides/project-structur
 | F30 | [Second step at staff sign-in, in its own module](078-second-step/spec.md) | After the password, a staff member enters a code from their phone. A setting says whether this is off, free to choose, or needed for everybody or for some roles. A lost phone locks nobody out for good. It uses only the places that every developer can use. Before a shop opens `/v1/admin` to the internet | F19 | done |
 | F31 | Security review | Before the first real shop, the whole platform is checked for ways to get in, to get more permissions and to read private data. Each finding is fixed, or is on this map | F19, F30, C18, F33 | planned |
 | F32 | [Log file](079-log-file/spec.md) | A setting names a file, and the whole log goes there too, not only to the error output. Finished files are backed up before they are removed. The scheduled jobs keep their own file | F29, F14 | done |
-| F33 | Own log files of modules | A developer opens a log by name in the code, also with a name that is only known while the shop runs, such as one for each supplier. It gets its own files next to the log file, without a setting or a new start. They are backed up like the others | F32 | planned |
+| F33 | [Own log files of modules](080-own-log-files/spec.md) | A developer opens a log by name in the code, also with a name that is only known while the shop runs, such as one for each supplier. It gets its own files next to the log file, without a setting or a new start. They are backed up like the others | F32 | done |
 
 ## Stage 2: catalog and search
 

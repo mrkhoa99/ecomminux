@@ -9,6 +9,7 @@ mod log_backup;
 mod log_file;
 mod operator;
 mod ops;
+mod own_logs;
 mod report;
 mod services;
 
@@ -42,8 +43,9 @@ use config::{
 };
 use log::{LogFormat, Places};
 use log_backup::Backup;
-use log_file::LogFile;
+use log_file::{Complaints, LogFile};
 use ops::Ops;
+use own_logs::OwnLogs;
 
 const RETRY_EVERY: Duration = Duration::from_millis(500);
 const STOP_WITHIN: Duration = Duration::from_secs(10);
@@ -161,20 +163,28 @@ pub fn run(modules: Vec<Box<dyn Module>>) -> ExitCode {
             Ok(files) => files,
             Err(error) => return fail(&error, MISTAKE),
         };
-        let mut all = None;
+        let (mut all, mut own) = (None, None);
         if let Some(files) = files {
-            match LogFile::new(files.names.clone(), files.limits.megabytes, format) {
+            let complaints = Arc::new(Complaints::new(format));
+            let megabytes = files.limits.megabytes;
+            match LogFile::new(files.names.clone(), megabytes, Arc::clone(&complaints)) {
                 Ok(file) => all = Some(file),
                 Err(error) => return fail(&LogMistake::File(error), MISTAKE),
             }
-            backup = Some(Backup::new(files.names, files.limits, files.backup));
+            let logs = Arc::new(OwnLogs::new(files.names.clone(), megabytes, complaints));
+            own = Some(Arc::clone(&logs));
+            backup = Some(Backup::new(files.names, files.limits, files.backup, logs));
         }
         let file = args.schedule_log.as_deref().map(log::open_file);
         let file = match file.transpose() {
             Ok(file) => file,
             Err(error) => return fail(&RunError::ScheduleLog(error), MISTAKE),
         };
-        let places = Places { all, jobs: file };
+        let places = Places {
+            all,
+            own,
+            jobs: file,
+        };
         log::start_and_report(format, &registry, places)
     } else {
         log::start(format);

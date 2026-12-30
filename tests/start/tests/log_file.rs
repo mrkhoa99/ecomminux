@@ -154,6 +154,74 @@ async fn a_broken_folder_is_told_once_and_the_shop_goes_on(db: PgPool) {
     }
 }
 
+#[cfg(unix)]
+#[sqlx::test]
+async fn a_module_opens_a_log_while_the_shop_runs(db: PgPool) {
+    let folder = Folder::new("log-own");
+    // A quiet log does not make the own ones empty.
+    let quiet = [("RUST_LOG", "info,start_tests=error")];
+    let mut copy = start(&url(&db), &folder, &quiet, &["--log-format=json"]);
+    let port = copy.port_in_json("public");
+    assert!(!folder.0.join("logs/shop.own").exists());
+    for (name, status) in [("prices-1", 200), ("prices-2", 200), ("..%2Fx", 500)] {
+        let path = format!("/v1/trouble/own-log?log={name}");
+        assert_eq!(get(port, &path).0, status, "{name}");
+    }
+    copy.signal("-TERM");
+    assert_eq!(copy.exit_code(), 0);
+    let names = folder.names("logs/shop.own");
+    assert_eq!(names.len(), 2, "{names:?}");
+    for (name, log) in names.iter().zip(["prices-1", "prices-2"]) {
+        // One for each month, such as `prices-1.2026-12.log`.
+        let month = name.strip_prefix(&format!("{log}."));
+        let month = month.and_then(|name| name.strip_suffix(".log"));
+        assert_eq!(month.map(str::len), Some(7), "{name}");
+        let text = std::fs::read_to_string(folder.0.join("logs/shop.own").join(name)).unwrap();
+        let lines: Vec<Value> = text
+            .lines()
+            .map(|line| serde_json::from_str(line).unwrap())
+            .collect();
+        assert_eq!(lines.len(), 2, "{text}");
+        assert_eq!(lines[0]["fields"]["lines"], 3);
+        for line in &lines {
+            assert_eq!(line["fields"]["log"], *log);
+            assert_eq!(line["target"], "start_tests");
+            assert!(line["spans"][0]["id"].is_string(), "{line}");
+        }
+    }
+    assert!(!copy.log().contains("the price list"), "{}", copy.log());
+    // It is reported, without private texts.
+    let reports = std::fs::read_to_string(folder.path("reports")).unwrap();
+    assert!(reports.contains("start_tests the price list is old"));
+    assert!(!reports.contains("Anna"), "{reports}");
+}
+
+#[cfg(unix)]
+#[sqlx::test]
+async fn own_logs_are_in_the_usual_log_when_they_must(db: PgPool) {
+    let folder = Folder::new("log-own-usual");
+    let path = "/v1/trouble/own-log?log=prices";
+    let mut copy = start(&url(&db), &folder, &[], &["--log-format=json"]);
+    assert_eq!(get(copy.port_in_json("public"), path).0, 200);
+    copy.signal("-TERM");
+    assert_eq!(copy.exit_code(), 0);
+    std::fs::remove_dir_all(folder.0.join("logs/shop.own")).unwrap();
+    for text in [copy.log(), folder.text()] {
+        assert!(text.contains("the price list is old"), "{text}");
+        assert!(!text.contains("the price list was loaded"), "{text}");
+    }
+    // Without a file for the log, everything.
+    let none = [("ECOMMINUX_LOG_FILE", "")];
+    let mut copy = start(&url(&db), &folder, &none, &["--log-format=json"]);
+    assert_eq!(get(copy.port_in_json("public"), path).0, 200);
+    copy.signal("-TERM");
+    assert_eq!(copy.exit_code(), 0);
+    let log = copy.log();
+    assert!(log.contains("the price list is old") && log.contains("the price list was loaded"));
+    assert!(log.contains("\"log\":\"prices\""));
+    assert!(!folder.0.join("logs/shop.own").exists());
+}
+
 fn folder_has(folder: &Folder, text: &str) -> Option<()> {
     let is_there = folder.0.join("logs").exists();
     (is_there && folder.text().contains(text)).then_some(())
