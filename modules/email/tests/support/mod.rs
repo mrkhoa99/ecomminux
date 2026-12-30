@@ -247,6 +247,7 @@ pub(crate) async fn shop(db: &PgPool) -> Shop {
         ("sender", "shop@example.org"),
         ("sender_name", "The Shop"),
         ("reset_link", "https://example.org/password#{code}"),
+        ("confirm_link", "https://example.org/email#{code}"),
     ] {
         shop.set(None, name, value).await;
     }
@@ -296,6 +297,8 @@ impl Shop {
         };
         let without = [
             "customer/accounts",
+            "customer/sessions",
+            "customer/me/email-changes",
             "customer/password",
             "admin/access/password",
         ];

@@ -39,6 +39,35 @@ async fn a_customer_chooses_a_new_password_with_the_email(db: PgPool) {
     assert!(shop.server.heard("AUTH"));
 }
 
+/// The new address gets a link, and the old one a warning without it.
+#[sqlx::test]
+async fn a_customer_wants_another_address(db: PgPool) {
+    let shop = shop(&db).await;
+    let who = json!({"email": ANNA, "password": "correct horse"});
+    let (_, answer) = shop.send(None, "POST", "customer/sessions", who).await;
+    let anna = answer["session"].as_str().unwrap();
+    let change = json!({"email": "new@example.com", "password": "correct horse", "channel": "web"});
+    let address = "customer/me/email-changes";
+    let asked = shop.send(Some(anna), "POST", address, change).await;
+    assert_eq!(asked, (200, Value::Null));
+    shop.worker.run_waiting_jobs().await;
+    assert_eq!((shop.server.count(), shop.jobs().await.len()), (2, 0));
+    let mails = shop.server.mails.lock().unwrap();
+    let to = |address: &str| {
+        let to = format!("To: {address}");
+        let mut mails = mails.iter().filter(|mail| mail.contains(&to));
+        (mails.next().unwrap(), mails.count())
+    };
+    let ((link, more), (warning, _)) = (to("new@example.com"), to(ANNA));
+    assert_eq!(more, 0);
+    assert!(link.contains("Subject: Confirm your new email address"));
+    assert!(link.contains("https://example.org/email#"), "{link}");
+    assert!(warning.contains("Subject: Your email address will change"));
+    assert!(!warning.contains("https://") && !warning.contains("new@example.com"));
+    // The new address can belong to a stranger.
+    assert!(!link.contains(ANNA) && !link.contains("evil"), "{link}");
+}
+
 #[sqlx::test]
 async fn a_failure_that_can_pass_is_tried_again(db: PgPool) {
     let shop = shop(&db).await;

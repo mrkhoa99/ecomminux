@@ -14,7 +14,7 @@ use serde_json::value::RawValue;
 use crate::address::Address;
 use crate::api::{ACCOUNT, ADDRESS, DELETE};
 use crate::queries::NoInput;
-use crate::sign_in::SignIn;
+use crate::sign_in::{CheckedPassword, check_own_password};
 use crate::store;
 
 /// The customer whose data is exported or deleted.
@@ -126,6 +126,13 @@ struct SignIns {
     devices_used_at: Vec<Time>,
 }
 
+/// Another address that the customer has asked for in the last days.
+#[derive(Serialize)]
+struct EmailChange {
+    email: String,
+    asked_at: Time,
+}
+
 fn time(micros: i64) -> Time {
     Time(SystemTime::UNIX_EPOCH + Duration::from_micros(micros.unsigned_abs()))
 }
@@ -153,6 +160,12 @@ async fn export(database: &Database, customer: i64) -> Result<Export, CommandErr
         devices_used_at: devices.into_iter().map(time).collect(),
     };
     export.add("sign_ins", &sign_ins)?;
+    let changes = store::email_changes(database.read(), customer).await?;
+    let changes = changes.into_iter().map(|(email, asked)| EmailChange {
+        email,
+        asked_at: time(asked),
+    });
+    export.add("email_changes", &changes.collect::<Vec<_>>())?;
 
     let of = DataOf::new(customer);
     for function in EXPORTS.run(database.hooks(), &(), Adders::default())?.0 {
@@ -203,11 +216,8 @@ pub(crate) struct DeleteOwnAccount {
     device: Option<String>,
 }
 
-/// The customer has entered the password that belongs to this hash.
-pub(crate) struct DeleteOwnNow {
-    customer: i64,
-    hash: String,
-}
+/// The customer has entered the password.
+pub(crate) struct DeleteOwnNow(CheckedPassword);
 
 impl Prepare for DeleteOwnAccount {
     type Command = DeleteOwnNow;
@@ -217,20 +227,9 @@ impl Prepare for DeleteOwnAccount {
         database: &Database,
         caller: &Caller,
     ) -> Result<DeleteOwnNow, CommandError> {
-        let customer = caller.customer_id().ok_or(CommandError::UnknownCaller)?;
-        let account = store::account(database.read(), customer).await?;
-        let (_, email, _) = account.ok_or(CommandError::UnknownCaller)?;
-        // The same check as for signing in, so that a wrong password counts in the same way.
-        let sign_in = SignIn {
-            email,
-            password: self.password.clone(),
-            device: self.device.clone(),
-        };
-        let checked = sign_in.prepare(database, caller).await?;
-        Ok(DeleteOwnNow {
-            customer,
-            hash: checked.hash,
-        })
+        let device = self.device.as_deref();
+        let checked = check_own_password(database, caller, &self.password, device).await?;
+        Ok(DeleteOwnNow(checked))
     }
 }
 
@@ -240,15 +239,10 @@ impl Command for DeleteOwnNow {
     type Output = ();
 
     async fn run(&self, tx: &mut Tx) -> Result<(), CommandError> {
-        if tx.caller().customer_id() != Some(self.customer) {
-            return Err(CommandError::UnknownCaller);
-        }
-        // Somebody can have chosen a new password while this one was checked.
-        let account = store::lock_after_commands(tx.db(), self.customer).await?;
-        if account.password != self.hash {
-            return Err(crate::sign_in::wrong());
-        }
-        delete(tx, self.customer).await
+        // Before the lock of the account, see there.
+        store::wait_for_commands(tx.db(), self.0.customer()).await?;
+        let customer = self.0.lock(tx).await?;
+        delete(tx, customer).await
     }
 }
 

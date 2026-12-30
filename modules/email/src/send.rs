@@ -6,7 +6,7 @@ use std::time::Duration;
 
 use access::api::{StaffMessage, StaffMessageKind, StaffMessenger};
 use catalog::api::{OpenMarket, open_market_by_id};
-use customer::api::{Messenger, ResetMessage, Sending};
+use customer::api::{ConfirmMessage, Messenger, ResetMessage, Sending, WarnMessage};
 use ecomminux_kernel::access::Answering;
 use ecomminux_kernel::command::{CommandError, Database, Temporary};
 use lettre::message::header::{ContentType, Header, HeaderName, HeaderValue};
@@ -34,19 +34,49 @@ impl Messenger for Mailer {
         database: &'a Database,
         message: &'a ResetMessage,
     ) -> Sending<'a> {
-        Box::pin(async move {
-            let places = places(open_market_by_id(database.read(), message.channel).await?);
-            let sent = send_link(database, &places, To::Customer(message)).await;
-            sent.map_err(|failure| failure.in_a_job(Some(message.channel)))
-        })
+        Box::pin(to_customer(
+            database,
+            message.channel,
+            To::Customer(message),
+        ))
     }
+
+    fn confirm_email<'a>(
+        &'a self,
+        database: &'a Database,
+        message: &'a ConfirmMessage,
+    ) -> Sending<'a> {
+        Box::pin(to_customer(
+            database,
+            message.channel,
+            To::NewAddress(message),
+        ))
+    }
+
+    fn warn_old_email<'a>(
+        &'a self,
+        database: &'a Database,
+        message: &'a WarnMessage,
+    ) -> Sending<'a> {
+        Box::pin(to_customer(
+            database,
+            message.channel,
+            To::OldAddress(message),
+        ))
+    }
+}
+
+async fn to_customer(database: &Database, channel: i64, to: To<'_>) -> Result<(), CommandError> {
+    let places = places(open_market_by_id(database.read(), channel).await?);
+    let sent = send_message(database, &places, to).await;
+    sent.map_err(|failure| failure.in_a_job(Some(channel)))
 }
 
 impl StaffMessenger for Mailer {
     /// Staff belong to no channel, so the settings of the whole shop count.
     fn send<'a>(&'a self, database: &'a Database, message: &'a StaffMessage) -> Answering<'a, ()> {
         Box::pin(async move {
-            let sent = send_link(database, &[], To::Staff(message)).await;
+            let sent = send_message(database, &[], To::Staff(message)).await;
             sent.map_err(|failure| failure.in_a_job(None))
         })
     }
@@ -62,13 +92,17 @@ pub(crate) fn places(open: OpenMarket) -> Vec<PlaceOf> {
 
 pub(crate) enum To<'a> {
     Customer(&'a ResetMessage),
+    /// A link that shows that the address belongs to the customer.
+    NewAddress(&'a ConfirmMessage),
+    /// A warning without a link.
+    OldAddress(&'a WarnMessage),
     Staff(&'a StaffMessage),
     /// The sender, with a code that does not work.
     Trial,
 }
 
-/// Sends a link for a password.
-pub(crate) async fn send_link(
+/// Writes and sends one email.
+pub(crate) async fn send_message(
     database: &Database,
     places: &[PlaceOf],
     to: To<'_>,
@@ -85,6 +119,8 @@ pub(crate) async fn send_link(
             "",
             Text::CustomerReset,
         ),
+        To::NewAddress(message) => (read(&message.email)?, &*message.code, "", Text::NewAddress),
+        To::OldAddress(message) => (read(&message.email)?, "", "", Text::OldAddress),
         To::Staff(message) => {
             let text = match message.kind {
                 StaffMessageKind::Invitation => Text::Invitation,

@@ -17,6 +17,7 @@ set_it email.user shop@example.com
 set_it email.sender shop@example.com
 set_it email.sender_name "My shop"
 set_it email.reset_link "https://example.com/password#{code}"
+set_it email.confirm_link "https://example.com/email#{code}"
 set_it email.staff_link "https://staff.example.com/password#{code}"
 
 curl -X PUT http://127.0.0.1:4000/v1/admin/setting/secrets/email.password \
@@ -33,6 +34,10 @@ With the first two, nothing is sent without encryption, and the certificate must
 
 The link is the page of your website where a customer chooses a new password, with `{code}` for the code. After a `#`, the code does not get into the log of your
 website. `email.reset_subject` and `email.reset_text` change the words. The text needs `{link}`.
+
+`email.confirm_link` is the page where a signed-in customer confirms a new email address. The words are in `email.confirm_subject` and `email.confirm_text`. The old address gets
+a warning with `email.warning_subject` and `email.warning_text`, which has no link. **After an update from a version before spec 089, set `email.confirm_link`.** Until then, customers get only
+the warning, and the log says which setting is missing.
 
 `email.staff_link` is the page where staff choose a password, after an invitation or when they have forgotten it. The words are in `email.invitation_subject`,
 `email.invitation_text`, `email.staff_reset_subject` and `email.staff_reset_text`. Staff belong to no channel, so only the values of the whole shop count.

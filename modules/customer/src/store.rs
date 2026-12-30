@@ -5,8 +5,8 @@ use std::time::Duration;
 use ecomminux_kernel::access::SessionOwner;
 use ecomminux_kernel::command::{CommandError, Version};
 use ecomminux_kernel::secret::{fingerprint, random_text};
-use sqlx::QueryBuilder;
 use sqlx::postgres::{PgConnection, PgExecutor};
+use sqlx::{Connection, QueryBuilder};
 
 use crate::address::Address;
 use crate::queries::{ListedCustomer, ListedGroup, Me};
@@ -159,12 +159,148 @@ pub(crate) async fn forget_failures(
     Ok(())
 }
 
-/// Forgets the known devices too.
-pub(crate) async fn set_password(
+/// Everything that could let a thief in ends: the sessions, the known devices, and what was sent by email.
+pub(crate) async fn replace_password(
     db: &mut PgConnection,
     id: i64,
     password: &str,
 ) -> Result<(), CommandError> {
+    set_password(&mut *db, id, password).await?;
+    delete_resets(&mut *db, id).await?;
+    close_email_changes(&mut *db, id).await?;
+    end_sessions(db, id).await
+}
+
+pub(crate) async fn set_name(
+    db: &mut PgConnection,
+    id: i64,
+    name: &str,
+) -> Result<(), CommandError> {
+    let sql = "UPDATE customer.account SET name = $2 WHERE id = $1";
+    sqlx::query(sql).bind(id).bind(name).execute(db).await?;
+    Ok(())
+}
+
+/// `false` if another account has the address.
+pub(crate) async fn set_email(
+    db: &mut PgConnection,
+    id: i64,
+    email: &str,
+) -> Result<bool, CommandError> {
+    // Somebody can register the address at this moment, so only the index knows.
+    let mut try_it = db.begin().await?;
+    let sql = "UPDATE customer.account SET email = $2 WHERE id = $1";
+    let save = sqlx::query(sql).bind(id).bind(email);
+    match save.execute(&mut *try_it).await {
+        Ok(_) => {
+            try_it.commit().await?;
+            Ok(true)
+        }
+        Err(sqlx::Error::Database(error)) if error.constraint() == Some("account_email") => {
+            try_it.rollback().await?;
+            Ok(false)
+        }
+        Err(error) => Err(error.into()),
+    }
+}
+
+/// How often this customer has asked in the last hour, and how often anybody has asked for this address.
+pub(crate) async fn email_changes_of_last_hour(
+    db: &mut PgConnection,
+    account: i64,
+    email: &str,
+) -> Result<(i64, i64), CommandError> {
+    let sql = "SELECT
+         (SELECT count(*) FROM customer.email_change
+             WHERE account_id = $1 AND asked_at > clock_timestamp() - interval '1 hour'),
+         (SELECT count(*) FROM customer.email_change
+             WHERE email = $2 AND asked_at > clock_timestamp() - interval '1 hour')";
+    let row = sqlx::query_as(sql).bind(account).bind(email);
+    Ok(row.fetch_one(db).await?)
+}
+
+/// Replaces an earlier one, so that a link to a wrong address does not work any more.
+pub(crate) async fn add_email_change(
+    db: &mut PgConnection,
+    account: i64,
+    channel: i64,
+    email: &str,
+    old_email: &str,
+) -> Result<i64, CommandError> {
+    close_email_changes(&mut *db, account).await?;
+    let sql = "INSERT INTO customer.email_change (account_id, channel_id, email, old_email)
+         VALUES ($1, $2, $3, $4) RETURNING id";
+    let row = sqlx::query_scalar(sql).bind(account).bind(channel);
+    Ok(row.bind(email).bind(old_email).fetch_one(db).await?)
+}
+
+/// No link that was sent before works any more.
+pub(crate) async fn close_email_changes(
+    db: &mut PgConnection,
+    account: i64,
+) -> Result<(), CommandError> {
+    let sql = "UPDATE customer.email_change SET open = false, fingerprint = NULL, expires_at = NULL
+         WHERE account_id = $1 AND open";
+    sqlx::query(sql).bind(account).execute(db).await?;
+    Ok(())
+}
+
+/// Never waits for somebody who holds one. The jobs try for a few hours only.
+pub(crate) async fn delete_old_email_changes(db: &mut PgConnection) -> Result<(), CommandError> {
+    let sql = "DELETE FROM customer.email_change WHERE id IN (
+             SELECT id FROM customer.email_change WHERE asked_at < now() - interval '2 days'
+             ORDER BY asked_at LIMIT $1 FOR UPDATE SKIP LOCKED)";
+    sqlx::query(sql).bind(MOST_DELETED).execute(db).await?;
+    Ok(())
+}
+
+/// Gives the new address and the channel. Nothing if it is not open any more, or if an account has the address.
+pub(crate) async fn save_email_code(
+    db: &mut PgConnection,
+    change: i64,
+    fingerprint: &[u8],
+) -> Result<Option<(String, i64)>, CommandError> {
+    let sql = "UPDATE customer.email_change c SET fingerprint = $2,
+             expires_at = clock_timestamp() + interval '1 hour'
+         WHERE id = $1 AND open AND NOT EXISTS (SELECT FROM customer.account a WHERE a.email = c.email)
+         RETURNING email, channel_id";
+    let row = sqlx::query_as(sql).bind(change).bind(fingerprint);
+    Ok(row.fetch_optional(db).await?)
+}
+
+/// The old address and the channel.
+pub(crate) async fn old_email(
+    db: impl PgExecutor<'_>,
+    change: i64,
+) -> Result<Option<(String, i64)>, CommandError> {
+    let sql = "SELECT old_email, channel_id FROM customer.email_change WHERE id = $1";
+    Ok(sqlx::query_as(sql).bind(change).fetch_optional(db).await?)
+}
+
+/// The new address. Nothing for a code that is unknown, used, too old, or of another customer.
+pub(crate) async fn email_of_code(
+    db: &mut PgConnection,
+    account: i64,
+    fingerprint: &[u8],
+) -> Result<Option<String>, CommandError> {
+    let sql = "SELECT email FROM customer.email_change
+         WHERE fingerprint = $1 AND account_id = $2 AND open AND expires_at > clock_timestamp()";
+    let row = sqlx::query_scalar(sql).bind(fingerprint).bind(account);
+    Ok(row.fetch_optional(db).await?)
+}
+
+/// The addresses that a customer has asked for, and when, in microseconds since 1970.
+pub(crate) async fn email_changes(
+    db: impl PgExecutor<'_>,
+    account: i64,
+) -> Result<Vec<(String, i64)>, CommandError> {
+    let sql = "SELECT email, (extract(epoch FROM asked_at) * 1000000)::bigint
+         FROM customer.email_change WHERE account_id = $1 ORDER BY id";
+    Ok(sqlx::query_as(sql).bind(account).fetch_all(db).await?)
+}
+
+/// Forgets the known devices too.
+async fn set_password(db: &mut PgConnection, id: i64, password: &str) -> Result<(), CommandError> {
     let sql = "UPDATE customer.account SET password = $2, failures = 0, failed_at = NULL
          WHERE id = $1";
     let save = sqlx::query(sql).bind(id).bind(password);
@@ -213,14 +349,6 @@ pub(crate) async fn wait_for_commands(
     Ok(())
 }
 
-pub(crate) async fn lock_after_commands(
-    db: &mut PgConnection,
-    customer: i64,
-) -> Result<Account, CommandError> {
-    wait_for_commands(&mut *db, customer).await?;
-    lock(db, customer, None).await
-}
-
 /// With everything of this module. Gives the IDs of the addresses. The command must hold the lock of the account.
 pub(crate) async fn delete_account(
     db: &mut PgConnection,
@@ -229,6 +357,8 @@ pub(crate) async fn delete_account(
     end_sessions(&mut *db, id).await?;
     delete_resets(&mut *db, id).await?;
     let sql = "DELETE FROM customer.device WHERE account_id = $1";
+    sqlx::query(sql).bind(id).execute(&mut *db).await?;
+    let sql = "DELETE FROM customer.email_change WHERE account_id = $1";
     sqlx::query(sql).bind(id).execute(&mut *db).await?;
     let sql = "DELETE FROM customer.address WHERE account_id = $1 RETURNING id";
     let addresses = sqlx::query_scalar(sql).bind(id).fetch_all(&mut *db).await?;

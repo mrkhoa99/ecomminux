@@ -3,6 +3,7 @@
 mod address;
 pub mod api;
 mod data;
+mod details;
 mod group;
 mod guest;
 mod messenger;
@@ -76,6 +77,20 @@ impl Module for Customers {
             )
             .counts_as(PASSWORD),
             Endpoint::read("/me", Access::Public, queries::me),
+            Endpoint::command::<details::ChangeName>(Method::Put, "/me"),
+            Endpoint::prepared_without_retry_key::<details::ChangePassword>(
+                Method::Put,
+                "/me/password",
+                secret,
+            )
+            .counts_as(PASSWORD),
+            Endpoint::prepared_without_retry_key::<details::AskEmailChange>(
+                Method::Post,
+                "/me/email-changes",
+                "the request has a password, and nothing of it is saved",
+            )
+            .counts_as(PASSWORD),
+            Endpoint::command::<details::ConfirmEmail>(Method::Put, "/me/email"),
             // Reads many tables.
             Endpoint::read("/me/data", Access::Public, data::own_data).counts_as(PASSWORD),
             Endpoint::prepared_without_retry_key::<data::DeleteOwnAccount>(
@@ -104,7 +119,11 @@ impl Module for Customers {
         ]
     }
     fn jobs(&self) -> Vec<JobKind> {
-        vec![JobKind::of::<reset::SendReset>()]
+        vec![
+            JobKind::of::<reset::SendReset>(),
+            JobKind::of::<details::SendEmailLink>(),
+            JobKind::of::<details::WarnOldEmail>(),
+        ]
     }
     fn sessions(&self) -> Option<Arc<dyn Sessions>> {
         Some(Arc::new(session::Desk))

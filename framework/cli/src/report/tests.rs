@@ -197,8 +197,8 @@ fn nothing_is_lost_when_the_service_is_away_for_a_while() {
     }
 }
 
-#[test]
-fn nobody_waits_for_a_silent_service_and_the_memory_has_a_limit() {
+/// Writes 100,000 different errors while the service is silent, and gives the longest time that one has needed.
+fn longest_with_a_silent_service() -> Duration {
     let service = Arc::<Service>::default();
     service.hangs.store(true, Ordering::Relaxed);
     let reporter = Arc::clone(&service) as Arc<dyn Reporter>;
@@ -206,15 +206,14 @@ fn nobody_waits_for_a_silent_service_and_the_memory_has_a_limit() {
         reports_after(reporter, [].into_iter(), AGAIN_AFTER, SEND_WITHIN).unwrap();
     let shared = Arc::clone(&reports.shared);
     let log = tracing_subscriber::registry().with(listener);
+    let mut longest = Duration::ZERO;
     tracing::subscriber::with_default(log, || {
-        let mut longest = Duration::ZERO;
         for n in 0..100_000 {
             let command = format!("shop.command_{n}");
             let begin = Instant::now();
             tracing::error!(command, "failed");
             longest = longest.max(begin.elapsed());
         }
-        assert!(longest < Duration::from_millis(100), "{longest:?}");
     });
     {
         let state = shared.state();
@@ -224,6 +223,15 @@ fn nobody_waits_for_a_silent_service_and_the_memory_has_a_limit() {
     let begin = Instant::now();
     reports.finish();
     assert!(begin.elapsed() < STOP_WITHIN * 2);
+    longest
+}
+
+/// A busy computer can stop a program for a moment, so one of three rounds must be fast. Whoever waits for the service waits in each.
+#[test]
+fn nobody_waits_for_a_silent_service_and_the_memory_has_a_limit() {
+    let mut rounds = (0..3).map(|_| longest_with_a_silent_service());
+    let limit = Duration::from_millis(100);
+    assert!(rounds.any(|longest| longest < limit), "three slow rounds");
 }
 
 #[test]

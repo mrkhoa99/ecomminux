@@ -116,7 +116,7 @@ impl Prepare for ChoosePassword {
 
     async fn prepare(&self, database: &Database, _: &Caller) -> Result<SavePassword, CommandError> {
         let mut problems = Problems::default();
-        password::check_new(&self.password, &mut problems);
+        password::check_new("password", &self.password, &mut problems);
         problems.into_result()?;
         let code = password::fingerprint(&self.code);
         // A stranger without a code must not keep the processor busy.
@@ -139,9 +139,7 @@ impl Command for SavePassword {
         // Another request can have used the code before this one got the lock.
         let still = store::account_of_code(tx.db(), &self.code).await?;
         still.ok_or_else(wrong_code)?;
-        store::set_password(tx.db(), account, &self.hash).await?;
-        store::delete_resets(tx.db(), account).await?;
-        store::end_sessions(tx.db(), account).await?;
+        store::replace_password(tx.db(), account, &self.hash).await?;
         tx.record(ACCOUNT, account, "password_reset");
         start(tx, account, None).await
     }

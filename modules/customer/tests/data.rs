@@ -34,7 +34,7 @@ async fn key(shop: &Shop, name: &str, permissions: &[&str]) -> String {
     key.reveal().to_owned()
 }
 
-/// Has an address, a cart, a known device and a code for a new password.
+/// Has an address, a cart, a known device, a code for a new password and a wish for another email address.
 async fn full(shop: &Shop, email: &str) -> String {
     let who = session(shop.register(email).await);
     let address =
@@ -48,6 +48,9 @@ async fn full(shop: &Shop, email: &str) -> String {
         assert_eq!(status, 200, "{answer}");
     }
     shop.code(email).await;
+    let change = json!({"email": format!("new-{email}"), "password": PASSWORD, "channel": "web"});
+    let asked = shop.send(Some(&who), "POST", "customer/me/email-changes", change);
+    assert_eq!(asked.await, (200, Value::Null));
     who
 }
 
@@ -66,6 +69,7 @@ async fn rows(shop: &Shop, id: i64) -> Vec<i64> {
         format!("customer.device WHERE account_id = {id}"),
         format!("customer.reset WHERE account_id = {id}"),
         format!("cart.cart WHERE owner = 'customer {id}'"),
+        format!("customer.email_change WHERE account_id = {id}"),
     ] {
         rows.push(shop.number(&format!("SELECT count(*) FROM {sql}")).await);
     }
@@ -83,16 +87,16 @@ async fn a_customer_deletes_the_own_account(db: PgPool) {
     let wrong = delete(&shop, Some(&anna), "guess").await;
     assert_eq!(mistake(&wrong), "password wrong");
     assert_eq!(delete(&shop, None, PASSWORD).await.0, 401, "a guest");
-    assert_eq!(rows(&shop, 1).await, [1, 1, 2, 2, 1, 1]);
+    assert_eq!(rows(&shop, 1).await, [1, 1, 2, 2, 1, 1, 1]);
 
     let gone = delete(&shop, Some(&anna), PASSWORD).await;
     assert_eq!(gone, (200, Value::Null));
-    assert_eq!(rows(&shop, 1).await, [0; 6]);
+    assert_eq!(rows(&shop, 1).await, [0; 7]);
     // Every device is signed out, and only of this customer.
     for who in [&anna, &phone] {
         assert_eq!(shop.me(who).await.0, 401);
     }
-    assert_eq!(rows(&shop, 2).await, [1; 6]);
+    assert_eq!(rows(&shop, 2).await, [1; 7]);
     assert_eq!(shop.me(&ben).await.0, 200);
     let unknown = shop.sign_in(ANNA, PASSWORD).await;
     assert_eq!(mistake(&unknown), "password wrong");
@@ -148,11 +152,11 @@ async fn staff_need_their_own_permissions(db: PgPool) {
     assert_eq!(send(&exporter, "GET", data).await, (200, json!(ANNA)));
     assert_eq!(send(&others, "DELETE", one).await.0, 403);
     assert_eq!(send(&exporter, "DELETE", one).await.0, 403);
-    assert_eq!(rows(&shop, 1).await, [1; 6]);
+    assert_eq!(rows(&shop, 1).await, [1; 7]);
     assert_eq!(send(&deleter, "DELETE", one).await.0, 200);
     assert_eq!(
         (rows(&shop, 1).await, rows(&shop, 2).await),
-        (vec![0; 6], vec![1; 6])
+        (vec![0; 7], vec![1; 7])
     );
     assert_eq!(send(&deleter, "DELETE", one).await.0, 404);
     assert_eq!(send(&exporter, "GET", data).await.0, 404);
@@ -183,7 +187,9 @@ async fn a_customer_gets_the_own_data(db: PgPool) {
         let times = data["sign_ins"][times].take();
         assert_eq!(times.as_array().unwrap().len(), 1);
     }
+    assert!(data["email_changes"][0]["asked_at"].take().is_string());
     let expected = json!({
+        "email_changes": [{"email": "new-anna@example.com", "asked_at": null}],
         "account": {"customer": "1", "name": "Anna", "email": ANNA, "created_at": null},
         "addresses": [{"usual": true, "name": "Anna Long", "company": null, "street": "1 Road", "city": "Paris",
             "region": null, "postcode": null, "country": "FR", "phone": null}],
@@ -232,5 +238,5 @@ async fn a_deletion_waits_for_running_requests(db: PgPool) {
         added.1,
         deleted.1
     );
-    assert_eq!(rows(&shop, 1).await, [0; 6]);
+    assert_eq!(rows(&shop, 1).await, [0; 7]);
 }

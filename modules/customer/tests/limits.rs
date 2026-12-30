@@ -17,6 +17,8 @@ fn passwords_count_as_many_requests() {
         "Post /sessions 50",
         "Post /password-resets 50",
         "Put /password 50",
+        "Put /me/password 50",
+        "Post /me/email-changes 50",
         "Get /me/data 50",
         "Delete /me 50",
     ];
