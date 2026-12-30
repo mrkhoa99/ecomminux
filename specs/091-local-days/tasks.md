@@ -5,4 +5,4 @@
 - [x] T003 [US1] The time zones of all channels
 - [x] T004 Guide and map
 - [x] T005 Deliberate mistakes
-- [ ] T006 All tests
+- [x] T006 All tests

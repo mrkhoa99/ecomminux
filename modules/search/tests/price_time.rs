@@ -14,6 +14,9 @@ use support::{Cached, Shop, active, category, open_shop, product, ready, work};
 
 const HOUR: Duration = Duration::from_secs(3600);
 
+/// Until a sale begins. On a busy computer, 3 seconds were not enough to look at the prices before it.
+const PREPARING: Duration = Duration::from_secs(10);
+
 /// The kitchen 1 has a mug for 9 and a pan for 20, and the living room 2 a sofa for 500.
 async fn prepare(db: &PgPool) -> Shop {
     let shop = open_shop(db).await;
@@ -57,7 +60,7 @@ async fn a_sale_begins_and_ends_by_itself(db: PgPool) {
     let shop = prepare(&db).await;
     let mut indexer = ready(&shop).await;
     let cached = shop.cached().await;
-    let begins = SystemTime::now() + Duration::from_secs(4);
+    let begins = SystemTime::now() + PREPARING;
     let ends = begins + Duration::from_secs(4);
     let sale = shop.price_list(1, (Some(begins), Some(ends))).await;
     shop.in_list(sale, "PAN", 1, Some("7")).await;
@@ -217,7 +220,7 @@ async fn a_sale_of_a_dearer_variant_begins_by_itself(db: PgPool) {
     shop.price(1, "L", Some("20")).await;
     let mut indexer = ready(&shop).await;
     let cached = shop.cached().await;
-    let begins = SystemTime::now() + Duration::from_secs(3);
+    let begins = SystemTime::now() + PREPARING;
     let sale = shop.price_list(1, (Some(begins), None)).await;
     shop.in_list(sale, "L", 1, Some("15")).await;
     work(&mut indexer).await;
@@ -255,7 +258,7 @@ async fn the_price_in_the_middle_changes(db: PgPool) {
     assert_eq!(read(&cached, by_price).await, "Mug 9.00");
 
     // The lowest and the highest price stay, but the kept page must end.
-    let begins = SystemTime::now() + Duration::from_secs(4);
+    let begins = SystemTime::now() + PREPARING;
     let sale = shop.price_list(1, (Some(begins), None)).await;
     shop.in_list(sale, "M", 1, Some("12")).await;
     work(&mut indexer).await;
