@@ -1,11 +1,12 @@
 //! What a module needs that adds a step to the sign-in. Every module can use it.
 
 use ecomminux_kernel::command::{CommandError, Database, Problems, Tx};
+use ecomminux_kernel::email::read_email;
 use sqlx::PgExecutor;
 
 use crate::login;
 use crate::manage::Manager;
-use crate::sign_in::{blocked, read_email};
+use crate::sign_in::blocked;
 use crate::staff::lock_staff;
 
 /// Somebody who has entered the right password, and must still do a step.

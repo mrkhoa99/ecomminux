@@ -40,7 +40,6 @@ struct Row {
     file: Option<i64>,
     cancel: bool,
     line: i32,
-    size: Option<i64>,
 }
 
 /// What comes after a part.
@@ -76,9 +75,8 @@ impl Load {
     async fn part(&self, work: &Work) -> Result<Next, CommandError> {
         let database = work.database();
         let find = sqlx::query_as(
-            "SELECT load, fields, caller, file, cancel, line,
-                 (SELECT size FROM kernel.file f WHERE f.id = i.file) AS size
-             FROM import.import i WHERE id = $1 AND state = 'running'",
+            "SELECT load, fields, caller, file, cancel, line
+             FROM import.import WHERE id = $1 AND state = 'running'",
         );
         let row: Option<Row> = find
             .bind(self.import)
@@ -94,7 +92,8 @@ impl Load {
             let reason = "the file is no longer there";
             Ok(Next::End(Ending::failed("file_missing", reason)))
         };
-        let (Some(file), Some(size)) = (row.file, row.size) else {
+        let found = database.files(row.file.as_slice()).await?;
+        let Some(file) = found.first() else {
             return gone();
         };
         let known = database.loads().iter().find(|kind| kind.name() == row.load);
@@ -116,14 +115,14 @@ impl Load {
             import: self.import,
             done: row.line,
             bytes: 0,
-            size: size.unsigned_abs(),
+            size: file.size.unsigned_abs(),
         };
         let mut split = Split::default();
         let (mut place, mut began) = (0, None);
         loop {
             while !split.is_full() && place < group.size {
                 let part = place..place + PIECE;
-                let Some(bytes) = work.read_file(&FILE, file, part).await? else {
+                let Some(bytes) = work.read_file(&FILE, file.id, part).await? else {
                     return gone();
                 };
                 if bytes.is_empty() {

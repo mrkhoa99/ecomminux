@@ -5,6 +5,7 @@
 
 use ecomminux_kernel::access::Access;
 use ecomminux_kernel::command::{Command, CommandError, Problems, Tx};
+use ecomminux_kernel::email::read_email;
 use serde::{Deserialize, Serialize};
 
 use crate::code::{make_code, send_code};
@@ -13,7 +14,7 @@ use crate::manage::{
     AddOwner, AddStaff, CALLER, GiveRole, MANAGE, Manager, check_name, lock_caller,
 };
 use crate::messenger::StaffMessageKind;
-use crate::sign_in::{problem, read_email};
+use crate::sign_in::problem;
 
 /// Creates a staff member with these roles, and sends the invitation.
 #[derive(Clone, Serialize, Deserialize)]

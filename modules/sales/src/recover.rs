@@ -1,5 +1,6 @@
 //! Orders whose payment has no result for a long time. The shop keeps looking at them, and staff can see them.
 
+use std::collections::HashMap;
 use std::time::Duration;
 
 use ecomminux_kernel::access::{Access, Caller};
@@ -7,7 +8,7 @@ use ecomminux_kernel::api::{Page, PageRequest, Read};
 use ecomminux_kernel::change::{Change, Follow};
 use ecomminux_kernel::command::{Command, CommandError, Database, Prepare, Temporary, Tx};
 use ecomminux_kernel::job::{Job, Work};
-use payment::api::{Payment, payment};
+use payment::api::{Payment, payments};
 use serde::{Deserialize, Serialize};
 
 use crate::api::{EDIT, ORDER};
@@ -151,16 +152,12 @@ pub(crate) async fn list_stuck(
 ) -> Result<Page<StuckOrder>, CommandError> {
     let (after, limit) = (page.after()?, page.one_more());
     let orders = store::stuck(read.database.read(), STUCK_AFTER, after, limit).await?;
-    let mut found = Vec::with_capacity(orders.len());
-    for order in orders {
-        let payment_now = match order.payment {
-            None => None,
-            Some(id) => match payment(&read.database, id).await {
-                Err(CommandError::NotFound(_)) => None,
-                known => Some(known?),
-            },
-        };
-        found.push(StuckOrder { order, payment_now });
-    }
-    Ok(Page::new(found, &page, |stuck| stuck.order.id))
+    let ids: Vec<_> = orders.iter().filter_map(|order| order.payment).collect();
+    let known = payments(&read.database, &ids).await?.into_iter();
+    let mut known: HashMap<_, _> = known.map(|payment| (payment.id, payment)).collect();
+    let found = orders.into_iter().map(|order| {
+        let payment_now = order.payment.and_then(|id| known.remove(&id));
+        StuckOrder { order, payment_now }
+    });
+    Ok(Page::new(found.collect(), &page, |stuck| stuck.order.id))
 }

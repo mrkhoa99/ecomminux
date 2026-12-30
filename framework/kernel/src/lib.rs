@@ -5,6 +5,7 @@ pub mod api;
 pub mod cache;
 pub mod change;
 pub mod command;
+pub mod email;
 pub mod encryption;
 pub mod file;
 pub mod hook;

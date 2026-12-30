@@ -85,6 +85,10 @@ async fn wrong_input(db: PgPool) {
         (json!({"email": "@example.com"}), &["email invalid"]),
         (json!({"email": "ada@"}), &["email invalid"]),
         (json!({"email": "a da@example.com"}), &["email invalid"]),
+        // An account refuses these too, because no email can reach them.
+        (json!({"email": "ada@example"}), &["email invalid"]),
+        (json!({"email": "ada@example..com"}), &["email invalid"]),
+        (json!({"email": "ada,bob@example.com"}), &["email invalid"]),
         (
             json!({"email": format!("{}@example.com", "a".repeat(243))}),
             &["email invalid"],

@@ -440,6 +440,14 @@ pub(crate) async fn by_id(db: &mut PgConnection, id: i64) -> Result<Option<Order
     with_lines(db, row).await
 }
 
+/// In the order of the IDs. Unknown ones are left out.
+pub(crate) async fn by_ids(db: &PgPool, ids: &[i64]) -> Result<Vec<OrderSummary>, CommandError> {
+    let sql = format!("{SELECT} WHERE p.id = ANY ($1) ORDER BY array_position($1, p.id)");
+    let rows = sqlx::query_as(sqlx::AssertSqlSafe(sql)).bind(ids);
+    let rows: Vec<Row> = rows.fetch_all(db).await?;
+    summaries(db, &rows).await
+}
+
 /// Only an order of this owner.
 pub(crate) async fn by_number(
     db: &PgPool,

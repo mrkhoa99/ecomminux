@@ -6,6 +6,7 @@ use std::sync::LazyLock;
 use ecomminux_kernel::access::{Access, Caller};
 use ecomminux_kernel::api::Time;
 use ecomminux_kernel::command::{Command, CommandError, Database, Prepare, Problems, Tx};
+use ecomminux_kernel::email::read_email;
 use ecomminux_kernel::password::Passwords;
 use serde::{Deserialize, Serialize};
 
@@ -16,7 +17,6 @@ use crate::step::{BEFORE_SIGN_IN, SigningIn, Steps};
 /// Not shared with the customers.
 pub(crate) static PASSWORDS: LazyLock<Passwords> = LazyLock::new(Passwords::default);
 
-const LONGEST_EMAIL: usize = 254;
 const LONGEST_ANSWER: usize = 10_000;
 
 /// It has a secret, so it cannot be read back, and no endpoint can save it.
@@ -65,23 +65,6 @@ fn wrong() -> CommandError {
 pub(crate) fn blocked() -> CommandError {
     let message = "Too many wrong attempts. Wait 15 minutes, or choose a new password";
     problem("password", "blocked", message)
-}
-
-/// The form in which an address is saved and searched.
-pub(crate) fn read_email(email: &str, problems: &mut Problems) -> String {
-    let email = email.trim().to_lowercase();
-    let valid = email.split_once('@').is_some_and(|(person, server)| {
-        !person.is_empty()
-            && !server.contains('@')
-            && server.contains('.')
-            && server.split('.').all(|part| !part.is_empty())
-    });
-    let is_text = !email.contains(|letter: char| {
-        letter.is_whitespace() || letter.is_control() || matches!(letter, '<' | '>' | ',' | ';')
-    });
-    let valid = valid && is_text && email.len() <= LONGEST_EMAIL;
-    problems.check(valid, "email", "invalid", "Enter an email address");
-    email
 }
 
 /// Not `Debug`, because it has a password.

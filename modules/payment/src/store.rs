@@ -1,5 +1,6 @@
 //! The only place with SQL.
 
+use std::collections::HashMap;
 use std::time::{Duration, SystemTime};
 
 use ecomminux_kernel::api::Time;
@@ -238,6 +239,18 @@ pub(crate) async fn known(db: impl PgExecutor<'_>, id: i64) -> Result<Option<Kno
         .fetch_optional(db)
         .await?;
     row.map(Known::try_from).transpose()
+}
+
+/// In any order. Unknown ones are left out.
+pub(crate) async fn by_ids(
+    db: impl PgExecutor<'_>,
+    ids: &[i64],
+) -> Result<Vec<Payment>, CommandError> {
+    let sql = format!("SELECT {COLUMNS} FROM payment.payment WHERE id = ANY ($1)");
+    let rows = sqlx::query_as(AssertSqlSafe(sql)).bind(ids);
+    let rows: Vec<Row> = rows.fetch_all(db).await?;
+    let known = rows.into_iter().map(Known::try_from);
+    known.map(|known| Ok(known?.payment)).collect()
 }
 
 /// The newest first.
@@ -609,6 +622,25 @@ pub(crate) async fn moves(
         .await?;
     let known = rows.into_iter().map(KnownMove::try_from);
     known.map(|known| Ok(known?.one)).collect()
+}
+
+/// All moves of these payments, by payment, the newest first.
+pub(crate) async fn moves_of(
+    db: impl PgExecutor<'_>,
+    payments: &[i64],
+) -> Result<HashMap<i64, Vec<Move>>, CommandError> {
+    let sql = format!(
+        "SELECT {MOVE_COLUMNS} FROM payment.move m JOIN payment.payment p ON p.id = m.payment_id
+         WHERE m.payment_id = ANY ($1) ORDER BY m.id DESC"
+    );
+    let rows = sqlx::query_as(AssertSqlSafe(sql)).bind(payments);
+    let rows: Vec<MoveRow> = rows.fetch_all(db).await?;
+    let mut found: HashMap<i64, Vec<Move>> = HashMap::new();
+    for row in rows {
+        let known = KnownMove::try_from(row)?;
+        found.entry(known.payment).or_default().push(known.one);
+    }
+    Ok(found)
 }
 
 pub(crate) async fn payments_of_moves(

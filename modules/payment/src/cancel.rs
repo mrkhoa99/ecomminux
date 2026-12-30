@@ -157,14 +157,16 @@ pub(crate) async fn list_owed(
 ) -> Result<Page<OwedPayment>, CommandError> {
     let (after, limit) = (page.after()?, page.one_more());
     let db = read.database.read();
-    let mut found = Vec::new();
-    for known in store::owed(db, after, limit).await? {
-        let moves = store::moves(db, known.payment.id).await?;
-        let money = Money::new(&known, moves);
+    let owed = store::owed(db, after, limit).await?;
+    let ids: Vec<_> = owed.iter().map(|known| known.payment.id).collect();
+    let mut moves = store::moves_of(db, &ids).await?;
+    let found = owed.into_iter().map(|known| {
+        let own = moves.remove(&known.payment.id).unwrap_or_default();
+        let money = Money::new(&known, own);
         let payment = known.payment;
-        found.push(OwedPayment { payment, money });
-    }
-    Ok(Page::new(found, &page, |one| one.payment.id))
+        OwedPayment { payment, money }
+    });
+    Ok(Page::new(found.collect(), &page, |one| one.payment.id))
 }
 
 /// Asks what became of a payment that was cancelled before it had a result. Nobody else looks at it for so long.
