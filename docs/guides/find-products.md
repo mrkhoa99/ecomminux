@@ -163,3 +163,13 @@ it is.
 - To keep your own copy of the products, use `shop_products` and `shop_changes` from `catalog::api`. The second one knows which
   products look different after a change, for example when somebody hides a category.
 - The exact entries in the change log are in the [contract](../../specs/025-product-index/contracts/changes.md).
+
+## For staff
+
+Staff also find products that shoppers cannot see, such as drafts, by the beginning of words in the name:
+
+```bash
+curl -H "Authorization: Bearer $KEY" "http://127.0.0.1:4000/v1/admin/catalog/products?find=blue+shi&state=draft"
+```
+
+It can be sent with `state` and `type`. Archived products come only with `state=archived`. For one exact product, use `sku` instead.

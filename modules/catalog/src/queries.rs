@@ -186,7 +186,9 @@ pub(crate) struct ListProducts {
     state: Option<State>,
     /// Finds one product, also an archived one.
     sku: Option<String>,
-    /// Only those of this type.
+    /// Words of the name, or how they begin. Capital letters and accents do not matter.
+    find: Option<String>,
+    /// Only those of this type. Can be sent with `find`.
     #[serde(rename = "type")]
     product_type: Option<i64>,
     /// Only those without a name in this language that counts everywhere.
@@ -223,6 +225,14 @@ async fn other_language(db: &Database, code: &str, field: &str) -> Result<i64, C
     Ok(language.id)
 }
 
+/// What PostgreSQL looks for: each word must begin a word of the name. Nothing without any letter or digit.
+async fn beginnings(db: &Database, find: &str) -> Result<Option<String>, CommandError> {
+    let sql = "SELECT string_agg(quote_literal(word) || ':*', ' & ')
+               FROM unnest((catalog.words_of($1))[1:10]) AS word";
+    let words = sqlx::query_scalar(sql).bind(find).fetch_one(db.read());
+    Ok(words.await?)
+}
+
 /// In the order in which they were added.
 pub(crate) async fn list_products(
     read: Read<ListProducts>,
@@ -232,7 +242,7 @@ pub(crate) async fn list_products(
     let input = &read.input;
     let filters = [
         input.sku.is_some(),
-        input.product_type.is_some(),
+        input.find.is_some() || input.product_type.is_some(),
         input.without_name_in.is_some(),
         input.without_image_text_in.is_some(),
         input.source.is_some() || input.key.is_some(),
@@ -244,11 +254,13 @@ pub(crate) async fn list_products(
             "without_image_text_in"
         } else if filters[4] {
             "source"
+        } else if input.find.is_some() {
+            "find"
         } else {
             "type"
         };
         let mut problems = Problems::default();
-        let message = "Send only one of sku, type, source with key, without_name_in and without_image_text_in";
+        let message = "Send only one of sku, source with key, without_name_in and without_image_text_in, or find, type or both";
         problems.add(field, "invalid", message);
         return Err(CommandError::Invalid(problems));
     }
@@ -282,6 +294,18 @@ pub(crate) async fn list_products(
             .bind(source)
             .bind(state)
             .bind(own)
+    } else if let Some(find) = &read.input.find {
+        let sql = "SELECT id, name, state, version FROM catalog.product
+                   WHERE array_to_tsvector(catalog.words_of(name)) @@ $3::text::tsquery
+                       AND id > coalesce($1::bigint, 0) AND ($5::bigint IS NULL OR type_id = $5)
+                       AND CASE WHEN $4::text IS NULL THEN state <> 'archived' ELSE state = $4 END
+                   ORDER BY id LIMIT $2";
+        sqlx::query_as(sql)
+            .bind(page.after::<i64>()?)
+            .bind(page.one_more())
+            .bind(beginnings(&read.database, find).await?)
+            .bind(state)
+            .bind(read.input.product_type)
     } else if let Some(product_type) = read.input.product_type {
         let sql = "SELECT id, name, state, version FROM catalog.product
                    WHERE type_id = $3 AND id > coalesce($1::bigint, 0)

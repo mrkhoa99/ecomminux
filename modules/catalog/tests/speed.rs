@@ -56,6 +56,9 @@ async fn a_large_catalog_is_fast(db: PgPool) {
         "state=draft",
         "",
         "sku=sku-77777-2",
+        "find=product",
+        "find=product 7777",
+        "find=nothing",
     ] {
         let mut slowest = std::time::Duration::ZERO;
         let (mut pages, mut after) = (0, String::new());
