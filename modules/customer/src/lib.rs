@@ -2,6 +2,7 @@
 
 mod address;
 pub mod api;
+mod data;
 mod group;
 mod guest;
 mod messenger;
@@ -33,10 +34,14 @@ impl Module for Customers {
         &["catalog"]
     }
     fn permissions(&self) -> &'static [Permission] {
-        &[api::VIEW, api::EDIT]
+        &[api::VIEW, api::EDIT, api::EXPORT, api::DELETE]
     }
     fn places(&self) -> Vec<Place> {
-        vec![guest::MOVES.into()]
+        vec![
+            guest::MOVES.into(),
+            data::EXPORTS.into(),
+            data::DELETIONS.into(),
+        ]
     }
     fn services(&self) -> Vec<Offer> {
         vec![api::MESSENGER.offer(Arc::new(messenger::Nobody))]
@@ -71,7 +76,21 @@ impl Module for Customers {
             )
             .counts_as(PASSWORD),
             Endpoint::read("/me", Access::Public, queries::me),
+            // Reads many tables.
+            Endpoint::read("/me/data", Access::Public, data::own_data).counts_as(PASSWORD),
+            Endpoint::prepared_without_retry_key::<data::DeleteOwnAccount>(
+                Method::Delete,
+                "/me",
+                "a repeat has no customer any more",
+            )
+            .counts_as(PASSWORD),
             Endpoint::list("/accounts", view, queries::list_customers),
+            Endpoint::read(
+                "/accounts/{id}/data",
+                Access::Needs(&api::EXPORT),
+                data::data_of,
+            ),
+            Endpoint::command::<api::DeleteCustomer>(Method::Delete, "/accounts/{id}"),
             Endpoint::read("/accounts/{id}/addresses", view, queries::addresses_of),
             Endpoint::read("/addresses", Access::Public, queries::own_addresses),
             Endpoint::command::<address::AddAddress>(Method::Post, "/addresses"),

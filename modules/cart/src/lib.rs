@@ -2,12 +2,13 @@
 
 pub mod api;
 mod commands;
+mod data;
 mod join;
 mod look;
 mod queries;
 mod store;
 
-use customer::api::when_guest_signs_in;
+use customer::api::{when_customer_exports, when_customer_is_deleted, when_guest_signs_in};
 use ecomminux_kernel::access::Access;
 use ecomminux_kernel::api::{Endpoint, Method};
 use ecomminux_kernel::hook::{Hook, Place};
@@ -27,7 +28,11 @@ impl Module for Carts {
         vec![api::BEFORE_CHANGE_LINE.into()]
     }
     fn hooks(&self) -> Vec<Hook> {
-        vec![when_guest_signs_in(join::join)]
+        vec![
+            when_guest_signs_in(join::join),
+            when_customer_exports(data::add),
+            when_customer_is_deleted(data::delete),
+        ]
     }
     fn endpoints(&self) -> Vec<Endpoint> {
         const LINES: &str = "/channels/{channel}/lines";

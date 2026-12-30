@@ -224,6 +224,21 @@ pub(crate) async fn starts(db: &PgPool, order: i64) -> Result<Vec<Start>, Comman
     Ok(rows.into_iter().map(start).collect())
 }
 
+/// Everything that was started for these orders, the oldest first. Gives the order of each.
+pub(crate) async fn starts_of(
+    db: &PgPool,
+    orders: &[i64],
+) -> Result<Vec<(i64, Start)>, CommandError> {
+    let sql = "SELECT order_id, file_id, (extract(epoch FROM started_at) * 1000000)::bigint
+         FROM download.start WHERE order_id = ANY ($1) ORDER BY id";
+    let rows: Vec<(i64, i64, i64)> = sqlx::query_as(sql).bind(orders).fetch_all(db).await?;
+    let start = |(order, file, started)| {
+        let started_at = time(started);
+        (order, Start { file, started_at })
+    };
+    Ok(rows.into_iter().map(start).collect())
+}
+
 pub(crate) async fn renew(db: &mut PgConnection, order: i64) -> Result<(), CommandError> {
     let sql = "INSERT INTO download.renewal VALUES ($1)
          ON CONFLICT (order_id) DO UPDATE SET renewed_at = clock_timestamp()";

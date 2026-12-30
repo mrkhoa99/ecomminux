@@ -181,7 +181,8 @@ impl Shop {
             request = request.header("Content-Type", "application/json");
             // Their answers have a secret.
             let without = ["accounts", "sessions", "password"].map(|one| format!("customer/{one}"));
-            if !without.iter().any(|one| one == address) {
+            let deletes_own = (method, address) == ("DELETE", "customer/me");
+            if !deletes_own && !without.iter().any(|one| one == address) {
                 let next = format!("test-{}", NEXT.fetch_add(1, Ordering::Relaxed));
                 request = request.header("Idempotency-Key", next);
             }

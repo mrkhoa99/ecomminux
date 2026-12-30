@@ -4,6 +4,7 @@ pub mod api;
 mod calculation;
 mod cancel;
 mod currency;
+mod data;
 mod finish;
 mod number;
 mod place;
@@ -13,6 +14,7 @@ mod store;
 mod unpaid;
 
 use catalog::api::BEFORE_CHANGE_CURRENCY;
+use customer::api::{when_customer_exports, when_customer_is_deleted};
 use ecomminux_kernel::access::{Access, Permission};
 use ecomminux_kernel::api::{Endpoint, Method};
 use ecomminux_kernel::change::Follower;
@@ -32,6 +34,7 @@ impl Module for Sales {
             "cart",
             "catalog",
             "checkout",
+            "customer",
             "inventory",
             "payment",
             "promotion",
@@ -44,7 +47,11 @@ impl Module for Sales {
         vec![cancel::BEFORE_CANCEL.into()]
     }
     fn hooks(&self) -> Vec<Hook> {
-        vec![Hook::check(&BEFORE_CHANGE_CURRENCY, currency::is_unused)]
+        vec![
+            Hook::check(&BEFORE_CHANGE_CURRENCY, currency::is_unused),
+            when_customer_exports(data::add),
+            when_customer_is_deleted(data::track),
+        ]
     }
     fn endpoints(&self) -> Vec<Endpoint> {
         const ORDERS: &str = "/channels/{channel}/orders";
@@ -62,6 +69,7 @@ impl Module for Sales {
                 calculation::calculation,
             ),
             Endpoint::list("/orders", view, queries::list_orders),
+            Endpoint::list("/orders-of-deleted-customers", view, data::list_tracked),
             Endpoint::list("/unpaid-orders", view, unpaid::list_unpaid),
             Endpoint::list("/stuck-orders", view, recover::list_stuck),
             Endpoint::prepared::<api::RecoverOrder>(Method::Post, "/orders/{order}/recover"),

@@ -54,6 +54,7 @@ The tests also need an S3 server, see [Test with S3](docs/guides/store-files.md#
 - [Make the sign-in of staff stricter](docs/guides/add-a-sign-in-step.md): for developers
 - [Sign in customers](docs/guides/sign-in-customers.md): accounts, sessions, and a new password
 - [Customer groups](docs/guides/customer-groups.md): such as wholesale
+- [Delete or export a customer](docs/guides/delete-or-export-a-customer.md): what goes, and what stays
 - [Send emails](docs/guides/send-emails.md): through your mail server, with other words for each website
 - [Read the audit record](docs/guides/read-the-audit-record.md)
 - [Read the log](docs/guides/read-the-log.md)

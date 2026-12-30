@@ -1,12 +1,16 @@
 use std::collections::HashMap;
 
+use customer::api::{DataOf, Export, Working};
 use ecomminux_kernel::api::{Page, PageRequest, Read, Time};
 use ecomminux_kernel::command::{CommandError, Database};
 use inventory::api::reserved_stock;
-use sales::api::{Order, OrderSummary, order as sales_order, orders, own_order as sales_own_order};
+use sales::api::{
+    Order, OrderSummary, order as sales_order, orders, orders_of_customer,
+    own_order as sales_own_order,
+};
 use serde::{Deserialize, Serialize};
 
-use crate::store::{self, State};
+use crate::store::{self, Parcel, State};
 
 #[derive(Deserialize)]
 pub(crate) struct NoInput {}
@@ -68,11 +72,15 @@ async fn parcels(
     order: &Order,
     is_staff: bool,
 ) -> Result<Vec<ParcelInfo>, CommandError> {
+    let found = store::of_orders(database.read(), &[order.summary.id]).await?;
+    Ok(infos(found, order, is_staff))
+}
+
+fn infos(found: Vec<Parcel>, order: &Order, is_staff: bool) -> Vec<ParcelInfo> {
     let names = order.lines.iter();
     let names: HashMap<_, _> = names
         .map(|line| (line.variant, (&line.sku, &line.name)))
         .collect();
-    let found = store::of_order(database.read(), order.summary.id).await?;
     let infos = found.into_iter().map(|one| {
         let lines = one.lines.iter().map(|line| {
             let known = names.get(&line.variant);
@@ -97,7 +105,7 @@ async fn parcels(
             returned_at: one.returned_at,
         }
     });
-    Ok(infos.collect())
+    infos.collect()
 }
 
 pub(crate) async fn order(read: Read<OneOrder>) -> Result<ParcelsForStaff, CommandError> {
@@ -130,4 +138,39 @@ pub(crate) async fn list_open(
     let ids = store::open(read.database.read(), after, limit).await?;
     let orders = orders(&read.database, &ids).await?;
     Ok(Page::new(orders, &page, |order| order.id))
+}
+
+#[derive(Serialize)]
+struct ExportedParcel {
+    order_number: String,
+    #[serde(flatten)]
+    parcel: ParcelInfo,
+}
+
+/// For a customer who wants their data. Nothing is deleted here.
+pub(crate) fn add<'a>(
+    database: &'a Database,
+    of: &'a DataOf,
+    export: &'a mut Export,
+) -> Working<'a> {
+    Box::pin(async move {
+        let orders = orders_of_customer(database, of.customer).await?;
+        let ids: Vec<_> = orders.iter().map(|order| order.summary.id).collect();
+        let mut found: HashMap<_, Vec<_>> = HashMap::new();
+        for parcel in store::of_orders(database.read(), &ids).await? {
+            found.entry(parcel.order).or_default().push(parcel);
+        }
+        let mut all = Vec::new();
+        for order in &orders {
+            let own = found.remove(&order.summary.id).unwrap_or_default();
+            all.extend(infos(own, order, false).into_iter().map(|parcel| {
+                let order_number = order.summary.number.clone();
+                ExportedParcel {
+                    order_number,
+                    parcel,
+                }
+            }));
+        }
+        export.add("parcels", &all)
+    })
 }

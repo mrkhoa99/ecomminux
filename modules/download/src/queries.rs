@@ -1,9 +1,12 @@
 use std::collections::HashMap;
 
+use customer::api::{DataOf, Export, Working};
 use ecomminux_kernel::api::{Read, Time};
 use ecomminux_kernel::command::{CommandError, Database, Version};
 use ecomminux_kernel::file::File;
-use sales::api::{Order, State, order as sales_order, own_order as sales_own_order};
+use sales::api::{
+    Order, State, order as sales_order, orders_of_customer, own_order as sales_own_order,
+};
 use serde::{Deserialize, Serialize};
 
 use crate::store;
@@ -67,6 +70,36 @@ pub(crate) struct FilesForStaff {
 struct Started {
     file: i64,
     at: Time,
+}
+
+#[derive(Serialize)]
+struct ExportedDownload {
+    order_number: Option<String>,
+    #[serde(flatten)]
+    started: Started,
+}
+
+/// For a customer who wants their data. Nothing is deleted here, because it shows that the shop has delivered.
+pub(crate) fn add<'a>(
+    database: &'a Database,
+    of: &'a DataOf,
+    export: &'a mut Export,
+) -> Working<'a> {
+    Box::pin(async move {
+        let orders = orders_of_customer(database, of.customer).await?;
+        let orders = orders.into_iter().map(|order| order.summary);
+        let numbers: HashMap<_, _> = orders.map(|order| (order.id, order.number)).collect();
+        let ids: Vec<_> = numbers.keys().copied().collect();
+        let found = store::starts_of(database.read(), &ids).await?.into_iter();
+        let all = found.map(|(order, one)| ExportedDownload {
+            order_number: numbers.get(&order).cloned(),
+            started: Started {
+                file: one.file,
+                at: one.started_at,
+            },
+        });
+        export.add("downloads", &all.collect::<Vec<_>>())
+    })
 }
 
 pub(crate) async fn variant(read: Read<OneVariant>) -> Result<VariantFiles, CommandError> {

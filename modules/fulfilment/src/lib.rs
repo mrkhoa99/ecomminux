@@ -7,6 +7,7 @@ mod queries;
 mod send;
 mod store;
 
+use customer::api::when_customer_exports;
 use ecomminux_kernel::access::{Access, Permission};
 use ecomminux_kernel::api::{Endpoint, Method};
 use ecomminux_kernel::change::Follower;
@@ -22,13 +23,16 @@ impl Module for Fulfilment {
         "fulfilment"
     }
     fn needs(&self) -> &'static [&'static str] {
-        &["inventory", "payment", "sales"]
+        &["customer", "inventory", "payment", "sales"]
     }
     fn permissions(&self) -> &'static [Permission] {
         &[api::VIEW, api::SEND]
     }
     fn hooks(&self) -> Vec<Hook> {
-        vec![Hook::check(&BEFORE_CANCEL, parcels::no_parcel_is_away)]
+        vec![
+            Hook::check(&BEFORE_CANCEL, parcels::no_parcel_is_away),
+            when_customer_exports(queries::add),
+        ]
     }
     fn endpoints(&self) -> Vec<Endpoint> {
         const PARCELS: &str = "/orders/{order}/parcels";
