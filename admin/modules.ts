@@ -26,7 +26,7 @@ export function namesInShop(cargo: string): string[] {
 /** `ADMIN_MODULES` adds folders that are not in the shop, for the tests and to try something. */
 export async function find(more = process.env["ADMIN_MODULES"] ?? ""): Promise<Found[]> {
   const inShop = namesInShop(readFileSync(join(project, "shop/Cargo.toml"), "utf8"));
-  const files = inShop.map((name) => ({ name, file: join(project, "modules", name, "admin/index.ts") }));
+  const files = inShop.map((name) => ({ name, file: join(admin, "modules", name, "index.ts") }));
   const added = more.split(",").filter(Boolean).map((folder) => ({ name: basename(folder), file: resolve(admin, folder, "index.ts") }));
   const own = { name: "admin", file: join(admin, "src/module.ts") };
   const others = [...files.filter(({ file }) => existsSync(file)), ...added];

@@ -46,19 +46,16 @@ function licences(): Plugin {
   };
 }
 
-/** Puts the modules of the shop into the admin. All of them use the libraries of the admin, and have none of their own. */
+/** Puts the modules of the shop into the admin. */
 function modules(): Plugin {
   const list = "virtual:modules";
-  const main = join(import.meta.dirname, "src/main.tsx");
   return {
     name: "modules",
     enforce: "pre",
-    async resolveId(source, importer, options) {
+    resolveId(source) {
       if (source === list) return `\0${list}`;
       if (source === "@ecomminux/admin") return join(import.meta.dirname, "src/kit.ts");
-      const isLibrary = /^[@a-z]/.test(source) && !source.includes(":");
-      if (!isLibrary || !importer || importer.startsWith("\0") || importer.startsWith(import.meta.dirname)) return null;
-      return this.resolve(source, main, { ...options, skipSelf: true });
+      return null;
     },
     async load(id) {
       if (id !== `\0${list}`) return null;
@@ -69,7 +66,7 @@ function modules(): Plugin {
     },
     configureServer(server) {
       server.watcher.on("change", (file) => {
-        if (/\/admin\/index\.ts$/.test(file)) void server.restart();
+        if (/\/(modules|examples)\/[^/]+\/index\.ts$/.test(file)) void server.restart();
       });
     },
   };
@@ -77,7 +74,7 @@ function modules(): Plugin {
 
 export default defineConfig({
   plugins: [modules(), react(), licences()],
-  server: { port: 4100, strictPort: true, proxy, fs: { allow: [".", "../modules", "../clients/typescript"] } },
+  server: { port: 4100, strictPort: true, proxy, fs: { allow: [".", "../clients/typescript"] } },
   preview: { port: 4100, strictPort: true, proxy, headers },
   build: { manifest: true },
 });
