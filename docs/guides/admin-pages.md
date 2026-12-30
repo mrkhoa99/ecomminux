@@ -29,6 +29,8 @@ export default {
 
 `admin/modules/access` is a small real one, with a list.
 
+**With an AI tool?** `npm run skills` in the folder `admin/` teaches it this guide, see [below](#work-with-an-ai-tool).
+
 ## Add something to a page of another module
 
 Pages have **places**. `npm run places` lists all of them, and what is in them. Add a part to `index.ts`:
@@ -71,14 +73,22 @@ declare module "@ecomminux/admin" {
 For columns, use `useColumns`. **A place is a promise:** keep its name and its type until the next major version. To replace it, add the new place, and
 write `ended: "gift_cards.new.place"` at the old one. Show both until then. The build warns everybody who uses the old one.
 
+**If no place fits,** make a page of your own, or ask the owner of the page for a new place. A copy of the page, or a change of it, is lost
+with the next upgrade.
+
 ## Rules
 
+- **Change nothing in `admin/` outside of your folder in `admin/modules/`.** An upgrade writes over it. Your pages, parts and tests are in your own folder.
 - **Ask the shop only with `ask(shop.GET(...))`.** It throws `Refused` if the shop says no, and another error if there is no answer.
 - **Send a change with `useChange`.** If the answer is lost and somebody sends the same again, the shop does it once.
+- **A button needs the permission of its request.** `useMe().data?.permissions` has those of the person. Do not show a button that would always be refused.
 - **Read with TanStack Query** (`useQuery`, `useInfiniteQuery`). It keeps answers for a short time and asks again.
 - **Words of a module:** `choose({ en: {...}, de: {...} })`, as in `admin/modules/access/texts.ts`. Those of the admin itself are in `src/texts/en.ts`.
 - **Times and money:** only `showTime` and `showMoney`.
 - **No styles in a page.** If something is missing, add a component, with all its states on the page `/components`.
+- **Everything has a name and works with the keyboard.** The components do this by themselves. So use them, and never a `div` with a click. A picture without
+  a text beside it needs a text of its own.
+- **Each page has a test.** See [Test it](#test-it).
 - **One `<Title>` on each page.** It also tells a screen reader that the page is new.
 
 ## Which component?
@@ -110,3 +120,55 @@ What somebody has written stays, also if the sign-in ends meanwhile.
 - **Send only what has changed**, with the `version` that was read. `draft.ts` makes this request, without React, so it is easy to test.
 - **Never take a newer version without its data.** Otherwise the next save writes over what somebody else has changed, and nobody notices.
 - With the code `conflict`, say that somebody else was faster, keep what is written, and offer to load the new version.
+
+## Test it
+
+Write `admin/modules/gift_cards/tests/list.spec.ts`. `npm test` in `admin/` finds it, starts a real shop, and uses the page in Chrome. What it needs is in
+[Run the admin](run-the-admin.md#test-it).
+
+```ts
+import { expect, isUsable, test } from "../../../tests/check.ts";
+import { owner, signIn, withPermissions } from "../../../tests/people.ts";
+
+test("staff see the gift cards", async ({ page }) => {
+  await signIn(page, await owner(), "/gift_cards");
+  await expect(page.getByRole("heading", { name: "Gift cards" })).toBeVisible();
+  await isUsable(page);
+});
+
+test("the page needs its permission", async ({ page }) => {
+  await signIn(page, await withPermissions("sales.view"), "/gift_cards");
+  await expect(page.getByRole("heading", { name: "You may not see this page" })).toBeVisible();
+});
+```
+
+- `isUsable` looks for mistakes for people with a screen reader. Each test also fails if the browser writes an error.
+- Every person has a `shop`, to make data for the test and to look at the result.
+- Rules without a page go into `*.unit.ts`, which need no browser. `admin/modules/catalog/tests` has both.
+- One file only: `npx playwright test list`. After a change, run `npm run build` first.
+
+## Work with an AI tool
+
+```bash
+cd admin
+npm run skills               # puts them into the project, and renews them after an upgrade
+npm run skills -- --check    # only says what is old or missing
+```
+
+| Skill | For |
+|---|---|
+| `ecomminux-admin-page` | A page of a module |
+| `ecomminux-admin-part` | Something on a page of another module |
+| `ecomminux-admin-request` | Reading and changing data, with permissions and errors |
+| `ecomminux-admin-test` | Tests |
+| `ecomminux-admin-review` | Looking at a change, without changing anything |
+
+- They follow the open form [Agent Skills](https://agentskills.io), and are in `.agents/skills` for several tools and in `.claude/skills` for Claude Code. Commit them, so that
+  everybody in your team has the same.
+- **Claude Code also gets the agent `ecomminux-admin-reviewer`.** It can only read files. Ask for example: "Let the admin reviewer look at my change." Other
+  tools use the skill for the review.
+- **Your changes stay.** The command never writes over a file that you have changed, and says so. For your own rules, better write a skill of your own.
+- A review by an AI tool finds some mistakes and not all. The tests and a person still decide.
+- The skills send nothing. But your AI tool sends what it reads to its company. Keep secrets out of the project.
+
+Everything here also works without such a tool.

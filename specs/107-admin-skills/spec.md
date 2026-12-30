@@ -4,7 +4,7 @@
 
 **Created**: 2026-12-30
 
-**Status**: Draft
+**Status**: Built, not measured with an AI tool yet
 
 **Map code**: W4. **Needs**: W2, W3
 

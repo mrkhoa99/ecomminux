@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
-import { expect, isUsable, test } from "./check.ts";
-import { owner, type Person, signIn, withPermissions } from "./people.ts";
+import { expect, isUsable, test } from "../../../tests/check.ts";
+import { owner, type Person, signIn, withPermissions } from "../../../tests/people.ts";
 
 const png = Buffer.from(
   "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==",

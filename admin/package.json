@@ -1,6 +1,6 @@
 {
   "name": "@ecomminux/admin",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "The website for the staff of an ecomminux shop",
   "license": "Apache-2.0",
   "private": true,
@@ -13,8 +13,9 @@
     "dev": "vite",
     "check": "tsc",
     "places": "node modules.ts",
+    "skills": "node skills.ts",
     "build": "node modules.ts --check && tsc && vite build",
-    "test": "node --test \"tests/*.unit.ts\" && playwright test"
+    "test": "node --test \"tests/*.unit.ts\" \"modules/*/tests/*.unit.ts\" && playwright test"
   },
   "dependencies": {
     "@ecomminux/client": "file:../clients/typescript",
