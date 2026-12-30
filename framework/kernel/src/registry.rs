@@ -403,7 +403,7 @@ fn check_names(modules: &[Box<dyn Module>]) -> Result<(), RegistryError> {
     let mut seen = HashSet::new();
     for module in modules {
         let name = module.name();
-        if !is_valid_name(name) {
+        if !is_module_name(name) {
             return Err(RegistryError::InvalidName(name.to_owned()));
         }
         if !seen.insert(name) {
@@ -413,8 +413,11 @@ fn check_names(modules: &[Box<dyn Module>]) -> Result<(), RegistryError> {
     Ok(())
 }
 
+/// Can a module have this name?
+///
 /// Names become part of SQL text, so this is also a security check. `/v1/admin` has the requests of staff.
-fn is_valid_name(name: &str) -> bool {
+#[must_use]
+pub fn is_module_name(name: &str) -> bool {
     is_word(name)
         && !name.starts_with("pg_")
         && !["public", "information_schema", "kernel", "admin"].contains(&name)

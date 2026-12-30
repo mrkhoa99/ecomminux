@@ -26,23 +26,17 @@ impl Module for GiftCards {
 }
 ```
 
-**2. Add the framework** to `[dependencies]` in `shop/Cargo.toml`:
-
-```toml
-ecomminux-kernel.workspace = true
-```
-
-**3. Add it to the project** in `shop/src/main.rs`:
+**2. Add it to the project** in `shop/src/lib.rs`, at the top and at the end of the list:
 
 ```rust
 mod gift_cards;
 ```
 
 ```rust
-ecomminux_cli::run(vec![Box::new(Catalog), Box::new(gift_cards::GiftCards)])
+Box::new(gift_cards::GiftCards),
 ```
 
-**4. Look at the list.** The place `catalog.delivery_kinds` now has the module `gift_cards`:
+**3. Look at the list.** The place `catalog.delivery_kinds` now has the module `gift_cards`:
 
 ```bash
 cargo run --bin ecomminux -- hooks

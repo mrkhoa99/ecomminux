@@ -7,6 +7,7 @@ mod jobs;
 mod log;
 mod log_backup;
 mod log_file;
+mod new_module;
 mod operator;
 mod ops;
 mod own_logs;
@@ -124,6 +125,12 @@ pub fn run(modules: Vec<Box<dyn Module>>) -> ExitCode {
             Err(error) => fail(&error, 1),
         };
     }
+    if let Command::NewModule { name } = &command {
+        return match new_module::create(name, &mut io::stdout()) {
+            Ok(()) => ExitCode::SUCCESS,
+            Err(error) => fail(&error, MISTAKE),
+        };
+    }
     let registry = match Registry::new(modules) {
         Ok(registry) => registry,
         Err(error) => return fail(&error, MISTAKE),
@@ -134,7 +141,7 @@ pub fn run(modules: Vec<Box<dyn Module>>) -> ExitCode {
         Command::Jobs(command) => command.database(),
         Command::Indexes(command) => command.database(),
         // Done above.
-        Command::NewKey => return ExitCode::SUCCESS,
+        Command::NewKey | Command::NewModule { .. } => return ExitCode::SUCCESS,
         Command::Api { public } => {
             let audience = match public {
                 true => Audience::Public,
@@ -222,7 +229,11 @@ pub fn run(modules: Vec<Box<dyn Module>>) -> ExitCode {
                 runtime.block_on(look_after_indexes(command, registry, database))
             }
             // Done above, without a database.
-            Command::Api { .. } | Command::Hooks | Command::Services | Command::NewKey => Ok(()),
+            Command::Api { .. }
+            | Command::Hooks
+            | Command::Services
+            | Command::NewKey
+            | Command::NewModule { .. } => Ok(()),
         });
     let code = match result {
         Ok(()) => ExitCode::SUCCESS,

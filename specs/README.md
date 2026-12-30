@@ -41,7 +41,7 @@ The folders are described in [Project structure](../docs/guides/project-structur
 | F15 | [Tagged cache](029-tagged-cache/spec.md) | Clearing a tag removes every answer that used it, on every copy | F8 | done |
 | F16 | [Indexing engine](024-indexing-engine/spec.md) | An index follows the change log, and can be rebuilt while it is read | F4, F8 | done |
 | F17 | [File storage](017-file-storage/spec.md) | A module saves and serves files, on disk or in cloud storage | F3 | done |
-| F18 | Create a module | One command creates a new module that starts and passes its tests | F9, F11 | planned |
+| F18 | [Create a module](102-create-module/spec.md) | One command creates a new module that starts and passes its tests | F9, F11 | done |
 | F19 | [Staff sign-in, and managing staff and roles](077-staff-sign-in/spec.md) | A staff member can sign in, sign out and reset a password. An admin adds staff over the API, and gives them roles with only some permissions, such as promotions. Built right after C18 | F6, F9, F22, C18 | done |
 | F20 | [Request limits](063-request-limits/spec.md) | One caller that sends too much does not slow down the others | F9 | done |
 | F21 | [API description](093-api-description/spec.md) | A program can read which endpoints exist, and a client library is made from it | F9 | done |

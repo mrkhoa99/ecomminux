@@ -44,6 +44,11 @@ pub(crate) enum Command {
     Indexes(IndexesCommand),
     /// Print a new key for ECOMMINUX_ENCRYPTION_KEYS. Needs no database
     NewKey,
+    /// Create a module that starts and passes its tests, in the project of this folder. Needs no database
+    NewModule {
+        /// Such as `gift_cards`. It is also the name of the folder, the crate and the tables
+        name: String,
+    },
     /// Show every place where a module can join in, and what runs there. Needs no database
     Hooks,
     /// Show every service that a module can replace, and which module does. Needs no database
