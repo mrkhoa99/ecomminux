@@ -61,7 +61,7 @@ Everything from `GET /staff` on needs `access.manage`. Requests that change some
 ## When somebody cannot sign in
 
 - **They have forgotten the password:** they ask for a link with `POST /password-resets`, up to 3 times in an hour.
-- **10 wrong passwords in a row** block the account for 15 minutes. A new password ends the block.
+- **10 wrong passwords in a row** block the account for 15 minutes. A new password ends the block. The [log has a warning](open-to-the-internet.md#see-attacks-on-sign-ins).
 - **They were staff before the platform had a sign-in:** give them an address with `PATCH /staff/{staff}`, and send the invitation.
 - **Emails do not work, or the only owner is locked out:** the operator prints a new code.
 

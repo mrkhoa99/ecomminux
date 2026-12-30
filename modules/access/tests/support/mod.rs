@@ -115,7 +115,7 @@ pub(crate) async fn shop_with(db: &PgPool, more: Vec<Box<dyn Module>>) -> Shop {
         router: Api::new(&registry).unwrap().router(database.clone()),
         limited: Api::new(&registry)
             .unwrap()
-            .with_limits(Limits::new(6000, 0, Vec::new()))
+            .with_limits(Limits::new(0, 0, Vec::new()))
             .router(database.clone()),
         worker: Worker::new(database.clone(), &registry),
         database,

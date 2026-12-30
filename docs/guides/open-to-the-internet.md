@@ -86,6 +86,24 @@ Each network address has two limits. They are on without a setting:
 
 If this number grows while nobody attacks the shop, look first whether all proxies are named.
 
+## See attacks on sign-ins
+
+The log has a warning for each of these. Let your program for logs tell you:
+
+| Warning | What it means | What to do |
+|---|---|---|
+| `a staff member is blocked for 15 minutes after 10 wrong passwords or codes` | Somebody guesses for the staff member with this ID, or they have forgotten the password | Ask them |
+| `one sender enters wrong passwords for many accounts` | One address had wrong passwords for 20 accounts in 15 minutes. Often somebody tries stolen passwords | Block the address in the proxy |
+
+The log never has the address of the sender, because it is personal data. But each line has the `id` of the request, and the proxy can write the same ID next to the address:
+
+```nginx
+log_format shop '$remote_addr [$time_local] "$request" $status $sent_http_request_id';
+access_log /var/log/nginx/shop.log shop;
+```
+
+Each copy of the program counts for itself. An attack from many addresses, each with a few accounts, gives no warning.
+
 ## What this does not stop
 
 An attack from many thousands of machines needs a service in front of the shop, such as the one of your provider.

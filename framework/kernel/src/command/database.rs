@@ -8,6 +8,7 @@ use serde::Serialize;
 use sqlx::postgres::{PgConnectOptions, PgPool, PgPoolOptions};
 use tokio::time::{Instant, sleep, timeout, timeout_at};
 
+use super::guesses::Guesses;
 use super::{Command, CommandError, PlannedChange, Problems, Temporary, Tx};
 use crate::Registry;
 use crate::access::{Caller, Gatekeeper, Guards, Sessions};
@@ -51,6 +52,7 @@ pub struct Database {
     job_follower: Option<Arc<dyn JobFollower>>,
     pub(super) guards: Guards,
     sender: Option<IpAddr>,
+    guesses: Arc<Guesses>,
 }
 
 impl fmt::Debug for Database {
@@ -92,6 +94,7 @@ impl Database {
             job_follower: registry.shared_job_follower(),
             guards: registry.shared_guards(),
             sender: None,
+            guesses: Arc::default(),
         }
     }
 
@@ -138,6 +141,18 @@ impl Database {
     /// write it to a log.
     pub fn sender(&self) -> Option<IpAddr> {
         self.sender
+    }
+
+    /// For a wrong password, also if nobody has this account. The log has a warning when one sender tries many accounts. It has no
+    /// name and no network address, but the ID of the request.
+    pub fn wrong_password(&self, account: &str) {
+        let sender = self.sender;
+        if sender.is_some_and(|sender| {
+            self.guesses
+                .note(sender, account, std::time::Instant::now())
+        }) {
+            tracing::warn!("one sender enters wrong passwords for many accounts");
+        }
     }
 
     /// The hooks of the project, for [`AdjustPlace::run`](crate::hook::AdjustPlace::run).
