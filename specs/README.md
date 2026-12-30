@@ -124,6 +124,7 @@ The folders are described in [Project structure](../docs/guides/project-structur
 | Y2 | [Provider notices](050-provider-notices/spec.md) | Late, repeated and out-of-order notices are safe | O2, F9 | done |
 | Y3 | [Capture and refund](051-capture-refund/spec.md) | Staff can refund part of a payment, never more than was paid | Y1, O2 | done |
 | O5 | [Cancel an order](052-cancel-order/spec.md) | Cancelling returns stock and money correctly | Y3 | done |
+| O7 | [Guest flag of an order](087-guest-flag/spec.md) | Staff see if a guest or a customer has ordered, also for old orders | O1, U1 | done |
 | O6 | [Fulfil an order](053-fulfil-order/spec.md), in its own module `fulfilment` | Staff can ship an order in several parcels | O5 | done |
 | N1 | [Invoices and credit notes](054-invoices/spec.md), in their own module `invoicing` | An invoice never changes, and its numbers have no gaps | O4, Y3 | done |
 | C15 | [Imports in the background](074-background-imports/spec.md), in their own module `import` | A worker loads a file that staff upload or that the shop fetches at a fixed time, and staff see the progress and the refused lines | C7, F6, F14 | done |
