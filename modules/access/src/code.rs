@@ -4,6 +4,7 @@ use std::time::Duration;
 
 use ecomminux_kernel::access::{Access, Caller};
 use ecomminux_kernel::command::{Command, CommandError, Database, Prepare, Problems, Tx};
+use ecomminux_kernel::email::read_email;
 use ecomminux_kernel::job::{Job, Work};
 use ecomminux_kernel::secret::{fingerprint, random_text};
 use serde::{Deserialize, Serialize};
@@ -11,7 +12,7 @@ use sqlx::postgres::{PgConnection, PgExecutor};
 
 use crate::api::{CALLER, MESSENGER, StaffMessage, StaffMessageKind};
 use crate::login;
-use crate::sign_in::{Done, PASSWORDS, Proof, go_on, problem, read_email};
+use crate::sign_in::{Done, PASSWORDS, Proof, go_on, problem};
 use crate::step::{BEFORE_PASSWORD, NewPassword};
 
 /// Otherwise strangers could fill the mailbox of a staff member.

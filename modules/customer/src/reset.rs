@@ -3,11 +3,11 @@ use std::time::Duration;
 use catalog::api::{ChannelCode, open_market};
 use ecomminux_kernel::access::{Access, Caller};
 use ecomminux_kernel::command::{Command, CommandError, Database, Prepare, Problems, Tx};
+use ecomminux_kernel::email::read_email;
 use ecomminux_kernel::job::{Job, Work};
 use serde::{Deserialize, Serialize};
 
 use crate::api::{ACCOUNT, MESSENGER, ResetMessage};
-use crate::register::read_email;
 use crate::sign_in::{SignedIn, start};
 use crate::{password, store};
 

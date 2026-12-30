@@ -1,5 +1,6 @@
 use ecomminux_kernel::access::{Access, Caller};
 use ecomminux_kernel::command::{Command, CommandError, Database, Prepare, Problems, Tx};
+use ecomminux_kernel::email::read_email;
 use serde::Deserialize;
 
 use crate::api::ACCOUNT;
@@ -7,7 +8,6 @@ use crate::sign_in::{SignedIn, start};
 use crate::{password, store};
 
 const LONGEST_NAME: usize = 100;
-const LONGEST_EMAIL: usize = 254;
 
 /// Not `Debug`, because it has a password.
 #[derive(Deserialize)]
@@ -21,23 +21,6 @@ pub(crate) struct SaveAccount {
     name: String,
     email: String,
     password: String,
-}
-
-/// The form in which an address is saved and searched. Hardly any server knows a difference between capital and small letters.
-pub(crate) fn read_email(email: &str, problems: &mut Problems) -> String {
-    let email = email.trim().to_lowercase();
-    let valid = email.split_once('@').is_some_and(|(person, server)| {
-        !person.is_empty()
-            && !server.contains('@')
-            && server.contains('.')
-            && server.split('.').all(|part| !part.is_empty())
-    });
-    let is_text = !email.contains(|letter: char| {
-        letter.is_whitespace() || letter.is_control() || matches!(letter, '<' | '>' | ',' | ';')
-    });
-    let valid = valid && is_text && email.len() <= LONGEST_EMAIL;
-    problems.check(valid, "email", "invalid", "Enter an email address");
-    email
 }
 
 impl Prepare for Register {

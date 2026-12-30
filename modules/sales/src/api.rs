@@ -35,7 +35,12 @@ pub async fn order(database: &Database, id: i64) -> Result<Order, CommandError> 
     order_now(&mut *database.read().acquire().await?, id).await
 }
 
-/// The same inside the transaction of a command, with what it has seen and changed.
+/// Some orders for a list, in the order of the IDs. Unknown ones are left out. This does not check a permission.
+pub async fn orders(database: &Database, ids: &[i64]) -> Result<Vec<OrderSummary>, CommandError> {
+    crate::store::by_ids(database.read(), ids).await
+}
+
+/// The same as [`order`] inside the transaction of a command, with what it has seen and changed.
 pub async fn order_now(db: &mut PgConnection, id: i64) -> Result<Order, CommandError> {
     let found = crate::store::by_id(db, id).await?;
     found.ok_or(CommandError::NotFound("order"))

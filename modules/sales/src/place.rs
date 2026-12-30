@@ -9,6 +9,7 @@ use catalog::api::{
 use checkout::api::{ForgetChoices, Totals, totals};
 use ecomminux_kernel::access::{Access, Caller};
 use ecomminux_kernel::command::{Command, CommandError, Database, Prepare, Problems, Tx};
+use ecomminux_kernel::email::is_email;
 use ecomminux_kernel::money::Amount;
 use inventory::api::{ReserveStock, StockLine};
 use payment::api::{NewPayment, Token, start};
@@ -20,7 +21,6 @@ use crate::number;
 use crate::store::{self, Address, NewLine, NewOrder, State};
 
 const LONGEST_TEXT: usize = 200;
-const LONGEST_EMAIL: usize = 254;
 const LONGEST_PHONE: usize = 50;
 
 /// There are 2.6 million million numbers, so even a second attempt is rare.
@@ -104,7 +104,6 @@ impl PlaceOrder {
             problems.check(is_valid, field, "invalid", &message);
             Some(text.to_owned()).filter(|text| !text.is_empty())
         };
-        let email = read("email", Some(&self.email), LONGEST_EMAIL);
         let name = read("name", Some(&self.name), LONGEST_TEXT);
         let company = read("company", self.company.as_ref(), LONGEST_TEXT);
         let street = read("street", Some(&self.street), LONGEST_TEXT);
@@ -114,9 +113,9 @@ impl PlaceOrder {
         for (field, text) in [("name", &name), ("street", &street), ("city", &city)] {
             problems.check(text.is_some(), field, "required", "Enter something");
         }
-        let is_email = email.as_deref().is_some_and(is_email);
+        let email = self.email.trim().to_owned();
         let message = "Enter an email address, such as ada@example.com";
-        problems.check(is_email, "email", "invalid", message);
+        problems.check(is_email(&email), "email", "invalid", message);
         problems.into_result()?;
         let address = Address {
             name: name.unwrap_or_default(),
@@ -128,15 +127,8 @@ impl PlaceOrder {
             country: String::new(),
             phone,
         };
-        Ok((email.unwrap_or_default(), address))
+        Ok((email, address))
     }
-}
-
-/// Only an email shows whether an address is right, so this finds mistakes in typing only.
-fn is_email(text: &str) -> bool {
-    let has_space = text.contains(char::is_whitespace);
-    let parts = text.rsplit_once('@');
-    !has_space && parts.is_some_and(|(who, host)| !who.is_empty() && !host.is_empty())
 }
 
 impl Prepare for PlaceOrder {

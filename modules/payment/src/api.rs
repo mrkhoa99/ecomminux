@@ -76,6 +76,11 @@ pub async fn payment(database: &Database, id: i64) -> Result<Payment, CommandErr
     found.ok_or(CommandError::NotFound("payment"))
 }
 
+/// These payments, in any order. Unknown ones are left out. This does not check a permission.
+pub async fn payments(database: &Database, ids: &[i64]) -> Result<Vec<Payment>, CommandError> {
+    crate::store::by_ids(database.read(), ids).await
+}
+
 /// The payments for this kind of record that come later and are not received yet, above the ID `after`, the oldest first.
 pub async fn unpaid(
     database: &Database,

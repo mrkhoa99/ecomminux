@@ -1,10 +1,10 @@
 use ecomminux_kernel::access::{Access, Caller};
 use ecomminux_kernel::api::Time;
 use ecomminux_kernel::command::{Command, CommandError, Database, Prepare, Problems, Tx};
+use ecomminux_kernel::email::read_email;
 use serde::{Deserialize, Serialize};
 
 use crate::guest::move_all;
-use crate::register::read_email;
 use crate::{password, session, store};
 
 /// The answer to a customer who is signed in now. It has a secret, so it cannot be read back, and no endpoint can save it.

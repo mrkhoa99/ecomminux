@@ -1,6 +1,6 @@
 use ecomminux_kernel::api::{Page, PageRequest, Read, Time};
 use ecomminux_kernel::command::{CommandError, Version};
-use sales::api::{OrderSummary, order as sales_order, own_order as sales_own_order};
+use sales::api::{OrderSummary, order as sales_order, orders, own_order as sales_own_order};
 use serde::{Deserialize, Serialize};
 
 use crate::seller::Details;
@@ -108,10 +108,8 @@ pub(crate) async fn list_waiting(
     page: PageRequest,
 ) -> Result<Page<OrderSummary>, CommandError> {
     let (after, limit) = (page.after()?, page.one_more());
-    let mut orders = Vec::new();
-    for id in store::waiting(read.database.read(), None, after, limit).await? {
-        orders.push(sales_order(&read.database, id).await?.summary);
-    }
+    let ids = store::waiting(read.database.read(), None, after, limit).await?;
+    let orders = orders(&read.database, &ids).await?;
     Ok(Page::new(orders, &page, |order| order.id))
 }
 
