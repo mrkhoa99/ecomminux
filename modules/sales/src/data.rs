@@ -58,6 +58,9 @@ pub(crate) struct Tracked {
     pub(crate) ordered_at_local: LocalTime,
     pub(crate) deleted_at: Time,
     pub(crate) deleted_at_local: LocalTime,
+    /// When staff removed the personal data. `None` while it is still there.
+    pub(crate) cleaned_at: Option<Time>,
+    pub(crate) cleaned_at_local: Option<LocalTime>,
     /// Of the order.
     pub(crate) time_zone: TimeZone,
 }

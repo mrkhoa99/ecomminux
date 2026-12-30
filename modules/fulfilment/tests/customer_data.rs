@@ -112,7 +112,7 @@ async fn ready(db: &PgPool) -> (Shop, String, String) {
         ask(
             "PUT",
             "checkout/channels/eu_web/address",
-            json!({"country": "FR"}),
+            json!({"country": "FR", "postcode": "75099"}),
         )
         .await;
         let method = json!({"method": "standard"});
@@ -381,4 +381,162 @@ async fn nothing_is_deleted_without_the_list(db: PgPool) {
     );
     let listed = "SELECT count(*) FROM sales.deleted_customer_order";
     assert_eq!(shop.number(listed).await, 0);
+}
+
+async fn clean(shop: &Shop, staff: &str, years: u32, orders: u32) -> (u16, Value) {
+    let address = "admin/sales/orders-of-deleted-customers/clean";
+    let body = json!({"years": years, "orders": orders});
+    let who = Some(("Authorization", staff));
+    shop.request(who, "POST", address, None, &body).await
+}
+
+/// How many can be cleaned, and how many are still needed.
+async fn preview(shop: &Shop, staff: &str, years: u32) -> [u64; 2] {
+    let address = format!("admin/sales/orders-of-deleted-customers/old?years={years}");
+    let who = Some(("Authorization", staff));
+    let (status, answer) = shop.request(who, "GET", &address, None, &Value::Null).await;
+    assert_eq!(status, 200, "{answer}");
+    assert!(
+        answer["note"]
+            .as_str()
+            .is_some_and(|note| note.contains("Invoices")),
+        "{answer}"
+    );
+    ["orders", "needed"].map(|name| answer[name].as_u64().unwrap())
+}
+
+/// Eva is gone, and all orders are from eleven years ago.
+async fn long_ago(db: &PgPool) -> (Shop, String) {
+    let (shop, eva, _) = ready(db).await;
+    let password = json!({"password": "correct horse"});
+    let who = ("Authorization", &*eva);
+    send(&shop, who, "DELETE", "customer/me", password).await;
+    let ago = "UPDATE sales.purchase SET created_at = created_at - interval '11 years', finished_at = finished_at - interval '2 days';
+        UPDATE sales.deleted_customer_order SET ordered_at = ordered_at - interval '11 years'";
+    sqlx::raw_sql(ago).execute(db).await.unwrap();
+    let staff = ["sales.clean", "sales.view", "sales.cancel"];
+    let staff = key(&shop, &staff).await;
+    (shop, staff)
+}
+
+#[sqlx::test]
+async fn old_orders_are_cleaned(db: PgPool) {
+    let (shop, staff) = long_ago(&db).await;
+    let who = Some(("Authorization", &*staff));
+    let order = async || {
+        let address = "admin/sales/orders/2";
+        shop.request(who, "GET", address, None, &Value::Null)
+            .await
+            .1
+    };
+    let (before, documents) = (order().await, dump(&shop).await);
+    // The second order of Eva is pending. The one of the guest Ben is never counted.
+    assert_eq!(preview(&shop, &staff, 10).await, [1, 1]);
+    assert_eq!(preview(&shop, &staff, 12).await, [0, 0]);
+    for (years, orders, code) in [(0, 1, "years"), (101, 1, "years"), (10, 2, "orders")] {
+        let (status, answer) = clean(&shop, &staff, years, orders).await;
+        assert_eq!(status, 422, "{answer}");
+        assert!(answer.to_string().contains(code), "{answer}");
+    }
+    let viewer = key(&shop, &["sales.view", "sales.edit", "sales.cancel"]).await;
+    assert_eq!(clean(&shop, &viewer, 10, 1).await.0, 403);
+    assert_eq!(dump(&shop).await, documents, "nothing has changed yet");
+
+    let done = json!({"cleaned": 1, "left": 0});
+    assert_eq!(clean(&shop, &staff, 10, 1).await, (200, done));
+    assert_eq!(preview(&shop, &staff, 10).await, [0, 1]);
+    let mut expected = before;
+    expected["email"] = json!("");
+    expected["address"] = json!({"name": "", "company": null, "street": "", "city": "", "region": null, "postcode": null,
+        "country": "FR", "phone": null});
+    assert_eq!(order().await, expected, "the amounts and the goods stay");
+    let after = dump(&shop).await;
+    for (place, table) in DOCUMENTS.iter().enumerate() {
+        let is_cleaned = ["sales.purchase", "sales.calculation"].contains(table);
+        assert_eq!(after[place] != documents[place], is_cleaned, "{table}");
+    }
+    let ben = "SELECT count(*) FROM sales.purchase WHERE id = 1 AND name <> '' AND street <> ''";
+    assert_eq!(shop.number(ben).await, 1);
+    let list = "admin/sales/orders-of-deleted-customers";
+    let (_, list) = shop.request(who, "GET", list, None, &Value::Null).await;
+    check_times(&list["items"][0], "Asia/Tokyo", &["cleaned_at"]);
+    assert_eq!(list["items"][1]["cleaned_at"], Value::Null);
+
+    // When the last one is finished too, only the invoice has the customer.
+    let reason = json!({"reason": "other"});
+    let cancel = "admin/sales/orders/3/cancel";
+    assert_eq!(
+        shop.request(who, "POST", cancel, None, &reason).await.0,
+        200
+    );
+    // Other modules may not know it yet.
+    assert_eq!(preview(&shop, &staff, 10).await, [0, 1]);
+    let yesterday = "UPDATE sales.purchase SET finished_at = finished_at - interval '1 day'";
+    sqlx::raw_sql(yesterday).execute(&db).await.unwrap();
+    let done = json!({"cleaned": 1, "left": 0});
+    assert_eq!(clean(&shop, &staff, 10, 1).await, (200, done));
+    let left = tables_with(&shop, &[EMAIL, NAME, "75099"]).await;
+    assert_eq!(left, ["invoicing.document"]);
+}
+
+/// The shop still has to send something or to write an invoice.
+#[sqlx::test]
+async fn an_order_that_is_needed_stays(db: PgPool) {
+    let (shop, staff) = long_ago(&db).await;
+    for (add, remove) in [
+        (
+            "INSERT INTO fulfilment.open_order VALUES (2)",
+            "DELETE FROM fulfilment.open_order WHERE order_id = 2",
+        ),
+        (
+            "INSERT INTO invoicing.waiting VALUES (2, 1)",
+            "DELETE FROM invoicing.waiting",
+        ),
+    ] {
+        sqlx::raw_sql(add).execute(&db).await.unwrap();
+        assert_eq!(preview(&shop, &staff, 10).await, [0, 2], "{add}");
+        assert_eq!(clean(&shop, &staff, 10, 1).await.0, 422, "{add}");
+        sqlx::raw_sql(remove).execute(&db).await.unwrap();
+    }
+    assert_eq!(preview(&shop, &staff, 10).await, [1, 1]);
+}
+
+/// The law wants the same buyer as on the invoice.
+#[sqlx::test]
+async fn a_credit_note_after_the_cleaning(db: PgPool) {
+    let (shop, staff) = long_ago(&db).await;
+    let done = json!({"cleaned": 1, "left": 0});
+    assert_eq!(clean(&shop, &staff, 10, 1).await, (200, done));
+    let payment = shop.texts("SELECT payment_id::text FROM sales.purchase WHERE id = 2");
+    let refund = json!({"payment": payment.await[0], "amount": support::euro("5")});
+    shop.run::<payment::api::NewRefund>(refund).await.unwrap();
+    support::work(&shop).await;
+    follow(&shop).await;
+    let buyers = "SELECT concat_ws(' ', kind, content -> 'buyer' ->> 'name') FROM invoicing.document WHERE order_id = 2 ORDER BY id";
+    let expected = ["invoice Eva Marker", "credit_note Eva Marker"];
+    assert_eq!(shop.texts(buyers).await, expected);
+}
+
+#[sqlx::test]
+async fn many_orders_go_in_parts(db: PgPool) {
+    let (shop, staff) = long_ago(&db).await;
+    let copy = "INSERT INTO sales.purchase (number, owner, channel_id, market_id, currency, goods, discount, tax, total,
+             prices_include_tax, email, name, street, city, country, discounts, taxes, state, created_at, finished_at)
+         SELECT 'X' || n, 'customer 1', 1, 1, 'EUR', 0, 0, 0, 0, true, 'a', 'b', 'c', 'd', 'FR', '[]', '[]', 'confirmed',
+             now() - interval '20 years', now() - interval '20 years' FROM generate_series(1, 250) AS n;
+         INSERT INTO sales.deleted_customer_order (purchase_id, customer_id, ordered_at)
+         SELECT id, 1, created_at FROM sales.purchase WHERE number LIKE 'X%'";
+    sqlx::raw_sql(copy).execute(&db).await.unwrap();
+    assert_eq!(preview(&shop, &staff, 15).await, [250, 0]);
+    // Two at the same moment do not do the same work.
+    let (one, two) = tokio::join!(clean(&shop, &staff, 15, 250), clean(&shop, &staff, 15, 250));
+    let mut both = [one.0, two.0];
+    both.sort_unstable();
+    assert_eq!(both, [200, 422]);
+    let done = json!({"cleaned": 50, "left": 0});
+    assert_eq!(clean(&shop, &staff, 15, 50).await, (200, done));
+    let left = "SELECT count(*) FROM sales.purchase WHERE number LIKE 'X%' AND name <> ''";
+    assert_eq!(shop.number(left).await, 0);
+    let log = "SELECT count(*) FROM kernel.change WHERE kind = 'sales.deleted_customer_order' AND action = 'cleaned'";
+    assert_eq!(shop.number(log).await, 250);
 }

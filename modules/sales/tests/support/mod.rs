@@ -92,13 +92,13 @@ pub(crate) async fn viewer(shop: &Shop) -> String {
     key(shop, &["sales.view"]).await
 }
 
-/// The key of an app with these permissions. One for each shop.
+/// The key of an app with these permissions. In one shop, each list of permissions only once.
 pub(crate) async fn key(shop: &Shop, permissions: &[&str]) -> String {
     let database = &shop.database;
-    let name = "viewer".to_owned();
+    let name = permissions.join(" ");
     let caller = database.execute(&TEST, &AddApp { name }).await.unwrap();
     let role = AddRole {
-        name: "viewer".to_owned(),
+        name: permissions.join(" "),
         permissions: permissions.iter().map(|&one| one.to_owned()).collect(),
     };
     let role = database.execute(&TEST, &role).await.unwrap();

@@ -14,6 +14,7 @@ use ecomminux_kernel::change::Follower;
 use ecomminux_kernel::hook::Hook;
 use ecomminux_kernel::job::JobKind;
 use ecomminux_kernel::{Migrator, Module};
+use sales::api::keep_address_of;
 
 /// The module, for the list in `main`.
 pub struct Invoicing;
@@ -29,7 +30,10 @@ impl Module for Invoicing {
         &[api::VIEW, api::EDIT]
     }
     fn hooks(&self) -> Vec<Hook> {
-        vec![when_customer_exports(queries::add)]
+        vec![
+            when_customer_exports(queries::add),
+            keep_address_of(store::still_waiting),
+        ]
     }
     fn endpoints(&self) -> Vec<Endpoint> {
         const SELLER: &str = "/markets/{market}/seller";

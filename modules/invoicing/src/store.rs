@@ -6,6 +6,7 @@ use std::time::{Duration, SystemTime};
 use ecomminux_kernel::api::{Time, TimeZone};
 use ecomminux_kernel::command::{CommandError, Version};
 use ecomminux_kernel::money::Amount;
+use sales::api::FindingOrders;
 use serde::{Deserialize, Serialize};
 use sqlx::AssertSqlSafe;
 use sqlx::postgres::{PgConnection, PgExecutor, PgPool};
@@ -261,6 +262,12 @@ pub(crate) async fn set_waiting(
     let row = sqlx::query(sql).bind(order).bind(market);
     row.execute(db).await?;
     Ok(())
+}
+
+/// The name and the address are still needed for an invoice.
+pub(crate) fn still_waiting<'a>(db: &'a mut PgConnection, orders: &'a [i64]) -> FindingOrders<'a> {
+    let sql = "SELECT order_id FROM invoicing.waiting WHERE order_id = ANY ($1)";
+    Box::pin(async move { Ok(sqlx::query_scalar(sql).bind(orders).fetch_all(db).await?) })
 }
 
 /// The oldest first, above the ID `after`, of one market or of all.

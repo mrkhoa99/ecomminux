@@ -13,7 +13,7 @@ use ecomminux_kernel::api::{Endpoint, Method};
 use ecomminux_kernel::change::Follower;
 use ecomminux_kernel::hook::Hook;
 use ecomminux_kernel::{Migrator, Module};
-use sales::api::BEFORE_CANCEL;
+use sales::api::{BEFORE_CANCEL, keep_address_of};
 
 /// The module, for the list in `main`.
 pub struct Fulfilment;
@@ -32,6 +32,7 @@ impl Module for Fulfilment {
         vec![
             Hook::check(&BEFORE_CANCEL, parcels::no_parcel_is_away),
             when_customer_exports(queries::add),
+            keep_address_of(store::still_open),
         ]
     }
     fn endpoints(&self) -> Vec<Endpoint> {

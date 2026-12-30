@@ -9,6 +9,7 @@ pub use crate::calculation::OrderAgain;
 pub use crate::cancel::{
     BEFORE_CANCEL, CancelOrder, CancelOwnOrder, CancelReason, CancelledOrder, Cancelling,
 };
+pub use crate::clean::{CleanOldOrders, CleanedOrders, FindNeeded, FindingOrders, keep_address_of};
 pub use crate::finish::{FinishOrder, PaidOrder, PayOrder};
 pub use crate::place::{PaymentChoice, PlaceOrder, PlacedOrder, SaveOrder};
 pub use crate::recover::{RecoverNow, RecoverOrder};
@@ -25,6 +26,15 @@ pub const CANCEL: Permission = Permission::new(
     "sales.cancel",
     "Cancel orders. Their money goes back to the buyers",
 );
+
+/// A permission of its own, because nobody can undo it.
+pub const CLEAN: Permission = Permission::new(
+    "sales.clean",
+    "Remove names and addresses from old orders of deleted customers. Nobody can undo it",
+);
+
+/// The kind in the change log for an order whose personal data was removed. The ID is that of the order, and the action is `cleaned`.
+pub const DELETED_CUSTOMER_ORDER: &str = "sales.deleted_customer_order";
 
 /// The kind in the change log for an order. After `created`, `confirmed` and `cancelled` come at most once each. `cancelled` can come after
 /// `confirmed`, and is always the last.

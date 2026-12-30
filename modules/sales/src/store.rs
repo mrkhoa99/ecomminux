@@ -514,6 +514,7 @@ struct TrackedRow {
     time_zone: Option<TimeZone>,
     ordered: i64,
     deleted: i64,
+    cleaned: Option<i64>,
 }
 
 /// The orders of customers who are gone, above the ID `after`, the oldest first.
@@ -524,7 +525,8 @@ pub(crate) async fn tracked(
 ) -> Result<Vec<Tracked>, CommandError> {
     let sql = "SELECT d.purchase_id, p.number, d.customer_id, p.channel_id, p.time_zone,
              (extract(epoch FROM d.ordered_at) * 1000000)::bigint AS ordered,
-             (extract(epoch FROM d.deleted_at) * 1000000)::bigint AS deleted
+             (extract(epoch FROM d.deleted_at) * 1000000)::bigint AS deleted,
+             (extract(epoch FROM d.cleaned_at) * 1000000)::bigint AS cleaned
          FROM sales.deleted_customer_order d JOIN sales.purchase p ON p.id = d.purchase_id
          WHERE $1::bigint IS NULL OR d.purchase_id > $1 ORDER BY d.purchase_id LIMIT $2";
     let rows = sqlx::query_as(sql).bind(after).bind(limit);
@@ -537,6 +539,7 @@ pub(crate) async fn tracked(
         let time_zone =
             time_zone.ok_or_else(|| CommandError::internal("an order has no channel"))?;
         let (ordered_at, deleted_at) = (time(row.ordered), time(row.deleted));
+        let cleaned_at = row.cleaned.map(time);
         Ok(Tracked {
             order: row.purchase_id,
             number: number::show(&row.number),
@@ -545,10 +548,51 @@ pub(crate) async fn tracked(
             ordered_at_local: ordered_at.local(&time_zone),
             deleted_at,
             deleted_at_local: deleted_at.local(&time_zone),
+            cleaned_at,
+            cleaned_at_local: cleaned_at.map(|time| time.local(&time_zone)),
             time_zone,
         })
     });
     tracked.collect()
+}
+
+/// Old orders of deleted customers that still have their personal data, and whether they are pending or were until yesterday. Other modules
+/// hear a moment later that an order is confirmed, and then need the address.
+pub(crate) async fn old_tracked(
+    db: &mut PgConnection,
+    years: i32,
+) -> Result<Vec<(i64, bool)>, CommandError> {
+    let sql = "SELECT p.id, p.state = 'pending' OR coalesce(p.finished_at > now() - interval '1 day', false)
+         FROM sales.deleted_customer_order d
+         JOIN sales.purchase p ON p.id = d.purchase_id
+         WHERE d.cleaned_at IS NULL AND d.ordered_at < now() - make_interval(years => $1) ORDER BY p.id";
+    Ok(sqlx::query_as(sql).bind(years).fetch_all(db).await?)
+}
+
+/// Until the end of the command, nobody else cleans orders. Reading goes on.
+pub(crate) async fn lock_tracked(db: &mut PgConnection) -> Result<(), CommandError> {
+    let sql = "LOCK TABLE sales.deleted_customer_order IN SHARE ROW EXCLUSIVE MODE";
+    sqlx::query(sql).execute(db).await?;
+    Ok(())
+}
+
+pub(crate) async fn lock_all(db: &mut PgConnection, orders: &[i64]) -> Result<(), CommandError> {
+    let sql = "SELECT FROM sales.purchase WHERE id = ANY ($1) ORDER BY id FOR UPDATE";
+    sqlx::query(sql).bind(orders).execute(db).await?;
+    Ok(())
+}
+
+/// The amounts, the goods and the country stay, so all sums are as before. The orders must be locked.
+pub(crate) async fn clean(db: &mut PgConnection, orders: &[i64]) -> Result<(), CommandError> {
+    let sql = "UPDATE sales.purchase SET email = '', name = '', company = NULL, street = '', city = '', region = NULL,
+             postcode = NULL, phone = NULL WHERE id = ANY ($1)";
+    sqlx::query(sql).bind(orders).execute(&mut *db).await?;
+    // It has the postcode, and without it the result would be another one.
+    let sql = "DELETE FROM sales.calculation WHERE purchase_id = ANY ($1)";
+    sqlx::query(sql).bind(orders).execute(&mut *db).await?;
+    let sql = "UPDATE sales.deleted_customer_order SET cleaned_at = clock_timestamp() WHERE purchase_id = ANY ($1)";
+    sqlx::query(sql).bind(orders).execute(db).await?;
+    Ok(())
 }
 
 /// The newest first, below the ID `before`. With `guest`, only those of guests (1) or customers (0).
