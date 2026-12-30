@@ -66,6 +66,10 @@ pub struct OrderSummary {
     pub cancel_reason: Option<String>,
     pub channel: ChannelCode,
     pub market: i64,
+    /// 1 if a guest has ordered, 0 if it was a customer. It never changes, also if the guest registers later.
+    pub guest: u8,
+    /// The customer who has ordered. `None` for a guest.
+    pub customer: Option<i64>,
     /// Before discounts.
     pub goods: Amount,
     pub discount: Amount,
@@ -342,6 +346,8 @@ struct Row {
     number: String,
     channel_id: i64,
     market_id: i64,
+    guest: i16,
+    customer_id: Option<i64>,
     state: State,
     cancel_reason: Option<String>,
     currency: String,
@@ -414,6 +420,8 @@ fn summary(row: &Row, codes: &HashMap<i64, ChannelCode>) -> Result<OrderSummary,
         cancel_reason: row.cancel_reason.clone(),
         channel,
         market: row.market_id,
+        guest: u8::from(row.guest != 0),
+        customer: row.customer_id,
         goods: amount(row.goods),
         discount: amount(row.discount),
         shipping: row.shipping.map(amount),
@@ -460,16 +468,24 @@ pub(crate) async fn by_number(
     with_lines(&mut *db.acquire().await?, row).await
 }
 
-/// The newest first, below the ID `before`.
+/// The newest first, below the ID `before`. With `guest`, only those of guests (1) or customers (0).
 pub(crate) async fn newest(
     db: &PgPool,
     before: Option<i64>,
+    guest: Option<u8>,
     limit: i64,
 ) -> Result<Vec<OrderSummary>, CommandError> {
-    let sql = format!("{SELECT} WHERE $1::bigint IS NULL OR p.id < $1 ORDER BY p.id DESC LIMIT $2");
+    let kind = match guest {
+        Some(_) => "p.guest = $3",
+        None => "$3::smallint IS NULL",
+    };
+    let sql = format!(
+        "{SELECT} WHERE ($1::bigint IS NULL OR p.id < $1) AND {kind} ORDER BY p.id DESC LIMIT $2"
+    );
     let rows = sqlx::query_as(sqlx::AssertSqlSafe(sql))
         .bind(before)
-        .bind(limit);
+        .bind(limit)
+        .bind(guest.map(i16::from));
     let rows: Vec<Row> = rows.fetch_all(db).await?;
     summaries(db, &rows).await
 }

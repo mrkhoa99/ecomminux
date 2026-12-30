@@ -48,7 +48,7 @@ async fn an_order_is_saved_with_everything(db: PgPool) {
         })
     };
     let expected = json!({
-        "id": "1", "number": number, "state": "pending", "channel": "eu_web", "market": "1",
+        "id": "1", "number": number, "state": "pending", "channel": "eu_web", "market": "1", "guest": 1, "customer": null,
         "lines": [line(0, 2, "60.00", "6.00"), line(1, 1, "10.00", "1.00")],
         "goods": euro("70.00"), "discount": euro("7.00"), "shipping": euro("5.00"), "tax": totals["tax"],
         "total": euro("68.00"), "prices_include_tax": true,

@@ -93,6 +93,12 @@ async fn a_sender_has_a_limit(db: PgPool) {
     let port = copy.port("public");
     let answers = ["1.1.1.1", "2.2.2.2"].map(|sender| get_as(port, sender));
     assert_eq!(answers, ["404", "429"]);
+    // The line can come after the answers.
+    wait_for("the warning", || {
+        copy.log()
+            .contains("not in ECOMMINUX_PROXIES")
+            .then_some(())
+    });
     let warnings = copy.log().matches("not in ECOMMINUX_PROXIES").count();
     assert_eq!(warnings, 1);
 

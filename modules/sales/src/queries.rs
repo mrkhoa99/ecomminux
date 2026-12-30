@@ -1,5 +1,5 @@
 use ecomminux_kernel::api::{Page, PageRequest, Read};
-use ecomminux_kernel::command::CommandError;
+use ecomminux_kernel::command::{CommandError, Problems};
 use serde::Deserialize;
 
 use crate::api;
@@ -29,11 +29,22 @@ pub(crate) async fn order(read: Read<OneOrder>) -> Result<Order, CommandError> {
 #[derive(Deserialize)]
 pub(crate) struct NoInput {}
 
+#[derive(Deserialize)]
+pub(crate) struct Kind {
+    guest: Option<u8>,
+}
+
 pub(crate) async fn list_orders(
-    read: Read<NoInput>,
+    read: Read<Kind>,
     page: PageRequest,
 ) -> Result<Page<OrderSummary>, CommandError> {
+    let guest = read.input.guest;
+    if guest.is_some_and(|guest| guest > 1) {
+        let mut problems = Problems::default();
+        problems.add("guest", "invalid", "Use 1 for guests, or 0 for customers");
+        return Err(CommandError::Invalid(problems));
+    }
     let (before, limit) = (page.after()?, page.one_more());
-    let found = store::newest(read.database.read(), before, limit).await?;
+    let found = store::newest(read.database.read(), before, guest, limit).await?;
     Ok(Page::new(found, &page, |order| order.id))
 }
