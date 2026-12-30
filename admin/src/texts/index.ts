@@ -1,3 +1,4 @@
+import type { Words } from "../places.ts";
 import { en } from "./en.ts";
 
 export type Texts = typeof en;
@@ -12,3 +13,9 @@ const short = (tag: string) => tag.split("-")[0] ?? "";
 export const region = wanted.find((one) => short(one) in languages) ?? "en";
 export const language = short(region);
 export const texts: Texts = languages[language] ?? en;
+
+/** For the texts of a module: `const texts = choose({ en: {...}, de: {...} })`. */
+export function choose<Own>(all: { en: Own } & Readonly<Record<string, Own>>): Own {
+  return all[language] ?? all.en;
+}
+export const inLanguage = (words: Words) => (typeof words === "string" ? words : choose<string>(words));

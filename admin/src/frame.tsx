@@ -1,23 +1,12 @@
 /** What is around each page: the menu, the person, and the sign-in if there is none. */
 import { Link, Outlet, useLocation } from "@tanstack/react-router";
-import { Component, type PropsWithChildren, type ReactNode, Suspense, useEffect, useState } from "react";
-import { Button, Dialog, Loading, Message, Title, Trouble } from "./components/index.ts";
-import { type Page, pages } from "./pages/index.ts";
+import { Suspense, useEffect, useState } from "react";
+import { Button, Dialog, Loading, Message, Safe, Title, Trouble } from "./components/index.ts";
+import { type OwnPage, pages } from "./pages/index.ts";
 import { SignIn, SignInPage } from "./pages/sign-in.tsx";
 import { signedOut, useSession } from "./session.ts";
 import { ask, shop, useMe } from "./shop.ts";
 import { texts } from "./texts/index.ts";
-
-/** A mistake in one page must not take the menu away. */
-class Safe extends Component<PropsWithChildren, { isBroken: boolean }> {
-  override state = { isBroken: false };
-  static getDerivedStateFromError() {
-    return { isBroken: true };
-  }
-  override render(): ReactNode {
-    return this.state.isBroken ? <Message kind="bad">{texts.pageBroken}</Message> : this.props.children;
-  }
-}
 
 async function signOut() {
   // Also without an answer, nobody is signed in on this computer any more.
@@ -49,7 +38,7 @@ function SignedIn({ pathname }: { pathname: string }) {
   const [isOpen, setOpen] = useState(false);
   useEffect(() => setOpen(false), [pathname]);
   if (!me) return <main className="alone">{error ? <Trouble error={error} again={() => void refetch()} /> : <Loading />}</main>;
-  const may = (page: Page) => !page.permission || me.permissions.includes(page.permission);
+  const may = (page: OwnPage) => !page.permission || me.permissions.includes(page.permission);
   return (
     <div className="frame">
       <a className="skip" href="#content">
@@ -62,7 +51,7 @@ function SignedIn({ pathname }: { pathname: string }) {
         <nav id="menu" aria-label={texts.menu} data-open={isOpen}>
           <ul>
             {pages
-              .filter((page) => may(page) && !page.isHidden)
+              .filter((page) => may(page) && page.menu !== false)
               .map((page) => (
                 <li key={page.address}>
                   <Link to={page.address} activeOptions={{ exact: page.address === "/" }}>
@@ -76,7 +65,7 @@ function SignedIn({ pathname }: { pathname: string }) {
         <Button onClick={() => void signOut()}>{texts.signIn.signOut}</Button>
       </header>
       <main id="content" tabIndex={-1}>
-        <Safe key={pathname}>
+        <Safe key={pathname} broken={<Message kind="bad">{texts.pageBroken}</Message>}>
           <Suspense fallback={<Loading />}>
             <Outlet />
           </Suspense>
@@ -87,7 +76,7 @@ function SignedIn({ pathname }: { pathname: string }) {
 }
 
 /** The API refuses it too. This only says so earlier. */
-export function Allowed({ page }: { page: Page }) {
+export function Allowed({ page }: { page: OwnPage }) {
   const { data: me } = useMe();
   if (!me) return null;
   if (page.permission && !me.permissions.includes(page.permission)) {
@@ -98,7 +87,7 @@ export function Allowed({ page }: { page: Page }) {
       </>
     );
   }
-  return <page.content />;
+  return <page.Content />;
 }
 
 export function Missing() {

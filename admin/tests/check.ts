@@ -2,15 +2,18 @@
 import AxeBuilder from "@axe-core/playwright";
 import { test as base, expect, type Page } from "@playwright/test";
 
-export const test = base.extend<{ console: undefined }>({
+export const test = base.extend<{ console: undefined; expected: string }>({
+  /** A text in the errors that a test makes on purpose. */
+  expected: ["", { option: true }],
   console: [
-    async ({ page }, use) => {
+    async ({ page, expected }, use) => {
       const problems: string[] = [];
       page.on("pageerror", (error) => problems.push(String(error)));
       page.on("console", (message) => {
         // The browser writes each refused request there, and tests do this on purpose.
         const isAnswer = message.text().startsWith("Failed to load resource");
-        if (message.type() === "error" && !isAnswer) problems.push(message.text());
+        const isExpected = !!expected && message.text().includes(expected);
+        if (message.type() === "error" && !isAnswer && !isExpected) problems.push(message.text());
       });
       await use(undefined);
       expect(problems).toEqual([]);

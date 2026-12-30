@@ -1,17 +1,19 @@
 {
   "name": "@ecomminux/admin",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "The website for the staff of an ecomminux shop",
   "license": "Apache-2.0",
   "private": true,
   "type": "module",
+  "exports": "./src/kit.ts",
   "engines": {
     "node": ">=22.18"
   },
   "scripts": {
     "dev": "vite",
     "check": "tsc",
-    "build": "tsc && vite build",
+    "places": "node modules.ts",
+    "build": "node modules.ts --check && tsc && vite build",
     "test": "node --test \"tests/*.unit.ts\" && playwright test"
   },
   "dependencies": {
