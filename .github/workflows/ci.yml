@@ -36,7 +36,7 @@ jobs:
       DATABASE_URL: postgres://postgres:postgres@127.0.0.1:5432/postgres
     steps:
       - uses: actions/checkout@v7
-      - run: rustup toolchain install stable --profile minimal && rustup default stable
+      - run: rustup toolchain install stable --profile minimal --component rustfmt && rustup default stable
       - run: cargo build --locked --bin ecomminux
       - run: target/debug/ecomminux api > clients/typescript/api.json
       # Without the scripts of the libraries, so that none of them can run something here.
@@ -46,6 +46,11 @@ jobs:
         working-directory: clients/typescript
       - run: npm test
         working-directory: clients/typescript
+      # Here, because this job has the program already. The new module changes the lock file.
+      - run: target/debug/ecomminux new-module gift_cards
+      - run: cargo fmt --all --check
+      - run: cargo test -p gift_cards
+      - run: cargo run --bin ecomminux -- api | grep -q /v1/admin/gift_cards/items
   # In parts, because all tests together take about 40 minutes. A new module is found by itself.
   test:
     name: test (${{ matrix.part }})

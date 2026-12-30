@@ -10,6 +10,8 @@ license = "Apache-2.0"
 publish = false
 
 [workspace.dependencies]
+# The default project, for tests of all modules together.
+ecomminux = { path = "shop" }
 ecomminux-kernel = { path = "framework/kernel" }
 ecomminux-cli = { path = "framework/cli" }
 ecomminux-files = { path = "framework/files" }

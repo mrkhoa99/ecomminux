@@ -64,7 +64,7 @@ impl Provider for MyBank {
 ecomminux-kernel.workspace = true
 ```
 
-**3. Add it to the project** in `shop/src/main.rs`: `mod my_bank;` at the top, and `Box::new(my_bank::MyBankModule),` at the end of the list.
+**3. Add it to the project** in `shop/src/lib.rs`: `mod my_bank;` at the top, and `Box::new(my_bank::MyBankModule),` at the end of the list.
 
 **4. Try it.** Start the shop, and use `my_bank` as in [Take payments](take-payments.md).
 

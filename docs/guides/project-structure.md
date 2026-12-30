@@ -13,7 +13,7 @@ framework/
   http/         API rules: callers, errors, retry keys, versions. Later: sign-in of staff
   worker/       runs jobs, rounds, followers and indexes in the background
 modules/        access, audit, cart, catalog, checkout, customer, download, fulfilment, import, inventory, invoicing, payment, pricing, promotion, sales, schedule, search, second_step, setting, shipping, tax
-shop/           the default project: the program `ecomminux` with all core modules
+shop/           the default project: the program `ecomminux`, and the list of its modules in `src/lib.rs`
 examples/       sample projects
 tests/          tests that start a whole project
 specs/          one folder for each spec, and the map
@@ -46,4 +46,4 @@ A small module leaves out the files that it does not need. Everything outside `a
 Rust compiler refuses code that breaks rule 2. For rule 1, the test `layers` in `tests/start` fails if a framework
 crate uses a module.
 
-`modules/catalog` is the first real module, so look there for an example.
+[One command](add-a-module.md) creates a module with these files. `modules/catalog` is the first real one, so look there for an example.

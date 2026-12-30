@@ -1905,6 +1905,21 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "13d2233c9842d08cfe13f9eac96e207ca6a2ea10b80259ebe8ad0268be27d2af"
 
 [[package]]
+name = "new_module"
+version = "0.1.0"
+dependencies = [
+ "access",
+ "axum",
+ "ecomminux-http",
+ "ecomminux-kernel",
+ "schemars",
+ "serde",
+ "serde_json",
+ "sqlx",
+ "tower",
+]
+
+[[package]]
 name = "nom"
 version = "8.0.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2995,36 +3010,19 @@ dependencies = [
  "audit",
  "axum",
  "bytes",
- "cart",
  "catalog",
- "checkout",
- "customer",
- "download",
+ "ecomminux",
  "ecomminux-cli",
  "ecomminux-files",
  "ecomminux-http",
  "ecomminux-kernel",
- "email",
- "fulfilment",
  "futures-util",
- "import",
- "inventory",
- "invoicing",
- "payment",
- "pricing",
- "promotion",
- "sales",
  "schedule",
  "schemars",
- "search",
- "second_step",
  "serde",
  "serde_json",
- "setting",
  "sha2",
- "shipping",
  "sqlx",
- "tax",
  "tokio",
  "tracing",
 ]

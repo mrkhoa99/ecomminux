@@ -29,7 +29,7 @@ mod status;
 pub use module::Module;
 #[doc(hidden)]
 pub use panic::without_panic;
-pub use registry::{Registry, RegistryError};
+pub use registry::{Registry, RegistryError, is_module_name};
 pub use round::Round;
 pub use setup::{SetupError, set_up};
 pub use sqlx::migrate::Migrator;

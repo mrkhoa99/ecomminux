@@ -1,54 +1,43 @@
 # Add a module
 
-A module is a named part of the platform with its own tables. This guide adds one to the sample project
-in `examples/hello`. You need Rust 1.94 or newer, and Docker.
+A module is a named part of the platform with its own tables. One command creates one that starts and passes its tests. You
+need Rust 1.94 or newer, and Docker.
 
-**1. Write the storage change** in `examples/hello/migrations/visits/0001_visit.sql`:
+**1. Create it:**
 
-```sql
-CREATE TABLE visit (
-    id   bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
-    page text NOT NULL
-);
+```bash
+cargo run --bin ecomminux -- new-module gift_cards
 ```
 
-**2. Write the module** in `examples/hello/src/main.rs`:
+The folder `modules/gift_cards` has a small module: a table of items, a request that adds one, a list, two permissions and
+three tests. The command also adds it to the workspace and to the list of the shop in `shop/src/lib.rs`.
 
-```rust
-struct Visits;
-
-impl Module for Visits {
-    fn name(&self) -> &'static str {
-        "visits"
-    }
-    fn migrations(&self) -> Option<Migrator> {
-        Some(sqlx::migrate!("migrations/visits"))
-    }
-}
-```
-
-**3. Add it to the list** in `main`:
-
-```rust
-ecomminux_cli::run(vec![Box::new(Greeting), Box::new(People), Box::new(ShortNames), Box::new(Visits)])
-```
-
-**4. Run it:**
+**2. Test it:**
 
 ```bash
 docker compose up --wait postgres
 export DATABASE_URL=postgres://postgres:postgres@127.0.0.1:54320/postgres
-mkdir -p /tmp/hello-files && export ECOMMINUX_FILES=/tmp/hello-files
-cargo run -p hello -- run
+cargo test -p gift_cards
 ```
 
-**5. Check it** in a second terminal. `visits` has the state `ready`:
+**3. Start the shop:**
+
+```bash
+mkdir -p /tmp/shop-files && export ECOMMINUX_FILES=/tmp/shop-files
+cargo run --bin ecomminux -- run
+```
+
+**4. Check it** in a second terminal. `gift_cards` has the state `ready`:
 
 ```bash
 curl -s 127.0.0.1:4001/status
 ```
 
-The table is `visits.visit`. Each module has its own PostgreSQL schema.
+**5. Make it yours.** Replace "item" with what your module is about, and the first line of `src/lib.rs` with what it does.
+What each file is for is in [Project structure](project-structure.md#inside-a-module). The table is `gift_cards.item`,
+because each module has its own PostgreSQL schema.
+
+Commit `Cargo.lock` too. It changes with the first build.
 
 ## Rules
 
@@ -62,4 +51,6 @@ The table is `visits.visit`. Each module has its own PostgreSQL schema.
 - Never edit a storage change after a release. Add `0002_...sql` instead.
 - Do not write `BEGIN`, `COMMIT` or `-- no-transaction` in a storage change.
 - Do not read or change another module's tables.
-- In your own project, copy `examples/hello/build.rs` too. Without it, Cargo does not notice new `.sql` files.
+- Keep `build.rs`. Without it, Cargo does not notice new `.sql` files.
+- The new module is a copy of `examples/new_module`. If your team starts all modules in another way, change that example.
+- A module can also be a single file, as in `examples/hello`. Then add it to the list yourself.
