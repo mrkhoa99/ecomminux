@@ -135,7 +135,7 @@ impl Command for SavePassword {
     async fn run(&self, tx: &mut Tx) -> Result<SignedIn, CommandError> {
         let account = store::account_of_code(tx.db(), &self.code).await?;
         let account = account.ok_or_else(wrong_code)?;
-        store::lock(tx.db(), account).await?;
+        store::lock(tx.db(), account, None).await?;
         // Another request can have used the code before this one got the lock.
         let still = store::account_of_code(tx.db(), &self.code).await?;
         still.ok_or_else(wrong_code)?;
@@ -143,6 +143,6 @@ impl Command for SavePassword {
         store::delete_resets(tx.db(), account).await?;
         store::end_sessions(tx.db(), account).await?;
         tx.record(ACCOUNT, account, "password_reset");
-        start(tx, account).await
+        start(tx, account, None).await
     }
 }

@@ -42,7 +42,7 @@ chooses a password. She can change a coupon code, and everything else is refused
 
 | Request | What it does |
 |---|---|
-| `POST /sessions` | Signs in with `email` and `password` |
+| `POST /sessions` | Signs in with `email` and `password`, and with the `device` of an [earlier answer](#know-the-device-again) |
 | `DELETE /sessions` | Signs out on this device |
 | `GET /me` | Who am I, and what may I do? A website can hide the rest |
 | `POST /password-resets` | Sends a link for a new password to `email`. It works for an hour |
@@ -61,7 +61,7 @@ Everything from `GET /staff` on needs `access.manage`. Requests that change some
 ## When somebody cannot sign in
 
 - **They have forgotten the password:** they ask for a link with `POST /password-resets`, up to 3 times in an hour.
-- **10 wrong passwords in a row** block the account for 15 minutes. A new password ends the block. The [log has a warning](open-to-the-internet.md#see-attacks-on-sign-ins).
+- **10 wrong passwords in a row** block the account for 15 minutes, except on [known devices](#know-the-device-again). A new password ends the block. The [log has a warning](open-to-the-internet.md#see-attacks-on-sign-ins).
 - **They were staff before the platform had a sign-in:** give them an address with `PATCH /staff/{staff}`, and send the invitation.
 - **Emails do not work, or the only owner is locked out:** the operator prints a new code.
 
@@ -69,6 +69,18 @@ Everything from `GET /staff` on needs `access.manage`. Requests that change some
 cargo run -p hello -- staff-code --email olga@example.com
 cargo run -p hello -- staff-code --id 1 --email new@example.com   # also changes the address
 ```
+
+## Know the device again
+
+A stranger who knows an email address could block the account with wrong passwords, again and again. A known device is not blocked by them. For this, the website of the
+staff saves the text in `device`, which is in the answer after a sign-in or a new password:
+
+- Send it as `device` with the next `email` and `password` on this device. Keep it when somebody signs out.
+- Keep one for each email address, because two people can share a browser.
+- Keep it where scripts of others cannot read it, such as in a cookie with `HttpOnly` and `Secure`. It allows nothing without the password.
+- An answer has a `device` only if it is new. After a new password, it is there also if a [step](add-a-sign-in-step.md) is still open. If you never send one, signing in works, but a stranger can block the account.
+
+The last 5 devices of a person are known, for a year. A new password and switching somebody off forget them all. A known device has 10 tries of its own in 15 minutes.
 
 ## Rules
 

@@ -131,7 +131,7 @@ impl Command for SendInvitation {
 }
 
 async fn lock_login(tx: &mut Tx, staff: i64) -> Result<login::Login, CommandError> {
-    if let Some(login) = login::lock(tx.db(), staff).await? {
+    if let Some(login) = login::lock(tx.db(), staff, None).await? {
         return Ok(login);
     }
     let sql = "SELECT active FROM access.caller WHERE id = $1";

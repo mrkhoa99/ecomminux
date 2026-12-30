@@ -49,8 +49,8 @@ pub async fn must_not_be_blocked(tx: &mut Tx, staff: i64) -> Result<(), CommandE
 /// For a wrong answer outside of the sign-in. It counts together with wrong passwords. The command must be saved, or nothing is
 /// counted. During the sign-in, the platform counts by itself.
 pub async fn count_wrong_answer(tx: &mut Tx, staff: i64) -> Result<(), CommandError> {
-    if login::count_failure(tx.db(), staff).await? == Counted::BlockedNow {
-        tell_blocked(staff);
+    if login::count_failure(tx.db(), staff, None).await? == Counted::BlockedNow {
+        tell_blocked(staff, None);
     }
     Ok(())
 }

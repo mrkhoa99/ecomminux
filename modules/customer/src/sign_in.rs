@@ -12,16 +12,28 @@ use crate::{password, session, store};
 pub(crate) struct SignedIn {
     customer: i64,
     session: String,
+    /// Only if it is new. The device keeps it for the next sign-in.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    device: Option<String>,
     expires_at: Time,
 }
 
-/// Signs a customer in, and moves what they had as a guest. The command must hold the lock of the account.
-pub(crate) async fn start(tx: &mut Tx, customer: i64) -> Result<SignedIn, CommandError> {
+/// Signs a customer in, and moves what they had as a guest. A device that is not known is remembered. The command must hold the lock of the account.
+pub(crate) async fn start(
+    tx: &mut Tx,
+    customer: i64,
+    device: Option<i64>,
+) -> Result<SignedIn, CommandError> {
     move_all(tx, customer).await?;
+    let device = match device {
+        Some(_) => None,
+        None => Some(store::add_device(tx.db(), customer).await?.1),
+    };
     let (session, expires_at) = session::open(tx, customer).await?;
     Ok(SignedIn {
         customer,
         session,
+        device,
         expires_at: Time(expires_at),
     })
 }
@@ -31,16 +43,20 @@ pub(crate) async fn start(tx: &mut Tx, customer: i64) -> Result<SignedIn, Comman
 pub(crate) struct SignIn {
     email: String,
     password: String,
+    /// From an earlier sign-in on this device.
+    device: Option<String>,
 }
 
 /// Somebody has entered the password that belongs to this hash.
 pub(crate) struct StartSession {
     account: i64,
+    device: Option<i64>,
     hash: String,
 }
 
 struct CountWrong {
     account: i64,
+    device: Option<i64>,
 }
 
 fn wrong() -> CommandError {
@@ -67,7 +83,7 @@ impl Prepare for SignIn {
     ) -> Result<StartSession, CommandError> {
         // An address with a mistake has no account, so the answer is the same.
         let email = read_email(&self.email, &mut Problems::default());
-        let found = store::by_email(database.read(), &email).await?;
+        let found = store::by_email(database.read(), &email, self.device.as_deref()).await?;
         if found.as_ref().is_some_and(|account| account.blocked) {
             database.wrong_password(&email);
             return Err(blocked());
@@ -80,12 +96,19 @@ impl Prepare for SignIn {
             database.wrong_password(&email);
         }
         let Some(account) = found else {
+            // Counts for nobody, so that the answer takes as long as for a known address.
+            let count = CountWrong {
+                account: 0,
+                device: None,
+            };
+            database.execute(caller, &count).await?;
             return Err(wrong());
         };
         if !fits {
             // A command of its own, because one that fails saves nothing.
             let count = CountWrong {
                 account: account.id,
+                device: account.device,
             };
             return Err(match database.execute(caller, &count).await? {
                 true => wrong(),
@@ -94,6 +117,7 @@ impl Prepare for SignIn {
         }
         Ok(StartSession {
             account: account.id,
+            device: account.device,
             hash: account.password,
         })
     }
@@ -107,7 +131,11 @@ impl Command for CountWrong {
 
     async fn run(&self, tx: &mut Tx) -> Result<bool, CommandError> {
         tx.nothing_to_record();
-        store::count_failure(tx.db(), self.account).await
+        // Otherwise the answer for a known address takes longer, because only that one has something to save. If the server of the
+        // database stops at this moment, some wrong passwords of the last second are forgotten.
+        let sql = "SET LOCAL synchronous_commit = off";
+        sqlx::query(sql).execute(tx.db()).await?;
+        store::count_failure(tx.db(), self.account, self.device).await
     }
 }
 
@@ -118,7 +146,7 @@ impl Command for StartSession {
 
     async fn run(&self, tx: &mut Tx) -> Result<SignedIn, CommandError> {
         tx.nothing_to_record();
-        let account = store::lock(tx.db(), self.account).await?;
+        let account = store::lock(tx.db(), self.account, self.device).await?;
         // Both can have changed while the password was checked.
         if account.blocked {
             return Err(blocked());
@@ -126,8 +154,8 @@ impl Command for StartSession {
         if account.password != self.hash {
             return Err(wrong());
         }
-        store::forget_failures(tx.db(), self.account).await?;
-        start(tx, self.account).await
+        store::forget_failures(tx.db(), self.account, account.device).await?;
+        start(tx, self.account, account.device).await
     }
 }
 

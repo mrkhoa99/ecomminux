@@ -74,6 +74,7 @@ async fn no_secret_is_in_the_database_or_the_log(db: PgPool) {
     secrets.push(shop.owner().await);
     let (_, open) = shop.colleague_with_step(ANNA).await;
     secrets.push(open["continue"].as_str().unwrap().to_owned());
+    secrets.push(open["device"].as_str().unwrap().to_owned());
     let body = json!({"continue": open["continue"], "step": "word", "answer": "a wrong answer"});
     shop.send(None, "POST", "admin/access/sessions/steps", body)
         .await;
@@ -101,6 +102,7 @@ async fn no_secret_is_in_the_database_or_the_log(db: PgPool) {
         let bytes: String = secret.bytes().map(|byte| format!("{byte:02x}")).collect();
         let end = secret.trim_start_matches("ecomminux_staff_");
         let end = end.trim_start_matches("ecomminux_step_");
+        let end = end.trim_start_matches("device_");
         for text in [end, &bytes] {
             assert!(!dump.contains(text), "in the database");
             assert!(!log.contains(text), "in the log");

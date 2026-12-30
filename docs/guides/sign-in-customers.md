@@ -11,10 +11,10 @@ curl -X POST http://127.0.0.1:4000/v1/customer/accounts -H "Content-Type: applic
 ```
 
 ```json
-{"customer": "1", "session": "ecomminux_customer_...", "expires_at": "2027-03-28T10:00:00Z"}
+{"customer": "1", "session": "ecomminux_customer_...", "device": "ecomminux_customer_device_...", "expires_at": "2027-03-28T10:00:00Z"}
 ```
 
-The customer is signed in now. The text in `session` is a secret, and it is shown only once.
+The customer is signed in now. The texts in `session` and `device` are secrets, and they are shown only once. Save both, see [Know the device again](#know-the-device-again).
 
 **2. Send it with every request**, instead of the header `Visitor`:
 
@@ -29,7 +29,7 @@ The cart and the orders now belong to the customer, and are the same on each dev
 
 ```bash
 curl -X POST http://127.0.0.1:4000/v1/customer/sessions -H "Visitor: $GUEST" -H "Content-Type: application/json" \
-  -d '{"email": "anna@example.com", "password": "correct horse"}'
+  -d '{"email": "anna@example.com", "password": "correct horse", "device": "ecomminux_customer_device_..."}'
 curl -X DELETE http://127.0.0.1:4000/v1/customer/sessions -H "Authorization: Bearer $SESSION" \
   -H "Content-Type: application/json" -d '{}'
 ```
@@ -133,6 +133,19 @@ if let Some(customer) = tx.caller().customer_id() {
 - A customer never has a permission. "Is this order yours?" is a check of your module.
 - **An email address is not proven.** Do not show something to a customer only because the address is the same.
 
+## Know the device again
+
+After 10 wrong passwords, an account is blocked for 15 minutes. So a stranger who knows an email address could keep a customer out. A known device
+is not blocked by strangers. For this, save the text in `device`:
+
+- Send it as `device` with the next `email` and `password` on this device. Keep it when somebody signs out.
+- Keep one for each email address, because two people can share a browser.
+- Keep it where scripts of others cannot read it, such as in a cookie with `HttpOnly` and `Secure`. It allows nothing without the password.
+- An answer has a `device` only if it is new. If you never send one, signing in works, but a stranger can block the account.
+
+The last 5 devices of a customer are known, for a year. A new password forgets them all, and makes this device known. So a customer with a new device can always
+get in with a link from an email.
+
 ## Without the module
 
 The framework keeps no list of sessions. It asks the module before each command of a customer. Without the module, with an error, or
@@ -158,7 +171,8 @@ Stop **all** copies of the old version, and start the new one. Customers stay si
 
 ## Good to know
 
-- After 10 wrong passwords in a row, an account is blocked for 15 minutes. Choosing a new password opens it.
+- After 10 wrong passwords in a row, an account is blocked for 15 minutes, except on [known devices](#know-the-device-again). Each of those has 10 tries of its own. Choosing a new
+  password opens the account.
 - An address gets at most 3 messages in an hour, and a code works for an hour.
 - A sign-in ends after 90 days.
 - Passwords are saved as Argon2id hashes. Each check needs 19 MB of memory for a moment, and at most 4 run at once in each copy of the program.

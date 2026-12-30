@@ -44,7 +44,7 @@ The website asks for the answer, and sends it within 5 minutes to `POST /v1/admi
 
 The answer is the next step, or the `session`. The same happens after a new password, because a code from an email shows only who reads the mailbox.
 
-- The platform counts the answers. After 10 wrong passwords or answers, the account is blocked for 15 minutes.
+- The platform counts the answers. After 10 wrong passwords or answers, the account is blocked for 15 minutes. A [known device](manage-staff.md#know-the-device-again) counts for itself.
 - **An answer that must work only once** is your task: remember it when it was right.
 - Both functions run outside of a transaction, so they may ask another company.
 - If you remove the module, its step is gone. Nobody is locked out.

@@ -26,6 +26,9 @@ pub(crate) enum SignedIn {
     Yes {
         staff: i64,
         session: String,
+        /// Only if it is new. The device keeps it for the next sign-in.
+        #[serde(skip_serializing_if = "Option::is_none")]
+        device: Option<String>,
         expires_at: Time,
     },
     /// A step of another module is needed first.
@@ -33,6 +36,9 @@ pub(crate) enum SignedIn {
         step: &'static str,
         #[serde(rename = "continue")]
         go_on: String,
+        /// Only after a new password.
+        #[serde(skip_serializing_if = "Option::is_none")]
+        device: Option<String>,
         expires_at: Time,
     },
 }
@@ -72,6 +78,8 @@ pub(crate) fn blocked() -> CommandError {
 pub(crate) struct SignIn {
     email: String,
     password: String,
+    /// From an earlier sign-in on this device.
+    device: Option<String>,
 }
 
 impl Prepare for SignIn {
@@ -80,7 +88,7 @@ impl Prepare for SignIn {
     async fn prepare(&self, database: &Database, caller: &Caller) -> Result<Done, CommandError> {
         // An address with a mistake belongs to nobody, so the answer is the same.
         let email = read_email(&self.email, &mut Problems::default());
-        let found = login::by_email(database.read(), &email).await?;
+        let found = login::by_email(database.read(), &email, self.device.as_deref()).await?;
         if found.as_ref().is_some_and(|login| login.blocked) {
             database.wrong_password(&email);
             return Err(blocked());
@@ -89,17 +97,22 @@ impl Prepare for SignIn {
         let fits = PASSWORDS.fits(self.password.clone(), hash).await?;
         let Some(login) = found else {
             // Counts for nobody, so that the answer takes as long as for a known address.
-            count(database, caller, 0).await?;
+            count(database, caller, 0, None).await?;
             database.wrong_password(&email);
             return Err(wrong());
         };
         let (true, Some(password)) = (fits, login.password) else {
-            let counted = count(database, caller, login.caller_id).await?;
+            let (staff, device) = (login.caller_id, login.device);
+            let counted = count(database, caller, staff, device).await?;
             database.wrong_password(&email);
-            return Err(refuse(login.caller_id, counted, wrong()));
+            return Err(refuse(staff, device, counted, wrong()));
         };
         let proof = Proof::Password(password);
-        go_on(database, login.caller_id, proof, Vec::new()).await
+        let device = Device {
+            id: login.device,
+            new: None,
+        };
+        go_on(database, login.caller_id, proof, Vec::new(), device).await
     }
 }
 
@@ -111,12 +124,22 @@ pub(crate) enum Proof {
     Step(i64),
 }
 
+/// The device that signs in.
+#[derive(Default)]
+pub(crate) struct Device {
+    /// If it is known.
+    pub(crate) id: Option<i64>,
+    /// The text, if the device does not have it yet.
+    pub(crate) new: Option<String>,
+}
+
 /// Asks for the next step, or signs the staff member in.
 pub(crate) async fn go_on(
     database: &Database,
     staff: i64,
     proof: Proof,
     done: Vec<String>,
+    device: Device,
 ) -> Result<Done, CommandError> {
     let next = Steps::of(database.hooks())?;
     let next = next.next(database, staff, &done).await?;
@@ -124,6 +147,7 @@ pub(crate) async fn go_on(
         proof,
         done,
         next,
+        device,
         about: SigningIn::new(staff, database.sender()),
     };
     match database.execute(&Caller::staff(staff), &command).await {
@@ -137,6 +161,7 @@ struct GoOn {
     proof: Proof,
     done: Vec<String>,
     next: Option<&'static str>,
+    device: Device,
     about: SigningIn,
 }
 
@@ -147,7 +172,8 @@ impl Command for GoOn {
 
     async fn run(&self, tx: &mut Tx) -> Result<SignedIn, CommandError> {
         let staff = self.about.staff;
-        let login = login::lock(tx.db(), staff).await?.ok_or_else(wrong)?;
+        let login = login::lock(tx.db(), staff, self.device.id).await?;
+        let login = login.ok_or_else(wrong)?;
         // Everything can have changed since it was checked.
         match &self.proof {
             Proof::Password(_) if login.blocked => return Err(blocked()),
@@ -159,19 +185,26 @@ impl Command for GoOn {
         if let Some(step) = self.next {
             // The failures stay. Otherwise, whoever knows the password could guess for ever at the step.
             tx.nothing_to_record();
-            let (go_on, end) = login::add_step(tx.db(), staff, step, &self.done).await?;
+            let (go_on, end) =
+                login::add_step(tx.db(), staff, step, &self.done, login.device).await?;
             return Ok(SignedIn::NotYet {
                 step,
                 go_on,
+                device: self.device.new.clone(),
                 expires_at: Time(end),
             });
         }
-        login::forget_failures(tx.db(), staff).await?;
+        login::forget_failures(tx.db(), staff, login.device).await?;
+        let device = match login.device {
+            Some(_) => self.device.new.clone(),
+            None => Some(login::add_device(tx.db(), staff).await?.1),
+        };
         let (session, end) = login::add_session(tx.db(), staff).await?;
         tx.record(CALLER, staff, "signed_in");
         Ok(SignedIn::Yes {
             staff,
             session,
+            device,
             expires_at: Time(end),
         })
     }
@@ -209,24 +242,29 @@ impl Prepare for AnswerStep {
             return Err(problem("answer", "invalid", "This is too long"));
         }
         // Counted before the check, so that many answers at once are not free. A finished sign-in forgets them.
-        let counted = count(database, caller, open.caller_id).await?;
+        let counted = count(database, caller, open.caller_id, open.device_id).await?;
         let wrong = problem("answer", "wrong", "This is not right");
         if counted == Counted::BlockedBefore
             || !step.check(database, open.caller_id, &self.answer).await?
         {
-            return Err(refuse(open.caller_id, counted, wrong));
+            return Err(refuse(open.caller_id, open.device_id, counted, wrong));
         }
         open.done.push(open.step);
-        go_on(database, open.caller_id, Proof::Step(open.id), open.done).await
+        let device = Device {
+            id: open.device_id,
+            new: None,
+        };
+        let proof = Proof::Step(open.id);
+        go_on(database, open.caller_id, proof, open.done, device).await
     }
 }
 
 /// The error after a wrong answer: `wrong`, or another one if the login was blocked before.
-fn refuse(staff: i64, counted: Counted, wrong: CommandError) -> CommandError {
+fn refuse(staff: i64, device: Option<i64>, counted: Counted, wrong: CommandError) -> CommandError {
     match counted {
         Counted::Open => wrong,
         Counted::BlockedNow => {
-            tell_blocked(staff);
+            tell_blocked(staff, device);
             wrong
         }
         Counted::BlockedBefore => blocked(),
@@ -234,12 +272,19 @@ fn refuse(staff: i64, counted: Counted, wrong: CommandError) -> CommandError {
 }
 
 /// A command of its own, because one that fails saves nothing.
-async fn count(database: &Database, caller: &Caller, staff: i64) -> Result<Counted, CommandError> {
-    database.execute(caller, &CountWrong { staff }).await
+async fn count(
+    database: &Database,
+    caller: &Caller,
+    staff: i64,
+    device: Option<i64>,
+) -> Result<Counted, CommandError> {
+    let count = CountWrong { staff, device };
+    database.execute(caller, &count).await
 }
 
 struct CountWrong {
     staff: i64,
+    device: Option<i64>,
 }
 
 impl Command for CountWrong {
@@ -249,8 +294,17 @@ impl Command for CountWrong {
 
     async fn run(&self, tx: &mut Tx) -> Result<Counted, CommandError> {
         tx.nothing_to_record();
-        login::count_failure(tx.db(), self.staff).await
+        do_not_wait_for_disk(tx).await?;
+        login::count_failure(tx.db(), self.staff, self.device).await
     }
+}
+
+/// Otherwise the answer for a known address takes longer, because only that one has something to save. If the server of the database
+/// stops at this moment, some wrong answers of the last second are forgotten.
+async fn do_not_wait_for_disk(tx: &mut Tx) -> Result<(), CommandError> {
+    let sql = "SET LOCAL synchronous_commit = off";
+    sqlx::query(sql).execute(tx.db()).await?;
+    Ok(())
 }
 
 /// Ends the sign-in of the request. Everybody else has none, so nothing happens.
