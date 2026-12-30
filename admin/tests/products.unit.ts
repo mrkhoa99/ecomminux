@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import type { Product } from "../../modules/catalog/admin/index.ts";
-import { combine, draftOf, emptyDraft, missingFor, newOption, onPage, settle, toCreate, toPatch } from "../../modules/catalog/admin/product/draft.ts";
+import type { Product } from "../modules/catalog/index.ts";
+import { combine, draftOf, emptyDraft, missingFor, newOption, onPage, settle, toCreate, toPatch } from "../modules/catalog/product/draft.ts";
 
 const attributes = [
   { code: "material", kind: "text", owner: "product", name: "Material", required: true },

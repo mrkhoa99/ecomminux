@@ -1,4 +1,4 @@
-/** What a module says about its part of the admin, in `modules/<name>/admin/index.ts`. Only types, so that the build can read it too. */
+/** What a module says about its part of the admin, in `admin/modules/<name>/index.ts`. Only types, so that the build can read it too. */
 import type { paths } from "@ecomminux/client";
 import type { ComponentType } from "react";
 

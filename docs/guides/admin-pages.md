@@ -7,7 +7,7 @@ How to write a page for the [admin](run-the-admin.md), and when to use which com
 
 ## Add a page
 
-Everything of a module for the admin is in its own folder. For `gift_cards`, write `modules/gift_cards/admin/index.ts`:
+`modules/` has only Rust, and the pages of the modules are in `admin/modules/`. For the module `gift_cards`, write `admin/modules/gift_cards/index.ts`:
 
 ```ts
 import type { Module } from "@ecomminux/admin";
@@ -19,7 +19,7 @@ export default {
 } satisfies Module;
 ```
 
-- No other file changes. The build finds it if the module is in `shop/Cargo.toml`.
+- No other file changes. The build finds it if the module is in `shop/Cargo.toml`. **Both folders need the same name.**
 - **This file imports only types and its own files**, because the build reads it without a browser. Pages are loaded with `import()`.
 - The address begins with the name of the module. `/gift_cards/$id` is a page for one record.
 - `menu` is the position in the menu: small numbers come first, 100 without it, and `false` is not in the menu.
@@ -27,7 +27,7 @@ export default {
 - A page imports components, the client and the types of the API from `@ecomminux/admin`. React and TanStack are those of the admin. A module cannot
   add libraries.
 
-`modules/access/admin` is a small real one, with a list.
+`admin/modules/access` is a small real one, with a list.
 
 ## Add something to a page of another module
 
@@ -76,7 +76,7 @@ write `ended: "gift_cards.new.place"` at the old one. Show both until then. The 
 - **Ask the shop only with `ask(shop.GET(...))`.** It throws `Refused` if the shop says no, and another error if there is no answer.
 - **Send a change with `useChange`.** If the answer is lost and somebody sends the same again, the shop does it once.
 - **Read with TanStack Query** (`useQuery`, `useInfiniteQuery`). It keeps answers for a short time and asks again.
-- **Words of a module:** `choose({ en: {...}, de: {...} })`, as in `modules/access/admin/texts.ts`. Those of the admin itself are in `src/texts/en.ts`.
+- **Words of a module:** `choose({ en: {...}, de: {...} })`, as in `admin/modules/access/texts.ts`. Those of the admin itself are in `src/texts/en.ts`.
 - **Times and money:** only `showTime` and `showMoney`.
 - **No styles in a page.** If something is missing, add a component, with all its states on the page `/components`.
 - **One `<Title>` on each page.** It also tells a screen reader that the page is new.
@@ -105,7 +105,7 @@ What somebody has written stays, also if the sign-in ends meanwhile.
 
 ## Edit something that others edit too
 
-`modules/catalog/admin/product/` shows how, with the page of a product:
+`admin/modules/catalog/product/` shows how, with the page of a product:
 
 - **Send only what has changed**, with the `version` that was read. `draft.ts` makes this request, without React, so it is easy to test.
 - **Never take a newer version without its data.** Otherwise the next save writes over what somebody else has changed, and nobody notices.

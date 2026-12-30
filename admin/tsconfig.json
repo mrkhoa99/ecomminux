@@ -16,13 +16,7 @@
     "verbatimModuleSyntax": true,
     "skipLibCheck": true,
     "noEmit": true,
-    // Modules have no libraries of their own.
-    "paths": {
-      "@ecomminux/admin": ["./src/kit.ts"],
-      "react": ["./node_modules/@types/react"],
-      "react/*": ["./node_modules/@types/react/*"],
-      "@tanstack/*": ["./node_modules/@tanstack/*"]
-    }
+    "paths": { "@ecomminux/admin": ["./src/kit.ts"] }
   },
-  "include": ["src", "tests", "examples", "*.ts", "../modules/*/admin"]
+  "include": ["src", "modules", "tests", "examples", "*.ts"]
 }
