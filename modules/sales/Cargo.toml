@@ -11,6 +11,7 @@ publish.workspace = true
 cart.workspace = true
 catalog.workspace = true
 checkout.workspace = true
+customer.workspace = true
 ecomminux-kernel.workspace = true
 getrandom.workspace = true
 inventory.workspace = true
@@ -24,7 +25,6 @@ tracing.workspace = true
 [dev-dependencies]
 access.workspace = true
 axum.workspace = true
-customer.workspace = true
 ecomminux-http.workspace = true
 ecomminux-worker.workspace = true
 pricing.workspace = true

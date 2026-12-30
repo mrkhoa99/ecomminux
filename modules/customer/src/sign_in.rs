@@ -41,17 +41,17 @@ pub(crate) async fn start(
 /// Not `Debug`, because it has a password.
 #[derive(Deserialize)]
 pub(crate) struct SignIn {
-    email: String,
-    password: String,
+    pub(crate) email: String,
+    pub(crate) password: String,
     /// From an earlier sign-in on this device.
-    device: Option<String>,
+    pub(crate) device: Option<String>,
 }
 
 /// Somebody has entered the password that belongs to this hash.
 pub(crate) struct StartSession {
     account: i64,
     device: Option<i64>,
-    hash: String,
+    pub(crate) hash: String,
 }
 
 struct CountWrong {
@@ -59,7 +59,7 @@ struct CountWrong {
     device: Option<i64>,
 }
 
-fn wrong() -> CommandError {
+pub(crate) fn wrong() -> CommandError {
     let mut problems = Problems::default();
     let message = "The address or the password is wrong";
     problems.add("password", "wrong", message);

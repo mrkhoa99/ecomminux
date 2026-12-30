@@ -30,7 +30,8 @@ pub trait Sessions: Send + Sync + 'static {
     -> Answering<'a, Option<SessionOwner>>;
 
     /// Is the customer still signed in? Runs before each command of a customer, in its transaction. It must not change
-    /// anything or call another service, and it must not remember an answer: a session that has ended counts at once.
+    /// anything or call another service, and it must not remember an answer: a session that has ended counts at once. It may take a lock that lasts
+    /// until the end of the command.
     fn is_open<'a>(&'a self, db: &'a mut PgConnection, owner: SessionOwner) -> Answering<'a, bool>;
 }
 

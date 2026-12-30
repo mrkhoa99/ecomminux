@@ -131,6 +131,7 @@ if let Some(customer) = tx.caller().customer_id() {
 ```
 
 - A customer never has a permission. "Is this order yours?" is a check of your module.
+- If your module keeps something for customers, add it to the [export and the deletion](delete-or-export-a-customer.md#in-a-module).
 - **An email address is not proven.** Do not show something to a customer only because the address is the same.
 
 ## Know the device again
@@ -161,6 +162,7 @@ impl Module for OwnAccounts {
 
 - Make the text of a session with `random_text(SESSION_START)`, and save only its `fingerprint`.
 - `Sessions::is_open` runs in the transaction of the command. It must not change anything, and it must ask again each time.
+- It should take a shared lock for the customer, and deleting an account the exclusive one, so that no running request leaves something behind.
 - To end the session of a request, delete the one with `tx.caller().session_id()`.
 - A project has one such module at most. Two stop the start.
 

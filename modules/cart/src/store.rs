@@ -75,6 +75,17 @@ pub(crate) async fn lock_all(
     Ok(sqlx::query_as(sql).bind(owner).fetch_all(db).await?)
 }
 
+/// The channel and the lines of each cart of an owner.
+pub(crate) async fn all_lines(
+    db: impl PgExecutor<'_>,
+    owner: &str,
+) -> Result<Vec<(i64, i64, i64)>, CommandError> {
+    let sql = "SELECT c.channel_id, l.variant_id, l.quantity
+         FROM cart.cart c JOIN cart.line l ON l.cart_id = c.id
+         WHERE c.owner = $1 ORDER BY c.channel_id, l.id";
+    Ok(sqlx::query_as(sql).bind(owner).fetch_all(db).await?)
+}
+
 /// With its lines.
 pub(crate) async fn delete(db: &mut PgConnection, id: i64) -> Result<(), CommandError> {
     let sql = "DELETE FROM cart.cart WHERE id = $1";

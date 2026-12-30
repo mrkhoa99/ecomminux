@@ -22,6 +22,7 @@ pub enum State {
 
 pub(crate) struct Parcel {
     pub(crate) id: i64,
+    pub(crate) order: i64,
     pub(crate) location: i64,
     pub(crate) state: State,
     pub(crate) carrier: Option<String>,
@@ -34,6 +35,7 @@ pub(crate) struct Parcel {
 #[derive(sqlx::FromRow)]
 struct Row {
     id: i64,
+    order_id: i64,
     location_id: i64,
     state: State,
     carrier: Option<String>,
@@ -42,7 +44,7 @@ struct Row {
     returned: Option<i64>,
 }
 
-const COLUMNS: &str = "id, location_id, state, carrier, tracking,
+const COLUMNS: &str = "id, order_id, location_id, state, carrier, tracking,
     (extract(epoch FROM sent_at) * 1000000)::bigint AS sent,
     (extract(epoch FROM returned_at) * 1000000)::bigint AS returned";
 
@@ -51,6 +53,7 @@ fn parcel(row: Row, lines: Vec<StockLine>) -> Parcel {
         |micros: i64| Time(SystemTime::UNIX_EPOCH + Duration::from_micros(micros.unsigned_abs()));
     Parcel {
         id: row.id,
+        order: row.order_id,
         location: row.location_id,
         state: row.state,
         carrier: row.carrier,
@@ -132,10 +135,11 @@ async fn lines(
 }
 
 /// The oldest first.
-pub(crate) async fn of_order(db: &PgPool, order: i64) -> Result<Vec<Parcel>, CommandError> {
-    let sql = format!("SELECT {COLUMNS} FROM fulfilment.parcel WHERE order_id = $1 ORDER BY id");
+pub(crate) async fn of_orders(db: &PgPool, orders: &[i64]) -> Result<Vec<Parcel>, CommandError> {
+    let sql =
+        format!("SELECT {COLUMNS} FROM fulfilment.parcel WHERE order_id = ANY ($1) ORDER BY id");
     let rows: Vec<Row> = sqlx::query_as(AssertSqlSafe(sql))
-        .bind(order)
+        .bind(orders)
         .fetch_all(db)
         .await?;
     let ids: Vec<_> = rows.iter().map(|row| row.id).collect();

@@ -94,6 +94,14 @@ pub async fn own_order(
     found.ok_or(CommandError::NotFound("order"))
 }
 
+/// All orders of a customer, the oldest first, for exporting their data. This does not check a permission.
+pub async fn orders_of_customer(
+    database: &Database,
+    customer: i64,
+) -> Result<Vec<Order>, CommandError> {
+    crate::store::of_customer(database.read(), customer).await
+}
+
 /// The IDs of confirmed orders above `after`, the oldest first. For building an index, because it can read many others.
 pub async fn confirmed_orders(
     database: &Database,

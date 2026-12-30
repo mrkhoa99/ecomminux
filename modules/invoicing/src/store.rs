@@ -207,8 +207,16 @@ pub(crate) async fn of_order(
     db: impl PgExecutor<'_>,
     order: i64,
 ) -> Result<Vec<Document>, CommandError> {
-    let sql = format!("{SELECT} WHERE d.order_id = $1 ORDER BY d.id");
-    let rows = sqlx::query_as(AssertSqlSafe(sql)).bind(order);
+    of_orders(db, &[order]).await
+}
+
+/// The oldest first.
+pub(crate) async fn of_orders(
+    db: impl PgExecutor<'_>,
+    orders: &[i64],
+) -> Result<Vec<Document>, CommandError> {
+    let sql = format!("{SELECT} WHERE d.order_id = ANY ($1) ORDER BY d.id");
+    let rows = sqlx::query_as(AssertSqlSafe(sql)).bind(orders);
     let rows: Vec<Row> = rows.fetch_all(db).await?;
     Ok(rows.into_iter().map(Document::from).collect())
 }

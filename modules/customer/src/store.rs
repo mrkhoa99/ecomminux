@@ -179,6 +179,64 @@ pub(crate) async fn me(db: impl PgExecutor<'_>, id: i64) -> Result<Option<Me>, C
     Ok(sqlx::query_as(sql).bind(id).fetch_optional(db).await?)
 }
 
+/// The name, the email address, and when it was added, in microseconds since 1970.
+pub(crate) async fn account(
+    db: impl PgExecutor<'_>,
+    id: i64,
+) -> Result<Option<(String, String, i64)>, CommandError> {
+    let sql = "SELECT name, email, (extract(epoch FROM created_at) * 1000000)::bigint
+         FROM customer.account WHERE id = $1";
+    Ok(sqlx::query_as(sql).bind(id).fetch_optional(db).await?)
+}
+
+/// When the sessions end, and when the known devices were used, in microseconds since 1970.
+pub(crate) async fn sign_ins(
+    db: impl PgExecutor<'_>,
+    id: i64,
+) -> Result<(Vec<i64>, Vec<i64>), CommandError> {
+    let sql = "SELECT
+         ARRAY(SELECT (extract(epoch FROM expires_at) * 1000000)::bigint FROM customer.session
+             WHERE customer_id = $1 AND expires_at > now() ORDER BY id),
+         ARRAY(SELECT (extract(epoch FROM used_at) * 1000000)::bigint FROM customer.device
+             WHERE account_id = $1 ORDER BY id)";
+    Ok(sqlx::query_as(sql).bind(id).fetch_one(db).await?)
+}
+
+/// Waits until no command of this customer is running. A new one waits for the end of this command, and then has no session. It must
+/// come before every other lock, because the commands that it waits for need those.
+pub(crate) async fn wait_for_commands(
+    db: &mut PgConnection,
+    customer: i64,
+) -> Result<(), CommandError> {
+    let sql = "SELECT pg_advisory_xact_lock(hashtextextended('customer ' || $1::bigint, 0))";
+    sqlx::query(sql).bind(customer).execute(db).await?;
+    Ok(())
+}
+
+pub(crate) async fn lock_after_commands(
+    db: &mut PgConnection,
+    customer: i64,
+) -> Result<Account, CommandError> {
+    wait_for_commands(&mut *db, customer).await?;
+    lock(db, customer, None).await
+}
+
+/// With everything of this module. Gives the IDs of the addresses. The command must hold the lock of the account.
+pub(crate) async fn delete_account(
+    db: &mut PgConnection,
+    id: i64,
+) -> Result<Vec<i64>, CommandError> {
+    end_sessions(&mut *db, id).await?;
+    delete_resets(&mut *db, id).await?;
+    let sql = "DELETE FROM customer.device WHERE account_id = $1";
+    sqlx::query(sql).bind(id).execute(&mut *db).await?;
+    let sql = "DELETE FROM customer.address WHERE account_id = $1 RETURNING id";
+    let addresses = sqlx::query_scalar(sql).bind(id).fetch_all(&mut *db).await?;
+    let sql = "DELETE FROM customer.account WHERE id = $1";
+    sqlx::query(sql).bind(id).execute(db).await?;
+    Ok(addresses)
+}
+
 /// Never waits for somebody who holds one.
 pub(crate) async fn delete_old_resets(db: &mut PgConnection) -> Result<(), CommandError> {
     let sql = "DELETE FROM customer.reset WHERE id IN (
@@ -484,6 +542,13 @@ pub(crate) async fn is_open(
     db: &mut PgConnection,
     owner: SessionOwner,
 ) -> Result<bool, CommandError> {
+    // Until the end of the command, nobody can delete the account, see `wait_for_commands`. Commands do not wait for each other. It is a
+    // statement of its own, so that the next one sees what happened while this one waited.
+    let sql = "SELECT pg_advisory_xact_lock_shared(hashtextextended('customer ' || $1::bigint, 0))";
+    sqlx::query(sql)
+        .bind(owner.customer)
+        .execute(&mut *db)
+        .await?;
     let sql = "SELECT EXISTS (SELECT FROM customer.session
          WHERE id = $1 AND customer_id = $2 AND expires_at > statement_timestamp())";
     let row = sqlx::query_scalar(sql).bind(owner.session);

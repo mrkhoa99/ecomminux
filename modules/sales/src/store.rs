@@ -14,6 +14,7 @@ use serde_json::Value;
 use sqlx::postgres::{PgConnection, PgExecutor, PgPool};
 use sqlx::types::Json;
 
+use crate::data::Tracked;
 use crate::number;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, sqlx::Type)]
@@ -377,6 +378,7 @@ struct Row {
 
 #[derive(sqlx::FromRow)]
 struct LineRow {
+    purchase_id: i64,
     variant_id: i64,
     product_id: i64,
     sku: String,
@@ -406,13 +408,15 @@ async fn summaries(
     rows.iter().map(|row| summary(row, &codes)).collect()
 }
 
+fn time(micros: i64) -> Time {
+    Time(SystemTime::UNIX_EPOCH + Duration::from_micros(micros.unsigned_abs()))
+}
+
 fn summary(row: &Row, codes: &HashMap<i64, ChannelCode>) -> Result<OrderSummary, CommandError> {
     let channel = codes.get(&row.channel_id).cloned();
     let channel = channel.ok_or_else(|| CommandError::internal("an order has no channel"))?;
     let currency = currency(row)?;
     let amount = |minor| Amount::from_minor(minor, currency);
-    let time =
-        |micros: i64| Time(SystemTime::UNIX_EPOCH + Duration::from_micros(micros.unsigned_abs()));
     Ok(OrderSummary {
         id: row.id,
         number: number::show(&row.number),
@@ -466,6 +470,49 @@ pub(crate) async fn by_number(
     let row = sqlx::query_as(sql).bind(number).bind(owner);
     let row = row.fetch_optional(db).await?;
     with_lines(&mut *db.acquire().await?, row).await
+}
+
+/// All orders of a customer, the oldest first.
+pub(crate) async fn of_customer(db: &PgPool, customer: i64) -> Result<Vec<Order>, CommandError> {
+    let sql = format!("{SELECT} WHERE p.customer_id = $1 ORDER BY p.id");
+    let rows = sqlx::query_as(sqlx::AssertSqlSafe(sql)).bind(customer);
+    let rows = rows.fetch_all(db).await?;
+    all_with_lines(&mut *db.acquire().await?, rows).await
+}
+
+/// Writes down which orders this customer has. Changes nothing in them.
+pub(crate) async fn track_deleted(
+    db: &mut PgConnection,
+    customer: i64,
+) -> Result<(), CommandError> {
+    let sql = "INSERT INTO sales.deleted_customer_order (purchase_id, customer_id, ordered_at)
+         SELECT id, customer_id, created_at FROM sales.purchase WHERE customer_id = $1";
+    sqlx::query(sql).bind(customer).execute(db).await?;
+    Ok(())
+}
+
+/// The orders of customers who are gone, above the ID `after`, the oldest first.
+pub(crate) async fn tracked(
+    db: &PgPool,
+    after: Option<i64>,
+    limit: i64,
+) -> Result<Vec<Tracked>, CommandError> {
+    let sql = "SELECT d.purchase_id, p.number, d.customer_id,
+             (extract(epoch FROM d.ordered_at) * 1000000)::bigint,
+             (extract(epoch FROM d.deleted_at) * 1000000)::bigint
+         FROM sales.deleted_customer_order d JOIN sales.purchase p ON p.id = d.purchase_id
+         WHERE $1::bigint IS NULL OR d.purchase_id > $1 ORDER BY d.purchase_id LIMIT $2";
+    let rows = sqlx::query_as(sql).bind(after).bind(limit);
+    let rows: Vec<(i64, String, i64, i64, i64)> = rows.fetch_all(db).await?;
+    let rows = rows.into_iter();
+    let tracked = rows.map(|(order, number, customer, ordered, deleted)| Tracked {
+        order,
+        number: number::show(&number),
+        customer,
+        ordered_at: time(ordered),
+        deleted_at: time(deleted),
+    });
+    Ok(tracked.collect())
 }
 
 /// The newest first, below the ID `before`. With `guest`, only those of guests (1) or customers (0).
@@ -552,42 +599,53 @@ async fn with_lines(
     db: &mut PgConnection,
     row: Option<Row>,
 ) -> Result<Option<Order>, CommandError> {
-    let Some(row) = row else { return Ok(None) };
-    let currency = currency(&row)?;
-    let codes = channel_codes(&mut *db, &[row.channel_id]).await?;
-    let summary = summary(&row, &codes)?;
-    let sql = r#"SELECT variant_id, product_id, sku, name, options, quantity, total, discount, tax
-         FROM sales.line WHERE purchase_id = $1 ORDER BY place"#;
-    let lines = sqlx::query_as(sql).bind(row.id);
-    let lines: Vec<LineRow> = lines.fetch_all(db).await?;
-    let amount = |minor| Amount::from_minor(minor, currency);
-    let lines = lines.into_iter().map(|line| OrderLine {
-        variant: line.variant_id,
-        product: line.product_id,
-        sku: line.sku,
-        name: line.name,
-        options: line.options.0,
-        quantity: u32::try_from(line.quantity).unwrap_or(u32::MAX),
-        total: amount(line.total),
-        discount: amount(line.discount),
-        tax: amount(line.tax),
+    Ok(all_with_lines(db, Vec::from_iter(row)).await?.pop())
+}
+
+/// In the order of the rows.
+async fn all_with_lines(db: &mut PgConnection, rows: Vec<Row>) -> Result<Vec<Order>, CommandError> {
+    let summaries = summaries(&mut *db, &rows).await?;
+    let ids: Vec<_> = rows.iter().map(|row| row.id).collect();
+    let sql = r#"SELECT purchase_id, variant_id, product_id, sku, name, options, quantity, total, discount, tax
+         FROM sales.line WHERE purchase_id = ANY ($1) ORDER BY purchase_id, place"#;
+    let found: Vec<LineRow> = sqlx::query_as(sql).bind(ids).fetch_all(db).await?;
+    let mut lines: HashMap<_, Vec<_>> = HashMap::new();
+    for line in found {
+        lines.entry(line.purchase_id).or_default().push(line);
+    }
+    let orders = rows.into_iter().zip(summaries).map(|(row, summary)| {
+        let currency = currency(&row)?;
+        let amount = |minor| Amount::from_minor(minor, currency);
+        let lines = lines.remove(&row.id).unwrap_or_default().into_iter();
+        let lines = lines.map(|line| OrderLine {
+            variant: line.variant_id,
+            product: line.product_id,
+            sku: line.sku,
+            name: line.name,
+            options: line.options.0,
+            quantity: u32::try_from(line.quantity).unwrap_or(u32::MAX),
+            total: amount(line.total),
+            discount: amount(line.discount),
+            tax: amount(line.tax),
+        });
+        Ok(Order {
+            summary,
+            lines: lines.collect(),
+            discounts: row.discounts.0,
+            taxes: row.taxes.0,
+            shipping_method: row.shipping_method,
+            shipping_name: row.shipping_name,
+            address: Address {
+                name: row.name,
+                company: row.company,
+                street: row.street,
+                city: row.city,
+                region: row.region,
+                postcode: row.postcode,
+                country: row.country,
+                phone: row.phone,
+            },
+        })
     });
-    Ok(Some(Order {
-        summary,
-        lines: lines.collect(),
-        discounts: row.discounts.0,
-        taxes: row.taxes.0,
-        shipping_method: row.shipping_method,
-        shipping_name: row.shipping_name,
-        address: Address {
-            name: row.name,
-            company: row.company,
-            street: row.street,
-            city: row.city,
-            region: row.region,
-            postcode: row.postcode,
-            country: row.country,
-            phone: row.phone,
-        },
-    }))
+    orders.collect()
 }

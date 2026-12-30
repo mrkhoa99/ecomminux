@@ -7,9 +7,11 @@ mod seller;
 mod store;
 mod write;
 
+use customer::api::when_customer_exports;
 use ecomminux_kernel::access::{Access, Permission};
 use ecomminux_kernel::api::{Endpoint, Method};
 use ecomminux_kernel::change::Follower;
+use ecomminux_kernel::hook::Hook;
 use ecomminux_kernel::job::JobKind;
 use ecomminux_kernel::{Migrator, Module};
 
@@ -21,10 +23,13 @@ impl Module for Invoicing {
         "invoicing"
     }
     fn needs(&self) -> &'static [&'static str] {
-        &["catalog", "payment", "sales"]
+        &["catalog", "customer", "payment", "sales"]
     }
     fn permissions(&self) -> &'static [Permission] {
         &[api::VIEW, api::EDIT]
+    }
+    fn hooks(&self) -> Vec<Hook> {
+        vec![when_customer_exports(queries::add)]
     }
     fn endpoints(&self) -> Vec<Endpoint> {
         const SELLER: &str = "/markets/{market}/seller";

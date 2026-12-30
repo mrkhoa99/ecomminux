@@ -48,6 +48,26 @@ pub(crate) async fn lock(
     Ok(row.fetch_optional(db).await?)
 }
 
+/// Everything that an owner has chosen, with the channel of each.
+pub(crate) async fn all(
+    db: impl PgExecutor<'_>,
+    owner: &str,
+) -> Result<Vec<(i64, Choice)>, CommandError> {
+    #[derive(sqlx::FromRow)]
+    struct Row {
+        channel_id: i64,
+        #[sqlx(flatten)]
+        choice: Choice,
+    }
+    let sql = "SELECT channel_id, country, postcode, method, codes FROM checkout.choice
+         WHERE owner = $1 ORDER BY channel_id";
+    let rows: Vec<Row> = sqlx::query_as(sql).bind(owner).fetch_all(db).await?;
+    Ok(rows
+        .into_iter()
+        .map(|row| (row.channel_id, row.choice))
+        .collect())
+}
+
 /// Locks all choices of an owner. Gives the channel of each.
 pub(crate) async fn lock_all(
     db: &mut PgConnection,

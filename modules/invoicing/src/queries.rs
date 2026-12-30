@@ -1,6 +1,9 @@
+use customer::api::{DataOf, Export, Working};
 use ecomminux_kernel::api::{Page, PageRequest, Read, Time};
-use ecomminux_kernel::command::{CommandError, Version};
-use sales::api::{OrderSummary, order as sales_order, orders, own_order as sales_own_order};
+use ecomminux_kernel::command::{CommandError, Database, Version};
+use sales::api::{
+    OrderSummary, order as sales_order, orders, orders_of_customer, own_order as sales_own_order,
+};
 use serde::{Deserialize, Serialize};
 
 use crate::seller::Details;
@@ -99,6 +102,21 @@ pub(crate) async fn own_order(read: Read<OwnOrder>) -> Result<Documents<Shown>, 
     let found = store::of_order(read.database.read(), order.summary.id).await?;
     Ok(Documents {
         documents: found.into_iter().map(Shown::from).collect(),
+    })
+}
+
+/// For a customer who wants their data. Nothing is ever deleted here.
+pub(crate) fn add<'a>(
+    database: &'a Database,
+    of: &'a DataOf,
+    export: &'a mut Export,
+) -> Working<'a> {
+    Box::pin(async move {
+        let orders = orders_of_customer(database, of.customer).await?;
+        let orders: Vec<_> = orders.iter().map(|order| order.summary.id).collect();
+        let found = store::of_orders(database.read(), &orders).await?;
+        let shown: Vec<_> = found.into_iter().map(Shown::from).collect();
+        export.add("invoices_and_credit_notes", &shown)
     })
 }
 

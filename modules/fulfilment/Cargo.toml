@@ -8,6 +8,7 @@ license.workspace = true
 publish.workspace = true
 
 [dependencies]
+customer.workspace = true
 ecomminux-kernel.workspace = true
 inventory.workspace = true
 payment.workspace = true
@@ -21,9 +22,10 @@ axum.workspace = true
 cart.workspace = true
 catalog.workspace = true
 checkout.workspace = true
-customer.workspace = true
+download.workspace = true
 ecomminux-http.workspace = true
 ecomminux-worker.workspace = true
+invoicing.workspace = true
 pricing.workspace = true
 promotion.workspace = true
 serde_json.workspace = true

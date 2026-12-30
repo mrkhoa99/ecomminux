@@ -5,6 +5,10 @@ use ecomminux_kernel::access::Permission;
 use ecomminux_kernel::command::CommandError;
 use sqlx::postgres::PgExecutor;
 
+pub use crate::data::{
+    AddData, DataOf, DeleteCustomer, DeleteData, Export, Working, when_customer_exports,
+    when_customer_is_deleted,
+};
 pub use crate::group::{AddGroup, ChangedCustomers, DeleteGroup, EditGroup, SavedGroup, SetGroup};
 pub use crate::guest::{GuestSignedIn, Move, Moving, when_guest_signs_in};
 pub use crate::messenger::{MESSENGER, Messenger, ResetMessage, Sending};
@@ -25,6 +29,17 @@ pub const VIEW: Permission = Permission::new(
 pub const EDIT: Permission = Permission::new(
     "customer.edit",
     "Change groups of customers, and put customers in them",
+);
+
+/// Is not part of [`VIEW`], because the export also has the orders and invoices.
+pub const EXPORT: Permission = Permission::new(
+    "customer.export",
+    "Export everything that the shop has about a customer, also orders and invoices",
+);
+/// Is not part of [`EDIT`], because nobody can undo it.
+pub const DELETE: Permission = Permission::new(
+    "customer.delete",
+    "Delete accounts of customers. This cannot be undone",
 );
 
 /// The ID of the group `general`. Every new customer is in it, and nobody can delete it.

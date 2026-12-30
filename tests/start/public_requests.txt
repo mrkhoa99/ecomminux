@@ -20,7 +20,9 @@ GET /v1/customer/addresses
 POST /v1/customer/addresses
 DELETE /v1/customer/addresses/{id}
 PUT /v1/customer/addresses/{id}
+DELETE /v1/customer/me
 GET /v1/customer/me
+GET /v1/customer/me/data
 PUT /v1/customer/password
 POST /v1/customer/password-resets
 DELETE /v1/customer/sessions

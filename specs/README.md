@@ -89,7 +89,8 @@ The folders are described in [Project structure](../docs/guides/project-structur
 | U2 | [Customer groups](059-customer-groups/spec.md) | Staff can put customers in groups, such as wholesale | U1 | done |
 | U3 | [Customer addresses](062-customer-addresses/spec.md) | A customer can save and choose addresses | U1 | done |
 | U4 | Customers change their own details | A customer can change their name, password and email address. A new address counts after a link sent to it was opened | U1, F22 | planned |
-| U5 | Delete and export the data of a customer | A customer can get all their data, and have the account deleted. Invoices and orders stay as long as the law asks, and nothing else does | U1, U3, O2, N1 | planned |
+| U5 | [Delete and export the data of a customer](088-customer-data/spec.md) | A customer can get all their data, and have the account deleted. Orders, invoices, parcels and credit notes stay as they are, and a list has the orders of deleted customers | U1, U3, O2, N1, O7 | done |
+| U6 | Clean old orders of deleted customers | Staff can remove the personal data from orders of deleted customers that are old enough. It must be decided what happens with invoices, because they never change | U5 | planned |
 | P1 | [Base prices](031-base-prices/spec.md) | A variant has a price in each market | F2, C4 | done |
 | P2 | [Price lists](032-price-lists/spec.md) | A quantity or date can have its own price | P1 | done |
 | P3 | [Price calculation](034-price-calculation/spec.md) | The same input always gives the same price and the reasons | P2, F11 | done |

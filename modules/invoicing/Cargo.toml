@@ -9,6 +9,7 @@ publish.workspace = true
 
 [dependencies]
 catalog.workspace = true
+customer.workspace = true
 ecomminux-kernel.workspace = true
 payment.workspace = true
 sales.workspace = true
@@ -21,7 +22,6 @@ access.workspace = true
 axum.workspace = true
 cart.workspace = true
 checkout.workspace = true
-customer.workspace = true
 ecomminux-http.workspace = true
 ecomminux-worker.workspace = true
 inventory.workspace = true

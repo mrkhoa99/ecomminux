@@ -2,12 +2,13 @@
 
 pub mod api;
 mod commands;
+mod data;
 mod join;
 mod record;
 mod store;
 mod totals;
 
-use customer::api::when_guest_signs_in;
+use customer::api::{when_customer_exports, when_customer_is_deleted, when_guest_signs_in};
 use ecomminux_kernel::access::Access;
 use ecomminux_kernel::api::{Endpoint, Method, Read};
 use ecomminux_kernel::command::CommandError;
@@ -34,7 +35,11 @@ impl Module for Checkout {
         ]
     }
     fn hooks(&self) -> Vec<Hook> {
-        vec![when_guest_signs_in(join::join)]
+        vec![
+            when_guest_signs_in(join::join),
+            when_customer_exports(data::add),
+            when_customer_is_deleted(data::delete),
+        ]
     }
     fn endpoints(&self) -> Vec<Endpoint> {
         const CHANNEL: &str = "/channels/{channel}";
