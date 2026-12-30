@@ -858,26 +858,25 @@ async fn the_check_adds_less_than_a_millisecond(db: PgPool) {
     let viewer = role(&database, "Viewer", &["shop.view"]).await;
     let person = staff(&database, &[viewer]).await;
     let (robot, _) = sign_in(&database, agent(&database, person, &[viewer]).await).await;
-    let mut times = [Vec::new(), Vec::new()];
-    // In turns, so that other work on this computer slows both down.
-    for _ in 0..500 {
-        let start = Instant::now();
-        database.execute(&SYSTEM, &Around(Work::<0>)).await.unwrap();
-        times[0].push(start.elapsed());
-        let start = Instant::now();
-        database.execute(&robot, &Work::<0>).await.unwrap();
-        times[1].push(start.elapsed());
+    let mut rounds = Vec::new();
+    // Other tests use the same processors. They can only make it look slower, so one good round is enough, and the fastest time of
+    // each kind counts. A check that is really slow is slow in every round.
+    for _ in 0..5 {
+        let mut fastest = [Duration::MAX; 2];
+        for _ in 0..200 {
+            let start = Instant::now();
+            database.execute(&SYSTEM, &Around(Work::<0>)).await.unwrap();
+            fastest[0] = fastest[0].min(start.elapsed());
+            let start = Instant::now();
+            database.execute(&robot, &Work::<0>).await.unwrap();
+            fastest[1] = fastest[1].min(start.elapsed());
+        }
+        rounds.push(fastest);
+        if fastest[1] < fastest[0] + Duration::from_millis(1) {
+            return;
+        }
     }
-    let [without, with] = times.map(|mut times| {
-        times.sort();
-        // Not the middle: on a busy computer, it is mostly the wait for a processor.
-        times[times.len() / 10]
-    });
-    println!("time without the check {without:?}, with it {with:?}");
-    assert!(
-        with < without + Duration::from_millis(1),
-        "{without:?} {with:?}"
-    );
+    panic!("without the check and with it: {rounds:?}");
 }
 
 #[sqlx::test(migrations = false)]
