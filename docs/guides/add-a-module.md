@@ -37,6 +37,8 @@ curl -s 127.0.0.1:4001/status
 What each file is for is in [Project structure](project-structure.md#inside-a-module). The table is `gift_cards.item`,
 because each module has its own PostgreSQL schema.
 
+**6. Give it pages for staff,** if it needs any: [Pages of the admin](admin-pages.md). They are in `admin/modules/gift_cards`.
+
 Commit `Cargo.lock` too. It changes with the first build.
 
 ## Rules
