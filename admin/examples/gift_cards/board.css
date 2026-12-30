@@ -1,0 +1,34 @@
+/* Each name begins with the module, because the styles of all modules are on one page. */
+.gift-cards-board {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(14rem, 100%), 1fr));
+  gap: 1rem;
+  margin: 1rem 0;
+}
+.gift-cards-board section {
+  min-width: 0;
+  padding: 0.75rem;
+  border: 1px solid var(--soft);
+  border-radius: var(--round);
+}
+.gift-cards-board h3 {
+  margin: 0 0 0.75rem;
+}
+.gift-cards-board ul {
+  display: grid;
+  gap: 0.75rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.gift-cards-board li {
+  min-width: 0;
+  padding: 0.75rem;
+  border: 1px solid var(--line);
+  border-radius: var(--round);
+  background: var(--paper);
+  overflow-wrap: anywhere;
+}
+.gift-cards-board .button {
+  margin-top: 0.5rem;
+}

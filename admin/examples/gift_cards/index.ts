@@ -1,4 +1,4 @@
-/** An example of a module in the admin: a page, and one part of each kind. See docs/guides/admin-pages.md. */
+/** An example of a module in the admin: a page, a component of its own, and one part of each kind. See docs/guides/admin-pages.md. */
 import type { Module, Panels } from "@ecomminux/admin";
 
 declare module "@ecomminux/admin" {
@@ -14,6 +14,7 @@ export default {
   parts: [
     { place: "access.staff.columns", title: { en: "Cards sold" }, content: () => import("./sold.tsx") },
     { place: "admin.components.panels", order: 20, content: () => import("./panel.tsx") },
+    { place: "admin.components.panels", order: 25, content: () => import("./boards.tsx") },
     { place: "admin.components.columns", title: { en: "As a gift card" }, content: () => import("./column.tsx") },
     { place: "admin.components.filters", content: () => import("./filter.tsx") },
     { place: "admin.components.fields", content: () => import("./fields.tsx") },

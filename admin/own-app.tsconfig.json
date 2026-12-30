@@ -1,0 +1,13 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "paths": {
+      "@ecomminux/admin/app": ["./src/app.ts"],
+      "@ecomminux/admin/style.css": ["./src/style.css"],
+      "@tanstack/*": ["./node_modules/@tanstack/*"],
+      "react": ["./node_modules/@types/react"],
+      "react/*": ["./node_modules/@types/react/*"]
+    }
+  },
+  "include": []
+}

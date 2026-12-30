@@ -1,6 +1,7 @@
 # Pages of the admin
 
-How to write a page for the [admin](run-the-admin.md), and when to use which component. Open `/components` in the admin to see all of them.
+How to write a page for the [admin](run-the-admin.md), and when to use which component. For unusual pages, new components and apps of your own, read
+[New pages and apps for staff](new-admin-ui.md) too. Open `/components` in the admin to see all of them.
 
 **`admin/examples/gift_cards` is a complete example** with a page and one part of each kind. Try it with
 `ADMIN_MODULES=examples/gift_cards npm run dev` in the folder `admin/`, and open `/components`.
@@ -85,7 +86,7 @@ with the next upgrade.
 - **Read with TanStack Query** (`useQuery`, `useInfiniteQuery`). It keeps answers for a short time and asks again.
 - **Words of a module:** `choose({ en: {...}, de: {...} })`, as in `admin/modules/access/texts.ts`. Those of the admin itself are in `src/texts/en.ts`.
 - **Times and money:** only `showTime` and `showMoney`.
-- **No styles in a page.** If something is missing, add a component, with all its states on the page `/components`.
+- **No styles in a page.** If something is missing, [make a component](new-admin-ui.md#make-a-component), with all its states on the page `/components`.
 - **Everything has a name and works with the keyboard.** The components do this by themselves. So use them, and never a `div` with a click. A picture without
   a text beside it needs a text of its own.
 - **Each page has a test.** See [Test it](#test-it).
@@ -162,11 +163,18 @@ npm run skills -- --check    # only says what is old or missing
 | `ecomminux-admin-request` | Reading and changing data, with permissions and errors |
 | `ecomminux-admin-test` | Tests |
 | `ecomminux-admin-review` | Looking at a change, without changing anything |
+| `ecomminux-admin-plan` | [Planning](new-admin-ui.md#plan-a-page) a page that no list or form covers |
+| `ecomminux-admin-component` | [A new component](new-admin-ui.md#make-a-component) with all its states |
+| `ecomminux-admin-app` | [An app of your own](new-admin-ui.md#an-app-of-your-own) for staff |
+| `ecomminux-admin-look` | [Looking at a page](new-admin-ui.md#look-at-a-page) in a browser |
 
 - They follow the open form [Agent Skills](https://agentskills.io), and are in `.agents/skills` for several tools and in `.claude/skills` for Claude Code. Commit them, so that
   everybody in your team has the same.
 - **Claude Code also gets the agent `ecomminux-admin-reviewer`.** It can only read files. Ask for example: "Let the admin reviewer look at my change." Other
   tools use the skill for the review.
+- **The agent `ecomminux-admin-looker` looks at a page in a browser**, always with a shop for tests. It can run only this one command.
+- **TanStack Router and Table have instructions for AI tools in their packages**, in `admin/node_modules/@tanstack/*/skills`. They fit the installed version, so
+  prefer them to what a tool remembers, above all for Table 9. Do not copy them.
 - **Your changes stay.** The command never writes over a file that you have changed, and says so. For your own rules, better write a skill of your own.
 - A review by an AI tool finds some mistakes and not all. The tests and a person still decide.
 - The skills send nothing. But your AI tool sends what it reads to its company. Keep secrets out of the project.

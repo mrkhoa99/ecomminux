@@ -1,7 +1,8 @@
+/** The same tests are for our admin and for the example of an app of one's own. */
 import { expect, isUsable, test } from "./check.ts";
 import { enterPassword, newCode, newOwner, owner, password, phoneCode, signIn, withPermissions } from "./people.ts";
 
-test("staff sign in, and stay so in a new tab until they sign out", async ({ page, context }) => {
+test("staff sign in, and stay so in a new tab until they sign out", async ({ page, context, site }) => {
   const olga = await owner();
   await page.goto("/");
   await isUsable(page);
@@ -14,8 +15,8 @@ test("staff sign in, and stay so in a new tab until they sign out", async ({ pag
   await isUsable(page);
 
   const tab = await context.newPage();
-  await tab.goto("/access/staff");
-  await expect(tab.getByRole("heading", { name: "Staff" })).toBeVisible();
+  await tab.goto(site.list.at);
+  await expect(tab.getByRole("heading", { name: site.list.title })).toBeVisible();
   const key = await page.evaluate(() => JSON.parse(localStorage.getItem("ecomminux.session") ?? "").key as string);
   await page.getByRole("button", { name: "Sign out" }).click();
   await expect(tab.getByRole("heading", { name: "Sign in" })).toBeVisible();
@@ -35,10 +36,10 @@ test("the keyboard is enough", async ({ page }) => {
   await expect(page.getByRole("heading", { name: "Start" })).toBeFocused();
 });
 
-test("a sign-in that ends keeps the page and the text", async ({ page }) => {
+test("a sign-in that ends keeps the page and the text", async ({ page, site }) => {
   const olga = await owner();
-  await signIn(page, olga, "/components");
-  const text = page.getByRole("textbox", { name: "Text" });
+  await signIn(page, olga, site.text.at);
+  const text = page.getByLabel(site.text.label, { exact: true });
   await text.fill("half a sentence");
   // The shop ends it, for example because an owner has done so.
   await page.evaluate(async () => {
@@ -83,7 +84,11 @@ test("a role that needs a phone sets it up during the sign-in", async ({ page })
   const role = (await ben.shop.GET("/v1/admin/access/me")).data?.roles[0]?.id ?? "";
   // Only for this role, because the other tests use the same shop.
   for (const [name, value] of [["second_step.roles", role], ["second_step.needed_for", "roles"]] as const) {
-    const { error } = await olga.shop.PUT("/v1/admin/setting/settings/{name}", { params: { path: { name } }, body: { value } });
+    // The tests of the other app may have saved one before.
+    const { data } = await olga.shop.GET("/v1/admin/setting/settings");
+    const version = data?.settings.find((one) => one.name === name)?.values.find((one) => one.place === null)?.version ?? null;
+    const body = { value, version };
+    const { error } = await olga.shop.PUT("/v1/admin/setting/settings/{name}", { params: { path: { name } }, body });
     expect(error).toBeUndefined();
   }
   // The first answer is lost, or the shop says no.
@@ -140,14 +145,14 @@ test("a forgotten password", async ({ page }) => {
   await expect(page.getByText("This link is not complete")).toBeVisible();
 });
 
-test("everybody sees only what they may do", async ({ page }) => {
+test("everybody sees only what they may do", async ({ page, site }) => {
   const ben = await withPermissions("inventory.view");
   await signIn(page, ben);
   await expect(page.getByRole("link", { name: "Start" })).toBeVisible();
-  await expect(page.getByRole("link", { name: "Staff" })).toHaveCount(0);
-  await page.goto("/access/staff");
+  await expect(page.getByRole("link", { name: site.list.title })).toHaveCount(0);
+  await page.goto(site.list.at);
   await expect(page.getByRole("heading", { name: "You may not see this page" })).toBeVisible();
-  await expect(page.getByText("access.manage")).toBeVisible();
+  await expect(page.getByText(site.list.permission)).toBeVisible();
   await page.goto("/nothing-here");
   await expect(page.getByRole("heading", { name: "There is no such page" })).toBeVisible();
 });

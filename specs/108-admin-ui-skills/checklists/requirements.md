@@ -5,4 +5,4 @@
 - [x] One module
 - [x] It depends only on what exists or comes before it
 - [ ] Approved
-- [ ] Compared again with the code before it is built
+- [x] Compared again with the code before it is built
