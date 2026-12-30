@@ -1,35 +1,18 @@
-/** What is around each page: the menu, the person, and the sign-in if there is none. */
+/** What is around each page: the menu and the person. */
 import { Link, Outlet, useLocation } from "@tanstack/react-router";
 import { Suspense, useEffect, useState } from "react";
-import { Button, Dialog, Loading, Message, Safe, Title, Trouble } from "./components/index.ts";
+import { Button, Loading, Message, Safe, Trouble } from "./components/index.ts";
+import { SignedInOnly, signOut } from "./gate.tsx";
 import { type OwnPage, pages } from "./pages/index.ts";
-import { SignIn, SignInPage } from "./pages/sign-in.tsx";
-import { signedOut, useSession } from "./session.ts";
-import { ask, shop, useMe } from "./shop.ts";
+import { useMe } from "./shop.ts";
 import { texts } from "./texts/index.ts";
 
-async function signOut() {
-  // Also without an answer, nobody is signed in on this computer any more.
-  await ask(shop.DELETE("/v1/admin/access/sessions", { body: {} })).catch(() => undefined);
-  signedOut();
-}
-
 export function Frame() {
-  const session = useSession();
   const { pathname } = useLocation();
-  const staff = session?.staff;
-  if (!session) return <SignInPage />;
   return (
-    <>
-      <SignedIn key={staff} pathname={pathname} />
-      {session.ended ? (
-        <Dialog title={texts.signIn.again}>
-          <p>{texts.signIn.againWhy}</p>
-          <SignIn />
-          <Button onClick={signedOut}>{texts.signIn.signOut}</Button>
-        </Dialog>
-      ) : null}
-    </>
+    <SignedInOnly>
+      <SignedIn pathname={pathname} />
+    </SignedInOnly>
   );
 }
 
@@ -73,23 +56,4 @@ function SignedIn({ pathname }: { pathname: string }) {
       </main>
     </div>
   );
-}
-
-/** The API refuses it too. This only says so earlier. */
-export function Allowed({ page }: { page: OwnPage }) {
-  const { data: me } = useMe();
-  if (!me) return null;
-  if (page.permission && !me.permissions.includes(page.permission)) {
-    return (
-      <>
-        <Title>{texts.notAllowed}</Title>
-        <p>{texts.permissionMissing(page.permission)}</p>
-      </>
-    );
-  }
-  return <page.Content />;
-}
-
-export function Missing() {
-  return <Title>{texts.pageMissing}</Title>;
 }

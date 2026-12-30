@@ -6,7 +6,7 @@ import { ready } from "./modules.ts";
 
 /** The program of the shop. Browsers see one address for the admin and the API, as behind the proxy of a real shop. */
 const shop = process.env["SHOP_ADDRESS"] ?? "http://127.0.0.1:4000";
-const proxy = { "/v1": { target: shop }, "/files": { target: shop } };
+export const proxy = { "/v1": { target: shop }, "/files": { target: shop } };
 
 /** The same rules as in the guide for a real shop. The tests use them, so a page that breaks one is found. */
 export const headers = {
@@ -18,7 +18,7 @@ export const headers = {
 };
 
 /** The licences of the libraries in the admin ask that their text goes with it. */
-function licences(): Plugin {
+export function licences(): Plugin {
   return {
     name: "licences",
     generateBundle(_options, bundle) {
@@ -74,7 +74,7 @@ function modules(): Plugin {
 
 export default defineConfig({
   plugins: [modules(), react(), licences()],
-  server: { port: 4100, strictPort: true, proxy, fs: { allow: [".", "../clients/typescript"] } },
+  server: { host: "127.0.0.1", port: 4100, strictPort: true, proxy, fs: { allow: [".", "../clients/typescript"] } },
   preview: { port: 4100, strictPort: true, proxy, headers },
   build: { manifest: true },
 });

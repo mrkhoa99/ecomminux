@@ -229,6 +229,7 @@ a {
 }
 .field label {
   display: block;
+  overflow-wrap: anywhere;
   margin-bottom: 0.25rem;
   font-weight: 600;
 }

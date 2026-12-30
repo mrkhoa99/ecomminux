@@ -2,7 +2,8 @@ import { QueryClientProvider } from "@tanstack/react-query";
 import { createRootRoute, createRoute, createRouter, RouterProvider } from "@tanstack/react-router";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
-import { Allowed, Frame, Missing } from "./frame.tsx";
+import { Frame } from "./frame.tsx";
+import { Allowed, Missing } from "./gate.tsx";
 import { pages } from "./pages/index.ts";
 import { ForgottenPage, PasswordPage } from "./pages/password.tsx";
 import { queries } from "./shop.ts";
@@ -12,7 +13,15 @@ import { language } from "./texts/index.ts";
 const root = createRootRoute({ notFoundComponent: Missing });
 const frame = createRoute({ getParentRoute: () => root, id: "frame", component: Frame, notFoundComponent: Missing });
 const inside = pages.map((page) =>
-  createRoute({ getParentRoute: () => frame, path: page.address, component: () => <Allowed page={page} /> }),
+  createRoute({
+    getParentRoute: () => frame,
+    path: page.address,
+    component: () => (
+      <Allowed permission={page.permission}>
+        <page.Content />
+      </Allowed>
+    ),
+  }),
 );
 const outside = [
   createRoute({ getParentRoute: () => root, path: "/password", component: PasswordPage }),

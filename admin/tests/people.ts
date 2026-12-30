@@ -3,8 +3,8 @@ import { execFileSync } from "node:child_process";
 import { createHmac, randomUUID } from "node:crypto";
 import { expect, type Page } from "@playwright/test";
 import { connect, type Shop } from "@ecomminux/client";
+import { program } from "./shop.ts";
 
-const program = process.env["SHOP"] ?? "../target/debug/ecomminux";
 export const password = "a horse and a mug";
 
 export interface Person {
@@ -16,7 +16,7 @@ export interface Person {
 }
 
 function operator(...words: string[]): string {
-  return execFileSync(program, words, { env: { RUST_LOG: "error", ...process.env } }).toString();
+  return execFileSync(program(), words, { env: { RUST_LOG: "error", ...process.env } }).toString();
 }
 
 const address = () => process.env["SHOP_ADDRESS"] ?? "";

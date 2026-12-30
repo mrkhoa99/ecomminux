@@ -77,11 +77,14 @@ export function Loading() {
   );
 }
 
+/** An app of one's own says its name in `index.html`: `<meta name="application-name" content="Warehouse" />`. */
+const appName = () => document.querySelector<HTMLMetaElement>('meta[name="application-name"]')?.content || texts.admin;
+
 /** The title of a page. It gets the focus on a new page, so that a screen reader begins there. */
 export function Title({ children }: { children: string }) {
   const title = useRef<HTMLHeadingElement>(null);
   useEffect(() => {
-    document.title = `${children} · ${texts.admin}`;
+    document.title = `${children} · ${appName()}`;
     title.current?.focus({ preventScroll: true });
   }, [children]);
   return (

@@ -2,7 +2,24 @@
 import AxeBuilder from "@axe-core/playwright";
 import { test as base, expect, type Page } from "@playwright/test";
 
-export const test = base.extend<{ console: undefined; expected: string }>({
+/** Where an app has what the tests for signing in need. */
+export interface Site {
+  /** A list, for people with the permission. */
+  list: { at: string; title: string; permission: string };
+  /** A page with a field for text. */
+  text: { at: string; label: string };
+}
+export const ours: Site = {
+  list: { at: "/access/staff", title: "Staff", permission: "access.manage" },
+  text: { at: "/components", label: "Text" },
+};
+export const ownApp: Site = {
+  list: { at: "/products", title: "Products", permission: "catalog.view" },
+  text: { at: "/products", label: "Name" },
+};
+
+export const test = base.extend<{ console: undefined; expected: string; site: Site }>({
+  site: [ours, { option: true }],
   /** A text in the errors that a test makes on purpose. */
   expected: ["", { option: true }],
   console: [

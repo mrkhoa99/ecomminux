@@ -16,7 +16,7 @@
     "verbatimModuleSyntax": true,
     "skipLibCheck": true,
     "noEmit": true,
-    "paths": { "@ecomminux/admin": ["./src/kit.ts"] }
+    "paths": { "@ecomminux/admin": ["./src/kit.ts"], "@ecomminux/admin/app": ["./src/app.ts"], "@ecomminux/admin/style.css": ["./src/style.css"] }
   },
   "include": ["src", "modules", "tests", "examples", "*.ts"]
 }
