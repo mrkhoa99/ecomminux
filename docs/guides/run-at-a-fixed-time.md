@@ -34,6 +34,48 @@ The project needs the module `schedule`, and `audit`, which it uses.
 You do not need a schedule for something that follows a change, such as a search index. [Follow changes](follow-changes.md) is
 faster, and does nothing while nothing changes.
 
+## At midnight in each time zone
+
+The schedule has one time zone, also in a shop with [channels in Paris and Tokyo](show-times.md). A job that needs the midnight of each channel runs **every
+hour**, and asks which channels have a new day:
+
+```rust
+use catalog::api::channel_time_zones;
+use schedule::api::new_days;
+
+async fn run(&self, work: &Work) -> Result<(), CommandError> {
+    let database = work.database();
+    let channels = channel_time_zones(database.read()).await?;
+    let mut result = Ok(());
+    for day in new_days::<Self>(database, &channels).await? {
+        let done = database.execute(&work.caller(), &DoTheDay { day }).await;
+        // A channel that fails must not stop the others.
+        result = result.and(done);
+    }
+    result
+}
+```
+
+The command of a day marks it first, in the same transaction as its work:
+
+```rust
+async fn run(&self, tx: &mut Tx) -> Result<(), CommandError> {
+    if !self.day.done(tx).await? {
+        tx.nothing_to_record();
+        return Ok(()); // Another worker was faster.
+    }
+    // The work
+}
+```
+
+- **Each day comes once,** also when the clock changes. After an error, it comes again.
+- If no worker ran for three days, only the newest day comes. `day.last` says which one was done before, for a job that needs the days in between.
+- A channel that the job sees for the first time begins with its next day.
+- India and some others are half an hour apart from the full hour, so there the job begins at 0:30. Run it every 15 minutes if this is too late.
+- An email or a request to another service cannot be taken back. [Add a job](work-in-the-background.md) for it in the command.
+
+**You do not need this for a report.** Run it once, and put each order into the day of its `created_at_local`. Prices and promotions do not need it either, because they begin at an exact moment.
+
 ## For staff
 
 Reading needs the permission `schedule.view`, and everything else `schedule.edit`.

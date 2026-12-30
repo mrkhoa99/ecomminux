@@ -5,6 +5,7 @@ use std::time::Duration;
 
 use ecomminux_kernel::access::Permission;
 
+pub use crate::day::{NewDay, new_days};
 pub use crate::declare::{Schedule, add_schedules};
 pub use crate::manage::{ChangedSchedule, SetSchedule};
 pub use crate::start::{RunNow, StartedRun};

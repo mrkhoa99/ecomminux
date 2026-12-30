@@ -132,7 +132,7 @@ The folders are described in [Project structure](../docs/guides/project-structur
 | C17 | [Channels by their code](075-channel-codes/spec.md) | Every request of a client names a channel by its code, such as `fr`, and never by its ID. A new shop has the channel `default`, which counts if a request names none. Anybody can look up an open channel | C4, O2 | done |
 | C18 | [Addresses for staff](076-staff-addresses/spec.md) | Every request that needs a permission is below `/v1/admin`, so a shop can block it from the internet. Settings, coupon codes and all other management stay closed for customers and visitors | C17 | done |
 | C16 | [Time zones for markets and channels](090-time-zones/spec.md) | One function shows every time of an order and its documents in the time zone of the shop's customers. Each order keeps its time zone | C17, O2, N1 | done |
-| C19 | Local days for daily jobs | The schedule keeps its one time zone, as in Magento. A job that runs every hour can ask which channels have a new day, and no day is left out or done twice | F14, C16 | planned |
+| C19 | [Local days for daily jobs](091-local-days/spec.md) | The schedule keeps its one time zone, as in Magento. A job that runs every hour can ask which channels have a new day, and no day is left out or done twice | F14, C16 | done |
 | C8 | [Downloadable products](055-downloads/spec.md), in their own module `download` | A buyer can download a file after payment, within its limits | C1, F17, O2 | done |
 
 O4 must be done before the first real order. An order saved without its inputs can never be replayed.

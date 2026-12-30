@@ -3,6 +3,7 @@
 
 pub mod api;
 mod clean;
+mod day;
 mod declare;
 mod log;
 mod look;

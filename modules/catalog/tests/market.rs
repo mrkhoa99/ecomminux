@@ -209,6 +209,8 @@ async fn time_zones(db: PgPool) {
         let open = open.await.unwrap().time_zone;
         let places = catalog::api::channel_places(&db, &[1]).await.unwrap();
         assert_eq!(places[&1].time_zone, open);
+        let all = catalog::api::channel_time_zones(&db).await.unwrap();
+        assert_eq!(all, [(1, open.clone())]);
         open.name().to_owned()
     };
     assert_eq!(now().await, "Europe/Paris");
