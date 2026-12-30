@@ -7,3 +7,11 @@
 !shop
 !examples
 !tests
+!clients
+!admin
+# Made again inside.
+**/node_modules
+**/dist
+clients/typescript/api.json
+clients/typescript/src/api.ts
+admin/test-results

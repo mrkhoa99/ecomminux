@@ -4,7 +4,7 @@
 
 **Created**: 2026-12-30
 
-**Status**: Draft
+**Status**: Built
 
 **Map code**: W1. **Needs**: F19 (staff sign-in), F30 (second step), F21 (API description)
 
@@ -58,7 +58,6 @@ Pages look and work the same because they use the same parts.
 ### Edge Cases
 
 - **A request that is sent twice, because the network failed**: the change is done once, with the same retry key.
-- **Two people change the same record**: the second one sees that it has changed, keeps the own text, and can load the new version.
 - **The shop does not answer**: the admin says so and tries again only for reading.
 - **A forgotten password and an invitation**: the links from the emails lead to a page of the admin.
 
@@ -96,4 +95,5 @@ Pages look and work the same because they use the same parts.
 - The admin is a separate app in the same repository, as decided. A shop can replace it.
 - **It is built with React, TypeScript, Vite and TanStack** (Router, Query, Table, Form, and Virtual for long lists), as decided on 2026-12-30. Next.js was refused for the admin: it needs a server of its own, and staff sign in first, so pages from a server bring little. Modules write their pages with the same, so a later change would be work for every shop.
 - The start page is simple. Numbers and charts come later.
-- Managing staff, roles and settings are pages of later specs.
+- There is a list of staff, to show a page with a permission and a table. Changing staff, roles and settings are pages of later specs.
+- What happens if two people change the same record is in W3, the first spec with such a page.

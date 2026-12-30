@@ -14,6 +14,8 @@ framework/
   worker/       runs jobs, rounds, followers and indexes in the background
 modules/        access, audit, cart, catalog, checkout, customer, download, fulfilment, import, inventory, invoicing, payment, pricing, promotion, sales, schedule, search, second_step, setting, shipping, tax
 shop/           the default project: the program `ecomminux`, and the list of its modules in `src/lib.rs`
+admin/          the website for staff, with React. It uses only the API
+clients/        makes a client for TypeScript from the description of the API
 examples/       sample projects
 tests/          tests that start a whole project
 specs/          one folder for each spec, and the map

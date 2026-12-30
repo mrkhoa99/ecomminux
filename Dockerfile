@@ -4,12 +4,41 @@ ARG BIN=ecomminux
 FROM rust:1.100-slim-trixie AS build
 ARG BIN
 WORKDIR /src
-COPY . .
+# Without the admin, so that a change there does not build the shop again.
+COPY Cargo.toml Cargo.lock ./
+COPY framework framework
+COPY modules modules
+COPY shop shop
+COPY examples examples
+COPY tests tests
 # The caches keep downloads and compiled code between builds. They are not part of the image, so the
 # program is copied out.
 RUN --mount=type=cache,target=/usr/local/cargo/registry \
     --mount=type=cache,target=/src/target \
     cargo build --release --locked --bin "$BIN" && cp "target/release/$BIN" /app
+
+# The admin is made for exactly this shop: its description gives the client, and the types of the admin are checked against it.
+FROM build AS description
+RUN /app api > /api.json
+
+FROM node:22-alpine AS admin-build
+WORKDIR /src
+COPY clients/typescript/package.json clients/typescript/package-lock.json clients/typescript/
+COPY admin/package.json admin/package-lock.json admin/
+RUN npm ci --prefix clients/typescript --ignore-scripts --no-fund && npm ci --prefix admin --ignore-scripts --no-fund
+COPY clients/typescript clients/typescript
+COPY --from=description /api.json clients/typescript/api.json
+RUN npm run build --prefix clients/typescript
+COPY admin admin
+RUN npm run build --prefix admin
+
+# The website for staff: `docker build --target admin .`. SHOP is the address of the shop, as this container sees it.
+FROM nginxinc/nginx-unprivileged:stable-alpine AS admin
+ENV SHOP=http://app:4000 NGINX_ENTRYPOINT_LOCAL_RESOLVERS=1
+COPY admin/nginx.conf.template /etc/nginx/templates/default.conf.template
+COPY --from=admin-build /src/admin/dist /srv/admin
+HEALTHCHECK --interval=10s --timeout=5s --start-period=20s --start-interval=1s \
+    CMD ["wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/"]
 
 FROM debian:trixie-slim
 # Mount a volume at /files, or the files of the shop are lost with the container. The same for /logs, if you want the log of

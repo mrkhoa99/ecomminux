@@ -150,7 +150,7 @@ A separate app in the folder `admin/`. It is a client of the API like any other.
 
 | Code | Spec | Done when | Needs | Status |
 |---|---|---|---|---|
-| W1 | [Basic admin](104-admin-base/spec.md) | Staff sign in with all steps, and see only what they may do | F19, F30, F21 | draft |
+| W1 | [Basic admin](104-admin-base/spec.md) | Staff sign in with all steps, and see only what they may do | F19, F30, F21 | done |
 | W2 | [Places for modules](105-admin-places/spec.md) | A module adds pages and panels without a change of the admin | W1, F18 | draft |
 | W3 | [Products in the admin](106-admin-products/spec.md) | Staff find, add and edit products, on pages that other modules can add to | W1, W2, C1, C2, C6 | draft |
 | W4 | [Skills for changing the admin](107-admin-skills/spec.md) | An AI tool adds a page or a panel in the right way, and an agent finds mistakes | W2, W3 | draft |

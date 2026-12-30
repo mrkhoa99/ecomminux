@@ -46,6 +46,16 @@ jobs:
         working-directory: clients/typescript
       - run: npm test
         working-directory: clients/typescript
+      # The admin needs the client that was made above. It uses the Chrome of the machine.
+      - run: npm ci --ignore-scripts
+        working-directory: admin
+      - run: npm run build
+        working-directory: admin
+      - run: psql "$DATABASE_URL" -c "CREATE DATABASE admin"
+      - run: npm test
+        working-directory: admin
+        env:
+          DATABASE_URL: postgres://postgres:postgres@127.0.0.1:5432/admin
       # Here, because this job has the program already. The new module changes the lock file.
       - run: target/debug/ecomminux new-module gift_cards
       - run: cargo fmt --all --check
