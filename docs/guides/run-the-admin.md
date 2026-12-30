@@ -37,7 +37,7 @@ Open `http://127.0.0.1:4100`. If the shop is somewhere else, set `SHOP_ADDRESS`.
 docker run -e SHOP=http://10.0.0.7:4000 -p 127.0.0.1:4100:8080 shop-admin
 ```
 
-It has the rules for the browser already, and passes `/v1` on to the shop. Put your proxy with encryption in front of it, and
+It has the rules for the browser already, and passes `/v1` and `/files` on to the shop. Put your proxy with encryption in front of it, and
 [name both to the shop](open-to-the-internet.md#name-your-proxies). Build it again with each new version of the shop.
 
 **Without Docker**, `npm run build` writes plain files to `admin/dist`. Any web server can give them out. **The admin and the API need the same address**, because the
@@ -55,7 +55,7 @@ server {
     location / {
         try_files $uri /index.html;
     }
-    location /v1/ {
+    location ~ ^/(v1|files)/ {
         proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
         proxy_pass http://127.0.0.1:4000;
     }

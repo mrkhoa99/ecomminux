@@ -21,6 +21,12 @@ export const en = {
   showMore: "Show more",
   yes: "Yes",
   no: "No",
+  leave: {
+    title: "Leave without saving?",
+    why: "What you have changed on this page is not saved.",
+    stay: "Stay here",
+    leave: "Leave",
+  },
   signIn: {
     title: "Sign in",
     email: "Email address",

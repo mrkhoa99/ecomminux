@@ -1,3 +1,4 @@
+import { useBlocker } from "@tanstack/react-router";
 import { Component, type ComponentProps, type ReactNode, useEffect, useId, useLayoutEffect, useRef } from "react";
 import { Refused } from "../shop.ts";
 import { texts } from "../texts/index.ts";
@@ -87,6 +88,71 @@ export function Title({ children }: { children: string }) {
     <h1 ref={title} tabIndex={-1}>
       {children}
     </h1>
+  );
+}
+
+/** Asks before somebody leaves the page and loses changes. */
+export function AskBeforeLeaving({ when }: { when: boolean }) {
+  const { status, proceed, reset } = useBlocker({ shouldBlockFn: () => when, enableBeforeUnload: () => when, withResolver: true });
+  if (status !== "blocked") return null;
+  return (
+    <Dialog title={texts.leave.title} close={reset}>
+      <p>{texts.leave.why}</p>
+      <div className="row">
+        <Button onClick={reset}>{texts.leave.stay}</Button>
+        <Button kind="danger" onClick={proceed}>
+          {texts.leave.leave}
+        </Button>
+      </div>
+    </Dialog>
+  );
+}
+
+interface PictureProps {
+  /** As the API gives it. */
+  image: { address: string; text?: string | null; copies: readonly { address: string; width: number }[] } | null | undefined;
+  /** `small` is for a line in a list. */
+  size: "small" | "large";
+}
+
+/** The smallest copy that is sharp. */
+export function Picture({ image, size }: PictureProps) {
+  if (!image) return <span className={`picture ${size}`} />;
+  const copies = image.copies.map((copy) => `${copy.address} ${copy.width}w`).join(", ");
+  const width = size === "small" ? "48px" : "160px";
+  const set = copies ? { srcSet: copies, sizes: width } : {};
+  return <img className={`picture ${size}`} alt={image.text ?? ""} src={image.address} {...set} loading="lazy" />;
+}
+
+interface FileButtonProps {
+  children: string;
+  /** Such as `image/*`. */
+  accept: string;
+  choose: (files: File[]) => void;
+  busy?: boolean;
+}
+
+export function FileButton({ children, accept, choose, busy = false }: FileButtonProps) {
+  const input = useRef<HTMLInputElement>(null);
+  return (
+    <>
+      <Button busy={busy} onClick={() => input.current?.click()}>
+        {children}
+      </Button>
+      <input
+        ref={input}
+        type="file"
+        aria-label={children}
+        hidden
+        multiple
+        accept={accept}
+        onChange={(event) => {
+          choose([...(event.target.files ?? [])]);
+          // The same file can be chosen again.
+          event.target.value = "";
+        }}
+      />
+    </>
   );
 }
 

@@ -18,7 +18,7 @@ const outside = [
   createRoute({ getParentRoute: () => root, path: "/password", component: PasswordPage }),
   createRoute({ getParentRoute: () => root, path: "/forgotten", component: ForgottenPage }),
 ];
-const router = createRouter({ routeTree: root.addChildren([frame.addChildren(inside), ...outside]) });
+const router = createRouter({ routeTree: root.addChildren([frame.addChildren(inside), ...outside]), scrollRestoration: true });
 
 document.documentElement.lang = language;
 const place = document.getElementById("root");

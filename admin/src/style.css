@@ -238,6 +238,7 @@ a {
   align-items: center;
 }
 .field input:not([type="checkbox"]),
+.field textarea,
 .field select {
   width: 100%;
   min-height: 2.5rem;
@@ -252,7 +253,7 @@ a {
   width: 1.25rem;
   height: 1.25rem;
 }
-.field :is(input, select)[aria-invalid="true"] {
+.field :is(input, select, textarea)[aria-invalid="true"] {
   border: 2px solid var(--bad);
 }
 .hint,
@@ -340,4 +341,117 @@ dialog h2 {
   flex-wrap: wrap;
   gap: 0.75rem;
   margin-block-end: 1rem;
+}
+
+.unseen {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+fieldset {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+fieldset legend {
+  padding: 0;
+  font-weight: 600;
+}
+fieldset .check {
+  font-weight: 400;
+}
+.field.in-table {
+  min-width: 7rem;
+  margin: 0;
+}
+.table.long {
+  max-height: 70vh;
+  overflow: auto;
+}
+.table.long thead th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--paper);
+}
+.table.long .space {
+  padding: 0;
+  border: 0;
+}
+.picture {
+  display: block;
+  border: 1px solid var(--soft);
+  border-radius: var(--round);
+  background: var(--page);
+  object-fit: contain;
+}
+.picture.small {
+  width: 3rem;
+  height: 3rem;
+}
+.picture.large {
+  width: 10rem;
+  height: 10rem;
+}
+.pictures {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1.5rem;
+  margin: 1rem 0;
+  padding: 0;
+  list-style: none;
+}
+.pictures li {
+  width: 15rem;
+}
+.filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 1rem;
+  align-items: start;
+}
+.filters .field {
+  flex: 1 1 12rem;
+  max-width: 18rem;
+}
+
+.box {
+  margin: 1rem 0;
+  padding: 1rem;
+  border: 1px solid var(--soft);
+  border-radius: var(--round);
+}
+/* Beside the fields, below the height of their labels. */
+.filters > .button,
+.with-button .button {
+  margin-block: 1.75rem 1.25rem;
+}
+.with-button {
+  display: flex;
+  gap: 0.25rem;
+  align-items: start;
+}
+a.button {
+  color: var(--text);
+  text-decoration: none;
+}
+a.button.main {
+  color: var(--on-main);
+}
+.row .state {
+  align-self: center;
+}
+.table {
+  /* Hidden labels inside must move with it, or they make the page wider. */
+  position: relative;
+}
+td > .field {
+  margin: 0;
+}
+td:has(> .picture) {
+  width: 5rem;
 }

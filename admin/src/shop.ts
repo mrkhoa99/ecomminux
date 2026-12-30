@@ -43,6 +43,23 @@ export async function ask<T>(asked: Promise<Answer<T>>): Promise<Exclude<T, unde
   throw new Refused(error as Problem, wait > 0 ? wait : undefined);
 }
 
+interface Pages<Item> {
+  items: Item[];
+  next: string | null;
+}
+
+/** All pages of a list that is short, such as attributes. For products or orders, show pages instead. */
+export async function askAll<Item>(page: (after: string | undefined) => Promise<Answer<Pages<Item>>>): Promise<Item[]> {
+  const all: Item[] = [];
+  let after: string | undefined;
+  do {
+    const { items, next } = await ask(page(after));
+    all.push(...items);
+    after = next ?? undefined;
+  } while (after);
+  return all;
+}
+
 export const queries = new QueryClient({
   defaultOptions: {
     // Reading can be repeated. A refusal stays one.

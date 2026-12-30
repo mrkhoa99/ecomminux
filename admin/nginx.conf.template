@@ -20,7 +20,8 @@ server {
         expires -1;
         try_files $uri /index.html;
     }
-    location /v1/ {
+    # The API, and the images of products.
+    location ~ ^/(v1|files)/ {
         # The address is looked up again, because the shop can get another one. nginx also starts without the shop.
         resolver ${NGINX_LOCAL_RESOLVERS} valid=10s;
         set $shop ${SHOP};

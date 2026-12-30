@@ -90,9 +90,23 @@ write `ended: "gift_cards.new.place"` at the old one. Show both until then. The 
 | Ask one question, such as "Remove this product?" | `Dialog`, with a way back. Never a long form |
 | Say that something is done or did not work | `Message`, where people are looking |
 | Show an error of the shop or the network | `Trouble`, with `again` if trying again can help |
-| Let people choose from up to about 10 things | `ChoiceField` |
+| Let people choose one of up to about 10 things | `ChoiceField` |
+| Let people choose several of them | `ChoicesField` |
+| Ask for more than one line of text | `LongTextField` |
+| Show or edit up to 1,000 lines at once | `LongTable`. It draws only the lines that can be seen |
+| Show an image of the shop | `Picture` |
+| Let people choose files | `FileButton` |
+| Keep people from losing what they wrote | `AskBeforeLeaving` |
 | Start the most important action | `Button kind="main"`, at most one on a page or in a dialog |
 | Remove or stop something | `Button kind="danger"`, and ask before |
 
 A form shows each problem of the API at its field by itself, if the field has the same name as in the API. All others are shown above the form.
 What somebody has written stays, also if the sign-in ends meanwhile.
+
+## Edit something that others edit too
+
+`modules/catalog/admin/product/` shows how, with the page of a product:
+
+- **Send only what has changed**, with the `version` that was read. `draft.ts` makes this request, without React, so it is easy to test.
+- **Never take a newer version without its data.** Otherwise the next save writes over what somebody else has changed, and nobody notices.
+- With the code `conflict`, say that somebody else was faster, keep what is written, and offer to load the new version.

@@ -27,6 +27,8 @@ const Saves = createContext<Set<Save> | undefined>(undefined);
 interface FieldProps {
   label: string;
   hint?: string;
+  /** In a table, where the column says it. A screen reader still reads the label. */
+  isInTable?: boolean;
 }
 
 /** The label, the hint and the problem around a control, connected for screen readers. */
@@ -54,14 +56,27 @@ function useField({ hint }: FieldProps, name: string) {
   return { control, notes };
 }
 
+/** The parts of a label and its field that all kinds have in common. */
+function Around({ of, id, notes, children }: { of: FieldProps; id: string; notes: ReactNode; children: ReactNode }) {
+  return (
+    <div className={of.isInTable ? "field in-table" : "field"}>
+      <label htmlFor={id} className={of.isInTable ? "unseen" : undefined}>
+        {of.label}
+      </label>
+      {children}
+      {notes}
+    </div>
+  );
+}
+
 type TextProps = FieldProps & Pick<ComponentProps<"input">, "type" | "autoComplete" | "inputMode" | "spellCheck">;
 
-function TextField({ label, hint, ...input }: TextProps) {
+function TextField({ label, hint, isInTable, ...input }: TextProps) {
   const field = useFieldContext<string>();
-  const { control, notes } = useField(hint ? { label, hint } : { label }, field.name);
+  const own = { label, ...(hint ? { hint } : {}), ...(isInTable ? { isInTable } : {}) };
+  const { control, notes } = useField(own, field.name);
   return (
-    <div className="field">
-      <label htmlFor={control.id}>{label}</label>
+    <Around of={own} id={control.id} notes={notes}>
       <input
         type="text"
         {...input}
@@ -70,17 +85,28 @@ function TextField({ label, hint, ...input }: TextProps) {
         onChange={(event) => field.handleChange(event.target.value)}
         onBlur={field.handleBlur}
       />
-      {notes}
-    </div>
+    </Around>
   );
 }
 
-function ChoiceField({ label, hint, choices }: FieldProps & { choices: { value: string; label: string }[] }) {
+/** For more than one line. */
+function LongTextField(own: FieldProps) {
   const field = useFieldContext<string>();
-  const { control, notes } = useField(hint ? { label, hint } : { label }, field.name);
+  const { control, notes } = useField(own, field.name);
   return (
-    <div className="field">
-      <label htmlFor={control.id}>{label}</label>
+    <Around of={own} id={control.id} notes={notes}>
+      <textarea {...control} rows={5} value={field.state.value} onChange={(event) => field.handleChange(event.target.value)} />
+    </Around>
+  );
+}
+
+type Choices = readonly { value: string; label: string }[];
+
+function ChoiceField({ choices, ...own }: FieldProps & { choices: Choices }) {
+  const field = useFieldContext<string>();
+  const { control, notes } = useField(own, field.name);
+  return (
+    <Around of={own} id={control.id} notes={notes}>
       <select {...control} value={field.state.value} onChange={(event) => field.handleChange(event.target.value)}>
         {choices.map((one) => (
           <option key={one.value} value={one.value}>
@@ -88,16 +114,44 @@ function ChoiceField({ label, hint, choices }: FieldProps & { choices: { value: 
           </option>
         ))}
       </select>
-      {notes}
-    </div>
+    </Around>
   );
 }
 
-function CheckField({ label, hint }: FieldProps) {
+/** Any number of choices. The value is the list of the chosen ones. */
+function ChoicesField({ choices, ...own }: FieldProps & { choices: Choices }) {
+  const field = useFieldContext<string[]>();
+  const { control, notes } = useField(own, field.name);
+  const { id, name, ...about } = control;
+  const chosen = new Set(field.state.value);
+  const change = (value: string, isChosen: boolean) =>
+    field.handleChange(choices.map((one) => one.value).filter((one) => (one === value ? isChosen : chosen.has(one))));
+  return (
+    <fieldset className="field" aria-describedby={about["aria-describedby"]}>
+      <legend>{own.label}</legend>
+      {choices.map((one, place) => (
+        <label key={one.value} className="check">
+          <input
+            type="checkbox"
+            id={place === 0 ? id : undefined}
+            name={name}
+            aria-invalid={about["aria-invalid"]}
+            checked={chosen.has(one.value)}
+            onChange={(event) => change(one.value, event.target.checked)}
+          />
+          {one.label}
+        </label>
+      ))}
+      {notes}
+    </fieldset>
+  );
+}
+
+function CheckField({ label, hint, isInTable }: FieldProps) {
   const field = useFieldContext<boolean>();
   const { control, notes } = useField(hint ? { label, hint } : { label }, field.name);
   return (
-    <div className="field">
+    <div className={isInTable ? "field in-table" : "field"}>
       <label className="check">
         <input
           type="checkbox"
@@ -105,19 +159,19 @@ function CheckField({ label, hint }: FieldProps) {
           checked={field.state.value}
           onChange={(event) => field.handleChange(event.target.checked)}
         />
-        {label}
+        <span className={isInTable ? "unseen" : undefined}>{label}</span>
       </label>
       {notes}
     </div>
   );
 }
 
-function Send({ children }: { children: ReactNode }) {
+function Send({ children, kind = "main" }: { children: ReactNode; kind?: "main" | "other" }) {
   const form = useFormContext();
   return (
     <form.Subscribe selector={(state) => state.isSubmitting}>
       {(busy) => (
-        <Button type="submit" kind="main" busy={busy}>
+        <Button type="submit" kind={kind} busy={busy}>
           {children}
         </Button>
       )}
@@ -128,7 +182,7 @@ function Send({ children }: { children: ReactNode }) {
 const { useAppForm } = createFormHook({
   fieldContext,
   formContext,
-  fieldComponents: { TextField, ChoiceField, CheckField },
+  fieldComponents: { TextField, LongTextField, ChoiceField, ChoicesField, CheckField },
   formComponents: { Send },
 });
 
@@ -154,7 +208,9 @@ export function useShopForm<Values>(start: Values, send: (values: Values) => Pro
       }
     },
   });
-  return { form, error, saves };
+  /** Takes the message away, for example after the page has loaded something new. */
+  const clear = () => setError(undefined);
+  return { form, error, saves, clear };
 }
 
 /** Like `useShopForm`, for fields that a module adds to the form of a page. `send` runs after the page itself is saved. */
@@ -191,17 +247,34 @@ export function PartForm({ of: { form, error }, children }: Pick<ShopFormProps, 
 interface ShopFormProps {
   of: { form: { handleSubmit: () => Promise<unknown>; AppForm: ComponentType<PropsWithChildren> }; error: unknown; saves: Set<Save> };
   children: ReactNode;
+  /** Shows everything, and nothing can be changed. */
+  isLocked?: boolean;
 }
 
-export function ShopForm({ of: { form, error, saves }, children }: ShopFormProps) {
+/** What the API said about fields that begin with this name, for what is not a field itself. */
+export function useProblems(name: string): readonly { field: string; message: string }[] {
+  const error = useContext(Problems);
+  const problems = error instanceof Refused ? (error.problem.problems ?? []) : [];
+  return problems.filter((one) => one.field.startsWith(name));
+}
+
+export function ShopForm({ of: { form, error, saves }, children, isLocked = false }: ShopFormProps) {
   const own = useRef<HTMLFormElement>(null);
   const top = useRef<HTMLDivElement>(null);
   const [isAtFields, setAtFields] = useState(false);
   // Whoever cannot see the page is told where the problem is.
   useEffect(() => {
-    const wrong = own.current?.querySelector<HTMLElement>("[aria-invalid=true]");
-    setAtFields(!!wrong);
-    if (error) (wrong ?? top.current)?.focus();
+    const look = () => own.current?.querySelector<HTMLElement>("[aria-invalid=true]");
+    const show = (wrong: HTMLElement | null | undefined) => {
+      setAtFields(!!wrong);
+      if (error) (wrong ?? top.current)?.focus();
+    };
+    const wrong = look();
+    show(wrong);
+    if (!error || wrong) return;
+    // A long table draws the line with the problem a moment later.
+    const later = setTimeout(() => look() && show(look()), 150);
+    return () => clearTimeout(later);
   }, [error]);
   return (
     <form
@@ -218,7 +291,11 @@ export function ShopForm({ of: { form, error, saves }, children }: ShopFormProps
       </div>
       <Problems.Provider value={error}>
         <Saves.Provider value={saves}>
-          <form.AppForm>{children}</form.AppForm>
+          <form.AppForm>
+            <fieldset className="whole" disabled={isLocked}>
+              {children}
+            </fieldset>
+          </form.AppForm>
         </Saves.Provider>
       </Problems.Provider>
     </form>

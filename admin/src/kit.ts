@@ -1,9 +1,9 @@
 /** The package `@ecomminux/admin`: everything that modules may use. Something here changes only with a new major version. */
 /** The types of the API, such as `components["schemas"]["AccessListedStaff"]`. */
-export type { components } from "@ecomminux/client";
+export type { components, paths } from "@ecomminux/client";
 export * from "./components/index.ts";
 export { Place, useColumns } from "./parts.tsx";
 export * from "./places.ts";
-export { ask, Refused, shop, useChange, useMe } from "./shop.ts";
+export { ask, askAll, Refused, shop, useChange, useMe } from "./shop.ts";
 export { showMoney, showTime } from "./show.ts";
 export { choose } from "./texts/index.ts";
