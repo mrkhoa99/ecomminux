@@ -3,6 +3,7 @@
 pub mod api;
 mod calculation;
 mod cancel;
+mod clean;
 mod currency;
 mod data;
 mod finish;
@@ -41,10 +42,10 @@ impl Module for Sales {
         ]
     }
     fn permissions(&self) -> &'static [Permission] {
-        &[api::VIEW, api::EDIT, api::CANCEL]
+        &[api::VIEW, api::EDIT, api::CANCEL, api::CLEAN]
     }
     fn places(&self) -> Vec<Place> {
-        vec![cancel::BEFORE_CANCEL.into()]
+        vec![cancel::BEFORE_CANCEL.into(), clean::NEEDED.into()]
     }
     fn hooks(&self) -> Vec<Hook> {
         vec![
@@ -70,6 +71,11 @@ impl Module for Sales {
             ),
             Endpoint::list("/orders", view, queries::list_orders),
             Endpoint::list("/orders-of-deleted-customers", view, data::list_tracked),
+            Endpoint::read("/orders-of-deleted-customers/old", view, clean::preview),
+            Endpoint::command::<api::CleanOldOrders>(
+                Method::Post,
+                "/orders-of-deleted-customers/clean",
+            ),
             Endpoint::list("/unpaid-orders", view, unpaid::list_unpaid),
             Endpoint::list("/stuck-orders", view, recover::list_stuck),
             Endpoint::prepared::<api::RecoverOrder>(Method::Post, "/orders/{order}/recover"),

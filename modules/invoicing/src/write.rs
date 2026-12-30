@@ -88,9 +88,11 @@ async fn invoice(tx: &mut Tx, order: &Order, seller: &Seller) -> Result<Content,
     })
 }
 
-/// A credit note for this amount. `rest` is what is left of the invoice.
+/// A credit note for this amount. `rest` is what is left of the invoice. The buyer is that of the invoice, because staff can have removed
+/// the name from the order.
 fn credit_note(
     order: &Order,
+    buyer: &Buyer,
     seller: &Seller,
     amount: Amount,
     rest: &[RateSums],
@@ -101,7 +103,7 @@ fn credit_note(
     Ok(Content {
         order_number: order.summary.number.clone(),
         seller: seller.details.clone(),
-        buyer: buyer(order),
+        buyer: buyer.clone(),
         prices_include_tax: order.summary.prices_include_tax,
         lines: Vec::new(),
         goods: None,
@@ -127,8 +129,7 @@ async fn credit(
     tx: &mut Tx,
     order: &Order,
     seller: &Seller,
-    invoice: i64,
-    taxes: &[RateSums],
+    (invoice, invoiced): (i64, &Content),
     old: &[Document],
 ) -> Result<(), CommandError> {
     let summary = &order.summary;
@@ -148,7 +149,7 @@ async fn credit(
     }
     let gone = old.iter().filter(|one| one.kind == Kind::CreditNote);
     let gone = gone.flat_map(|one| &one.content.taxes);
-    let mut rest = left(taxes, gone).map_err(wrong)?;
+    let mut rest = left(&invoiced.taxes, gone).map_err(wrong)?;
     let currency = summary.total.currency();
     for (refund, minor) in wanted {
         let most = total(&rest, currency, |one| one.gross).map_err(wrong)?;
@@ -158,7 +159,8 @@ async fn credit(
         }
         let amount = Amount::from_minor(minor.min(most.minor()), currency);
         let zone = market_time_zone(tx.db(), summary.market).await?;
-        let content = credit_note(order, seller, amount, &rest, zone).map_err(wrong)?;
+        let content =
+            credit_note(order, &invoiced.buyer, seller, amount, &rest, zone).map_err(wrong)?;
         rest = left(&rest, content.taxes.iter()).map_err(wrong)?;
         let new = NewDocument {
             kind: Kind::CreditNote,
@@ -190,7 +192,8 @@ async fn look_at(tx: &mut Tx, id: i64) -> Result<(), CommandError> {
     store::set_waiting(tx.db(), id, summary.market, is_waiting).await?;
     let Some(seller) = seller else { return Ok(()) };
     if let Some(known) = known {
-        return credit(tx, &order, &seller, known.id, &known.content.taxes, &old).await;
+        let invoice = (known.id, &known.content);
+        return credit(tx, &order, &seller, invoice, &old).await;
     }
     if summary.state != State::Confirmed {
         return Ok(());
@@ -206,7 +209,7 @@ async fn look_at(tx: &mut Tx, id: i64) -> Result<(), CommandError> {
         content: &content,
     };
     let invoice = add(tx, &new).await?;
-    credit(tx, &order, &seller, invoice, &content.taxes, &[]).await
+    credit(tx, &order, &seller, (invoice, &content), &[]).await
 }
 
 /// Writes what is missing for these orders. It can run as often as you like.

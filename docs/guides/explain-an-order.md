@@ -27,7 +27,7 @@ curl -H "Authorization: Bearer $KEY" http://127.0.0.1:4000/v1/admin/sales/orders
 Nothing in the shop changes the facts or the amounts of an order. So somebody has changed the database by hand, or a new version calculates in another way. The
 order itself is what the buyer has agreed to. Do not change it to fit the new result.
 
-Orders from before this version have no facts. The answer is then 404 `calculation`.
+Orders from before this version have no facts, and neither have [cleaned orders](delete-or-export-a-customer.md#clean-old-orders). The answer is then 404 `calculation`.
 
 ## For developers
 
