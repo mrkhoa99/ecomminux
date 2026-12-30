@@ -4,13 +4,14 @@ use ecomminux_kernel::access::{Access, Permission};
 use ecomminux_kernel::api::Read;
 use ecomminux_kernel::command::CommandError;
 use ecomminux_kernel::file::{FileType, MB};
+use schemars::JsonSchema;
 use serde::Deserialize;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::{TcpListener, TcpStream};
 
 use super::*;
 
-#[derive(Deserialize)]
+#[derive(Deserialize, JsonSchema)]
 struct Nothing;
 
 fn endpoint(address: &'static str, answer: &'static str) -> Endpoint {
@@ -160,6 +161,7 @@ fn the_permission_decides_about_the_address() {
         ("/v1/shop/admin/b", public),
         ("/v2/admin/shop/a", needs),
         ("/v2/admin/shop/files/photo", needs),
+        ("/v2/kernel/description", public),
         ("/v2/kernel/visitors", public),
         ("/v2/shop/a", public),
         ("/v2/shop/admin/b", public),

@@ -8,6 +8,7 @@ use ecomminux_kernel::access::Access;
 use ecomminux_kernel::api::Time;
 use ecomminux_kernel::command::{Command, CommandError, Problems, Tx, Version};
 use ecomminux_kernel::money::Rate;
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use sqlx::postgres::PgConnection;
 
@@ -24,7 +25,7 @@ const LONGEST_CLASS: usize = 40;
 const LAST_START: Duration = Duration::from_secs(7_258_118_400);
 
 /// Replaces all rates of a country. One for `standard` without a start is needed.
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, Serialize, Deserialize, JsonSchema)]
 pub struct SetTaxRates {
     /// Such as `FR`.
     pub country: String,
@@ -34,7 +35,7 @@ pub struct SetTaxRates {
     pub rates: Vec<NewTaxRate>,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, Serialize, Deserialize, JsonSchema)]
 pub struct NewTaxRate {
     /// 1 to 40 lowercase letters, digits or underscores.
     pub class: String,
@@ -44,14 +45,14 @@ pub struct NewTaxRate {
     pub starts_at: Option<Time>,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct SavedTax {
     /// Send it with the next change.
     pub version: Version,
 }
 
 /// Replaces the settings of a market.
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, Serialize, Deserialize, JsonSchema)]
 pub struct SetTaxSettings {
     pub market: i64,
     /// The version that the caller read, or `None` if there were no settings.
@@ -62,7 +63,7 @@ pub struct SetTaxSettings {
 }
 
 /// Gives products a class. Either all are saved or none.
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, Serialize, Deserialize, JsonSchema)]
 pub struct SetProductTaxClass {
     /// `standard`, or one that a country has.
     pub class: String,
@@ -70,7 +71,7 @@ pub struct SetProductTaxClass {
     pub products: Vec<i64>,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct ChangedClasses {
     /// How many are not as before.
     pub changed: u32,

@@ -23,6 +23,7 @@ use ecomminux_kernel::own_log;
 use ecomminux_kernel::report::{Report, Reporter, Sending};
 use ecomminux_kernel::service::{Offer, Replacement, Service};
 use ecomminux_kernel::{Migrator, Module, Registry};
+use schemars::JsonSchema;
 use sqlx::migrate::{Migration, MigrationType};
 use sqlx::postgres::PgConnectOptions;
 use sqlx::{AssertSqlSafe, SqlSafeStr};
@@ -144,7 +145,7 @@ impl Module for Pictures {
     }
 }
 
-#[derive(serde::Serialize, serde::Deserialize)]
+#[derive(serde::Serialize, serde::Deserialize, JsonSchema)]
 struct Hang {
     picture: i64,
 }
@@ -161,7 +162,7 @@ impl Command for Hang {
     }
 }
 
-#[derive(serde::Serialize, serde::Deserialize)]
+#[derive(serde::Serialize, serde::Deserialize, JsonSchema)]
 struct TakeDown {
     picture: i64,
 }
@@ -206,7 +207,7 @@ impl Module for Background {
     }
 }
 
-#[derive(serde::Serialize, serde::Deserialize)]
+#[derive(serde::Serialize, serde::Deserialize, JsonSchema)]
 struct AddItem {
     name: String,
 }
@@ -353,7 +354,7 @@ async fn broken(_: Read<NoInput>) -> Result<(), CommandError> {
     Err(CommandError::internal("the machine is broken"))
 }
 
-#[derive(serde::Deserialize)]
+#[derive(serde::Deserialize, JsonSchema)]
 struct LogName {
     log: String,
 }
@@ -406,7 +407,7 @@ impl Reporter for Trouble {
     }
 }
 
-#[derive(serde::Deserialize)]
+#[derive(serde::Deserialize, JsonSchema)]
 struct NoInput {}
 
 async fn board_text(read: Read<NoInput>) -> Result<String, CommandError> {
@@ -468,7 +469,7 @@ impl Command for Make {
 }
 
 /// Saves a text. Nothing stops it from saving the same one twice.
-#[derive(serde::Serialize, serde::Deserialize)]
+#[derive(serde::Serialize, serde::Deserialize, JsonSchema)]
 struct Note {
     text: String,
     wait_ms: u32,

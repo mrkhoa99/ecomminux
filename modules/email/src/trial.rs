@@ -3,6 +3,7 @@
 use catalog::api::{ChannelCode, open_market};
 use ecomminux_kernel::access::{Access, Caller};
 use ecomminux_kernel::command::{Command, CommandError, Database, Prepare, Problems, Tx};
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use crate::api::SEND_TRIAL;
@@ -10,7 +11,7 @@ use crate::send::{Failure, To, places, send_message};
 
 /// Sends the email for a new password to the sender, with a link that does not work. Nobody can choose another address, so it cannot
 /// be used to write to strangers.
-#[derive(Serialize, Deserialize)]
+#[derive(Serialize, Deserialize, JsonSchema)]
 pub(crate) struct SendTrial {
     /// With the settings of this channel. `None` for those of the whole shop.
     channel: Option<ChannelCode>,

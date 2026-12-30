@@ -31,6 +31,7 @@ The tests also need an S3 server, see [Test with S3](docs/guides/store-files.md#
 - [Write a command](docs/guides/write-a-command.md)
 - [Add an endpoint](docs/guides/add-an-endpoint.md)
 - [Try a change](docs/guides/try-a-change.md): ask what would happen, before it does
+- [Use the API from a program](docs/guides/use-the-api.md): the description of all requests, and a client for TypeScript
 - [Add a hook](docs/guides/add-a-hook.md)
 - [Import in the background](docs/guides/import-in-the-background.md): large files, and files that are fetched every night
 - [Run at a fixed time](docs/guides/run-at-a-fixed-time.md): every night or every few minutes, with a log

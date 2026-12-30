@@ -3,17 +3,18 @@ use std::collections::BTreeMap;
 use catalog::api::{AttributeValues, ChannelCode, channel_codes};
 use ecomminux_kernel::api::Read;
 use ecomminux_kernel::command::CommandError;
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use crate::index::Products;
 
-#[derive(Deserialize)]
+#[derive(Deserialize, JsonSchema)]
 pub(crate) struct OneProduct {
     id: i64,
 }
 
 /// What the index has about a product.
-#[derive(Serialize, Deserialize)]
+#[derive(Serialize, Deserialize, JsonSchema)]
 pub(crate) struct IndexedProduct<L = Look<ChannelCode>> {
     id: i64,
     looks: Vec<L>,
@@ -21,7 +22,7 @@ pub(crate) struct IndexedProduct<L = Look<ChannelCode>> {
     categories: Vec<Category>,
 }
 
-#[derive(Serialize, Deserialize)]
+#[derive(Serialize, Deserialize, JsonSchema)]
 pub(crate) struct Look<C> {
     channel: C,
     language: Option<String>,
@@ -29,7 +30,7 @@ pub(crate) struct Look<C> {
     attributes: AttributeValues,
 }
 
-#[derive(Serialize, Deserialize)]
+#[derive(Serialize, Deserialize, JsonSchema)]
 struct Variant {
     id: i64,
     sku: String,
@@ -37,7 +38,7 @@ struct Variant {
     attributes: AttributeValues,
 }
 
-#[derive(Serialize, Deserialize)]
+#[derive(Serialize, Deserialize, JsonSchema)]
 struct Category {
     id: i64,
     place: Option<i64>,

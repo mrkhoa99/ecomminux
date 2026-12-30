@@ -7,6 +7,7 @@ use std::pin::Pin;
 use std::sync::Arc;
 use std::time::Duration;
 
+use schemars::JsonSchema;
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
@@ -17,6 +18,7 @@ use tokio::task::JoinSet;
 use tokio::time::{Instant, sleep};
 use tracing::Instrument;
 
+use super::describe::Shape;
 use super::{Input, write_json};
 use crate::access::{Access, Caller};
 use crate::command::Tx;
@@ -33,7 +35,7 @@ const TRY_FOR: Duration = Duration::from_secs(30);
 ///
 /// It must be safe to run twice with the same input, because a client sends the whole file again after an
 /// interruption.
-pub trait Load: Command<Output = Loaded> + DeserializeOwned + 'static {
+pub trait Load: Command<Output = Loaded> + DeserializeOwned + JsonSchema + 'static {
     /// The field of a line that has its [`key`](Self::key). The answer names it, also if the line cannot be read.
     const KEY_FIELD: &'static str = "key";
 
@@ -57,13 +59,13 @@ pub trait Load: Command<Output = Loaded> + DeserializeOwned + 'static {
 }
 
 /// What a line did.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct Loaded {
     pub result: LoadResult,
     pub id: i64,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum LoadResult {
     Added,
@@ -524,12 +526,18 @@ struct Reader {
     address: BTreeMap<String, String>,
     /// The line of each key. A fingerprint, so that long keys do not need more memory.
     seen: HashMap<[u8; 16], u32>,
+    /// Only for a development build, see [`Endpoint::answer`](super::Endpoint::answer).
+    shape: Option<Shape>,
 }
 
 impl Reader {
     fn new(address: BTreeMap<String, String>) -> Self {
         let seen = HashMap::new();
-        Self { address, seen }
+        Self {
+            address,
+            seen,
+            shape: None,
+        }
     }
 
     fn read<C: Load>(&mut self, line: Line, key: &mut Option<String>) -> Result<C, Refusal> {
@@ -547,6 +555,11 @@ impl Reader {
         let command: Result<C, _> = input.read();
         let mut command =
             command.map_err(|problems| Refusal::Command(CommandError::Invalid(problems)))?;
+        if cfg!(debug_assertions) {
+            let shape = self.shape.get_or_insert_with(Shape::of::<C, Loaded>);
+            let same = shape.compare_input(&input.body);
+            same.map_err(|text| Refusal::Command(CommandError::internal(text)))?;
+        }
         let mut short = [0; 16];
         short.copy_from_slice(&Sha256::digest(command.key())[..16]);
         if let Some(first) = self.seen.get(&short) {
@@ -779,7 +792,7 @@ where
 mod tests {
     use super::*;
 
-    #[derive(Deserialize)]
+    #[derive(Deserialize, JsonSchema)]
     struct Marked(Vec<String>);
 
     impl Command for Marked {

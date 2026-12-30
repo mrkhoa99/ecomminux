@@ -8,24 +8,25 @@ use sales::api::{
     Order, OrderSummary, order as sales_order, orders, orders_of_customer,
     own_order as sales_own_order,
 };
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use crate::store::{self, Parcel, State};
 
-#[derive(Deserialize)]
+#[derive(Deserialize, JsonSchema)]
 pub(crate) struct NoInput {}
 
-#[derive(Deserialize)]
+#[derive(Deserialize, JsonSchema)]
 pub(crate) struct OneOrder {
     order: i64,
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, JsonSchema)]
 pub(crate) struct OwnOrder {
     number: String,
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, JsonSchema)]
 pub(crate) struct ParcelInfo {
     id: i64,
     /// Only for staff.
@@ -43,7 +44,7 @@ pub(crate) struct ParcelInfo {
     lines: Vec<Line>,
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, JsonSchema)]
 struct Line {
     variant: i64,
     /// As the buyer has ordered it.
@@ -52,18 +53,18 @@ struct Line {
     quantity: i32,
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, JsonSchema)]
 pub(crate) struct Parcels {
     parcels: Vec<ParcelInfo>,
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, JsonSchema)]
 pub(crate) struct ParcelsForStaff {
     parcels: Vec<ParcelInfo>,
     to_send: Vec<ToSend>,
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, JsonSchema)]
 struct ToSend {
     variant: i64,
     location: i64,

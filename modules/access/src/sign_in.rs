@@ -8,6 +8,7 @@ use ecomminux_kernel::api::Time;
 use ecomminux_kernel::command::{Command, CommandError, Database, Prepare, Problems, Tx};
 use ecomminux_kernel::email::read_email;
 use ecomminux_kernel::password::Passwords;
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use crate::api::CALLER;
@@ -20,7 +21,7 @@ pub(crate) static PASSWORDS: LazyLock<Passwords> = LazyLock::new(Passwords::defa
 const LONGEST_ANSWER: usize = 10_000;
 
 /// It has a secret, so it cannot be read back, and no endpoint can save it.
-#[derive(Clone, Serialize)]
+#[derive(Clone, Serialize, JsonSchema)]
 #[serde(untagged)]
 pub(crate) enum SignedIn {
     Yes {
@@ -73,8 +74,8 @@ pub(crate) fn blocked() -> CommandError {
     problem("password", "blocked", message)
 }
 
-/// Not `Debug`, because it has a password.
-#[derive(Deserialize)]
+// Not `Debug`, because it has a password.
+#[derive(Deserialize, JsonSchema)]
 pub(crate) struct SignIn {
     email: String,
     password: String,
@@ -215,8 +216,8 @@ fn too_late() -> CommandError {
     problem("continue", "invalid", message)
 }
 
-/// Not `Debug`, because it has secrets.
-#[derive(Deserialize)]
+// Not `Debug`, because it has secrets.
+#[derive(Deserialize, JsonSchema)]
 pub(crate) struct AnswerStep {
     #[serde(rename = "continue")]
     go_on: String,
@@ -308,7 +309,7 @@ async fn do_not_wait_for_disk(tx: &mut Tx) -> Result<(), CommandError> {
 }
 
 /// Ends the sign-in of the request. Everybody else has none, so nothing happens.
-#[derive(Deserialize)]
+#[derive(Deserialize, JsonSchema)]
 pub(crate) struct SignOut {}
 
 impl Command for SignOut {

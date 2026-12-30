@@ -5,6 +5,7 @@ use ecomminux_kernel::command::{Command, CommandError, Problems, Tx};
 use ecomminux_kernel::hook::Checking;
 use inventory::api::{CorrectStock, LevelChange, StockReason};
 use sales::api::Cancelling;
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use crate::api::{PARCEL, SEND};
@@ -12,7 +13,7 @@ use crate::send::{SavedParcel, text};
 use crate::store::{self, State};
 
 /// Replaces who brings a parcel, and its number.
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, Serialize, Deserialize, JsonSchema)]
 pub struct EditParcel {
     pub parcel: i64,
     pub carrier: Option<String>,
@@ -20,7 +21,7 @@ pub struct EditParcel {
 }
 
 /// A parcel has come back.
-#[derive(Clone, Copy, Debug, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, Serialize, Deserialize, JsonSchema)]
 pub struct ReturnParcel {
     pub parcel: i64,
     /// Do all of its goods go on the shelf again?

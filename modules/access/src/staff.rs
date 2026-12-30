@@ -6,6 +6,7 @@
 use ecomminux_kernel::access::Access;
 use ecomminux_kernel::command::{Command, CommandError, Problems, Tx};
 use ecomminux_kernel::email::read_email;
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use crate::code::{make_code, send_code};
@@ -17,7 +18,7 @@ use crate::messenger::StaffMessageKind;
 use crate::sign_in::problem;
 
 /// Creates a staff member with these roles, and sends the invitation.
-#[derive(Clone, Serialize, Deserialize)]
+#[derive(Clone, Serialize, Deserialize, JsonSchema)]
 pub(crate) struct InviteStaff {
     name: String,
     email: String,
@@ -53,7 +54,7 @@ impl Command for InviteStaff {
 }
 
 /// What is missing stays as it is.
-#[derive(Clone, Serialize, Deserialize)]
+#[derive(Clone, Serialize, Deserialize, JsonSchema)]
 pub(crate) struct EditStaff {
     staff: i64,
     name: Option<String>,
@@ -104,7 +105,7 @@ impl Command for EditStaff {
 }
 
 /// Sends the invitation again. The one before does not work any more.
-#[derive(Clone, Serialize, Deserialize)]
+#[derive(Clone, Serialize, Deserialize, JsonSchema)]
 pub(crate) struct SendInvitation {
     staff: i64,
 }

@@ -7,6 +7,7 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 
 use ecomminux_kernel::api::{Page, PageRequest, Read};
 use ecomminux_kernel::command::{CommandError, Database, Problems, Version};
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use crate::api::{AttributeOwner, AttributeValues, ProductOption, State, Variant};
@@ -35,13 +36,13 @@ pub(crate) use special::{list_languages, list_special_values, values_of_product}
 
 use image::{ShownImages, Texts, add_main_images, images_of};
 
-#[derive(Deserialize)]
+#[derive(Deserialize, JsonSchema)]
 pub(crate) struct OneRecord {
     id: i64,
 }
 
 /// A record whose names can be read in a language.
-#[derive(Deserialize)]
+#[derive(Deserialize, JsonSchema)]
 pub(crate) struct OneInLanguage {
     id: i64,
     /// Without it, the main one.
@@ -64,7 +65,7 @@ async fn language_of_reader(
 }
 
 /// The same fields as in [`Product`](crate::api::Product), but each variant says whether it is for sale.
-#[derive(Serialize)]
+#[derive(Serialize, JsonSchema)]
 pub(crate) struct ShownProduct {
     id: i64,
     version: Version,
@@ -81,7 +82,7 @@ pub(crate) struct ShownProduct {
     keys: BTreeMap<String, String>,
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, JsonSchema)]
 struct ShownVariant {
     #[serde(flatten)]
     variant: Variant,
@@ -132,7 +133,7 @@ pub(crate) async fn one_product_type(read: Read<OneRecord>) -> Result<ProductTyp
     product_type::store::load(read.database.read(), read.input.id).await
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, JsonSchema)]
 pub(crate) struct ListProductTypes {
     /// Without it, archived types are left out.
     archived: Option<bool>,
@@ -148,7 +149,7 @@ pub(crate) async fn list_product_types(
     Ok(Page::new(list, &page, |product_type| product_type.id))
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, JsonSchema)]
 pub(crate) struct ListAttributes {
     owner: Option<AttributeOwner>,
     /// Finds one attribute, also an archived one.
@@ -179,7 +180,7 @@ pub(crate) async fn list_attributes(
     Ok(Page::new(list, &page, |attribute| attribute.id))
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, JsonSchema)]
 pub(crate) struct ListProducts {
     /// Without it, archived products are left out.
     state: Option<State>,
@@ -197,7 +198,7 @@ pub(crate) struct ListProducts {
     key: Option<String>,
 }
 
-#[derive(Serialize, sqlx::FromRow)]
+#[derive(Serialize, sqlx::FromRow, JsonSchema)]
 pub(crate) struct ListedProduct {
     id: i64,
     name: String,
@@ -355,7 +356,7 @@ pub(crate) async fn list_products(
     Ok(Page::new(products, &page, |product| product.id))
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, JsonSchema)]
 pub(crate) struct ListedCategory {
     id: i64,
     version: Version,
@@ -384,12 +385,12 @@ impl ListedCategory {
 }
 
 /// Not in pages, because a client needs all of it to show a tree.
-#[derive(Serialize)]
+#[derive(Serialize, JsonSchema)]
 pub(crate) struct ListedCategories {
     items: Vec<ListedCategory>,
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, JsonSchema)]
 pub(crate) struct ReadTree {
     /// Without it, the main one.
     language: Option<String>,
@@ -414,7 +415,7 @@ pub(crate) async fn category_tree(read: Read<ReadTree>) -> Result<ListedCategori
     Ok(ListedCategories { items })
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, JsonSchema)]
 pub(crate) struct ShownCategory {
     #[serde(flatten)]
     category: ListedCategory,
@@ -465,7 +466,7 @@ pub(crate) async fn categories_of_product(
     Ok(ListedCategories { items })
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, JsonSchema)]
 pub(crate) struct ListCategoryProducts {
     id: i64,
     /// Also the products of all categories inside it.
@@ -513,10 +514,10 @@ pub(crate) async fn list_category_products(
     Ok(Page::new(products, &page, place))
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, JsonSchema)]
 pub(crate) struct NoFilters {}
 
-#[derive(Serialize)]
+#[derive(Serialize, JsonSchema)]
 pub(crate) struct ListedKind {
     name: &'static str,
     description: &'static str,

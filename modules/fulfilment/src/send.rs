@@ -7,6 +7,7 @@ use ecomminux_kernel::command::{Command, CommandError, Database, Prepare, Proble
 use inventory::api::{ReservedStock, ShipStock, StockLine, reserved_stock};
 use payment::api::{has_money, take};
 use sales::api::{State, lock_order, order};
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use crate::api::{PARCEL, SEND};
@@ -17,7 +18,7 @@ const LONGEST_TEXT: usize = 200;
 const NOT_CONFIRMED: CommandError = CommandError::Conflict("only a confirmed order can be sent");
 
 /// Sends pieces of an order from one location.
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, Serialize, Deserialize, JsonSchema)]
 pub struct SendParcel {
     pub order: i64,
     pub location: i64,
@@ -32,7 +33,7 @@ pub struct SendParcel {
 /// A parcel whose money was asked for. It comes only from [`SendParcel`].
 pub struct SaveParcel(SendParcel);
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct SavedParcel {
     pub id: i64,
 }

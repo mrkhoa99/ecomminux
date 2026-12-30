@@ -8,6 +8,7 @@ pub(crate) mod store;
 use std::collections::{BTreeMap, HashMap};
 
 use ecomminux_kernel::command::{CommandError, Problems};
+use schemars::JsonSchema;
 use serde::Deserialize;
 use serde_json::Value;
 
@@ -15,7 +16,7 @@ use crate::commands::{EditOption, EditValue, EditVariant, LoadProduct, NewOption
 use crate::product::{Changes, Product, ProductOption, State, key};
 
 /// A load cannot archive a product, because archived products do not change.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum LoadState {
     Draft,
@@ -23,7 +24,7 @@ pub enum LoadState {
 }
 
 /// A variant is found by its SKU. Only what is given is changed.
-#[derive(Clone, Debug, Deserialize)]
+#[derive(Clone, Debug, Deserialize, JsonSchema)]
 pub struct LoadVariant {
     pub sku: String,
     /// An empty text removes it.

@@ -9,6 +9,7 @@ use ecomminux_kernel::api::TimeZone;
 use ecomminux_kernel::command::{Command, CommandError, Database, Problems, Temporary, Tx};
 use ecomminux_kernel::job::{Job, Work};
 use ecomminux_kernel::money::Amount;
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use crate::api::{EDIT, PAYMENT};
@@ -54,7 +55,7 @@ pub struct NewPayment {
 }
 
 /// Tries a payment without an order. It works only with a provider that takes no money. A worker asks the provider a moment later.
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, Serialize, Deserialize, JsonSchema)]
 pub struct TryPayment {
     pub market: i64,
     pub provider: String,
@@ -62,7 +63,7 @@ pub struct TryPayment {
     pub amount: Amount,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct Trial {
     /// Of the payment.
     pub id: i64,

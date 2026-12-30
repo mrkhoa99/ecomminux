@@ -7,6 +7,7 @@ mod kind;
 mod steps;
 mod work;
 
+use schemars::JsonSchema;
 use serde::Serialize;
 use sqlx::types::Json;
 
@@ -18,7 +19,7 @@ pub use steps::{KEEP_UNUSED, StoredFile, Unfinished, Unused};
 pub use work::{Doing, FetchFailure, Fetched, FileWork};
 
 /// A file, for the answers of a module.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, JsonSchema)]
 pub struct File {
     pub id: i64,
     /// Such as `/files/3f0c...`. It never changes, and never gets other bytes.

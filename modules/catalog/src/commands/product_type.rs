@@ -1,5 +1,6 @@
 use ecomminux_kernel::access::Access;
 use ecomminux_kernel::command::{Command, CommandError, Tx, Version};
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use super::NewOption;
@@ -15,7 +16,7 @@ const PRODUCT_TYPE: &str = "catalog.product_type";
 const MOST_TYPES: usize = 500;
 
 /// The answer of a change of a type.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct SavedProductType {
     pub id: i64,
     /// Send it with the next edit.
@@ -48,7 +49,7 @@ async fn changed(
 }
 
 /// Makes a kind of product, such as "Shoes".
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, Serialize, Deserialize, JsonSchema)]
 pub struct AddProductType {
     pub name: String,
     /// The codes of the attributes that its products can have.
@@ -88,7 +89,7 @@ impl Command for AddProductType {
 }
 
 /// Changes only what is given. Products that exist keep their options and delivery.
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, Serialize, Deserialize, JsonSchema)]
 pub struct EditProductType {
     pub id: i64,
     /// The version that the caller read.

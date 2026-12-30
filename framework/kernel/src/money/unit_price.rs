@@ -1,5 +1,6 @@
 use std::fmt;
 
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use super::amount::Text;
@@ -9,7 +10,7 @@ const DECIMALS: u8 = 6;
 
 /// The price of one item. It can be smaller than anyone can pay, such as USD 0.0125, so it is not
 /// an [`Amount`]. [`UnitPrice::total`] makes one.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, JsonSchema)]
 #[serde(into = "Text", try_from = "Text")]
 pub struct UnitPrice {
     micros: i64,

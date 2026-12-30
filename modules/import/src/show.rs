@@ -5,6 +5,7 @@ use std::time::{Duration, UNIX_EPOCH};
 use ecomminux_kernel::access::{Access, Caller};
 use ecomminux_kernel::api::{Page, PageRequest, Read, Time};
 use ecomminux_kernel::command::{CommandError, Problems};
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use sqlx::types::Json;
@@ -22,15 +23,15 @@ const STATES: [&str; 6] = [
     "failed",
 ];
 
-#[derive(Deserialize)]
+#[derive(Deserialize, JsonSchema)]
 pub(crate) struct NoInput {}
 
-#[derive(Serialize)]
+#[derive(Serialize, JsonSchema)]
 pub(crate) struct Loads {
     loads: Vec<Offered>,
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, JsonSchema)]
 struct Offered {
     name: &'static str,
     fields: Vec<&'static str>,
@@ -52,7 +53,7 @@ pub(crate) async fn loads(read: Read<NoInput>) -> Result<Loads, CommandError> {
     })
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, JsonSchema)]
 pub(crate) struct Search {
     state: Option<String>,
     load: Option<String>,
@@ -60,7 +61,7 @@ pub(crate) struct Search {
     saved: Option<i64>,
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, JsonSchema)]
 pub(crate) struct Import {
     id: i64,
     saved: Option<i64>,
@@ -187,7 +188,7 @@ pub(crate) async fn list(
     Ok(Page::new(imports, &page, |import: &Import| import.id))
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, JsonSchema)]
 pub(crate) struct One {
     id: i64,
 }
@@ -202,7 +203,7 @@ pub(crate) async fn one(read: Read<One>) -> Result<Import, CommandError> {
         .ok_or(CommandError::NotFound("import"))
 }
 
-#[derive(Serialize, sqlx::FromRow)]
+#[derive(Serialize, sqlx::FromRow, JsonSchema)]
 pub(crate) struct Refused {
     line: i32,
     /// `null` if the line has none, or cannot be read.

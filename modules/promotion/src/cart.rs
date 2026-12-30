@@ -7,6 +7,7 @@ use catalog::api::{categories_of_products, delivery_kinds, markets, variants};
 use ecomminux_kernel::command::{CommandError, Database, Problems};
 use ecomminux_kernel::money::{Amount, Currency, MoneyError};
 use pricing::api::{Reason, current_prices};
+use schemars::JsonSchema;
 use serde::Serialize;
 
 use crate::calculate::{Line, NotUsed, Running, calculate};
@@ -20,7 +21,7 @@ use crate::store::coupons::KnownCode;
 const MOST_CODES: usize = 10;
 
 /// A cart with its discounts. The buyer pays `total` less `discount`.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, JsonSchema)]
 #[non_exhaustive]
 pub struct Discounts {
     /// In the order of the cart.
@@ -40,7 +41,7 @@ pub struct Discounts {
     pub record: DiscountRecord,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, JsonSchema)]
 #[non_exhaustive]
 pub struct DiscountedLine {
     pub variant: i64,
@@ -52,7 +53,7 @@ pub struct DiscountedLine {
 }
 
 /// What one promotion takes off.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, JsonSchema)]
 #[non_exhaustive]
 pub struct Discount {
     pub promotion: i64,
@@ -64,7 +65,7 @@ pub struct Discount {
     pub lines: Vec<DiscountPart>,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, JsonSchema)]
 #[non_exhaustive]
 pub struct DiscountPart {
     /// The place in the cart, from 0 on. A cart can have a variant twice.
@@ -74,7 +75,7 @@ pub struct DiscountPart {
     pub amount: Amount,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, JsonSchema)]
 #[non_exhaustive]
 pub struct OtherPromotion {
     pub promotion: i64,
@@ -83,7 +84,7 @@ pub struct OtherPromotion {
 }
 
 /// What became of a coupon code.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, JsonSchema)]
 #[non_exhaustive]
 pub struct CodeResult {
     /// In large letters.
@@ -96,7 +97,7 @@ pub struct CodeResult {
 }
 
 /// Why a code does not count.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 #[non_exhaustive]
 pub enum CodeNotUsed {

@@ -3,6 +3,7 @@
 use checkout::api::{Calculation, TotalsAgain};
 use ecomminux_kernel::api::Read;
 use ecomminux_kernel::command::{CommandError, Database};
+use schemars::JsonSchema;
 use serde::Serialize;
 use serde_json::{Value, json};
 
@@ -10,7 +11,7 @@ use crate::queries::OneOrder;
 use crate::store::{self, Order};
 
 /// A past order, calculated again from its own facts.
-#[derive(Clone, Debug, Serialize)]
+#[derive(Clone, Debug, Serialize, JsonSchema)]
 #[non_exhaustive]
 pub struct OrderAgain {
     pub same: bool,

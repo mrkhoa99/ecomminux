@@ -11,6 +11,7 @@ publish.workspace = true
 catalog.workspace = true
 customer.workspace = true
 ecomminux-kernel.workspace = true
+schemars.workspace = true
 serde.workspace = true
 sqlx.workspace = true
 

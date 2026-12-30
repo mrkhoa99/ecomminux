@@ -2,13 +2,14 @@ use ecomminux_kernel::access::{Access, Caller};
 use ecomminux_kernel::api::Time;
 use ecomminux_kernel::command::{Command, CommandError, Database, Prepare, Problems, Tx};
 use ecomminux_kernel::email::read_email;
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use crate::guest::move_all;
 use crate::{password, session, store};
 
 /// The answer to a customer who is signed in now. It has a secret, so it cannot be read back, and no endpoint can save it.
-#[derive(Serialize)]
+#[derive(Serialize, JsonSchema)]
 pub(crate) struct SignedIn {
     customer: i64,
     session: String,
@@ -38,8 +39,8 @@ pub(crate) async fn start(
     })
 }
 
-/// Not `Debug`, because it has a password.
-#[derive(Deserialize)]
+// Not `Debug`, because it has a password.
+#[derive(Deserialize, JsonSchema)]
 pub(crate) struct SignIn {
     email: String,
     password: String,
@@ -212,7 +213,7 @@ impl CheckedPassword {
 }
 
 /// Ends the session of the request. A guest has none, so nothing happens.
-#[derive(Deserialize)]
+#[derive(Deserialize, JsonSchema)]
 pub(crate) struct SignOut {}
 
 impl Command for SignOut {

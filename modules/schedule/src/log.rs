@@ -6,6 +6,7 @@ use ecomminux_kernel::access::{Access, Caller, MAINTAIN};
 use ecomminux_kernel::api::{Page, PageRequest, Read, Time};
 use ecomminux_kernel::command::{Command, CommandError, Database, Problems, Tx};
 use ecomminux_kernel::job::{Following, JobEvent, JobFollower};
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use sqlx::{PgConnection, Postgres, QueryBuilder};
 
@@ -50,14 +51,14 @@ impl JobFollower for Log {
     }
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, JsonSchema)]
 pub(crate) struct Search {
     /// The kind of the job.
     name: Option<String>,
     state: Option<String>,
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, JsonSchema)]
 pub(crate) struct Run {
     id: i64,
     name: String,

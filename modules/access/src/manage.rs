@@ -6,6 +6,7 @@
 //!
 //! Commands lock a role before a caller, so they never wait for each other in a circle.
 
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use crate::key::{AccessKey, START};
@@ -279,7 +280,7 @@ impl Command for AddOwner {
 }
 
 /// Stops a staff member, app or agent. The agents of a staff member stop too, and the staff member is signed out everywhere.
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, Serialize, Deserialize, JsonSchema)]
 pub struct SwitchOff {
     pub caller: i64,
 }
@@ -307,7 +308,7 @@ impl Command for SwitchOff {
 }
 
 /// Lets a caller work again, with the roles and keys that it had.
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, Serialize, Deserialize, JsonSchema)]
 pub struct SwitchOn {
     pub caller: i64,
 }
@@ -367,7 +368,7 @@ impl Command for RenewAgent {
 }
 
 /// Creates a named group of permissions.
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, Serialize, Deserialize, JsonSchema)]
 pub struct AddRole {
     pub name: String,
     /// Names of permissions, such as `catalog.edit`.
@@ -399,7 +400,7 @@ impl Command for AddRole {
 }
 
 /// Changes the name and the permissions of a role, for everyone who has it.
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, Serialize, Deserialize, JsonSchema)]
 pub struct EditRole {
     pub role: i64,
     /// The version that the caller read.
@@ -445,7 +446,7 @@ impl Command for EditRole {
 }
 
 /// Removes a role, and takes it away from everyone who has it.
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, Serialize, Deserialize, JsonSchema)]
 pub struct RemoveRole {
     pub role: i64,
 }
@@ -534,7 +535,7 @@ fn name_is_taken(error: sqlx::Error) -> CommandError {
 }
 
 /// Gives a caller one more role.
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, Serialize, Deserialize, JsonSchema)]
 pub struct GiveRole {
     pub caller: i64,
     pub role: i64,
@@ -578,7 +579,7 @@ impl Command for GiveRole {
 }
 
 /// Takes a role away from a caller.
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, Serialize, Deserialize, JsonSchema)]
 pub struct TakeRole {
     pub caller: i64,
     pub role: i64,

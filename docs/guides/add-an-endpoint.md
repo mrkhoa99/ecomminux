@@ -7,8 +7,10 @@ retry key and the input, so you write only what is special. This guide continues
 **1. Let the platform read the input.** In `examples/hello/src/people.rs`, add this line above `pub struct RenamePerson`:
 
 ```rust
-#[derive(Serialize, Deserialize)]
+#[derive(Serialize, Deserialize, JsonSchema)]
 ```
+
+`JsonSchema` is from the library `schemars`. With it, the [description of the API](use-the-api.md) has your endpoint too, and the client for TypeScript knows it.
 
 **2. Add the endpoint** to the list in `endpoints`:
 

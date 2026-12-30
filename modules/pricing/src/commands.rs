@@ -4,6 +4,7 @@ use catalog::api::{delivery_kinds, markets, variants};
 use ecomminux_kernel::access::Access;
 use ecomminux_kernel::command::{Command, CommandError, Tx, Version};
 use ecomminux_kernel::money::{Currency, UnitPrice};
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use crate::api::{EDIT, VARIANT};
@@ -13,14 +14,14 @@ use crate::store;
 pub(crate) const MOST_PRICES: usize = 1000;
 
 /// Sets or removes the prices of variants in one market. Either all are saved or none.
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, Serialize, Deserialize, JsonSchema)]
 pub struct SetBasePrices {
     pub market: i64,
     /// 1 to 1,000 variants.
     pub prices: Vec<NewBasePrice>,
 }
 
-#[derive(Clone, Copy, Debug, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, Serialize, Deserialize, JsonSchema)]
 pub struct NewBasePrice {
     pub variant: i64,
     /// In the currency of the market. `None` removes the price. Zero means free.
@@ -30,12 +31,12 @@ pub struct NewBasePrice {
 }
 
 /// In the order of the request.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct SavedBasePrices {
     pub prices: Vec<SavedBasePrice>,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct SavedBasePrice {
     pub variant: i64,
     /// Send it with the next change of this price. `None` if there is no price any more.

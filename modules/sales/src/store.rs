@@ -9,6 +9,7 @@ use ecomminux_kernel::api::{LocalTime, Time, TimeZone};
 use ecomminux_kernel::command::CommandError;
 use ecomminux_kernel::money::{Amount, Currency};
 use payment::api::Payment;
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use sqlx::postgres::{PgConnection, PgExecutor, PgPool};
@@ -17,10 +18,11 @@ use sqlx::types::Json;
 use crate::data::Tracked;
 use crate::number;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, sqlx::Type)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, sqlx::Type, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 #[sqlx(type_name = "text", rename_all = "snake_case")]
 #[non_exhaustive]
+#[schemars(rename = "OrderState")]
 pub enum State {
     /// The result of the payment is not known, or a transfer has not come yet. The goods are reserved.
     Pending,
@@ -42,7 +44,7 @@ impl State {
 }
 
 /// Where the goods go.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, JsonSchema)]
 #[non_exhaustive]
 pub struct Address {
     pub name: String,
@@ -56,7 +58,7 @@ pub struct Address {
 }
 
 /// An order without its details.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, JsonSchema)]
 #[non_exhaustive]
 pub struct OrderSummary {
     pub id: i64,
@@ -94,7 +96,7 @@ pub struct OrderSummary {
 }
 
 /// An order as it was bought. Later changes of products and prices are not in it.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, JsonSchema)]
 #[non_exhaustive]
 pub struct Order {
     #[serde(flatten)]
@@ -109,7 +111,7 @@ pub struct Order {
     pub address: Address,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, JsonSchema)]
 #[non_exhaustive]
 pub struct OrderLine {
     pub variant: i64,

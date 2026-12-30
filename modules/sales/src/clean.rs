@@ -8,6 +8,7 @@ use ecomminux_kernel::access::Access;
 use ecomminux_kernel::api::Read;
 use ecomminux_kernel::command::{Command, CommandError, Problems, Tx};
 use ecomminux_kernel::hook::{AdjustPlace, Hook, Hooks};
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use sqlx::postgres::PgConnection;
 
@@ -86,12 +87,12 @@ async fn find(
     Ok((orders, kept))
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, JsonSchema)]
 pub(crate) struct Age {
     years: u32,
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, JsonSchema)]
 pub(crate) struct Preview {
     /// How many orders would be cleaned.
     orders: u32,
@@ -116,14 +117,14 @@ pub(crate) async fn preview(read: Read<Age>) -> Result<Preview, CommandError> {
 
 /// Removes the name, the address, the email address and the phone number from the orders of deleted customers that are older than this.
 /// It cleans up to 200 at once, so send it again until nothing is left.
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, Serialize, Deserialize, JsonSchema)]
 pub struct CleanOldOrders {
     pub years: u32,
     /// How many staff have seen in the preview, or in `left` of the last answer. If it is another number now, nothing is cleaned.
     pub orders: u32,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[non_exhaustive]
 pub struct CleanedOrders {
     pub cleaned: u32,

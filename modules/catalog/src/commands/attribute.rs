@@ -1,5 +1,6 @@
 use ecomminux_kernel::access::Access;
 use ecomminux_kernel::command::{Command, CommandError, Tx, Version};
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use crate::api::MANAGE_ATTRIBUTES;
@@ -14,7 +15,7 @@ pub(super) const ATTRIBUTE: &str = "catalog.attribute";
 const MOST_ATTRIBUTES: i64 = 500;
 
 /// The answer of a change of an attribute.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct SavedAttribute {
     pub id: i64,
     /// Send it with the next edit.
@@ -22,7 +23,7 @@ pub struct SavedAttribute {
 }
 
 /// Adds a field to all products or all variants.
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, Serialize, Deserialize, JsonSchema)]
 pub struct AddAttribute {
     /// 1 to 40 lowercase letters, digits or underscores. It never changes.
     pub code: String,
@@ -90,7 +91,7 @@ async fn check_count(tx: &mut Tx) -> Result<(), CommandError> {
 }
 
 /// Changes only what is given. The code, owner and kind never change.
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, Serialize, Deserialize, JsonSchema)]
 pub struct EditAttribute {
     pub id: i64,
     /// The version that the caller read.

@@ -5,6 +5,7 @@ use ecomminux_kernel::change::{Change, Follow};
 use ecomminux_kernel::command::{Command, CommandError, Database, Prepare, Temporary, Tx};
 use ecomminux_kernel::job::{Job, Work};
 use payment::api::{PAYMENT, Payment, Reason, State as Paid, payment, settle};
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use crate::api::ORDER;
@@ -17,14 +18,14 @@ const CALLER: Caller = Caller::system("finish_orders");
 
 /// Asks for the payment of an own order, and finishes the order if there is a result. It never pays twice, so it can be sent as often
 /// as needed.
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, Serialize, Deserialize, JsonSchema)]
 pub struct PayOrder {
     /// For people, such as `K7M-2QX-94T`.
     pub number: String,
 }
 
 /// What the buyer sees after paying.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[non_exhaustive]
 pub struct PaidOrder {
     pub id: i64,

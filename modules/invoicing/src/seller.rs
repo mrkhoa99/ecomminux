@@ -3,6 +3,7 @@
 use catalog::api::{is_country, markets};
 use ecomminux_kernel::access::Access;
 use ecomminux_kernel::command::{Command, CommandError, Problems, Tx, Version};
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use crate::api::{EDIT, SELLER};
@@ -13,7 +14,7 @@ const LONGEST: usize = 200;
 const LONGEST_PREFIX: usize = 20;
 
 /// The company as it is on a document. Old documents have it too, so a new field must be optional.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub(crate) struct Details {
     pub(crate) name: String,
     pub(crate) street: String,
@@ -24,7 +25,7 @@ pub(crate) struct Details {
 }
 
 /// Replaces the seller of a market. Orders that wait for an invoice get it then.
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, Serialize, Deserialize, JsonSchema)]
 pub struct SetSeller {
     pub market: i64,
     /// The version that the caller read, or `None` if there was no seller.
@@ -43,7 +44,7 @@ pub struct SetSeller {
     pub credit_prefix: String,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct SavedSeller {
     /// Send it with the next change.
     pub version: Version,

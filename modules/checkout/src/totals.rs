@@ -9,6 +9,7 @@ use ecomminux_kernel::command::{CommandError, Database};
 use ecomminux_kernel::money::{Amount, MoneyError};
 use pricing::api::buyer_group;
 use promotion::api::{CodeNotUsed, DiscountRecord, discounts};
+use schemars::JsonSchema;
 use serde::Serialize;
 use shipping::api::{
     Address as ShippingAddress, Goods, Offer, Rate, ShippingRecord, shipping_rates,
@@ -21,7 +22,7 @@ use crate::store::{self, Choice};
 /// What a cart costs now. The buyer pays `total`.
 ///
 /// It is `goods` less `discount` plus `shipping`, and plus `tax` if prices do not include it.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, JsonSchema)]
 #[non_exhaustive]
 pub struct Totals {
     /// In the order of the cart.
@@ -56,7 +57,7 @@ pub struct Totals {
     pub calculation: Option<Calculation>,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, JsonSchema)]
 #[non_exhaustive]
 pub struct LineTotals {
     pub variant: i64,
@@ -74,7 +75,7 @@ pub struct LineTotals {
     pub tax: Option<Amount>,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, JsonSchema)]
 #[non_exhaustive]
 pub struct AppliedDiscount {
     pub name: String,
@@ -86,7 +87,7 @@ pub struct AppliedDiscount {
     pub amount: Amount,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, JsonSchema)]
 #[non_exhaustive]
 pub struct Code {
     pub code: String,
@@ -94,7 +95,7 @@ pub struct Code {
     pub reason: Option<CodeNotUsed>,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, JsonSchema)]
 #[non_exhaustive]
 pub struct Destination {
     pub country: String,
@@ -102,7 +103,7 @@ pub struct Destination {
 }
 
 /// What an order still needs.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 #[non_exhaustive]
 pub enum Missing {

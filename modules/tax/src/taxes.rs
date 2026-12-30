@@ -9,6 +9,7 @@ use catalog::api::{delivery_kinds, markets, variants};
 use ecomminux_kernel::command::{CommandError, Database, Problems, Temporary};
 use ecomminux_kernel::money::{Amount, Currency, MoneyError, Rate};
 use ecomminux_kernel::service::Service;
+use schemars::JsonSchema;
 use serde::{Serialize, Serializer};
 
 use crate::calculate::{Part, STANDARD, Taxable, TaxableLine, Taxed, calculate};
@@ -85,7 +86,7 @@ impl TaxCalculation for OwnTax {
 }
 
 /// `net` is without tax, and `gross` with it. The buyer pays `gross`.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, JsonSchema)]
 #[non_exhaustive]
 pub struct Sums {
     pub net: Amount,
@@ -93,27 +94,29 @@ pub struct Sums {
     pub gross: Amount,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, JsonSchema)]
 #[non_exhaustive]
 pub struct LineTax {
     pub variant: i64,
     #[serde(rename = "percent", serialize_with = "as_percent")]
+    #[schemars(with = "String")]
     pub rate: Rate,
     #[serde(flatten)]
     pub sums: Sums,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, JsonSchema)]
 #[non_exhaustive]
 pub struct RateTax {
     #[serde(rename = "percent", serialize_with = "as_percent")]
+    #[schemars(with = "String")]
     pub rate: Rate,
     #[serde(flatten)]
     pub sums: Sums,
 }
 
 /// The tax of an order. The lines and shipping add up to the rates, and the rates to the sums, all to the cent.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, JsonSchema)]
 #[non_exhaustive]
 pub struct OrderTax {
     pub prices_include_tax: bool,

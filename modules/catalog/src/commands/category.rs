@@ -1,5 +1,6 @@
 use ecomminux_kernel::access::Access;
 use ecomminux_kernel::command::{Command, CommandError, Tx, Version};
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use crate::api::MANAGE_CATEGORIES;
@@ -14,7 +15,7 @@ pub(super) const LONGEST_NAME: usize = 200;
 const LONGEST_DESCRIPTION: usize = 10_000;
 
 /// The answer of a change of a category.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct SavedCategory {
     pub id: i64,
     /// Send it with the next edit.
@@ -31,7 +32,7 @@ pub(super) fn check_description(description: &str, found: &mut Found) {
 const SAME_NAME: &str = "Another category in the same place has this name";
 
 /// Adds a category. It is hidden, unless the request says something else.
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, Serialize, Deserialize, JsonSchema)]
 pub struct AddCategory {
     pub name: String,
     pub description: Option<String>,
@@ -86,7 +87,7 @@ impl Command for AddCategory {
 }
 
 /// Changes only what is given.
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, Serialize, Deserialize, JsonSchema)]
 pub struct EditCategory {
     pub id: i64,
     /// The version that the caller read.
@@ -138,7 +139,7 @@ impl Command for EditCategory {
 
 /// Moves a category with everything inside it. It needs no version, because it says where the category
 /// goes, and is checked against the newest tree.
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, Serialize, Deserialize, JsonSchema)]
 pub struct MoveCategory {
     pub id: i64,
     /// Without it, the category moves to the top.
@@ -184,13 +185,13 @@ impl Command for MoveCategory {
 }
 
 /// Deletes a category that has no others inside it. Its products stay.
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, Serialize, Deserialize, JsonSchema)]
 pub struct DeleteCategory {
     pub id: i64,
 }
 
 /// The answer if there is no version to send next.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct ChangedCategory {
     pub id: i64,
 }

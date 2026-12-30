@@ -14,6 +14,7 @@ use ecomminux_kernel::api::{Endpoint, Method, Read};
 use ecomminux_kernel::command::CommandError;
 use ecomminux_kernel::hook::Hook;
 use ecomminux_kernel::{Migrator, Module};
+use schemars::JsonSchema;
 use serde::Deserialize;
 
 /// The module, for the list in `main`.
@@ -60,7 +61,7 @@ impl Module for Checkout {
     }
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, JsonSchema)]
 struct OneChannel {
     channel: catalog::api::ChannelCode,
 }

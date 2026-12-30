@@ -2,6 +2,7 @@
 //! follow the same ones: the caller, retry keys, errors, versions and request IDs.
 
 mod caller;
+mod describe;
 mod error;
 mod file;
 mod limit;
@@ -13,9 +14,10 @@ use std::sync::Arc;
 use std::time::UNIX_EPOCH;
 
 use axum::Router;
+use axum::body::Bytes;
 use axum::extract::{DefaultBodyLimit, Request};
 use axum::middleware::from_fn;
-use axum::routing::{MethodFilter, on, post};
+use axum::routing::{MethodFilter, get, on, post};
 use ecomminux_files::Files;
 use ecomminux_kernel::Registry;
 use ecomminux_kernel::access::Access;
@@ -23,6 +25,7 @@ use ecomminux_kernel::api::{Endpoint, Method};
 use ecomminux_kernel::command::Database;
 use ecomminux_kernel::file::FileKind;
 
+pub use describe::Audience;
 use error::Failure;
 pub use limit::{InvalidNetwork, LimitStatus, Limits, Network};
 use request::Served;
@@ -143,6 +146,7 @@ impl Api {
                     return Err(ApiError::Duplicate { method, address });
                 }
                 served.push(Served {
+                    module,
                     endpoint: endpoint.clone(),
                     address: address.into(),
                     route,
@@ -175,10 +179,11 @@ impl Api {
     /// Every request that the server answers, with its method. Reading a file is there only with
     /// [`with_files`](Self::with_files).
     pub fn requests(&self) -> Vec<(Method, String, Access)> {
-        let visitors = (1..=self.newest).map(|version| {
+        let own = (1..=self.newest).map(|version| {
             let address = format!("/v{version}/kernel/visitors");
             (Method::Post, address, Access::Public)
         });
+        let description = (Method::Get, self.description_address(), Access::Public);
         let served = self.served.iter().map(|one| {
             let endpoint = &one.endpoint;
             (
@@ -193,7 +198,13 @@ impl Api {
         });
         let file = (Method::Get, file::ADDRESS.to_owned(), Access::Public);
         let file = self.files.is_some().then_some(file);
-        visitors.chain(served).chain(kinds).chain(file).collect()
+        let own = own.chain([description]);
+        own.chain(served).chain(kinds).chain(file).collect()
+    }
+
+    /// Only the newest version has a description.
+    fn description_address(&self) -> String {
+        format!("/v{}/kernel/description", self.newest)
     }
 
     /// The server, for the public address.
@@ -203,6 +214,10 @@ impl Api {
             let address = format!("/v{version}/kernel/visitors");
             router = router.route(&address, post(request::new_visitor));
         }
+        // It never changes while the program runs. What only staff can use is not in it, because everybody can read it.
+        let description = Bytes::from(self.describe(Audience::Public).to_string());
+        let describe = async move || request::json(description.clone());
+        router = router.route(&self.description_address(), get(describe));
         for served in self.served {
             let filter = match served.endpoint.method() {
                 Method::Get => MethodFilter::GET,

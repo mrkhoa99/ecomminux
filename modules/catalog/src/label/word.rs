@@ -4,6 +4,7 @@
 //! here compares them, because another lower case would find other words.
 
 use ecomminux_kernel::command::{CommandError, Version};
+use schemars::JsonSchema;
 use serde::Serialize;
 use sqlx::postgres::{PgConnection, PgExecutor, PgPool};
 
@@ -92,7 +93,7 @@ pub(crate) async fn delete(db: &mut PgConnection, ids: &[i64]) -> Result<(), Com
     Ok(())
 }
 
-#[derive(Serialize, sqlx::FromRow)]
+#[derive(Serialize, sqlx::FromRow, JsonSchema)]
 pub(crate) struct Word {
     pub(crate) id: i64,
     version: Version,

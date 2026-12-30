@@ -7,13 +7,15 @@ use ecomminux_kernel::api::Time;
 use ecomminux_kernel::command::CommandError;
 use inventory::api::StockLine;
 use sales::api::FindingOrders;
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use sqlx::AssertSqlSafe;
 use sqlx::postgres::{PgConnection, PgExecutor, PgPool};
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, sqlx::Type)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, sqlx::Type, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 #[sqlx(type_name = "text", rename_all = "snake_case")]
+#[schemars(rename = "ParcelState")]
 pub enum State {
     /// It has left. Nobody knows whether it has arrived.
     Sent,

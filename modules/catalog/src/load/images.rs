@@ -7,6 +7,7 @@ use ecomminux_kernel::access::Access;
 use ecomminux_kernel::command::{Command, CommandError, Problems, Tx};
 use ecomminux_kernel::file::Fetched;
 use ecomminux_kernel::job::{Job, Work};
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use super::image_store::{self as loaded, LoadedImage};
@@ -20,7 +21,7 @@ use crate::{language, store};
 const LONGEST_ADDRESS: usize = 2000;
 
 /// An image in a line of a file.
-#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, Serialize, Deserialize, JsonSchema)]
 pub struct LoadImage {
     /// Where it is on the web. The same address is never fetched again.
     pub address: String,

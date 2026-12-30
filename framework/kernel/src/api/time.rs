@@ -1,6 +1,8 @@
+use std::borrow::Cow;
 use std::time::SystemTime;
 
 use jiff::{Timestamp, tz};
+use schemars::{JsonSchema, Schema, SchemaGenerator, json_schema};
 use serde::{Deserialize, Deserializer, Serialize, Serializer, de};
 use sqlx::encode::IsNull;
 use sqlx::error::BoxDynError;
@@ -23,7 +25,7 @@ impl Time {
 }
 
 /// Only for showing, such as `2026-12-31T00:30:00+01:00`. For everything else, use [`Time`]. It comes from [`Time::local`].
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(transparent)]
 pub struct LocalTime(String);
 
@@ -57,6 +59,30 @@ impl TimeZone {
 
     pub fn name(&self) -> &str {
         self.0.iana_name().unwrap_or("UTC")
+    }
+}
+
+impl JsonSchema for TimeZone {
+    fn inline_schema() -> bool {
+        true
+    }
+    fn schema_name() -> Cow<'static, str> {
+        "TimeZone".into()
+    }
+    fn json_schema(_: &mut SchemaGenerator) -> Schema {
+        json_schema!({"type": "string", "description": "A time zone, such as `Europe/Paris`"})
+    }
+}
+
+impl JsonSchema for Time {
+    fn inline_schema() -> bool {
+        true
+    }
+    fn schema_name() -> Cow<'static, str> {
+        "Time".into()
+    }
+    fn json_schema(_: &mut SchemaGenerator) -> Schema {
+        json_schema!({"type": "string", "format": "date-time", "description": "In UTC, such as `2026-12-31T23:30:00Z`"})
     }
 }
 

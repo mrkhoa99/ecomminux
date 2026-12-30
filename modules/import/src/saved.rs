@@ -3,6 +3,7 @@
 use ecomminux_kernel::access::{Access, Caller};
 use ecomminux_kernel::api::{Page, PageRequest, Read};
 use ecomminux_kernel::command::{Command, CommandError, Problems, Tx, Version};
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use sqlx::types::Json;
 
@@ -14,7 +15,7 @@ use crate::show::NoInput;
 use crate::start::start_next;
 
 /// Saves an import. The nightly one runs with the permissions of whoever saved it last.
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, Serialize, Deserialize, JsonSchema)]
 pub struct AddSaved {
     pub name: String,
     /// See [`StartImport`](crate::api::StartImport).
@@ -24,7 +25,7 @@ pub struct AddSaved {
     pub nightly: bool,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, Serialize, Deserialize, JsonSchema)]
 pub struct EditSaved {
     pub id: i64,
     pub name: String,
@@ -36,18 +37,18 @@ pub struct EditSaved {
     pub version: Version,
 }
 
-#[derive(Clone, Copy, Debug, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, Serialize, Deserialize, JsonSchema)]
 pub struct RemoveSaved {
     pub id: i64,
 }
 
 /// Starts it now, with the permissions of whoever does this.
-#[derive(Clone, Copy, Debug, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, Serialize, Deserialize, JsonSchema)]
 pub struct RunSaved {
     pub id: i64,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct SavedVersion {
     pub id: i64,
     /// Send it with the next change.
@@ -186,7 +187,7 @@ impl Command for RunSaved {
     }
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, JsonSchema)]
 pub(crate) struct Shown {
     id: i64,
     name: String,
@@ -204,7 +205,7 @@ pub(crate) struct Shown {
     version: Version,
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, JsonSchema)]
 struct Last {
     id: i64,
     state: String,

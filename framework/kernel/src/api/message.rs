@@ -2,8 +2,10 @@
 
 use std::collections::BTreeMap;
 
+use schemars::JsonSchema;
 use serde::de::DeserializeOwned;
 
+use super::describe::NoShape;
 use super::{Endpoint, Kind, Method, Reply, Request, reply};
 use crate::access::Access;
 use crate::command::{CommandError, Database};
@@ -63,7 +65,7 @@ impl Endpoint {
     /// to repeat. The answer is always an empty object.
     pub fn message<I, F, W>(address: &'static str, take: F) -> Self
     where
-        I: DeserializeOwned + Send + 'static,
+        I: DeserializeOwned + JsonSchema + Send + 'static,
         F: Fn(Received<I>) -> W + Send + Sync + 'static,
         W: Future<Output = Result<(), CommandError>> + Send + 'static,
     {
@@ -86,6 +88,6 @@ impl Endpoint {
                 reply(&nothing) as Result<Reply, CommandError>
             }
         };
-        Self::new(Method::Post, address, Access::Public, Kind::Message, run)
+        Self::new(Method::Post, address, Access::Public, Kind::Message, run).shaped::<I, NoShape>()
     }
 }

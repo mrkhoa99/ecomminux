@@ -8,6 +8,7 @@ use ecomminux_kernel::access::Access;
 use ecomminux_kernel::api::Time;
 use ecomminux_kernel::command::{Command, CommandError, Tx, Version};
 use ecomminux_kernel::money::UnitPrice;
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use crate::api::{EDIT, PRICE_LIST, VARIANT};
@@ -19,7 +20,7 @@ use crate::store::lists::{PriceList, Step};
 const MOST_PIECES: u32 = 1_000_000;
 
 /// Adds a price list to a market.
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, Serialize, Deserialize, JsonSchema)]
 pub struct AddPriceList {
     /// It never changes.
     pub market: i64,
@@ -33,7 +34,7 @@ pub struct AddPriceList {
 }
 
 /// Replaces the name and the period together. A time that is missing is taken away.
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, Serialize, Deserialize, JsonSchema)]
 pub struct EditPriceList {
     pub id: i64,
     /// The version that the caller read.
@@ -44,7 +45,7 @@ pub struct EditPriceList {
     pub ends_at: Option<Time>,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct SavedPriceList {
     pub id: i64,
     /// Send it with the next edit.
@@ -52,14 +53,14 @@ pub struct SavedPriceList {
 }
 
 /// Sets or removes prices of a list. Either all are saved or none.
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, Serialize, Deserialize, JsonSchema)]
 pub struct SetListPrices {
     pub id: i64,
     /// 1 to 1,000 prices.
     pub prices: Vec<NewListPrice>,
 }
 
-#[derive(Clone, Copy, Debug, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, Serialize, Deserialize, JsonSchema)]
 pub struct NewListPrice {
     pub variant: i64,
     /// From how many pieces on it counts, up to 1,000,000. Without it, from one.
@@ -71,12 +72,12 @@ pub struct NewListPrice {
 }
 
 /// In the order of the request.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct SavedListPrices {
     pub prices: Vec<SavedListPrice>,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct SavedListPrice {
     pub variant: i64,
     pub quantity: u32,

@@ -3,6 +3,7 @@
 use catalog::api::{ChannelCode, OpenMarket, delivery_kinds, open_market, variants_of_channel};
 use ecomminux_kernel::access::Access;
 use ecomminux_kernel::command::{Command, CommandError, Problems, Tx};
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use crate::api::{BEFORE_CHANGE_LINE, CART};
@@ -12,7 +13,7 @@ pub(crate) const MOST_LINES: usize = 100;
 const MOST_PIECES: i64 = 100_000;
 
 /// Adds pieces to the cart of the caller. A variant that is there already gets more.
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, Serialize, Deserialize, JsonSchema)]
 pub struct AddLine {
     pub channel: ChannelCode,
     pub variant: i64,
@@ -21,7 +22,7 @@ pub struct AddLine {
 }
 
 /// Sets the pieces of a line that is in the cart of the caller.
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, Serialize, Deserialize, JsonSchema)]
 pub struct SetLine {
     pub channel: ChannelCode,
     pub variant: i64,
@@ -30,20 +31,20 @@ pub struct SetLine {
 }
 
 /// Removes a line from the cart of the caller. A second time does nothing.
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, Serialize, Deserialize, JsonSchema)]
 pub struct RemoveLine {
     pub channel: ChannelCode,
     pub variant: i64,
 }
 
 /// Removes all lines from the cart of the caller, for example after an order.
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, Serialize, Deserialize, JsonSchema)]
 pub struct EmptyCart {
     pub channel: ChannelCode,
 }
 
 /// What is in the cart after a change.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct ChangedCart {
     pub lines: u32,
     /// Of all lines together.

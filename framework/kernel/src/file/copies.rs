@@ -1,5 +1,6 @@
 //! Smaller copies of images. They are files like all others, and belong to their original.
 
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use sqlx::postgres::PgConnection;
 
@@ -7,7 +8,7 @@ use super::{FileKind, KEEP_UNUSED, StoredFile};
 use crate::command::{CommandError, Database, Tx};
 
 /// A smaller copy of an image, always as WebP.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct FileCopy {
     /// Such as `/files/3f0c...`. It never changes, and never gets other bytes.
     pub address: String,

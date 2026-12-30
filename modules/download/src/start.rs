@@ -6,6 +6,7 @@ use ecomminux_kernel::command::{Command, CommandError, Database, Prepare, Tx};
 use ecomminux_kernel::file::File;
 use payment::api::{State as Paid, has_money, payment, refunds, take};
 use sales::api::{Order, State, lock_order, order as sales_order, own_order};
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use crate::api::{EDIT, RENEW, RENEWAL, START};
@@ -18,7 +19,7 @@ const NOT_PAID: CommandError =
     CommandError::Conflict("the shop does not have the money of this order yet");
 
 /// Starts the download of a file of an own order, or goes on with one that is still open. Only a new one counts.
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, Serialize, Deserialize, JsonSchema)]
 pub struct StartDownload {
     /// For people, such as `K7M-2QX-94T`.
     pub number: String,
@@ -31,7 +32,7 @@ pub struct SaveDownload {
     file: File,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct StartedDownload {
     /// Such as `/files/3f0c...`. Only this buyer can read it.
     pub address: String,
@@ -156,7 +157,7 @@ pub(crate) async fn may_read(read: Read<i64>) -> Result<bool, CommandError> {
 }
 
 /// The limits of an order begin again now, for all its files.
-#[derive(Clone, Copy, Debug, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, Serialize, Deserialize, JsonSchema)]
 pub struct RenewDownloads {
     pub order: i64,
 }

@@ -9,6 +9,7 @@ use std::collections::HashSet;
 use ecomminux_kernel::api::TimeZone;
 use ecomminux_kernel::command::Version;
 use ecomminux_kernel::money::Currency;
+use schemars::JsonSchema;
 use serde::Serialize;
 
 use crate::product::Found;
@@ -17,7 +18,7 @@ pub use code::ChannelCode;
 pub use country::is_country;
 
 /// A group of countries with one currency.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, sqlx::FromRow)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, sqlx::FromRow, JsonSchema)]
 pub(crate) struct Market {
     pub(crate) id: i64,
     pub(crate) version: Version,
@@ -48,7 +49,7 @@ pub struct MarketInfo {
 }
 
 /// One way to sell in a market, such as a website.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, sqlx::FromRow)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, sqlx::FromRow, JsonSchema)]
 pub(crate) struct Channel {
     pub(crate) id: i64,
     pub(crate) version: Version,

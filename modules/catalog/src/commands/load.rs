@@ -3,6 +3,7 @@ use std::collections::BTreeMap;
 use ecomminux_kernel::access::Access;
 use ecomminux_kernel::api::{Load, LoadResult, Loaded};
 use ecomminux_kernel::command::{Command, CommandError, Database, Problems, Temporary, Tx};
+use schemars::JsonSchema;
 use serde::Deserialize;
 use serde_json::Value;
 
@@ -21,7 +22,7 @@ use crate::store;
 
 /// Adds or changes one product of another program. It changes only what is given, and never takes away
 /// a variant, an option or a value.
-#[derive(Clone, Debug, Deserialize)]
+#[derive(Clone, Debug, Deserialize, JsonSchema)]
 pub struct LoadProduct {
     /// The program that the product comes from, such as `erp`.
     pub source: String,

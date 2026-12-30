@@ -1,0 +1,33 @@
+{
+  "name": "@ecomminux/client",
+  "version": "0.1.0",
+  "description": "A client for the API of an ecomminux shop",
+  "license": "Apache-2.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "generate": "node generate.mjs api.json",
+    "build": "npm run generate && tsc",
+    "test": "tsc -p test && node --test test/dist/shop.test.js"
+  },
+  "dependencies": {
+    "openapi-fetch": "0.17.0"
+  },
+  "devDependencies": {
+    "openapi-typescript": "7.13.0",
+    "typescript": "5.9.3",
+    "@types/node": "22.19.3"
+  }
+}

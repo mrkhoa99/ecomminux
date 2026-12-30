@@ -6,6 +6,7 @@ use ecomminux_kernel::api::TimeZone;
 use ecomminux_kernel::command::{CommandError, Database};
 use ecomminux_kernel::file::FileCopy;
 use ecomminux_kernel::money::Currency;
+use schemars::JsonSchema;
 use serde::Serialize;
 use sqlx::postgres::PgExecutor;
 
@@ -176,7 +177,7 @@ pub async fn option_names(
 }
 
 /// How a list shows a product.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, JsonSchema)]
 #[non_exhaustive]
 pub struct MainImage {
     pub address: String,

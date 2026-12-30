@@ -3,15 +3,16 @@
 use ecomminux_kernel::access::Access;
 use ecomminux_kernel::api::Read;
 use ecomminux_kernel::command::{Command, CommandError, Problems, Tx, Version};
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use crate::api::{ChangedSchedule, EDIT, TIME_ZONE};
 use crate::declare::{All, Schedule};
 
-#[derive(Deserialize)]
+#[derive(Deserialize, JsonSchema)]
 pub(crate) struct NoInput {}
 
-#[derive(Serialize)]
+#[derive(Serialize, JsonSchema)]
 pub(crate) struct Shown {
     name: String,
     version: Version,
@@ -25,7 +26,7 @@ pub(crate) async fn show(read: Read<NoInput>) -> Result<Shown, CommandError> {
 }
 
 /// All times of the day are then in this zone.
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, Serialize, Deserialize, JsonSchema)]
 pub struct SetTimeZone {
     /// Such as `Europe/Paris`.
     pub name: String,

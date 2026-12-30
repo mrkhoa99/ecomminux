@@ -6,6 +6,7 @@ use catalog::api::{delivery_kinds, markets, variants};
 use ecomminux_kernel::access::Access;
 use ecomminux_kernel::command::{Command, CommandError, Problems, Tx, Version};
 use ecomminux_kernel::money::Amount;
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use crate::api::{EDIT, METHOD, WEIGHT};
@@ -15,7 +16,7 @@ use crate::store;
 pub(crate) const MOST_WEIGHTS: usize = 1000;
 
 /// Adds a shipping method to a market.
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, Serialize, Deserialize, JsonSchema)]
 pub struct AddMethod {
     /// It never changes.
     pub market: i64,
@@ -38,7 +39,7 @@ pub struct AddMethod {
 }
 
 /// Replaces everything except the market and the code. What is missing is taken away. The fields are as in [`AddMethod`].
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, Serialize, Deserialize, JsonSchema)]
 pub struct EditMethod {
     pub id: i64,
     /// The version that the caller read.
@@ -52,7 +53,7 @@ pub struct EditMethod {
     pub rates: Vec<WeightPrice>,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct SavedMethod {
     pub id: i64,
     /// Send it with the next edit.
@@ -131,20 +132,20 @@ impl Command for EditMethod {
 }
 
 /// Sets or takes away the weights of variants. Either all are saved or none.
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, Serialize, Deserialize, JsonSchema)]
 pub struct SetWeights {
     /// 1 to 1,000 variants.
     pub weights: Vec<NewWeight>,
 }
 
-#[derive(Clone, Copy, Debug, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, Serialize, Deserialize, JsonSchema)]
 pub struct NewWeight {
     pub variant: i64,
     /// Of one piece with its packaging, 1 to 1,000,000,000. `None` takes it away.
     pub grams: Option<u32>,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct SavedWeights {
     /// How many are not as before.
     pub changed: u32,

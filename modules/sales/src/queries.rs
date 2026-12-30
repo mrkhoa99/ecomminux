@@ -1,12 +1,13 @@
 use ecomminux_kernel::api::{Page, PageRequest, Read};
 use ecomminux_kernel::command::{CommandError, Problems};
+use schemars::JsonSchema;
 use serde::Deserialize;
 
 use crate::api;
 use crate::store::{self, Order, OrderSummary};
 use crate::unpaid::{WithToPay, with_to_pay};
 
-#[derive(Deserialize)]
+#[derive(Deserialize, JsonSchema)]
 pub(crate) struct OwnOrder {
     number: String,
 }
@@ -17,7 +18,7 @@ pub(crate) async fn own_order(read: Read<OwnOrder>) -> Result<WithToPay, Command
     with_to_pay(&read.database, order).await
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, JsonSchema)]
 pub(crate) struct OneOrder {
     pub(crate) order: i64,
 }
@@ -26,10 +27,10 @@ pub(crate) async fn order(read: Read<OneOrder>) -> Result<Order, CommandError> {
     api::order(&read.database, read.input.order).await
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, JsonSchema)]
 pub(crate) struct NoInput {}
 
-#[derive(Deserialize)]
+#[derive(Deserialize, JsonSchema)]
 pub(crate) struct Kind {
     guest: Option<u8>,
 }

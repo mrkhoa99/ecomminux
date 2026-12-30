@@ -4,6 +4,7 @@ use customer::api::{DataOf, Export, Working};
 use ecomminux_kernel::api::{LocalTime, Page, PageRequest, Read, Time, TimeZone};
 use ecomminux_kernel::command::{CommandError, Database, Tx};
 use payment::api::{Payment, payments};
+use schemars::JsonSchema;
 use serde::Serialize;
 
 use crate::queries::NoInput;
@@ -48,7 +49,7 @@ pub(crate) fn track<'a>(tx: &'a mut Tx, of: &'a DataOf) -> Working<'a> {
 }
 
 /// An order whose customer is gone.
-#[derive(Serialize)]
+#[derive(Serialize, JsonSchema)]
 pub(crate) struct Tracked {
     pub(crate) order: i64,
     pub(crate) number: String,

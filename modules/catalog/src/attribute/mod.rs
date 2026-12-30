@@ -6,6 +6,7 @@ mod value;
 use std::collections::{BTreeMap, HashMap, HashSet};
 
 use ecomminux_kernel::command::Version;
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
@@ -26,7 +27,7 @@ pub type AttributeValues = BTreeMap<String, AttributeValue>;
 pub(crate) type Attributes = HashMap<String, Attribute>;
 
 /// What an attribute describes.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum AttributeOwner {
     Product,
@@ -42,7 +43,7 @@ impl AttributeOwner {
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum AttributeKind {
     Text,
@@ -72,7 +73,7 @@ impl AttributeKind {
     }
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct Choice {
     /// Never changes, because values are saved with it.
     pub code: String,
@@ -80,7 +81,7 @@ pub struct Choice {
 }
 
 /// A field that staff have added.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub(crate) struct Attribute {
     pub(crate) id: i64,
     pub(crate) version: Version,

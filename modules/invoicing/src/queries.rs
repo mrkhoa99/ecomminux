@@ -4,31 +4,32 @@ use ecomminux_kernel::command::{CommandError, Database, Version};
 use sales::api::{
     OrderSummary, order as sales_order, orders, orders_of_customer, own_order as sales_own_order,
 };
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use crate::seller::Details;
 use crate::store::{self, Content, Document, Kind};
 
-#[derive(Deserialize)]
+#[derive(Deserialize, JsonSchema)]
 pub(crate) struct NoInput {}
 
-#[derive(Deserialize)]
+#[derive(Deserialize, JsonSchema)]
 pub(crate) struct OneMarket {
     market: i64,
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, JsonSchema)]
 pub(crate) struct OneOrder {
     order: i64,
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, JsonSchema)]
 pub(crate) struct OwnOrder {
     number: String,
 }
 
 /// What everybody may see who may see the document.
-#[derive(Serialize)]
+#[derive(Serialize, JsonSchema)]
 pub(crate) struct Shown {
     kind: Kind,
     number: String,
@@ -42,7 +43,7 @@ pub(crate) struct Shown {
     content: Content,
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, JsonSchema)]
 pub(crate) struct ShownToStaff {
     id: i64,
     order: i64,
@@ -53,7 +54,7 @@ pub(crate) struct ShownToStaff {
     shown: Shown,
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, JsonSchema)]
 pub(crate) struct Documents<T> {
     documents: Vec<T>,
 }
@@ -137,7 +138,7 @@ pub(crate) async fn list_waiting(
     Ok(Page::new(orders, &page, |order| order.id))
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, JsonSchema)]
 pub(crate) struct SellerOfMarket {
     market: i64,
     version: Version,

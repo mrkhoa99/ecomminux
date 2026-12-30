@@ -8,6 +8,7 @@ use ecomminux_kernel::api::{Page, PageRequest, Read};
 use ecomminux_kernel::command::{Command, CommandError, Temporary, Tx};
 use ecomminux_kernel::job::{Job, Work};
 use ecomminux_kernel::money::Amount;
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use crate::api::{PAYMENT, REFUND};
@@ -22,7 +23,7 @@ use crate::store::{self, NewMove, Payment, State};
 pub(crate) const ON_ITS_WAY: Duration = Duration::from_secs(60 * 60);
 
 /// What happens with the money of a cancelled payment.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum MoneyBack {
     /// The shop has none, or everything is back already.
@@ -116,7 +117,7 @@ const fn new_move(payment: i64, kind: MoveKind, amount: Amount) -> NewMove<'stat
 }
 
 /// Lets the held money of a cancelled payment go again, after the provider has refused it.
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, Serialize, Deserialize, JsonSchema)]
 pub struct ReleasePayment {
     pub payment: i64,
 }
@@ -143,7 +144,7 @@ impl Command for ReleasePayment {
 }
 
 /// A cancelled payment whose money is not back yet.
-#[derive(Serialize)]
+#[derive(Serialize, JsonSchema)]
 pub(crate) struct OwedPayment {
     #[serde(flatten)]
     payment: Payment,

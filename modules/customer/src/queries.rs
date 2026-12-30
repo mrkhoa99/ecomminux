@@ -2,15 +2,16 @@ use std::time::{Duration, SystemTime};
 
 use ecomminux_kernel::api::{Page, PageRequest, Read, Time};
 use ecomminux_kernel::command::{CommandError, Database, Version};
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use crate::address::Address;
 use crate::store;
 
-#[derive(Deserialize)]
+#[derive(Deserialize, JsonSchema)]
 pub(crate) struct NoInput {}
 
-#[derive(Serialize, sqlx::FromRow)]
+#[derive(Serialize, sqlx::FromRow, JsonSchema)]
 pub(crate) struct Me {
     customer: i64,
     name: String,
@@ -24,7 +25,7 @@ pub(crate) async fn me(read: Read<NoInput>) -> Result<Me, CommandError> {
     me.ok_or(CommandError::NotFound("customer"))
 }
 
-#[derive(Serialize, sqlx::FromRow)]
+#[derive(Serialize, sqlx::FromRow, JsonSchema)]
 pub(crate) struct ListedGroup {
     id: i64,
     version: Version,
@@ -41,7 +42,7 @@ pub(crate) async fn list_groups(
     Ok(Page::new(found, &page, |group| group.id))
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, JsonSchema)]
 pub(crate) struct Search {
     /// The whole address.
     email: Option<String>,
@@ -58,7 +59,7 @@ pub(crate) struct ListedCustomer {
     created: i64,
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, JsonSchema)]
 pub(crate) struct ShownCustomer {
     id: i64,
     email: String,
@@ -88,12 +89,12 @@ pub(crate) async fn list_customers(
     Ok(Page::new(shown.collect(), &page, |customer| customer.id))
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, JsonSchema)]
 pub(crate) struct Addresses {
     addresses: Vec<ShownAddress>,
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, JsonSchema)]
 struct ShownAddress {
     id: i64,
     version: Version,
@@ -120,7 +121,7 @@ pub(crate) async fn own_addresses(read: Read<NoInput>) -> Result<Addresses, Comm
     addresses(&read.database, customer).await
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, JsonSchema)]
 pub(crate) struct OneCustomer {
     id: i64,
 }

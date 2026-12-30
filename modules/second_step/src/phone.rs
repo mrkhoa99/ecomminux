@@ -9,6 +9,7 @@ use access::api::{
 use ecomminux_kernel::access::{Access, Caller};
 use ecomminux_kernel::api::{Read, Time};
 use ecomminux_kernel::command::{Command, CommandError, Database, Prepare, Problems, Tx};
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use crate::api::STEP;
@@ -34,10 +35,10 @@ fn signed_in(caller: &Caller) -> Result<i64, CommandError> {
     staff.ok_or(CommandError::UnknownCaller)
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, JsonSchema)]
 pub(crate) struct NoInput {}
 
-#[derive(Serialize)]
+#[derive(Serialize, JsonSchema)]
 pub(crate) struct State {
     /// Does a phone count?
     active: bool,
@@ -79,8 +80,8 @@ impl Command for CheckAnswer {
     }
 }
 
-/// Not `Debug`, because it has secrets.
-#[derive(Deserialize)]
+// Not `Debug`, because it has secrets.
+#[derive(Deserialize, JsonSchema)]
 pub(crate) struct BeginSetup {
     /// During the sign-in, from the answer after the password.
     #[serde(rename = "continue")]
@@ -90,7 +91,7 @@ pub(crate) struct BeginSetup {
 }
 
 /// It has secrets, so it cannot be read back, and no endpoint can save it.
-#[derive(Clone, Serialize)]
+#[derive(Clone, Serialize, JsonSchema)]
 pub(crate) struct Setup {
     secret: String,
     /// For the picture.
@@ -206,8 +207,8 @@ async fn use_own_code(
     Ok(is_right)
 }
 
-/// Not `Debug`, because it has a code.
-#[derive(Deserialize)]
+// Not `Debug`, because it has a code.
+#[derive(Deserialize, JsonSchema)]
 pub(crate) struct FinishSetup {
     code: String,
 }
@@ -228,8 +229,8 @@ impl Command for FinishSetup {
     }
 }
 
-/// Not `Debug`, because it has a code.
-#[derive(Deserialize)]
+// Not `Debug`, because it has a code.
+#[derive(Deserialize, JsonSchema)]
 pub(crate) struct RemoveOwn {
     code: Option<String>,
 }
@@ -280,7 +281,7 @@ impl Command for RemoveWithCode {
 }
 
 /// For a colleague who has lost it.
-#[derive(Serialize, Deserialize)]
+#[derive(Serialize, Deserialize, JsonSchema)]
 pub(crate) struct RemovePhone {
     pub(crate) staff: i64,
 }

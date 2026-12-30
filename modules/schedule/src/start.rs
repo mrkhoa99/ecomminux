@@ -1,6 +1,7 @@
 use ecomminux_kernel::access::Access;
 use ecomminux_kernel::command::{Command, CommandError, Tx};
 use ecomminux_kernel::job::StartNow;
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use crate::api::{EDIT, SCHEDULE};
@@ -50,13 +51,13 @@ pub(crate) async fn begin_run(
 }
 
 /// Starts a schedule without waiting for its time, also if it is switched off. Its next time stays.
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, Serialize, Deserialize, JsonSchema)]
 pub struct RunNow {
     /// The kind of the job.
     pub name: String,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct StartedRun {
     /// In the log.
     pub id: i64,

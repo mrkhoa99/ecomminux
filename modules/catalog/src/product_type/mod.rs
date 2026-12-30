@@ -5,6 +5,7 @@ pub(crate) mod store;
 use std::collections::HashSet;
 
 use ecomminux_kernel::command::Version;
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use crate::attribute::Attributes;
@@ -12,7 +13,7 @@ use crate::commands::NewOption;
 use crate::delivery::{DEFAULT, DeliveryKinds};
 use crate::product::{Found, check_options};
 
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub(crate) struct ProductType {
     pub(crate) id: i64,
     pub(crate) version: Version,

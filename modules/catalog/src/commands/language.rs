@@ -1,5 +1,6 @@
 use ecomminux_kernel::access::Access;
 use ecomminux_kernel::command::{Command, CommandError, Tx, Version};
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use crate::api::MANAGE_MARKETS;
@@ -15,7 +16,7 @@ const LANGUAGE: &str = "catalog.language";
 const MOST_LANGUAGES: usize = 50;
 
 /// The answer of a change of a language.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct SavedLanguage {
     pub id: i64,
     /// Send it with the next edit.
@@ -23,7 +24,7 @@ pub struct SavedLanguage {
 }
 
 /// Adds a language. The first one is the main language, in which the normal values are.
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, Serialize, Deserialize, JsonSchema)]
 pub struct AddLanguage {
     /// Such as `fr` or `pt-BR`. It never changes.
     pub code: String,
@@ -62,7 +63,7 @@ impl Command for AddLanguage {
 }
 
 /// Changes only what is given.
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, Serialize, Deserialize, JsonSchema)]
 pub struct EditLanguage {
     pub id: i64,
     /// The version that the caller read.
@@ -134,13 +135,13 @@ impl Command for EditLanguage {
 }
 
 /// Removes a language in which no product has a value, no image a text, and no label a translation.
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, Serialize, Deserialize, JsonSchema)]
 pub struct RemoveLanguage {
     pub id: i64,
 }
 
 /// The answer if there is no version to send next.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct RemovedLanguage {
     pub id: i64,
 }

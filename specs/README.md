@@ -44,7 +44,7 @@ The folders are described in [Project structure](../docs/guides/project-structur
 | F18 | Create a module | One command creates a new module that starts and passes its tests | F9, F11 | planned |
 | F19 | [Staff sign-in, and managing staff and roles](077-staff-sign-in/spec.md) | A staff member can sign in, sign out and reset a password. An admin adds staff over the API, and gives them roles with only some permissions, such as promotions. Built right after C18 | F6, F9, F22, C18 | done |
 | F20 | [Request limits](063-request-limits/spec.md) | One caller that sends too much does not slow down the others | F9 | done |
-| F21 | API description | A program can read which endpoints exist, and a client library is made from it | F9 | planned |
+| F21 | [API description](093-api-description/spec.md) | A program can read which endpoints exist, and a client library is made from it | F9 | done |
 | F22 | [Send emails](058-send-emails/spec.md), in their own module `email` | Messages of the shop reach a customer through the mail server of the merchant | F8, F12, F13, U1 | done |
 | F23 | [No audit entries of shoppers](066-no-shopper-audit/spec.md) | The audit record has what staff, apps and agents did, and does not grow with every cart | F7 | done |
 | F25 | [Audit as a module](068-audit-module/spec.md), `audit` | The framework has no audit tables, and every entry is still saved together with its change | F7, F23 | done |

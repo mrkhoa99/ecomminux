@@ -14,6 +14,7 @@ customer.workspace = true
 ecomminux-kernel.workspace = true
 pricing.workspace = true
 promotion.workspace = true
+schemars.workspace = true
 serde.workspace = true
 shipping.workspace = true
 sqlx.workspace = true

@@ -14,6 +14,7 @@ catalog.workspace = true
 ecomminux-cli.workspace = true
 ecomminux-kernel.workspace = true
 schedule.workspace = true
+schemars.workspace = true
 serde.workspace = true
 sqlx.workspace = true
 tokio = { workspace = true, features = ["rt-multi-thread", "time"] }

@@ -1,12 +1,13 @@
 use std::cmp::{Ordering, Reverse};
 use std::fmt;
 
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use super::{Currency, MoneyError, Rate, Rounding, decimal};
 
 /// An exact amount of money: a whole number of the currency's smallest unit.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, JsonSchema)]
 #[serde(into = "Text", try_from = "Text")]
 pub struct Amount {
     minor: i64,
@@ -170,8 +171,11 @@ impl fmt::Display for Amount {
 }
 
 /// The JSON form. The number is text, because JavaScript cannot hold every 64-bit number.
-#[derive(Serialize, Deserialize)]
+/// An amount of money.
+#[derive(Serialize, Deserialize, JsonSchema)]
+#[schemars(rename = "Money", inline)]
 pub(super) struct Text {
+    /// A decimal number, such as `19.90`.
     pub(super) amount: String,
     pub(super) currency: Currency,
 }

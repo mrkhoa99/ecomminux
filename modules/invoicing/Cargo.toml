@@ -13,6 +13,7 @@ customer.workspace = true
 ecomminux-kernel.workspace = true
 payment.workspace = true
 sales.workspace = true
+schemars.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 sqlx.workspace = true

@@ -1,6 +1,7 @@
 use std::collections::HashMap;
 
 use ecomminux_kernel::command::CommandError;
+use schemars::JsonSchema;
 use serde::Serialize;
 use sqlx::postgres::{PgConnection, PgExecutor};
 use sqlx::types::Json;
@@ -186,7 +187,7 @@ pub(crate) async fn values_by_name(
 }
 
 /// An image that a source wants, but that is not there.
-#[derive(Serialize, sqlx::FromRow)]
+#[derive(Serialize, sqlx::FromRow, JsonSchema)]
 pub(crate) struct MissingImage {
     pub(crate) id: i64,
     product: i64,
