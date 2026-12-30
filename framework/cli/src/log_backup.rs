@@ -14,7 +14,7 @@ use flate2::write::GzEncoder;
 use sha2::{Digest, Sha256};
 use tokio::task::spawn_blocking;
 
-use crate::log_file::{Age, DAY, MB, Names, day};
+use crate::log_file::{Age, DAY, MB, Names};
 use crate::own_logs::OwnLogs;
 
 const ROUND_EVERY: Duration = Duration::from_secs(30);
@@ -47,6 +47,15 @@ struct Item {
     names: Arc<Names>,
     /// The newest of its log, where the next line goes.
     is_newest: bool,
+}
+
+impl Item {
+    /// A month is as old as its last day. `~` comes after every digit.
+    fn order(&self) -> (String, u32, &PathBuf) {
+        let (part, number) = &self.age;
+        let end = if part.len() < 10 { "-~" } else { "" };
+        (format!("{part}{end}"), *number, &self.path)
+    }
 }
 
 pub(crate) struct Backup {
@@ -126,7 +135,7 @@ impl Backup {
                 is_newest: at + 1 == count,
             }));
         }
-        files.sort_by(|one, other| (&one.age, &one.path).cmp(&(&other.age, &other.path)));
+        files.sort_by(|one, other| one.order().cmp(&other.order()));
         Ok(files)
     }
 
@@ -136,10 +145,9 @@ impl Backup {
         files: &[Item],
         now: SystemTime,
     ) -> Result<(), BackupError> {
-        let today = day(now);
         let mut result = Ok(());
         for file in files {
-            let is_current = file.age.0 >= today && file.is_newest;
+            let is_current = file.is_newest && file.age.0 >= file.names.part_of(now);
             if is_current || self.safe.get(&file.path) == Some(&file.size) {
                 continue;
             }
@@ -156,18 +164,19 @@ impl Backup {
 
     fn remove(&mut self, files: Vec<Item>, now: SystemTime) -> io::Result<()> {
         let days = DAY * self.limits.days.saturating_sub(1);
-        let first = now.checked_sub(days).map(day).unwrap_or_default();
+        let first = now.checked_sub(days).unwrap_or(SystemTime::UNIX_EPOCH);
         let most = u64::from(self.limits.megabytes) * MB;
         let mut size: u64 = files.iter().map(|file| file.size).sum();
         for Item {
             age,
             path,
             size: own,
+            names,
             ..
         } in &files
         {
             let is_safe = self.safe.get(path) == Some(own);
-            if !is_safe || age.0 >= first && size <= most {
+            if !is_safe || age.0 >= names.part_of(first) && size <= most {
                 continue;
             }
             // Somebody may have added a line meanwhile.
@@ -312,21 +321,20 @@ mod tests {
 
         /// Its last change was an hour ago.
         fn add(&self, days_ago: u32, number: u32, text: &str) -> PathBuf {
-            self.add_to(&self.names(), days_ago, number, text)
-        }
-
-        fn add_own(&self, log: &str, days_ago: u32, number: u32, text: &str) -> PathBuf {
-            std::fs::create_dir_all(self.0.join("logs/shop.own")).unwrap();
-            let names = self.names().own(&OwnLog::new(log).unwrap());
-            self.add_to(&names, days_ago, number, text)
-        }
-
-        fn add_to(&self, names: &Names, days_ago: u32, number: u32, text: &str) -> PathBuf {
+            let names = self.names();
             let now = SystemTime::now();
-            let path = names.path(&(day(now - DAY * days_ago), number));
+            let path = names.path(&(names.part_of(now - DAY * days_ago), number));
             std::fs::write(&path, text).unwrap();
             let file = File::options().append(true).open(&path).unwrap();
             file.set_modified(now - Duration::from_secs(3600)).unwrap();
+            path
+        }
+
+        fn add_own(&self, log: &str, month: &str, number: u32, text: &str) -> PathBuf {
+            std::fs::create_dir_all(self.0.join("logs/shop.own")).unwrap();
+            let names = self.names().own(&OwnLog::new(log).unwrap());
+            let path = names.path(&(month.to_owned(), number));
+            std::fs::write(&path, text).unwrap();
             path
         }
 
@@ -412,32 +420,52 @@ mod tests {
 
     #[tokio::test]
     async fn logs_of_modules_follow_the_same_rules_together() {
+        // 2024-10-13 and 2024-10-14.
+        let before = SystemTime::UNIX_EPOCH + DAY * 20_009;
+        let after = before + DAY;
         let folder = Folder::new();
-        let old = folder.add_own("prices", 14, 1, "old\n");
-        let last = folder.add_own("prices", 13, 1, "last\n");
+        let old = folder.add_own("prices", "2024-08", 1, "old\n");
+        let last = folder.add_own("prices", "2024-09", 1, "last\n");
+        let full = folder.add_own("prices", "2024-10", 1, "full\n");
         // The newest of each log is still written to, although another log has a later number.
-        let first = folder.add_own("prices", 0, 1, "prices today\n");
-        let other = folder.add_own("prices-2", 0, 2, "other today\n");
-        let shop = folder.add(0, 3, "shop today\n");
-        let foreign = folder.0.join("logs/shop.own/Notes.2020-01-01.log");
+        let first = folder.add_own("prices", "2024-10", 2, "prices now\n");
+        let other = folder.add_own("prices-2", "2024-10", 3, "other now\n");
+        let foreign = folder.0.join("logs/shop.own/Notes.2020-01.log");
         std::fs::write(&foreign, "foreign").unwrap();
         let mut backup = folder.backup(14, 1000, true);
-        round(&mut backup).await.unwrap();
-        assert_eq!(folder.saved(), ["last\n", "old\n"]);
+        backup.round(before).await.unwrap();
+        assert_eq!(folder.saved(), ["full\n", "last\n", "old\n"]);
         for saved in folder.list("backup") {
             let name = saved.file_name().unwrap().to_str().unwrap();
-            assert!(name.starts_with("shop.own.prices."), "{name}");
+            assert!(name.starts_with("shop.own.prices.2024-"), "{name}");
         }
-        assert!(!old.exists());
-        for kept in [&last, &first, &other, &shop, &foreign] {
+        // The last day of the month is not 14 days ago.
+        assert!(!old.exists() && last.exists());
+        backup.round(after).await.unwrap();
+        assert!(!last.exists());
+        for kept in [&full, &first, &other, &foreign] {
             assert!(kept.exists(), "{kept:?}");
         }
-        // The size counts for all together, and the oldest goes first.
-        folder.add(1, 1, &"x".repeat(usize::try_from(6 * MB).unwrap()));
-        let large = folder.add_own("stock", 2, 1, &"y".repeat(usize::try_from(5 * MB).unwrap()));
-        round(&mut folder.backup(14, 10, true)).await.unwrap();
-        assert!(!last.exists() && !large.exists());
-        assert_eq!(folder.list("logs").len(), 3);
+    }
+
+    #[tokio::test]
+    async fn the_size_counts_for_all_logs_together() {
+        let now = SystemTime::UNIX_EPOCH + DAY * 20_004; // 2024-10-08
+        let folder = Folder::new();
+        let large = |letter: &str| letter.repeat(usize::try_from(4 * MB).unwrap());
+        std::fs::create_dir_all(folder.0.join("logs")).unwrap();
+        let of_shop = |day: &str, text: &str| {
+            let path = folder.names().path(&(day.to_owned(), 1));
+            std::fs::write(&path, text).unwrap();
+            path
+        };
+        let gone = of_shop("2024-09-29", &large("a"));
+        // It can have lines of the last day of the month.
+        let month = folder.add_own("stock", "2024-09", 1, &large("b"));
+        let newer = of_shop("2024-10-01", &large("c"));
+        // `now` is long ago, so the files do not look like new ones.
+        folder.backup(14, 10, true).round(now).await.unwrap();
+        assert!(!gone.exists() && month.exists() && newer.exists());
     }
 
     #[tokio::test]

@@ -54,12 +54,12 @@ The operator sets up the log file and its backup once. The logs of modules follo
 ### Functional Requirements
 
 - **FR-001**: Code in a module MUST be able to open a log by name at any time, also with a name that is made while the shop runs. No setting, registration or new start is needed.
-- **FR-002**: With a log file for the shop, each name MUST have its own files for each day, in the format of the log.
+- **FR-002**: With a log file for the shop, each name MUST have its own file for each month, in the format of the log. A large month has more.
 - **FR-003**: Lines MUST have a level, fields, the time, and the request or job that they belong to.
 - **FR-004**: Warnings and errors MUST be in the usual log too, and be reported. Other lines MUST be only in the own file.
 - **FR-005**: Without a log file for the shop, and in commands for operators, all lines MUST be in the usual log.
 - **FR-006**: A name MUST have only small letters, digits, `_` and `-`, begin with a letter or digit, and have at most 64 characters. Everything else MUST be refused.
-- **FR-007**: The backup, the days and the size MUST count for all files together.
+- **FR-007**: The backup, the days and the size MUST count for all files together. A month is as old as its last day.
 - **FR-008**: One copy of the program MUST NOT open more than 1,000 names, and not keep more than 100 files open.
 - **FR-009**: A problem with a file MUST NOT stop the shop or fail the code that writes.
 
@@ -73,6 +73,7 @@ The operator sets up the log file and its backup once. The logs of modules follo
 
 ## Assumptions
 
+- The file of this month is not in the backup before the month ends or the file is full. So with the server, up to a month of these lines can be lost, but no warning or error of more than a day.
 - Names are not secret, because they are names of files. The guide says not to use names of people or email addresses.
 - Lines below `info` are not in the own files. `RUST_LOG` can show them in the usual log.
 - Lines of a scheduled job are in the file of the scheduled jobs too, because that one has every line of them.

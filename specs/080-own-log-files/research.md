@@ -12,7 +12,7 @@
 
 ## A folder of their own
 
-**Decision**: with `/var/log/shop/shop.log`, the files are `/var/log/shop/shop.own/<name>.2026-12-30.log`.
+**Decision**: with `/var/log/shop/shop.log`, the files are `/var/log/shop/shop.own/<name>.2026-12.log`.
 
 **Rationale**: a module cannot collide with the log of the shop, of another shop or of the scheduled jobs. Everything in this folder with a right name belongs to us, so
 the backup also finds logs that no module uses any more.
@@ -28,3 +28,11 @@ the backup also finds logs that no module uses any more.
 **Decision**: 1,000 names for each copy of the program, and 100 open files. The one that was not used for the longest time is closed.
 
 **Rationale**: many systems allow only 1,024 open files for one program, and requests need them too.
+
+## A file for each month
+
+**Decision**: the maintainer decided on 2026-12-30 against a file for each day. The log of the shop keeps one for each day.
+
+**Rationale**: logs of modules are often small, and many suppliers would make very many files.
+
+**Refused**: a single file for each log. It would never be finished, so it could never be compared with its backup and removed.

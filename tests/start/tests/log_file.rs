@@ -172,7 +172,10 @@ async fn a_module_opens_a_log_while_the_shop_runs(db: PgPool) {
     let names = folder.names("logs/shop.own");
     assert_eq!(names.len(), 2, "{names:?}");
     for (name, log) in names.iter().zip(["prices-1", "prices-2"]) {
-        assert!(name.starts_with(&format!("{log}.20")) && name.ends_with(".log"));
+        // One for each month, such as `prices-1.2026-12.log`.
+        let month = name.strip_prefix(&format!("{log}."));
+        let month = month.and_then(|name| name.strip_suffix(".log"));
+        assert_eq!(month.map(str::len), Some(7), "{name}");
         let text = std::fs::read_to_string(folder.0.join("logs/shop.own").join(name)).unwrap();
         let lines: Vec<Value> = text
             .lines()

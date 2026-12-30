@@ -1,4 +1,4 @@
-//! The log in files: one or more for each day. See [`log_backup`](crate::log_backup) for what happens to old ones.
+//! The log in files: one or more for each day, and for each month in logs of modules. See [`log_backup`](crate::log_backup) for what happens to old ones.
 
 use std::collections::HashMap;
 use std::fs::{DirEntry, File};
@@ -14,6 +14,9 @@ use tracing_subscriber::fmt::MakeWriter;
 use crate::log::LogFormat;
 
 pub(crate) const MB: u64 = 1 << 20;
+/// How long `2026-12-29` and `2026-12` are.
+const DATE: usize = 10;
+const MONTH: usize = 7;
 pub(crate) const DAY: Duration = Duration::from_secs(24 * 60 * 60);
 /// Another copy of the program can fill the file too, or somebody can delete it.
 const LOOK_EVERY: Duration = Duration::from_secs(1);
@@ -25,7 +28,8 @@ fn most_of_one(megabytes: u32) -> u64 {
     (u64::from(megabytes) * MB / 10).min(100 * MB)
 }
 
-/// The day, such as `2026-12-29`, and the number of the file on this day. A later file is greater.
+/// The day, such as `2026-12-29`, or the month, such as `2026-12`, and the number of the file in it. A later file of the
+/// same log is greater.
 pub(crate) type Age = (String, u32);
 
 /// The files of one log, with their sizes.
@@ -40,6 +44,8 @@ pub(crate) struct Names {
     end: String,
     /// Before the name in the backup, where all files are in one folder.
     before: String,
+    /// Logs of modules are often small, so each day would make too many files.
+    by_month: bool,
 }
 
 impl Names {
@@ -65,6 +71,7 @@ impl Names {
             start: text(path.file_stem().ok_or_else(wrong)?)?,
             end: end.map(|end| format!(".{end}")).unwrap_or_default(),
             before: String::new(),
+            by_month: false,
         })
     }
 
@@ -75,7 +82,17 @@ impl Names {
             start: log.name().to_owned(),
             end: self.end.clone(),
             before: format!("{}.own.", self.start),
+            by_month: true,
         }
+    }
+
+    /// The day or month of the file for this time.
+    pub(crate) fn part_of(&self, time: SystemTime) -> String {
+        let mut text = day(time);
+        if self.by_month {
+            text.truncate(MONTH);
+        }
+        text
     }
 
     fn folder(&self) -> &Path {
@@ -135,7 +152,8 @@ impl Names {
             None => (middle, 1),
             Some((day, number)) => (day, number.parse().ok().filter(|&number| number > 1)?),
         };
-        let is_day = day.len() == 10
+        let length = if self.by_month { MONTH } else { DATE };
+        let is_day = day.len() == length
             && day.bytes().enumerate().all(|(at, byte)| match at {
                 4 | 7 => byte == b'-',
                 _ => byte.is_ascii_digit(),
@@ -166,7 +184,7 @@ impl Names {
 
 pub(crate) fn day(time: SystemTime) -> String {
     let mut text = format_rfc3339_seconds(time).to_string();
-    text.truncate(10);
+    text.truncate(DATE);
     text
 }
 
@@ -241,7 +259,7 @@ impl Files {
             .as_ref()
             .is_some_and(|open| open.looked.elapsed() < LOOK_EVERY && open.written < LOOK_AFTER);
         if !is_right {
-            self.look(&day(now))?;
+            self.look(&self.names.part_of(now))?;
         }
         self.open
             .as_mut()
@@ -501,6 +519,22 @@ mod tests {
             "shop.b.2026-12-29.log",
             "shop.2026_12_29.log",
             "shop.2026-12-29.2.0123456789ab.log.gz",
+            "shop.2026-12.log",
+        ] {
+            assert_eq!(names.age(other), None, "{other}");
+        }
+        let names = names.own(&OwnLog::new("prices").unwrap());
+        for own in ["prices.2026-12.log", "prices.2026-12.2.log"] {
+            assert_eq!(
+                names.path(&names.age(own).unwrap()),
+                Path::new("logs/shop.own").join(own)
+            );
+        }
+        for other in [
+            "prices.2026-12-29.log",
+            "prices.2026-1.log",
+            "prices.2026-12.1.log",
+            "prices-2.2026-12.log",
         ] {
             assert_eq!(names.age(other), None, "{other}");
         }

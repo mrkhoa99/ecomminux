@@ -68,7 +68,7 @@ own_log!(log, INFO, lines, "the price list was loaded");
 own_log!(log, ERROR, %error, "the price list is broken"); // in the usual log, too
 ```
 
-With `ECOMMINUX_LOG_FILE=/var/log/shop/shop.log`, the lines are in `/var/log/shop/shop.own/prices-12.2026-12-30.log`. Nobody has to set up anything or start the shop again.
+With `ECOMMINUX_LOG_FILE=/var/log/shop/shop.log`, the lines are in `/var/log/shop/shop.own/prices-12.2026-12.log`. Nobody has to set up anything or start the shop again.
 
 - After the level, everything is the same as in `tracing::info!`, but the field `log` is taken.
 - `INFO` is only in the own file. `WARN` and `ERROR` are also in the usual log, and are [reported](#send-errors-to-another-service). Lines below `INFO` are not in the file.
@@ -76,7 +76,9 @@ With `ECOMMINUX_LOG_FILE=/var/log/shop/shop.log`, the lines are in `/var/log/sho
 - A name has 1 to 64 small letters, digits, `_` and `-`, and begins with a letter or digit. Everything else is an error. Begin it with your module, because the same name is
   the same log. Do not use names of people or email addresses, because the name of a file is not private.
 - Take a name for each supplier, not for each order. After 1,000 names, the lines of new ones are in the usual log, which says so once.
-- The files are backed up and removed with those of the shop. The days and the megabytes count for all of them together.
+- **Each month has its own file,** because these logs are often small. A large month has more: `prices-12.2026-12.2.log`.
+- The files are backed up and removed with those of the shop, and the megabytes count for all of them together. A month is backed up when it has ended, and stays until its
+  last day is 14 days ago. **If the server is lost before, so are the `INFO` lines of this month.** `WARN` and `ERROR` are in the log of the shop too, which is backed up each day.
 - `RUST_LOG` does not change what is in them. Lines of a scheduled job are in [its file](#have-the-scheduled-jobs-in-a-file), too.
 
 ## Have the scheduled jobs in a file
