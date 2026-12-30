@@ -3,8 +3,9 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use catalog::api::markets;
+use catalog::api::{market_time_zone, markets};
 use ecomminux_kernel::access::{Access, Caller};
+use ecomminux_kernel::api::TimeZone;
 use ecomminux_kernel::command::{Command, CommandError, Database, Problems, Temporary, Tx};
 use ecomminux_kernel::job::{Job, Work};
 use ecomminux_kernel::money::Amount;
@@ -48,6 +49,8 @@ pub struct NewPayment {
     pub amount: Amount,
     /// Is everything brought to the door? Otherwise nobody can collect the money there.
     pub is_shipped: bool,
+    /// In which the times of the payment are shown, such as that of the order.
+    pub time_zone: TimeZone,
 }
 
 /// Tries a payment without an order. It works only with a provider that takes no money. A worker asks the provider a moment later.
@@ -195,6 +198,7 @@ pub(crate) async fn start(tx: &mut Tx, new: &NewPayment) -> Result<Payment, Comm
             .as_ref()
             .and_then(|method| method.instructions.as_deref()),
         days,
+        time_zone: &new.time_zone,
     };
     save_new(tx, &row, pause).await
 }
@@ -234,6 +238,7 @@ impl Command for TryPayment {
             later: None,
             instructions: None,
             days: None,
+            time_zone: &market_time_zone(tx.db(), self.market).await?,
         };
         let payment = save_new(tx, &row, Some(Duration::ZERO)).await?;
         Ok(Trial { id: payment.id })
@@ -258,7 +263,7 @@ enum End {
 
 enum Begun {
     /// There is a result already, or somebody else asks the provider at this moment.
-    Nothing(Payment),
+    Nothing(Box<Payment>),
     Question {
         provider: Arc<dyn Provider>,
         ask: Ask,
@@ -283,11 +288,12 @@ impl Command for Begin {
         let known = found.ok_or(CommandError::NotFound("payment"))?;
         let state = known.payment.state;
         if known.is_over {
-            return end_time(tx, known.payment).await.map(Begun::Nothing);
+            let ended = end_time(tx, known.payment).await?;
+            return Ok(Begun::Nothing(Box::new(ended)));
         }
         // A payment that comes later has none.
         let Some(token) = known.token.filter(|_| !known.is_busy) else {
-            return Ok(Begun::Nothing(known.payment));
+            return Ok(Begun::Nothing(Box::new(known.payment)));
         };
         let all = providers(tx.hooks())?;
         let code = &known.payment.provider;
@@ -492,7 +498,7 @@ async fn ask_provider(
 pub(crate) async fn settle(database: &Database, id: i64) -> Result<Payment, CommandError> {
     let begun = database.execute(&CALLER, &Begin { payment: id }).await?;
     let (provider, ask, state, tries, notices, end) = match begun {
-        Begun::Nothing(payment) => return Ok(payment),
+        Begun::Nothing(payment) => return Ok(*payment),
         Begun::Question {
             provider,
             ask,

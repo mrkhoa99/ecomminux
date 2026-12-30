@@ -31,7 +31,7 @@ pub use message::{Message, Received};
 pub use output::write as write_json;
 pub use page::{Page, PageRequest};
 pub use shared::SharedRead;
-pub use time::Time;
+pub use time::{LocalTime, Time, TimeZone};
 
 use page::List;
 

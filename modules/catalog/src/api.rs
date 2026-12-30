@@ -26,8 +26,8 @@ pub use crate::load::images::LoadImage;
 pub use crate::load::places::LoadSpecial;
 pub use crate::load::{LoadState, LoadVariant};
 pub use crate::market::{
-    ChannelCode, CurrencyChange, MarketInfo, is_country,
-    store::{all_markets as markets, channel_codes},
+    ChannelCode, ChannelPlace, CurrencyChange, MarketInfo, is_country,
+    store::{all_markets as markets, channel_codes, channel_places, market_time_zone},
 };
 pub use crate::product::{OptionValue, Product, ProductOption, State, Variant};
 pub use crate::shop::{

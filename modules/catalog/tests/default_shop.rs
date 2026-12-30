@@ -34,10 +34,11 @@ async fn open_all(shop: &Shop) {
 async fn a_new_shop_can_sell_at_once(db: PgPool) {
     let shop = new_shop(&db, Vec::new()).await;
     let market = json!({"id": "1", "version": "1", "code": "default", "name": "Default",
-        "currency": "USD", "countries": [], "rest": true, "offers_all": true, "open": false});
+        "currency": "USD", "countries": [], "rest": true, "offers_all": true, "open": false,
+        "time_zone": "UTC"});
     assert_eq!(shop.get("/markets").await["items"], json!([market]));
     let channel = json!({"id": "1", "version": "1", "code": "default", "name": "Default",
-        "market": "1", "open": false});
+        "market": "1", "open": false, "time_zone": null});
     assert_eq!(shop.get("/channels").await["items"], json!([channel]));
     let languages = shop.get("/languages").await;
     assert_eq!(languages["items"][0]["code"], "en");
@@ -183,7 +184,7 @@ async fn a_storefront_asks_about_its_channel(db: PgPool) {
 
     open_all(&shop).await;
     let answer = json!({"code": "default", "name": "Default", "currency": "USD",
-        "languages": [{"code": "en", "main": true}, {"code": "fr", "main": false}]});
+        "languages": [{"code": "en", "main": true}, {"code": "fr", "main": false}], "time_zone": "UTC"});
     assert_eq!(ask("default").await, (200, answer));
     assert_eq!(ask("1").await, (404, closed));
 }

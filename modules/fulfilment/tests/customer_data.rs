@@ -1,5 +1,5 @@
-//! What is left of a customer whose account is deleted, with all modules that know customers (spec 088). Needs PostgreSQL, see
-//! `DATABASE_URL`.
+//! What an order and its documents keep when the customer, the product or the time zone changes (spec 090), and when the account is
+//! deleted (spec 088). With all modules that know customers. Needs PostgreSQL, see `DATABASE_URL`.
 
 #![allow(clippy::unwrap_used, reason = "a failed unwrap is a failed test")]
 
@@ -8,8 +8,10 @@ mod support;
 
 use axum::body::Body;
 use axum::http::Request;
+use catalog::api::{EditChannel, EditMarket, EditProduct};
 use download::Downloads;
 use ecomminux_kernel::Module;
+use ecomminux_kernel::api::{Time, TimeZone};
 use fulfilment::Fulfilment;
 use invoicing::Invoicing;
 use serde_json::{Value, json};
@@ -82,6 +84,7 @@ async fn ready(db: &PgPool) -> (Shop, String, String) {
         Box::new(Downloads),
     ];
     let shop = shop_with(db, more, true).await;
+    set_zones(&shop, "Europe/Paris", "Asia/Tokyo").await;
     let mug = shop.sold("MUG", "30", Value::Null).await;
     let seller = json!({"market": "1", "name": "Shirts Ltd", "street": "2 Port", "city": "Lyon", "postcode": "69001",
         "country": "FR", "tax_number": "FR1", "invoice_prefix": "INV-", "credit_prefix": "CN-"});
@@ -146,6 +149,138 @@ async fn ready(db: &PgPool) -> (Shop, String, String) {
     let start = "INSERT INTO download.start (order_id, file_id, owner, open_until) VALUES (2, 7, 'customer 1', now())";
     sqlx::raw_sql(start).execute(db).await.unwrap();
     (shop, eva, staff)
+}
+
+async fn set_zones(shop: &Shop, market: &str, channel: &str) {
+    let version = async |table: &str| {
+        let sql = format!("SELECT version::text FROM catalog.{table} WHERE id = 1");
+        shop.texts(&sql).await.remove(0)
+    };
+    let edit = json!({"id": "1", "version": version("market").await, "time_zone": market});
+    shop.run::<EditMarket>(edit).await.unwrap();
+    let edit =
+        json!({"channel": "eu_web", "version": version("channel").await, "time_zone": channel});
+    shop.run::<EditChannel>(edit).await.unwrap();
+}
+
+/// Everything that the shop has about Eva.
+async fn export(shop: &Shop, eva: &str) -> Value {
+    let who = Some(("Authorization", eva));
+    let (status, data) = shop
+        .request(who, "GET", "customer/me/data", None, &Value::Null)
+        .await;
+    assert_eq!(status, 200, "{data}");
+    data
+}
+
+const PARTS: [&str; 4] = [
+    "orders",
+    "invoices_and_credit_notes",
+    "parcels",
+    "downloads",
+];
+
+fn check_times(one: &Value, zone: &str, names: &[&str]) {
+    assert_eq!(one["time_zone"], zone, "{one}");
+    let zone = TimeZone::find(zone).unwrap();
+    for name in names {
+        let time: Time = serde_json::from_value(one[name].clone()).unwrap();
+        let shown = &one[format!("{name}_local")];
+        assert_eq!(shown, time.local(&zone).as_str(), "{name}");
+    }
+}
+
+/// The buyer sees the same as on the day of the order.
+#[sqlx::test]
+async fn later_changes_do_not_touch_a_document(db: PgPool) {
+    let (shop, eva, _) = ready(&db).await;
+    let before = export(&shop, &eva).await;
+    let order = &before["orders"][0];
+    assert_eq!(order["lines"][0]["name"], "MUG");
+
+    let version = shop.texts("SELECT version::text FROM catalog.product WHERE id = 1");
+    let variant = &order["lines"][0]["variant"];
+    let edit = json!({"id": "1", "version": version.await[0], "name": "Cup", "variants": [{"id": variant, "sku": "CUP"}]});
+    shop.run::<EditProduct>(edit).await.unwrap();
+    let names = "SELECT concat_ws(' ', p.name, v.sku) FROM catalog.product p JOIN catalog.variant v ON v.product_id = p.id";
+    assert_eq!(shop.texts(names).await, ["Cup CUP"]);
+    shop.price(variant.as_str().unwrap(), "99", json!("1"))
+        .await;
+    let who = Some(("Authorization", &*eva));
+    let new = json!({"name": "Eva Other"});
+    let renamed = shop.request(who, "PUT", "customer/me", None, &new).await;
+    assert_eq!(renamed.0, 200, "{}", renamed.1);
+    // As after the link in the email.
+    let email = "UPDATE customer.account SET email = 'other@example.com'";
+    sqlx::raw_sql(email).execute(&db).await.unwrap();
+    let own = json!({"address": {"name": "Eva Other", "street": "9 New", "city": "Nice", "country": "FR"}, "version": "1"});
+    let moved = shop
+        .request(who, "PUT", "customer/addresses/1", None, &own)
+        .await;
+    assert_eq!(moved.0, 200, "{}", moved.1);
+    set_zones(&shop, "Asia/Kolkata", "America/New_York").await;
+    follow(&shop).await;
+
+    let after = export(&shop, &eva).await;
+    assert_eq!(after["account"]["name"], "Eva Other");
+    for part in PARTS {
+        assert_ne!(before[part], json!([]), "{part}");
+        assert_eq!(after[part], before[part], "{part}");
+    }
+}
+
+#[sqlx::test]
+async fn times_are_those_of_the_channel_and_the_market(db: PgPool) {
+    let (shop, eva, staff) = ready(&db).await;
+    // In Tokyo it is the next day, and in Paris it is not.
+    let sql = "UPDATE sales.purchase SET created_at = '2026-12-30 15:30Z' WHERE id = 2;
+         -- As before this version.
+         UPDATE sales.purchase SET time_zone = NULL WHERE id = 3;
+         INSERT INTO invoicing.document (kind, prefix, place, order_id, invoice_id, refund_id, market_id, content)
+         SELECT 'credit_note', 'CN-', 1, order_id, id, 99, market_id, content - 'time_zone' FROM invoicing.document
+         WHERE order_id = 2";
+    sqlx::raw_sql(sql).execute(&db).await.unwrap();
+    set_zones(&shop, "Asia/Kolkata", "America/New_York").await;
+
+    let data = export(&shop, &eva).await;
+    let [first, second] = [0, 1].map(|place| &data["orders"][place]);
+    assert_eq!(first["created_at_local"], "2026-12-31T00:30:00+09:00");
+    check_times(first, "Asia/Tokyo", &["created_at", "finished_at"]);
+    check_times(second, "America/New_York", &["created_at"]);
+    let paid = &first["payment_details"];
+    check_times(paid, "Asia/Tokyo", &["created_at", "changed_at"]);
+    check_times(&data["parcels"][0], "Asia/Tokyo", &["sent_at"]);
+    check_times(&data["downloads"][0], "Asia/Tokyo", &["at"]);
+    let documents = &data["invoices_and_credit_notes"];
+    check_times(&documents[0], "Europe/Paris", &["issued_at"]);
+    check_times(&documents[1], "UTC", &["issued_at"]);
+
+    // Staff see the same as the buyer.
+    let staff = Some(("Authorization", &*staff));
+    let ask = async |address: &str| {
+        let (status, answer) = shop
+            .request(staff, "GET", address, None, &Value::Null)
+            .await;
+        assert_eq!(status, 200, "{address}: {answer}");
+        answer
+    };
+    let order = ask("admin/sales/orders/2").await;
+    for name in ["created_at_local", "finished_at_local", "time_zone"] {
+        assert_eq!(order[name], first[name]);
+    }
+    let password = json!({"password": "correct horse"});
+    send(
+        &shop,
+        ("Authorization", &eva),
+        "DELETE",
+        "customer/me",
+        password,
+    )
+    .await;
+    let list = ask("admin/sales/orders-of-deleted-customers").await;
+    let names = ["ordered_at", "deleted_at"];
+    check_times(&list["items"][0], "Asia/Tokyo", &names);
+    check_times(&list["items"][1], "America/New_York", &names);
 }
 
 #[sqlx::test]

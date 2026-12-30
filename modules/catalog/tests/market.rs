@@ -29,10 +29,12 @@ async fn a_market_and_a_channel_are_added_and_opened(db: PgPool) {
         json!({
             "id": "1", "version": "1", "code": "eu", "name": "Europe", "currency": "EUR",
             "countries": ["DE", "FR"], "rest": false, "offers_all": true, "open": false,
+            "time_zone": "UTC",
         })
     );
     let channel = json!({
         "id": "1", "version": "1", "code": "web", "name": "Website", "market": "1", "open": false,
+        "time_zone": null,
     });
     assert_eq!(first(&shop, "/channels").await, channel);
     assert_eq!(first(&shop, "/channels?market=1").await, channel);
@@ -187,4 +189,49 @@ async fn other_modules_can_ask_about_markets_and_variants(db: PgPool) {
     assert_eq!(own, [(small, "TS-S", false), (medium, "TS-M", false)]);
     let none = variants_of_product(read, &kinds, 99).await.unwrap();
     assert!(none.is_empty());
+}
+
+/// A channel has the time zone of its market, or its own.
+#[sqlx::test]
+async fn time_zones(db: PgPool) {
+    let shop = shop(&db).await;
+    let mut market = europe();
+    market["open"] = json!(true);
+    market["time_zone"] = json!("europe/paris");
+    shop.run::<AddMarket>(market).await.unwrap();
+    // Its usual name is saved.
+    assert_eq!(first(&shop, "/markets").await["time_zone"], "Europe/Paris");
+    let web = json!({"code": "web", "name": "Website", "market": "1", "open": true});
+    shop.run::<AddChannel>(web).await.unwrap();
+    let now = async || {
+        let open = catalog::api::ChannelCode::new("web");
+        let open = catalog::api::open_channel(&shop.database, &open, None);
+        let open = open.await.unwrap().time_zone;
+        let places = catalog::api::channel_places(&db, &[1]).await.unwrap();
+        assert_eq!(places[&1].time_zone, open);
+        open.name().to_owned()
+    };
+    assert_eq!(now().await, "Europe/Paris");
+    for (version, zone, expected) in [("1", "Asia/Tokyo", "Asia/Tokyo"), ("2", "", "Europe/Paris")]
+    {
+        let edit = json!({"channel": "web", "version": version, "time_zone": zone});
+        shop.run::<EditChannel>(edit).await.unwrap();
+        assert_eq!(now().await, expected);
+    }
+    // Another change does not touch it.
+    let edit = json!({"id": "1", "version": "1", "name": "EU"});
+    shop.run::<EditMarket>(edit).await.unwrap();
+    assert_eq!(now().await, "Europe/Paris");
+    for wrong in ["Paris", "", "Etc/Unknown"] {
+        let edit = json!({"id": "1", "version": "2", "time_zone": wrong});
+        let refused = shop.run::<EditMarket>(edit).await;
+        assert_eq!(
+            problems(refused),
+            [("time_zone".to_owned(), "unknown")],
+            "{wrong}"
+        );
+    }
+    let edit = json!({"channel": "web", "version": "3", "time_zone": "Mars"});
+    let refused = shop.run::<EditChannel>(edit).await;
+    assert_eq!(problems(refused), [("time_zone".to_owned(), "unknown")]);
 }

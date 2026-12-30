@@ -16,7 +16,7 @@ use catalog::Catalog;
 use catalog::api::{AddChannel, AddMarket};
 use ecomminux_http::Api;
 use ecomminux_kernel::access::{Access, Caller};
-use ecomminux_kernel::api::{Input, Message};
+use ecomminux_kernel::api::{Input, Message, TimeZone};
 use ecomminux_kernel::command::{Command, CommandError, Database, Temporary, Tx};
 use ecomminux_kernel::hook::Hook;
 use ecomminux_kernel::money::Amount;
@@ -339,6 +339,7 @@ pub(crate) fn new(purpose: &str, token: &str) -> NewPayment {
         token: Some(Token::new(token)),
         amount: euro(1200),
         is_shipped: true,
+        time_zone: TimeZone::default(),
     }
 }
 

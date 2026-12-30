@@ -1,7 +1,7 @@
 //! The orders of a customer who wants their data, or whose account is deleted. Orders always stay as they are.
 
 use customer::api::{DataOf, Export, Working};
-use ecomminux_kernel::api::{Page, PageRequest, Read, Time};
+use ecomminux_kernel::api::{LocalTime, Page, PageRequest, Read, Time, TimeZone};
 use ecomminux_kernel::command::{CommandError, Database, Tx};
 use payment::api::{Payment, payments};
 use serde::Serialize;
@@ -55,7 +55,11 @@ pub(crate) struct Tracked {
     /// The number that the customer had.
     pub(crate) customer: i64,
     pub(crate) ordered_at: Time,
+    pub(crate) ordered_at_local: LocalTime,
     pub(crate) deleted_at: Time,
+    pub(crate) deleted_at_local: LocalTime,
+    /// Of the order.
+    pub(crate) time_zone: TimeZone,
 }
 
 /// The oldest order first.

@@ -1,4 +1,4 @@
-use ecomminux_kernel::api::{Page, PageRequest, Read};
+use ecomminux_kernel::api::{Page, PageRequest, Read, TimeZone};
 use ecomminux_kernel::command::CommandError;
 use ecomminux_kernel::money::Currency;
 use serde::{Deserialize, Serialize};
@@ -44,6 +44,8 @@ pub(crate) struct ChannelForAll {
     name: String,
     currency: Currency,
     languages: Vec<LanguageForAll>,
+    /// For what belongs to no order yet, such as the opening hours.
+    time_zone: TimeZone,
 }
 
 #[derive(Serialize)]
@@ -68,6 +70,7 @@ pub(crate) async fn one_open_channel(
         name: channel.name,
         currency: open.currency,
         languages: languages.collect(),
+        time_zone: open.time_zone,
     })
 }
 

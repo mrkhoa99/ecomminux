@@ -86,7 +86,10 @@ async fn a_buyer_downloads_after_the_payment(db: PgPool) {
     let address = ready.address(&files[0]).await;
 
     // Before the payment.
-    assert_eq!(ready.list(ANNA, &order).await, (200, json!({"files": []})));
+    assert_eq!(
+        ready.list(ANNA, &order).await,
+        (200, json!({"files": [], "time_zone": "UTC"}))
+    );
     let (status, answer) = ready.start(ANNA, &order, &files[0]).await;
     assert_eq!(status, 409, "{answer}");
     assert_eq!(ready.read(("Visitor", ANNA), &address, None).await.0, 404);
@@ -97,6 +100,7 @@ async fn a_buyer_downloads_after_the_payment(db: PgPool) {
     let expected = json!({
         "file": files[0], "variant": book, "sku": "BOOK", "product_name": "BOOK", "name": "BOOK-0.pdf",
         "type": "application/octet-stream", "size": "11", "left": null, "ends_at": null, "open_until": null,
+        "ends_at_local": null, "open_until_local": null,
     });
     assert_eq!(list["files"][0], expected);
     assert_eq!(list["files"][1]["file"], json!(files[1]));
@@ -314,7 +318,10 @@ async fn a_cancelled_order_gives_nothing(db: PgPool) {
     assert_eq!(ready.start(ANNA, &second, &files[0]).await.0, 200);
     cancel(&first.id).await;
     assert_eq!(ready.start(ANNA, &first, &files[0]).await.0, 409);
-    assert_eq!(ready.list(ANNA, &first).await, (200, json!({"files": []})));
+    assert_eq!(
+        ready.list(ANNA, &first).await,
+        (200, json!({"files": [], "time_zone": "UTC"}))
+    );
     // The other order still has it.
     assert_eq!(ready.read(anna, &address, None).await.0, 200);
     cancel(&second.id).await;

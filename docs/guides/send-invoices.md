@@ -33,6 +33,8 @@ A document never changes, and nobody can delete it. To correct an invoice, [refu
 
 **If you take only a part of held money by hand**, the invoice still has the whole total. Tell your accountant.
 
+The date of a document is `issued_at_local`, in the time zone of its market when it was written. Set the time zone of the market first, see [Show times](show-times.md).
+
 ## Read them
 
 ```bash

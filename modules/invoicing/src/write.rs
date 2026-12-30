@@ -2,7 +2,9 @@
 
 use std::time::Duration;
 
+use catalog::api::market_time_zone;
 use ecomminux_kernel::access::{Access, Caller};
+use ecomminux_kernel::api::TimeZone;
 use ecomminux_kernel::change::{Change, Follow};
 use ecomminux_kernel::command::{Command, CommandError, Database, Tx};
 use ecomminux_kernel::job::{Job, Work};
@@ -67,6 +69,7 @@ async fn invoice(tx: &mut Tx, order: &Order, seller: &Seller) -> Result<Content,
             "the taxes of an order do not add up",
         ));
     }
+    let time_zone = Some(market_time_zone(tx.db(), summary.market).await?);
     Ok(Content {
         order_number: summary.number.clone(),
         seller: seller.details.clone(),
@@ -81,6 +84,7 @@ async fn invoice(tx: &mut Tx, order: &Order, seller: &Seller) -> Result<Content,
         net,
         tax: summary.tax,
         total: summary.total,
+        time_zone,
     })
 }
 
@@ -90,6 +94,7 @@ fn credit_note(
     seller: &Seller,
     amount: Amount,
     rest: &[RateSums],
+    time_zone: TimeZone,
 ) -> Result<Content, MoneyError> {
     let taxes = split(amount, rest)?;
     let currency = amount.currency();
@@ -107,6 +112,7 @@ fn credit_note(
         tax: total(&taxes, currency, |one| one.tax)?,
         taxes,
         total: amount,
+        time_zone: Some(time_zone),
     })
 }
 
@@ -151,7 +157,8 @@ async fn credit(
             break;
         }
         let amount = Amount::from_minor(minor.min(most.minor()), currency);
-        let content = credit_note(order, seller, amount, &rest).map_err(wrong)?;
+        let zone = market_time_zone(tx.db(), summary.market).await?;
+        let content = credit_note(order, seller, amount, &rest, zone).map_err(wrong)?;
         rest = left(&rest, content.taxes.iter()).map_err(wrong)?;
         let new = NewDocument {
             kind: Kind::CreditNote,

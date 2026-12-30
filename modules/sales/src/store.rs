@@ -3,9 +3,9 @@
 use std::collections::{BTreeMap, HashMap};
 use std::time::{Duration, SystemTime};
 
-use catalog::api::{ChannelCode, channel_codes};
+use catalog::api::{ChannelCode, ChannelPlace, channel_places};
 use checkout::api::{Calculation, Totals};
-use ecomminux_kernel::api::Time;
+use ecomminux_kernel::api::{LocalTime, Time, TimeZone};
 use ecomminux_kernel::command::CommandError;
 use ecomminux_kernel::money::{Amount, Currency};
 use payment::api::Payment;
@@ -84,8 +84,13 @@ pub struct OrderSummary {
     /// `None` if it costs nothing.
     pub payment: Option<i64>,
     pub created_at: Time,
+    /// For showing it to a person. The same for the other times.
+    pub created_at_local: LocalTime,
     /// When it got its state of now. `None` while it is pending.
     pub finished_at: Option<Time>,
+    pub finished_at_local: Option<LocalTime>,
+    /// That of the channel when it was ordered, which never changes. An order from before this was saved has that of the channel now.
+    pub time_zone: TimeZone,
 }
 
 /// An order as it was bought. Later changes of products and prices are not in it.
@@ -128,6 +133,7 @@ pub(crate) struct NewOrder<'a> {
     pub(crate) address: &'a Address,
     pub(crate) totals: &'a Totals,
     pub(crate) total: Amount,
+    pub(crate) time_zone: &'a TimeZone,
 }
 
 pub(crate) struct NewLine {
@@ -158,9 +164,9 @@ pub(crate) async fn add(
     let to = new.address;
     let sql = r#"INSERT INTO sales.purchase (number, owner, channel_id, market_id, currency, goods, discount, shipping, tax,
              total, prices_include_tax, shipping_method, shipping_name, email, name, company, street, city, region,
-             postcode, country, phone, discounts, taxes)
+             postcode, country, phone, discounts, taxes, time_zone)
          VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22,
-             $23, $24)
+             $23, $24, $25)
          ON CONFLICT ON CONSTRAINT purchase_number DO NOTHING RETURNING id"#;
     let row = sqlx::query_scalar(sql).bind(number).bind(new.owner);
     let row = row.bind(new.channel).bind(new.market);
@@ -175,6 +181,7 @@ pub(crate) async fn add(
     let row = row.bind(&to.street).bind(&to.city).bind(&to.region);
     let row = row.bind(&to.postcode).bind(&to.country).bind(&to.phone);
     let row = row.bind(Json(&totals.discounts)).bind(Json(&totals.taxes));
+    let row = row.bind(new.time_zone);
     Ok(row.fetch_optional(db).await?)
 }
 
@@ -374,6 +381,7 @@ struct Row {
     payment_id: Option<i64>,
     created: i64,
     finished: Option<i64>,
+    time_zone: Option<TimeZone>,
 }
 
 #[derive(sqlx::FromRow)]
@@ -401,20 +409,23 @@ async fn summaries(
     rows: &[Row],
 ) -> Result<Vec<OrderSummary>, CommandError> {
     let channels: Vec<_> = rows.iter().map(|row| row.channel_id).collect();
-    let codes = match channels.is_empty() {
+    let places = match channels.is_empty() {
         true => HashMap::new(),
-        false => channel_codes(db, &channels).await?,
+        false => channel_places(db, &channels).await?,
     };
-    rows.iter().map(|row| summary(row, &codes)).collect()
+    rows.iter().map(|row| summary(row, &places)).collect()
 }
 
 fn time(micros: i64) -> Time {
     Time(SystemTime::UNIX_EPOCH + Duration::from_micros(micros.unsigned_abs()))
 }
 
-fn summary(row: &Row, codes: &HashMap<i64, ChannelCode>) -> Result<OrderSummary, CommandError> {
-    let channel = codes.get(&row.channel_id).cloned();
-    let channel = channel.ok_or_else(|| CommandError::internal("an order has no channel"))?;
+fn summary(row: &Row, places: &HashMap<i64, ChannelPlace>) -> Result<OrderSummary, CommandError> {
+    let place = places.get(&row.channel_id);
+    let place = place.ok_or_else(|| CommandError::internal("an order has no channel"))?;
+    let time_zone = row.time_zone.as_ref().unwrap_or(&place.time_zone);
+    let created_at = time(row.created);
+    let finished_at = row.finished.map(time);
     let currency = currency(row)?;
     let amount = |minor| Amount::from_minor(minor, currency);
     Ok(OrderSummary {
@@ -422,7 +433,7 @@ fn summary(row: &Row, codes: &HashMap<i64, ChannelCode>) -> Result<OrderSummary,
         number: number::show(&row.number),
         state: row.state,
         cancel_reason: row.cancel_reason.clone(),
-        channel,
+        channel: place.code.clone(),
         market: row.market_id,
         guest: u8::from(row.guest != 0),
         customer: row.customer_id,
@@ -434,8 +445,11 @@ fn summary(row: &Row, codes: &HashMap<i64, ChannelCode>) -> Result<OrderSummary,
         prices_include_tax: row.prices_include_tax,
         email: row.email.clone(),
         payment: row.payment_id,
-        created_at: time(row.created),
-        finished_at: row.finished.map(time),
+        created_at,
+        created_at_local: created_at.local(time_zone),
+        finished_at,
+        finished_at_local: finished_at.map(|time| time.local(time_zone)),
+        time_zone: time_zone.clone(),
     })
 }
 
@@ -491,28 +505,50 @@ pub(crate) async fn track_deleted(
     Ok(())
 }
 
+#[derive(sqlx::FromRow)]
+struct TrackedRow {
+    purchase_id: i64,
+    number: String,
+    customer_id: i64,
+    channel_id: i64,
+    time_zone: Option<TimeZone>,
+    ordered: i64,
+    deleted: i64,
+}
+
 /// The orders of customers who are gone, above the ID `after`, the oldest first.
 pub(crate) async fn tracked(
     db: &PgPool,
     after: Option<i64>,
     limit: i64,
 ) -> Result<Vec<Tracked>, CommandError> {
-    let sql = "SELECT d.purchase_id, p.number, d.customer_id,
-             (extract(epoch FROM d.ordered_at) * 1000000)::bigint,
-             (extract(epoch FROM d.deleted_at) * 1000000)::bigint
+    let sql = "SELECT d.purchase_id, p.number, d.customer_id, p.channel_id, p.time_zone,
+             (extract(epoch FROM d.ordered_at) * 1000000)::bigint AS ordered,
+             (extract(epoch FROM d.deleted_at) * 1000000)::bigint AS deleted
          FROM sales.deleted_customer_order d JOIN sales.purchase p ON p.id = d.purchase_id
          WHERE $1::bigint IS NULL OR d.purchase_id > $1 ORDER BY d.purchase_id LIMIT $2";
     let rows = sqlx::query_as(sql).bind(after).bind(limit);
-    let rows: Vec<(i64, String, i64, i64, i64)> = rows.fetch_all(db).await?;
-    let rows = rows.into_iter();
-    let tracked = rows.map(|(order, number, customer, ordered, deleted)| Tracked {
-        order,
-        number: number::show(&number),
-        customer,
-        ordered_at: time(ordered),
-        deleted_at: time(deleted),
+    let rows: Vec<TrackedRow> = rows.fetch_all(db).await?;
+    let channels: Vec<_> = rows.iter().map(|row| row.channel_id).collect();
+    let places = channel_places(db, &channels).await?;
+    let tracked = rows.into_iter().map(|row| {
+        let of_channel = || Some(places.get(&row.channel_id)?.time_zone.clone());
+        let time_zone = row.time_zone.or_else(of_channel);
+        let time_zone =
+            time_zone.ok_or_else(|| CommandError::internal("an order has no channel"))?;
+        let (ordered_at, deleted_at) = (time(row.ordered), time(row.deleted));
+        Ok(Tracked {
+            order: row.purchase_id,
+            number: number::show(&row.number),
+            customer: row.customer_id,
+            ordered_at,
+            ordered_at_local: ordered_at.local(&time_zone),
+            deleted_at,
+            deleted_at_local: deleted_at.local(&time_zone),
+            time_zone,
+        })
     });
-    Ok(tracked.collect())
+    tracked.collect()
 }
 
 /// The newest first, below the ID `before`. With `guest`, only those of guests (1) or customers (0).

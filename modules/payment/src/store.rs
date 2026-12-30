@@ -3,7 +3,7 @@
 use std::collections::HashMap;
 use std::time::{Duration, SystemTime};
 
-use ecomminux_kernel::api::Time;
+use ecomminux_kernel::api::{LocalTime, Time, TimeZone};
 use ecomminux_kernel::command::{CommandError, Version};
 use ecomminux_kernel::money::Amount;
 use serde::{Deserialize, Serialize};
@@ -64,6 +64,8 @@ pub struct Payment {
     pub instructions: Option<String>,
     /// The end of the time. Only for a transfer.
     pub until: Option<Time>,
+    /// For showing it to a person. The same for the other times.
+    pub until_local: Option<LocalTime>,
     /// The name of the payment at the provider, or what staff have entered.
     pub reference: Option<String>,
     /// Only if it was declined.
@@ -72,8 +74,13 @@ pub struct Payment {
     pub url: Option<String>,
     /// Since when the shop does not want the money any more.
     pub cancelled_at: Option<Time>,
+    pub cancelled_at_local: Option<LocalTime>,
     pub created_at: Time,
+    pub created_at_local: LocalTime,
     pub changed_at: Time,
+    pub changed_at_local: LocalTime,
+    /// From whoever started it, such as that of the order. A payment from before this was saved has UTC.
+    pub time_zone: TimeZone,
 }
 
 /// A payment with what only this module knows.
@@ -120,11 +127,12 @@ struct Row {
     cancelled_for: Option<f64>,
     created: i64,
     changed: i64,
+    time_zone: Option<TimeZone>,
 }
 
 const COLUMNS: &str = "id, key::text AS key, purpose, market_id, provider, test, minor, currency, token, state, reference,
     reason, url, tries, notices, coalesce(busy_until > clock_timestamp(), false) AS is_busy,
-    (state = 'waiting' AND coalesce(due_at <= clock_timestamp(), false)) AS is_over, holds_first, later, instructions,
+    (state = 'waiting' AND coalesce(due_at <= clock_timestamp(), false)) AS is_over, holds_first, later, instructions, time_zone,
     (extract(epoch FROM due_at) * 1000000)::bigint AS due,
     (extract(epoch FROM cancelled_at) * 1000000)::bigint AS cancelled,
     extract(epoch FROM clock_timestamp() - cancelled_at)::float8 AS cancelled_for,
@@ -140,6 +148,10 @@ impl TryFrom<Row> for Known {
         let time = |micros: i64| {
             Time(SystemTime::UNIX_EPOCH + Duration::from_micros(micros.unsigned_abs()))
         };
+        let time_zone = row.time_zone.unwrap_or_default();
+        let local = |time: Time| time.local(&time_zone);
+        let (until, cancelled_at) = (row.due.map(time), row.cancelled.map(time));
+        let (created_at, changed_at) = (time(row.created), time(row.changed));
         let payment = Payment {
             id: row.id,
             purpose: row.purpose,
@@ -150,13 +162,18 @@ impl TryFrom<Row> for Known {
             state: row.state,
             later: row.later,
             instructions: row.instructions,
-            until: row.due.map(time),
+            until,
+            until_local: until.map(local),
             reference: row.reference,
             reason: row.reason,
             url: row.url,
-            cancelled_at: row.cancelled.map(time),
-            created_at: time(row.created),
-            changed_at: time(row.changed),
+            cancelled_at,
+            cancelled_at_local: cancelled_at.map(local),
+            created_at,
+            created_at_local: local(created_at),
+            changed_at,
+            changed_at_local: local(changed_at),
+            time_zone,
         };
         Ok(Self {
             payment,
@@ -187,6 +204,7 @@ pub(crate) struct NewRow<'a> {
     pub(crate) instructions: Option<&'a str>,
     /// Only for a transfer.
     pub(crate) days: Option<i32>,
+    pub(crate) time_zone: &'a TimeZone,
 }
 
 /// `None` if there is a payment for this purpose already.
@@ -196,8 +214,8 @@ pub(crate) async fn add(
 ) -> Result<Option<i64>, CommandError> {
     let sql =
         "INSERT INTO payment.payment (purpose, market_id, provider, test, minor, currency, token, state, later,
-             instructions, due_at, holds_first)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, clock_timestamp() + make_interval(hours => $11 * 24), $12)
+             instructions, due_at, holds_first, time_zone)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, clock_timestamp() + make_interval(hours => $11 * 24), $12, $13)
          ON CONFLICT (purpose) WHERE state <> 'declined' DO NOTHING RETURNING id";
     let row = sqlx::query_scalar(sql).bind(new.purpose).bind(new.market);
     let row = row.bind(new.provider).bind(new.test);
@@ -210,7 +228,7 @@ pub(crate) async fn add(
     };
     let row = row.bind(new.token.map(Token::reveal)).bind(state);
     let row = row.bind(new.later).bind(new.instructions).bind(new.days);
-    let row = row.bind(new.holds_first);
+    let row = row.bind(new.holds_first).bind(new.time_zone);
     Ok(row.fetch_optional(db).await?)
 }
 
@@ -551,9 +569,10 @@ struct MoveRow {
     is_busy: bool,
     created: i64,
     changed: i64,
+    time_zone: Option<TimeZone>,
 }
 
-const MOVE_COLUMNS: &str = "m.id, m.key::text AS key, m.payment_id, m.kind, m.minor, p.currency, m.state, m.reference, m.note, m.tries,
+const MOVE_COLUMNS: &str = "m.id, m.key::text AS key, m.payment_id, m.kind, m.minor, p.currency, p.time_zone, m.state, m.reference, m.note, m.tries,
     coalesce(m.busy_until > clock_timestamp(), false) AS is_busy,
     (extract(epoch FROM m.created_at) * 1000000)::bigint AS created,
     (extract(epoch FROM m.changed_at) * 1000000)::bigint AS changed";
@@ -567,6 +586,8 @@ impl TryFrom<MoveRow> for KnownMove {
         let time = |micros: i64| {
             Time(SystemTime::UNIX_EPOCH + Duration::from_micros(micros.unsigned_abs()))
         };
+        let zone = row.time_zone.unwrap_or_default();
+        let (created_at, changed_at) = (time(row.created), time(row.changed));
         let one = Move {
             id: row.id,
             kind: row.kind,
@@ -574,8 +595,10 @@ impl TryFrom<MoveRow> for KnownMove {
             state: row.state,
             reference: row.reference,
             note: row.note,
-            created_at: time(row.created),
-            changed_at: time(row.changed),
+            created_at,
+            created_at_local: created_at.local(&zone),
+            changed_at,
+            changed_at_local: changed_at.local(&zone),
         };
         Ok(Self {
             one,

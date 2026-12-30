@@ -78,7 +78,7 @@ async fn cash_on_delivery_is_confirmed_at_once(db: PgPool) {
     // Without a worker, and without another request.
     assert_eq!(state(&shop, 1).await, "confirmed 1 0");
     assert_eq!(log(&shop).await, ["1 created", "1 confirmed"]);
-    let to_pay = json!({"later": "on_delivery", "amount": euro("35.00"), "instructions": "Have it ready.", "until": null});
+    let to_pay = json!({"later": "on_delivery", "amount": euro("35.00"), "instructions": "Have it ready.", "until": null, "until_local": null});
     let (_, own) = read_own(&shop, ANNA, &number).await;
     assert_eq!(
         (&own["state"], &own["to_pay"]),
