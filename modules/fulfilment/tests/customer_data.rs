@@ -520,12 +520,13 @@ async fn a_credit_note_after_the_cleaning(db: PgPool) {
 #[sqlx::test]
 async fn many_orders_go_in_parts(db: PgPool) {
     let (shop, staff) = long_ago(&db).await;
+    // No real number has an A, because numbers have no vowels.
     let copy = "INSERT INTO sales.purchase (number, owner, channel_id, market_id, currency, goods, discount, tax, total,
              prices_include_tax, email, name, street, city, country, discounts, taxes, state, created_at, finished_at)
-         SELECT 'X' || n, 'customer 1', 1, 1, 'EUR', 0, 0, 0, 0, true, 'a', 'b', 'c', 'd', 'FR', '[]', '[]', 'confirmed',
+         SELECT 'A' || n, 'customer 1', 1, 1, 'EUR', 0, 0, 0, 0, true, 'a', 'b', 'c', 'd', 'FR', '[]', '[]', 'confirmed',
              now() - interval '20 years', now() - interval '20 years' FROM generate_series(1, 250) AS n;
          INSERT INTO sales.deleted_customer_order (purchase_id, customer_id, ordered_at)
-         SELECT id, 1, created_at FROM sales.purchase WHERE number LIKE 'X%'";
+         SELECT id, 1, created_at FROM sales.purchase WHERE number LIKE 'A%'";
     sqlx::raw_sql(copy).execute(&db).await.unwrap();
     assert_eq!(preview(&shop, &staff, 15).await, [250, 0]);
     // Two at the same moment do not do the same work.
@@ -535,7 +536,7 @@ async fn many_orders_go_in_parts(db: PgPool) {
     assert_eq!(both, [200, 422]);
     let done = json!({"cleaned": 50, "left": 0});
     assert_eq!(clean(&shop, &staff, 15, 50).await, (200, done));
-    let left = "SELECT count(*) FROM sales.purchase WHERE number LIKE 'X%' AND name <> ''";
+    let left = "SELECT count(*) FROM sales.purchase WHERE number LIKE 'A%' AND name <> ''";
     assert_eq!(shop.number(left).await, 0);
     let log = "SELECT count(*) FROM kernel.change WHERE kind = 'sales.deleted_customer_order' AND action = 'cleaned'";
     assert_eq!(shop.number(log).await, 250);
