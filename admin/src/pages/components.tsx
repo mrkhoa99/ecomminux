@@ -1,24 +1,21 @@
 /** Every component in each state, for developers. */
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { Button, type Column, Dialog, Loading, Message, ShopForm, Table, Title, Trouble, useShopForm } from "../components/index.ts";
+import { Place, useColumns } from "../parts.tsx";
+import type { ExampleProduct } from "../places.ts";
 import { showMoney, showTime } from "../show.ts";
 import { Refused } from "../shop.ts";
 import { texts } from "../texts/index.ts";
 
 const own = texts.components;
 
-interface Product {
-  name: string;
-  price: { amount: string; currency: string };
-  changed: string;
-}
-
-const products: Product[] = [
-  { name: "Mug", price: { amount: "9.90", currency: "EUR" }, changed: "2026-12-24T09:30:00Z" },
+const mug: ExampleProduct = { name: "Mug", price: { amount: "9.90", currency: "EUR" }, changed: "2026-12-24T09:30:00Z" };
+const products = [
+  mug,
   { name: "Sofa", price: { amount: "1249.00", currency: "EUR" }, changed: "2026-12-30T17:05:00Z" },
 ];
 
-const columns: Column<Product>[] = [
+const columns: Column<ExampleProduct>[] = [
   { id: "name", title: own.product, cell: (one) => one.name },
   { id: "price", title: own.price, cell: (one) => showMoney(one.price), isNumber: true },
   { id: "changed", title: own.changed, cell: (one) => showTime(one.changed) },
@@ -35,8 +32,7 @@ function Example() {
   const form = useShopForm({ name: "", choice: "first", check: false }, async ({ name }) => {
     setSaved(false);
     refuse(name);
-    setSaved(true);
-  });
+  }, () => setSaved(true));
   const choices = [
     { value: "first", label: own.first },
     { value: "second", label: own.second },
@@ -48,6 +44,7 @@ function Example() {
         {(field) => <field.ChoiceField label={own.choice} choices={choices} />}
       </form.form.AppField>
       <form.form.AppField name="check">{(field) => <field.CheckField label={own.check} />}</form.form.AppField>
+      <Place name="admin.components.fields" record={mug} />
       <form.form.Send>{own.save}</form.form.Send>
       {isSaved ? <Message kind="good">{own.saved}</Message> : null}
     </ShopForm>
@@ -56,6 +53,9 @@ function Example() {
 
 export default function ComponentsPage() {
   const [isOpen, setOpen] = useState(false);
+  const [filter, setFilter] = useState<{ name?: string }>({});
+  const all = useColumns("admin.components.columns", columns);
+  const found = useMemo(() => products.filter((one) => one.name.includes(filter.name ?? "")), [filter]);
   return (
     <>
       <Title>{own.title}</Title>
@@ -67,6 +67,7 @@ export default function ComponentsPage() {
         <Button kind="danger">{own.danger}</Button>
         <Button busy>{own.busy}</Button>
         <Button disabled>{own.switchedOff}</Button>
+        <Place name="admin.components.actions" record={mug} />
       </div>
       <h2>{own.messages}</h2>
       <Message>{own.info}</Message>
@@ -76,7 +77,8 @@ export default function ComponentsPage() {
       <Example />
       <h2>{own.tables}</h2>
       <h3>{own.full}</h3>
-      <Table name={own.full} columns={columns} lines={products} empty={own.emptyWhy} />
+      <Place name="admin.components.filters" filter={filter} change={(part) => setFilter({ ...filter, ...part })} />
+      <Table name={own.full} columns={all} lines={found} empty={own.emptyWhy} />
       <h3>{own.empty}</h3>
       <Table name={own.empty} columns={columns} lines={[]} empty={own.emptyWhy} />
       <h2>{own.states}</h2>
@@ -95,6 +97,7 @@ export default function ComponentsPage() {
           </div>
         </Dialog>
       ) : null}
+      <Place name="admin.components.panels" record={mug} />
     </>
   );
 }

@@ -1,0 +1,6 @@
+{
+  // For editors, which look for this file above the pages in modules.
+  "extends": "./admin/tsconfig.json",
+  "compilerOptions": { "types": [] },
+  "include": ["modules/*/admin", "admin/src/virtual.d.ts"]
+}

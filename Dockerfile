@@ -1,13 +1,19 @@
 # The program to build: `ecomminux`, or `hello` for the sample project.
 ARG BIN=ecomminux
 
+# The parts of modules for Rust and for the admin, each without the other. A change of one does not build the other again.
+FROM debian:trixie-slim AS parts
+WORKDIR /parts
+COPY modules rust
+RUN mkdir admin && cd rust && for own in */admin; do mkdir -p "../admin/${own%/admin}" && mv "$own" "../admin/$own"; done
+
 FROM rust:1.100-slim-trixie AS build
 ARG BIN
 WORKDIR /src
 # Without the admin, so that a change there does not build the shop again.
 COPY Cargo.toml Cargo.lock ./
 COPY framework framework
-COPY modules modules
+COPY --from=parts /parts/rust modules
 COPY shop shop
 COPY examples examples
 COPY tests tests
@@ -29,6 +35,9 @@ RUN npm ci --prefix clients/typescript --ignore-scripts --no-fund && npm ci --pr
 COPY clients/typescript clients/typescript
 COPY --from=description /api.json clients/typescript/api.json
 RUN npm run build --prefix clients/typescript
+# The list of the modules in this shop.
+COPY shop/Cargo.toml shop/
+COPY --from=parts /parts/admin modules
 COPY admin admin
 RUN npm run build --prefix admin
 

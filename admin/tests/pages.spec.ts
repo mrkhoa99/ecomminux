@@ -10,7 +10,7 @@ test("the list of staff has all pages", async ({ page }) => {
     });
     expect(error).toBeUndefined();
   }
-  await signIn(page, olga, "/staff");
+  await signIn(page, olga, "/access/staff");
   const last = page.getByRole("cell", { name: names.at(-1) ?? "", exact: true });
   const more = page.getByRole("button", { name: "Show more" });
   await expect(more).toBeVisible();
@@ -44,7 +44,7 @@ test("all components can be used", async ({ page }) => {
 test("a small phone is wide enough", async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 640 });
   await signIn(page, await owner());
-  for (const path of ["/", "/staff", "/components"]) {
+  for (const path of ["/", "/access/staff", "/components"]) {
     await page.goto(path);
     await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
     const tooWide = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);

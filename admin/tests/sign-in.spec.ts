@@ -14,7 +14,7 @@ test("staff sign in, and stay so in a new tab until they sign out", async ({ pag
   await isUsable(page);
 
   const tab = await context.newPage();
-  await tab.goto("/staff");
+  await tab.goto("/access/staff");
   await expect(tab.getByRole("heading", { name: "Staff" })).toBeVisible();
   const key = await page.evaluate(() => JSON.parse(localStorage.getItem("ecomminux.session") ?? "").key as string);
   await page.getByRole("button", { name: "Sign out" }).click();
@@ -145,7 +145,7 @@ test("everybody sees only what they may do", async ({ page }) => {
   await signIn(page, ben);
   await expect(page.getByRole("link", { name: "Start" })).toBeVisible();
   await expect(page.getByRole("link", { name: "Staff" })).toHaveCount(0);
-  await page.goto("/staff");
+  await page.goto("/access/staff");
   await expect(page.getByRole("heading", { name: "You may not see this page" })).toBeVisible();
   await expect(page.getByText("access.manage")).toBeVisible();
   await page.goto("/nothing-here");

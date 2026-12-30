@@ -1,4 +1,4 @@
-import { type ComponentProps, type ReactNode, useEffect, useId, useLayoutEffect, useRef } from "react";
+import { Component, type ComponentProps, type ReactNode, useEffect, useId, useLayoutEffect, useRef } from "react";
 import { Refused } from "../shop.ts";
 import { texts } from "../texts/index.ts";
 
@@ -33,7 +33,11 @@ export function Message({ kind = "info", children }: { kind?: "info" | "good" | 
   );
 }
 
+/** The page itself is saved, but something that a module added to it is not. */
+export class PartsNotSaved extends Error {}
+
 function explain(error: unknown): string {
+  if (error instanceof PartsNotSaved) return texts.partsNotSaved;
   if (!(error instanceof Refused)) return texts.noAnswer;
   // The words of the API for this are for programs.
   return error.problem.status === 429 && error.wait ? texts.tooMany(error.wait) : error.problem.detail;
@@ -50,6 +54,17 @@ export function Trouble({ error, again }: { error: unknown; again?: () => void }
       {again ? <Button onClick={again}>{texts.tryAgain}</Button> : null}
     </Message>
   );
+}
+
+/** Shows `broken` if there is a mistake in the code inside. What is around it works. */
+export class Safe extends Component<{ broken: ReactNode; children: ReactNode }, { isBroken: boolean }> {
+  override state = { isBroken: false };
+  static getDerivedStateFromError() {
+    return { isBroken: true };
+  }
+  override render(): ReactNode {
+    return this.state.isBroken ? this.props.broken : this.props.children;
+  }
 }
 
 export function Loading() {

@@ -1,4 +1,5 @@
 import { Title } from "../components/index.ts";
+import { Place } from "../parts.tsx";
 import { useMe } from "../shop.ts";
 import { texts } from "../texts/index.ts";
 
@@ -17,6 +18,7 @@ export default function StartPage() {
           <li key={role.id}>{role.name}</li>
         ))}
       </ul>
+      <Place name="admin.start.panels" record={me} />
     </>
   );
 }
