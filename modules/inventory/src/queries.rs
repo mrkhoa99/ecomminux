@@ -3,6 +3,7 @@ use std::collections::HashMap;
 use catalog::api::{delivery_kinds, variants, variants_of_product};
 use ecomminux_kernel::api::{Page, PageRequest, Read, Time};
 use ecomminux_kernel::command::{CommandError, Version};
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use crate::check::time;
@@ -10,10 +11,10 @@ use crate::levels::number;
 use crate::markets::check_market;
 use crate::store::{self, reservations};
 
-#[derive(Deserialize)]
+#[derive(Deserialize, JsonSchema)]
 pub(crate) struct Nothing {}
 
-#[derive(Serialize)]
+#[derive(Serialize, JsonSchema)]
 pub(crate) struct ListedLocation {
     id: i64,
     version: Version,
@@ -36,24 +37,24 @@ pub(crate) async fn list_locations(
     Ok(Page::new(found.collect(), &page, |location| location.id))
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, JsonSchema)]
 pub(crate) struct One {
     id: i64,
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, JsonSchema)]
 pub(crate) struct ProductLevels {
     variants: Vec<VariantLevels>,
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, JsonSchema)]
 struct VariantLevels {
     id: i64,
     sku: String,
     levels: Vec<LocationLevel>,
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, JsonSchema)]
 struct LocationLevel {
     location: i64,
     quantity: i32,
@@ -90,7 +91,7 @@ pub(crate) async fn levels_of_product(read: Read<One>) -> Result<ProductLevels, 
     Ok(ProductLevels { variants })
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, JsonSchema)]
 pub(crate) struct ListedLevel {
     variant: i64,
     product: i64,
@@ -130,13 +131,13 @@ pub(crate) async fn list_levels(
     Ok(Page::new(levels, &page, |level| level.variant))
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, JsonSchema)]
 pub(crate) struct OneVariant {
     variant: i64,
     location: Option<i64>,
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, JsonSchema)]
 pub(crate) struct ListedChange {
     id: i64,
     location: i64,
@@ -173,12 +174,12 @@ pub(crate) async fn list_changes(
     Ok(Page::new(found.collect(), &page, |one| one.id))
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, JsonSchema)]
 pub(crate) struct OneMarket {
     market: i64,
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, JsonSchema)]
 pub(crate) struct LocationsOfMarket {
     /// `None` if nobody has set them.
     version: Option<Version>,
@@ -197,13 +198,13 @@ pub(crate) async fn market_locations(
     })
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, JsonSchema)]
 pub(crate) struct OnePlace {
     id: i64,
     variant: i64,
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, JsonSchema)]
 pub(crate) struct ListedReservation {
     order: i64,
     quantity: i32,

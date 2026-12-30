@@ -12,6 +12,7 @@ access.workspace = true
 ecomminux-kernel.workspace = true
 getrandom.workspace = true
 ring.workspace = true
+schemars.workspace = true
 serde.workspace = true
 setting.workspace = true
 sqlx.workspace = true

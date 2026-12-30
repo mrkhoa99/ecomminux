@@ -5,6 +5,7 @@ use ecomminux_kernel::access::{Access, Caller};
 use ecomminux_kernel::api::Received;
 use ecomminux_kernel::command::{Command, CommandError, Problems, Temporary, Tx};
 use ecomminux_kernel::job::{Job, Work};
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use crate::api::EDIT;
@@ -34,7 +35,7 @@ pub enum Notice {
     About(Vec<About>),
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, JsonSchema)]
 pub(crate) struct OneProvider {
     provider: String,
 }

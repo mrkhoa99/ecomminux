@@ -4,6 +4,7 @@ use catalog::api::variants_by_sku;
 use ecomminux_kernel::access::Access;
 use ecomminux_kernel::api::{Load, LoadResult, Loaded};
 use ecomminux_kernel::command::{Command, CommandError, Database, Tx};
+use schemars::JsonSchema;
 use serde::Deserialize;
 
 use crate::api::EDIT;
@@ -12,7 +13,7 @@ use crate::levels::{Why, save};
 use crate::store::{self, Place};
 
 /// Sets the levels of one variant, from a line of a file. Locations that it does not name stay as they are.
-#[derive(Clone, Debug, Deserialize)]
+#[derive(Clone, Debug, Deserialize, JsonSchema)]
 pub struct LoadStock {
     pub sku: String,
     /// By the code of the location.

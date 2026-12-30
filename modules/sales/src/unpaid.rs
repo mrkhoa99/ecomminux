@@ -4,6 +4,7 @@ use ecomminux_kernel::api::{LocalTime, Page, PageRequest, Read, Time, TimeZone};
 use ecomminux_kernel::command::{CommandError, Database};
 use ecomminux_kernel::money::Amount;
 use payment::api::{Later, Payment, payment, unpaid};
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use crate::api::ORDER;
@@ -11,7 +12,7 @@ use crate::queries::NoInput;
 use crate::store::{self, Order, OrderSummary};
 
 /// What a buyer still has to pay without a company.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[non_exhaustive]
 pub struct ToPay {
     pub later: Later,
@@ -37,7 +38,7 @@ impl ToPay {
 }
 
 /// An order for its buyer.
-#[derive(Serialize)]
+#[derive(Serialize, JsonSchema)]
 pub(crate) struct WithToPay {
     #[serde(flatten)]
     order: Order,
@@ -55,7 +56,7 @@ pub(crate) async fn with_to_pay(
     Ok(WithToPay { order, to_pay })
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, JsonSchema)]
 pub(crate) struct UnpaidOrder {
     #[serde(flatten)]
     order: OrderSummary,

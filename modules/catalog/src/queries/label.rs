@@ -3,6 +3,7 @@ use std::str::FromStr;
 
 use ecomminux_kernel::api::{Page, PageRequest, Read};
 use ecomminux_kernel::command::CommandError;
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use super::{OneRecord, other_language};
@@ -34,7 +35,7 @@ pub(crate) async fn translations_of_attribute(
     Ok(Page::new(list, &page, |label| label.language_id))
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, JsonSchema)]
 pub(crate) struct ListWords {
     language: String,
     /// Only the name and the values of this option.
@@ -56,13 +57,13 @@ pub(crate) async fn one_word(read: Read<OneRecord>) -> Result<Word, CommandError
     word::load(read.database.read(), read.input.id).await
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, JsonSchema)]
 pub(crate) struct ListUntranslated {
     language: String,
 }
 
 /// A label without a translation, with what a request needs to translate it.
-#[derive(Serialize)]
+#[derive(Serialize, JsonSchema)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 enum Label {
     Category {
@@ -111,7 +112,7 @@ impl FromStr for Place {
 const CATEGORIES: i32 = 1;
 const WORDS: i32 = 3;
 
-#[derive(Serialize)]
+#[derive(Serialize, JsonSchema)]
 pub(crate) struct Untranslated {
     #[serde(flatten)]
     label: Label,

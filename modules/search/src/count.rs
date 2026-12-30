@@ -9,6 +9,7 @@ use catalog::api::{
 use ecomminux_kernel::api::SharedRead;
 use ecomminux_kernel::command::{CommandError, Database, Problems};
 use ecomminux_kernel::money::{Currency, UnitPrice};
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use sqlx::{Postgres, QueryBuilder};
 
@@ -25,7 +26,7 @@ const MOST_OPTIONS: usize = 50;
 const MOST_VALUES: usize = 100;
 
 /// The fields of a list, see `list.rs`.
-#[derive(Deserialize)]
+#[derive(Deserialize, JsonSchema)]
 pub(crate) struct ReadFilters {
     /// Without it, the channel `default`.
     channel: Option<ChannelCode>,
@@ -37,7 +38,7 @@ pub(crate) struct ReadFilters {
     price: Option<String>,
 }
 
-#[derive(Default, Serialize)]
+#[derive(Default, Serialize, JsonSchema)]
 pub(crate) struct FiltersOfList {
     products: u32,
     /// `None` if no product has a price.
@@ -46,7 +47,7 @@ pub(crate) struct FiltersOfList {
     options: Vec<CountedOption>,
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, JsonSchema)]
 struct CountedPrice {
     products: u32,
     from: UnitPrice,
@@ -71,7 +72,7 @@ impl CountedPrice {
     }
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, JsonSchema)]
 struct CountedAttribute {
     code: String,
     name: String,
@@ -81,7 +82,7 @@ struct CountedAttribute {
     counted: Counted,
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, JsonSchema)]
 #[serde(untagged)]
 enum Counted {
     Values {
@@ -94,7 +95,7 @@ enum Counted {
     },
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, JsonSchema)]
 struct CountedOption {
     option: String,
     name: String,
@@ -103,7 +104,7 @@ struct CountedOption {
     more: bool,
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, JsonSchema)]
 struct CountedValue {
     /// For a filter. In the main language.
     value: String,

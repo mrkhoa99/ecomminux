@@ -7,6 +7,7 @@ pub(crate) mod word;
 use std::collections::{BTreeMap, HashMap, HashSet};
 
 use ecomminux_kernel::command::Version;
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use crate::attribute::{Attribute, AttributeValue, AttributeValues, Attributes};
@@ -25,7 +26,7 @@ pub(crate) struct CategoryLabel {
     pub(crate) description: Option<String>,
 }
 
-#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub(crate) struct AttributeLabel {
     pub(crate) name: Option<String>,
     /// The translated names, by the code of their choice.
@@ -47,7 +48,7 @@ impl AttributeLabel {
 }
 
 /// How to show an attribute of a product.
-#[derive(Debug, PartialEq, Eq, Serialize)]
+#[derive(Debug, PartialEq, Eq, Serialize, JsonSchema)]
 pub(crate) struct ShownLabel {
     name: String,
     /// Only the choices that the product or one of its variants has.

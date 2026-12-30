@@ -2,6 +2,7 @@ use std::collections::BTreeMap;
 
 use ecomminux_kernel::access::Access;
 use ecomminux_kernel::command::{Command, CommandError, Tx, Version};
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
@@ -17,7 +18,7 @@ use crate::store;
 
 /// Saves what is different for a product in one place and language. Changes only what is given. The
 /// product itself does not change, so staff can edit it at the same time.
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, Serialize, Deserialize, JsonSchema)]
 pub struct SetSpecialValues {
     /// The product.
     pub id: i64,
@@ -35,7 +36,7 @@ pub struct SetSpecialValues {
     pub attributes: Option<BTreeMap<String, Option<Value>>>,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct SavedSpecialValues {
     /// The product.
     pub id: i64,

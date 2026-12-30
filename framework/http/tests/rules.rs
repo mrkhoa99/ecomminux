@@ -289,3 +289,14 @@ async fn staff_have_one_address(db: PgPool) {
         assert_eq!(get(other).await, 404, "{other}");
     }
 }
+
+/// Everybody on the internet can read it.
+#[sqlx::test(migrations = false)]
+async fn strangers_read_only_the_public_description(db: PgPool) {
+    let server = start(&db).await;
+    let answer = server.send(request("GET", "/v1/kernel/description")).await;
+    let description = answer.json();
+    let paths = description["paths"].as_object().unwrap();
+    assert!(paths.contains_key("/v1/shop/baskets"));
+    assert!(paths.keys().all(|address| !address.contains("/admin/")));
+}

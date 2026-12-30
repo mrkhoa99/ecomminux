@@ -19,7 +19,9 @@ const MOST_DEVICES: i64 = 5;
 /// The text of a known device begins with it.
 const DEVICE_START: &str = "ecomminux_customer_device_";
 
-/// What a sign-in needs to know. Not `Debug`, because the hash helps somebody who guesses.
+/// What a sign-in needs to know.
+
+// Not `Debug`, because the hash helps somebody who guesses.
 #[derive(sqlx::FromRow)]
 pub(crate) struct Account {
     pub(crate) id: i64,

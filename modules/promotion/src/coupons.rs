@@ -4,6 +4,7 @@ use std::collections::HashSet;
 
 use ecomminux_kernel::access::Access;
 use ecomminux_kernel::command::{Command, CommandError, Problems, Tx, Version};
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use crate::api::{COUPON, EDIT};
@@ -51,7 +52,7 @@ fn check_uses(uses: Option<u32>, problems: &mut Problems) {
 }
 
 /// Adds codes to a promotion that needs one. Either all are saved or none.
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, Serialize, Deserialize, JsonSchema)]
 pub struct AddCoupons {
     /// Of the promotion.
     pub id: i64,
@@ -62,12 +63,12 @@ pub struct AddCoupons {
 }
 
 /// In the order of the request.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct SavedCoupons {
     pub coupons: Vec<NewCoupon>,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct NewCoupon {
     pub id: i64,
     /// As it is saved.
@@ -76,7 +77,7 @@ pub struct NewCoupon {
 }
 
 /// Replaces the limit, and stops a code or starts it again.
-#[derive(Clone, Copy, Debug, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, Serialize, Deserialize, JsonSchema)]
 pub struct EditCoupon {
     pub id: i64,
     /// The version that the caller read.
@@ -87,7 +88,7 @@ pub struct EditCoupon {
     pub stopped: Option<bool>,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct SavedCoupon {
     pub id: i64,
     /// Send it with the next edit.

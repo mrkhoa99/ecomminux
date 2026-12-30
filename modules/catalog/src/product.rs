@@ -3,6 +3,7 @@
 use std::collections::{BTreeMap, HashMap, HashSet};
 
 use ecomminux_kernel::command::{Problems, Version};
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use crate::attribute::{AttributeOwner, AttributeValues, Attributes, NewValues, set_values};
@@ -17,7 +18,7 @@ const MOST_VARIANTS: usize = 1000;
 /// More would not help anyone. The input reader of the platform has the same limit.
 const MOST_PROBLEMS: usize = 20;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum State {
     Draft,
@@ -55,7 +56,7 @@ pub struct Product {
 }
 
 /// A way in which the variants differ, such as size.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[non_exhaustive]
 pub struct ProductOption {
     pub id: i64,
@@ -63,7 +64,7 @@ pub struct ProductOption {
     pub values: Vec<OptionValue>,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[non_exhaustive]
 pub struct OptionValue {
     pub id: i64,
@@ -71,7 +72,7 @@ pub struct OptionValue {
 }
 
 /// What is sold, counted and shipped.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[non_exhaustive]
 pub struct Variant {
     pub id: i64,

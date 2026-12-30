@@ -35,6 +35,7 @@ GET /v1/download/my-orders/{number}/files
 POST /v1/download/my-orders/{number}/files/{file}/download
 GET /v1/fulfilment/my-orders/{number}/parcels
 GET /v1/invoicing/my-orders/{number}/documents
+GET /v1/kernel/description
 POST /v1/kernel/visitors
 GET /v1/payment/channels/{channel}
 POST /v1/payment/notices/{provider}

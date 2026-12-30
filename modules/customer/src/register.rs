@@ -1,6 +1,7 @@
 use ecomminux_kernel::access::{Access, Caller};
 use ecomminux_kernel::command::{Command, CommandError, Database, Prepare, Problems, Tx};
 use ecomminux_kernel::email::read_email;
+use schemars::JsonSchema;
 use serde::Deserialize;
 
 use crate::api::ACCOUNT;
@@ -19,8 +20,8 @@ pub(crate) fn check_name(name: &str, problems: &mut Problems) -> String {
     name.to_owned()
 }
 
-/// Not `Debug`, because it has a password.
-#[derive(Deserialize)]
+// Not `Debug`, because it has a password.
+#[derive(Deserialize, JsonSchema)]
 pub(crate) struct Register {
     name: String,
     email: String,

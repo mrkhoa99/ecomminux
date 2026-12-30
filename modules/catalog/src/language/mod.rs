@@ -4,13 +4,14 @@ mod code;
 pub(crate) mod store;
 
 use ecomminux_kernel::command::Version;
+use schemars::JsonSchema;
 use serde::Serialize;
 
 use crate::product::Found;
 
 pub(crate) use code::usual_code;
 
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, sqlx::FromRow)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, sqlx::FromRow, JsonSchema)]
 pub(crate) struct Language {
     pub(crate) id: i64,
     pub(crate) version: Version,

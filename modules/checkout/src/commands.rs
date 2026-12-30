@@ -4,6 +4,7 @@ use catalog::api::{ChannelCode, markets, open_market};
 use ecomminux_kernel::access::Access;
 use ecomminux_kernel::command::{Command, CommandError, Problems, Tx};
 use promotion::api::read_codes;
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use shipping::api::{is_method_code, is_postcode};
 
@@ -11,7 +12,7 @@ use crate::api::CHOICE;
 use crate::store::{self, Choice};
 
 /// Says where the goods go. It replaces the country and the postcode together.
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, Serialize, Deserialize, JsonSchema)]
 pub struct SetAddress {
     pub channel: ChannelCode,
     /// Such as `FR`. It must be one of the market.
@@ -21,7 +22,7 @@ pub struct SetAddress {
 }
 
 /// Chooses a shipping method. Whether it fits is checked at each look, because that can change at any time.
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, Serialize, Deserialize, JsonSchema)]
 pub struct SetShippingMethod {
     pub channel: ChannelCode,
     /// The code of the method. `None` takes the choice back.
@@ -29,7 +30,7 @@ pub struct SetShippingMethod {
 }
 
 /// Replaces the coupon codes. Whether they count is checked at each look.
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, Serialize, Deserialize, JsonSchema)]
 pub struct SetCodes {
     pub channel: ChannelCode,
     /// Up to 10, each once. Large and small letters are the same.
@@ -37,12 +38,12 @@ pub struct SetCodes {
 }
 
 /// Deletes everything that the caller has chosen in a channel, for example after an order. The cart stays.
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, Serialize, Deserialize, JsonSchema)]
 pub struct ForgetChoices {
     pub channel: ChannelCode,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct ChangedChoice {
     /// `false` if it was so before.
     pub changed: bool,

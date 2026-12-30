@@ -5,6 +5,7 @@ use std::collections::HashSet;
 use catalog::api::markets;
 use ecomminux_kernel::access::Access;
 use ecomminux_kernel::command::{Command, CommandError, Tx, Version};
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use sqlx::postgres::PgExecutor;
 
@@ -15,7 +16,7 @@ use crate::store::{self, reservations};
 const MOST_LOCATIONS: usize = 100;
 
 /// Sets from where the orders of a market are sent. Reservations stay as they are.
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, Serialize, Deserialize, JsonSchema)]
 pub struct SetMarketLocations {
     pub market: i64,
     /// The version that the caller read, or `None` if nobody has set them.
@@ -24,7 +25,7 @@ pub struct SetMarketLocations {
     pub locations: Vec<i64>,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct SavedMarketLocations {
     /// Send it with the next change.
     pub version: Version,

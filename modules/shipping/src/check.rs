@@ -4,6 +4,7 @@ use std::collections::HashSet;
 
 use ecomminux_kernel::command::Problems;
 use ecomminux_kernel::money::{Amount, Currency};
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 const LONGEST_CODE: usize = 40;
@@ -14,7 +15,7 @@ const MOST_PRICES: usize = 50;
 pub(crate) const MOST_GRAMS: u32 = 1_000_000_000;
 
 /// What a method costs up to a weight.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct WeightPrice {
     /// In grams, 1 to 1,000,000,000. Only the last one can be `None`, for any weight.
     pub up_to: Option<u32>,
@@ -33,7 +34,7 @@ pub(crate) struct Wanted {
 }
 
 /// The same after the checks, as it is saved. The lists are sorted. Orders keep it as JSON.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub(crate) struct Terms {
     pub(crate) name: String,
     pub(crate) active: bool,

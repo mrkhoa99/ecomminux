@@ -4,6 +4,7 @@ use std::collections::HashMap;
 
 use ecomminux_kernel::access::Access;
 use ecomminux_kernel::command::{Command, CommandError, Problems, Tx, Version};
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use crate::api::{ACCOUNT, EDIT, GENERAL, GROUP};
@@ -13,7 +14,7 @@ const MOST_CUSTOMERS: usize = 1000;
 const LONGEST_CODE: usize = 40;
 const LONGEST_NAME: usize = 100;
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, Serialize, Deserialize, JsonSchema)]
 pub struct AddGroup {
     /// 1 to 40 lowercase letters, digits or underscores, starting with a letter. It never changes.
     pub code: String,
@@ -21,7 +22,7 @@ pub struct AddGroup {
     pub name: String,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, Serialize, Deserialize, JsonSchema)]
 pub struct EditGroup {
     pub id: i64,
     /// The version that the caller read.
@@ -30,28 +31,28 @@ pub struct EditGroup {
 }
 
 /// Only for a group without customers, and never for [`GENERAL`].
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, Serialize, Deserialize, JsonSchema)]
 pub struct DeleteGroup {
     pub id: i64,
     pub version: Version,
 }
 
 /// Puts customers in a group, and takes them out of the one before. Either all are saved or none.
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, Serialize, Deserialize, JsonSchema)]
 pub struct SetGroup {
     pub group: i64,
     /// 1 to 1,000.
     pub customers: Vec<i64>,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct SavedGroup {
     pub id: i64,
     /// Send it with the next change.
     pub version: Version,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct ChangedCustomers {
     /// How many are not as before.
     pub changed: u32,

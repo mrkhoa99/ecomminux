@@ -5,6 +5,7 @@ use std::collections::{BTreeSet, HashSet};
 use catalog::api::{delivery_kinds, variants};
 use ecomminux_kernel::access::Access;
 use ecomminux_kernel::command::{Command, CommandError, Tx, Version};
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use crate::api::{EDIT, VARIANT};
@@ -14,7 +15,7 @@ use crate::store::{self, NewLevel, Place};
 const MOST_LEVELS: usize = 1000;
 
 /// Enters how many pieces are at a location. Either all are saved or none.
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, Serialize, Deserialize, JsonSchema)]
 pub struct CountStock {
     /// Of the location.
     pub id: i64,
@@ -24,7 +25,7 @@ pub struct CountStock {
     pub note: Option<String>,
 }
 
-#[derive(Clone, Copy, Debug, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, Serialize, Deserialize, JsonSchema)]
 pub struct CountedLevel {
     pub variant: i64,
     pub quantity: i32,
@@ -33,7 +34,7 @@ pub struct CountedLevel {
 }
 
 /// Adds pieces or takes them away. Either all are saved or none.
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, Serialize, Deserialize, JsonSchema)]
 pub struct CorrectStock {
     /// Of the location.
     pub id: i64,
@@ -44,7 +45,7 @@ pub struct CorrectStock {
     pub note: Option<String>,
 }
 
-#[derive(Clone, Copy, Debug, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, Serialize, Deserialize, JsonSchema)]
 pub struct LevelChange {
     pub variant: i64,
     /// Below zero to take pieces away. A variant without a level begins at zero.
@@ -52,7 +53,7 @@ pub struct LevelChange {
 }
 
 /// Why staff correct a level.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum StockReason {
     /// Adds pieces.
@@ -67,12 +68,12 @@ pub enum StockReason {
 }
 
 /// In the order of the request.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct SavedLevels {
     pub levels: Vec<SavedLevel>,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct SavedLevel {
     pub variant: i64,
     pub quantity: i32,

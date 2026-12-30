@@ -2,6 +2,7 @@ use ecomminux_kernel::access::Access;
 use ecomminux_kernel::api::TimeZone;
 use ecomminux_kernel::command::{Command, CommandError, Tx, Version};
 use ecomminux_kernel::money::Currency;
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use crate::api::{BEFORE_CHANGE_CURRENCY, MANAGE_MARKETS};
@@ -18,7 +19,7 @@ const MOST_MARKETS: i64 = 250;
 const MOST_CHANNELS: i64 = 500;
 
 /// The answer of a change of a market or channel.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct SavedPlace {
     pub id: i64,
     /// Send it with the next edit.
@@ -51,7 +52,7 @@ async fn read_time_zone(
 }
 
 /// Adds a market. It is closed, unless the request says something else.
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, Serialize, Deserialize, JsonSchema)]
 pub struct AddMarket {
     /// 1 to 40 lowercase letters, digits or underscores. It never changes.
     pub code: String,
@@ -141,7 +142,7 @@ async fn check_currency(tx: &mut Tx, change: CurrencyChange) -> Result<(), Comma
 }
 
 /// Changes only what is given.
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, Serialize, Deserialize, JsonSchema)]
 pub struct EditMarket {
     pub id: i64,
     /// The version that the caller read.
@@ -218,7 +219,7 @@ impl Command for EditMarket {
 }
 
 /// Adds a channel to a market. It is closed, unless the request says something else.
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, Serialize, Deserialize, JsonSchema)]
 pub struct AddChannel {
     /// 1 to 40 lowercase letters, digits or underscores. It never changes.
     pub code: String,
@@ -273,7 +274,7 @@ impl Command for AddChannel {
 }
 
 /// Changes only what is given.
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, Serialize, Deserialize, JsonSchema)]
 pub struct EditChannel {
     pub channel: ChannelCode,
     /// The version that the caller read.

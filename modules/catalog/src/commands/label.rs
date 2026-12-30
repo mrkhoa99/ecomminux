@@ -2,6 +2,7 @@ use std::collections::BTreeMap;
 
 use ecomminux_kernel::access::Access;
 use ecomminux_kernel::command::{Command, CommandError, Tx, Version};
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use super::attribute::ATTRIBUTE;
@@ -17,7 +18,7 @@ const WORD: &str = "catalog.word";
 const MOST_WORDS: usize = 500;
 
 /// The answer of a translated category or attribute.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct SavedTranslation {
     /// The category or attribute.
     pub id: i64,
@@ -60,7 +61,7 @@ fn optional(field: &str, text: &str, most: usize, found: &mut Found) -> Option<S
 
 /// Translates a category. Changes only what is given. The category itself does not change, so staff can
 /// edit it at the same time.
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, Serialize, Deserialize, JsonSchema)]
 pub struct TranslateCategory {
     pub id: i64,
     /// The code of a language, but not of the main one.
@@ -110,7 +111,7 @@ impl Command for TranslateCategory {
 
 /// Translates an attribute and its choices. Changes only what is given. The attribute itself does not
 /// change.
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, Serialize, Deserialize, JsonSchema)]
 pub struct TranslateAttribute {
     pub id: i64,
     /// The code of a language, but not of the main one.
@@ -172,7 +173,7 @@ impl Command for TranslateAttribute {
 }
 
 /// The translation of the name of an option, or of one of its values, for all products that use it.
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, Serialize, Deserialize, JsonSchema)]
 pub struct NewWord {
     /// The name of the option in the main language.
     pub option: String,
@@ -185,7 +186,7 @@ pub struct NewWord {
 }
 
 /// Translates up to 500 words. Either all are saved or none.
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, Serialize, Deserialize, JsonSchema)]
 pub struct TranslateWords {
     /// The code of a language, but not of the main one.
     pub language: String,
@@ -193,7 +194,7 @@ pub struct TranslateWords {
 }
 
 /// A translated word. Both are `None` if it has no translation any more.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct SavedWord {
     pub id: Option<i64>,
     /// Send it with the next change of this word.
@@ -201,7 +202,7 @@ pub struct SavedWord {
 }
 
 /// In the order of the request.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct SavedWords {
     pub words: Vec<SavedWord>,
 }

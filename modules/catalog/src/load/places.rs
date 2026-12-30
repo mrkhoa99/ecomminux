@@ -4,6 +4,7 @@
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
 use ecomminux_kernel::command::{CommandError, Problems, Temporary, Tx};
+use schemars::JsonSchema;
 use serde::Deserialize;
 use serde_json::Value;
 
@@ -17,7 +18,7 @@ use crate::special::store as special;
 const MOST: usize = 100;
 
 /// Values that count only in a place or language.
-#[derive(Clone, Debug, Default, Deserialize)]
+#[derive(Clone, Debug, Default, Deserialize, JsonSchema)]
 pub struct LoadSpecial {
     /// The code of a market. At most one of this and `channel`.
     pub market: Option<String>,

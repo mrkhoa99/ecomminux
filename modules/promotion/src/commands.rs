@@ -7,6 +7,7 @@ use ecomminux_kernel::access::Access;
 use ecomminux_kernel::api::Time;
 use ecomminux_kernel::command::{Command, CommandError, Problems, Tx, Version};
 use ecomminux_kernel::money::Amount;
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use crate::api::{EDIT, PROMOTION};
@@ -14,7 +15,7 @@ use crate::check::{Terms, Wanted};
 use crate::store;
 
 /// Adds a promotion to a market. Exactly one of `percent`, `amount`, and `buy` with `free` says what it takes off.
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, Serialize, Deserialize, JsonSchema)]
 pub struct AddPromotion {
     /// It never changes.
     pub market: i64,
@@ -45,7 +46,7 @@ pub struct AddPromotion {
 }
 
 /// Replaces everything except the market and `needs_code`. What is missing is taken away. The fields are as in [`AddPromotion`].
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, Serialize, Deserialize, JsonSchema)]
 pub struct EditPromotion {
     pub id: i64,
     /// The version that the caller read.
@@ -64,7 +65,7 @@ pub struct EditPromotion {
     pub combines: Option<bool>,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct SavedPromotion {
     pub id: i64,
     /// Send it with the next edit.

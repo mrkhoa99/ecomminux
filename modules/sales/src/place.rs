@@ -14,6 +14,7 @@ use ecomminux_kernel::money::Amount;
 use inventory::api::{ReserveStock, StockLine};
 use payment::api::{NewPayment, Token, start};
 use promotion::api::UseCoupons;
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use crate::api::ORDER;
@@ -30,7 +31,7 @@ const CART_CHANGED: CommandError =
     CommandError::Conflict("the cart has changed, so look at it again");
 
 /// Orders the cart of the caller. The country, the postcode, the shipping method and the codes are those of the checkout.
-#[derive(Clone, Serialize, Deserialize)]
+#[derive(Clone, Serialize, Deserialize, JsonSchema)]
 pub struct PlaceOrder {
     pub channel: ChannelCode,
     /// What the buyer has seen. If it costs something else now, nothing is ordered.
@@ -46,7 +47,7 @@ pub struct PlaceOrder {
     pub payment: Option<PaymentChoice>,
 }
 
-#[derive(Clone, Serialize, Deserialize)]
+#[derive(Clone, Serialize, Deserialize, JsonSchema)]
 pub struct PaymentChoice {
     /// A method that the market offers.
     pub provider: String,
@@ -54,7 +55,7 @@ pub struct PaymentChoice {
     pub token: Option<Token>,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct PlacedOrder {
     pub id: i64,
     /// For people, such as `K7M-2QX-94T`.

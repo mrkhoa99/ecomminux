@@ -21,6 +21,31 @@ jobs:
       - uses: actions/checkout@v7
       - run: rustup toolchain install 1.94 --profile minimal
       - run: cargo +1.94 check --workspace --all-targets --locked
+  # Makes the client from the description of the shop, and uses it with a real one.
+  client:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:18-alpine
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports: ["5432:5432"]
+        options: --health-cmd "pg_isready -h 127.0.0.1 -U postgres" --health-interval 1s --health-retries 60
+    env:
+      DATABASE_URL: postgres://postgres:postgres@127.0.0.1:5432/postgres
+    steps:
+      - uses: actions/checkout@v7
+      - run: rustup toolchain install stable --profile minimal && rustup default stable
+      - run: cargo build --locked --bin ecomminux
+      - run: target/debug/ecomminux api > clients/typescript/api.json
+      # Without the scripts of the libraries, so that none of them can run something here.
+      - run: npm ci --ignore-scripts
+        working-directory: clients/typescript
+      - run: npm run build
+        working-directory: clients/typescript
+      - run: npm test
+        working-directory: clients/typescript
   # In parts, because all tests together take about 40 minutes. A new module is found by itself.
   test:
     name: test (${{ matrix.part }})

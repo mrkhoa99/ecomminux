@@ -6,6 +6,7 @@ use std::time::{Duration, SystemTime};
 use ecomminux_kernel::api::{LocalTime, Time, TimeZone};
 use ecomminux_kernel::command::{CommandError, Version};
 use ecomminux_kernel::money::Amount;
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use sqlx::AssertSqlSafe;
 use sqlx::postgres::{PgConnection, PgExecutor};
@@ -16,9 +17,10 @@ use crate::methods::NewMethod;
 use crate::moves::{Move, MoveKind, MoveState};
 use crate::provider::{Ask, Reason, Token};
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, sqlx::Type)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, sqlx::Type, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 #[sqlx(type_name = "text", rename_all = "snake_case")]
+#[schemars(rename = "PaymentState")]
 pub enum State {
     /// The provider was not asked yet.
     New,
@@ -46,7 +48,7 @@ impl State {
     }
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, JsonSchema)]
 #[non_exhaustive]
 pub struct Payment {
     pub id: i64,

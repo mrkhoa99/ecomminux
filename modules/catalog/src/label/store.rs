@@ -3,6 +3,7 @@
 use std::collections::HashMap;
 
 use ecomminux_kernel::command::{CommandError, Version};
+use schemars::JsonSchema;
 use serde::Serialize;
 use sqlx::postgres::{PgConnection, PgExecutor};
 
@@ -205,7 +206,7 @@ pub(crate) async fn count(
 }
 
 /// The translations of one category, in the order of the languages.
-#[derive(Serialize, sqlx::FromRow)]
+#[derive(Serialize, sqlx::FromRow, JsonSchema)]
 pub(crate) struct ListedCategoryLabel {
     #[serde(skip)]
     pub(crate) language_id: i64,
@@ -234,7 +235,7 @@ pub(crate) async fn list_of_category(
 }
 
 /// The translations of one attribute, in the order of the languages.
-#[derive(Serialize)]
+#[derive(Serialize, JsonSchema)]
 pub(crate) struct ListedAttributeLabel {
     #[serde(skip)]
     pub(crate) language_id: i64,

@@ -10,6 +10,7 @@ use customer::api::group_exists;
 use ecomminux_kernel::api::{Page, PageRequest, Read, Time};
 use ecomminux_kernel::command::{CommandError, Version};
 use ecomminux_kernel::money::{Amount, UnitPrice};
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use crate::api::buyer_group;
@@ -20,24 +21,24 @@ use crate::{current, store};
 /// How many variants are compared at once.
 const PART: i64 = 5000;
 
-#[derive(Deserialize)]
+#[derive(Deserialize, JsonSchema)]
 pub(crate) struct OneProduct {
     id: i64,
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, JsonSchema)]
 pub(crate) struct ProductPrices {
     variants: Vec<VariantPrices>,
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, JsonSchema)]
 struct VariantPrices {
     id: i64,
     sku: String,
     prices: Vec<MarketPrice>,
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, JsonSchema)]
 struct MarketPrice {
     market: i64,
     price: UnitPrice,
@@ -76,12 +77,12 @@ pub(crate) async fn prices_of_product(
     Ok(ProductPrices { variants })
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, JsonSchema)]
 pub(crate) struct OneMarket {
     market: i64,
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, JsonSchema)]
 pub(crate) struct MissingPrice {
     variant: i64,
     product: i64,
@@ -121,12 +122,12 @@ pub(crate) async fn list_missing_prices(
     Ok(Page::new(missing, &page, |missing| missing.variant))
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, JsonSchema)]
 pub(crate) struct ListPriceLists {
     market: Option<i64>,
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, JsonSchema)]
 pub(crate) struct ListedPriceList {
     id: i64,
     version: Version,
@@ -156,12 +157,12 @@ pub(crate) async fn list_price_lists(
     Ok(Page::new(lists.collect(), &page, |list| list.id))
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, JsonSchema)]
 pub(crate) struct OneList {
     id: i64,
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, JsonSchema)]
 pub(crate) struct ListedPrice {
     variant: i64,
     quantity: u32,
@@ -203,7 +204,7 @@ pub(crate) async fn list_list_prices(
     Ok(Page::new(prices.collect(), &page, place))
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, JsonSchema)]
 pub(crate) struct OnePrice {
     market: i64,
     variant: i64,
@@ -213,7 +214,7 @@ pub(crate) struct OnePrice {
     at: Option<Time>,
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, JsonSchema)]
 pub(crate) struct Price {
     price: Option<UnitPrice>,
     total: Option<Amount>,
@@ -264,7 +265,7 @@ pub(crate) async fn current_price(read: Read<OnePrice>) -> Result<Price, Command
 /// Enough for a product page or a cart.
 const MOST_VARIANTS: usize = 100;
 
-#[derive(Deserialize)]
+#[derive(Deserialize, JsonSchema)]
 pub(crate) struct ManyPrices {
     channel: ChannelCode,
     /// IDs with commas between them.
@@ -272,13 +273,13 @@ pub(crate) struct ManyPrices {
     quantity: Option<u32>,
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, JsonSchema)]
 pub(crate) struct ShopperPrices {
     prices: Vec<ShopperPrice>,
 }
 
 /// Says nothing about lists and reasons, which are for staff.
-#[derive(Serialize)]
+#[derive(Serialize, JsonSchema)]
 struct ShopperPrice {
     variant: i64,
     price: Option<UnitPrice>,

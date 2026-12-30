@@ -7,6 +7,7 @@ use ecomminux_kernel::api::{Time, TimeZone};
 use ecomminux_kernel::command::{CommandError, Version};
 use ecomminux_kernel::money::Amount;
 use sales::api::FindingOrders;
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use sqlx::AssertSqlSafe;
 use sqlx::postgres::{PgConnection, PgExecutor, PgPool};
@@ -15,7 +16,7 @@ use sqlx::types::Json;
 use crate::credit::RateSums;
 use crate::seller::Details;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, sqlx::Type)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, sqlx::Type, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 #[sqlx(type_name = "text", rename_all = "snake_case")]
 pub enum Kind {
@@ -32,7 +33,7 @@ pub(crate) struct Seller {
 }
 
 /// Everything that a document shows. It is kept for ever, so a new field must be optional.
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, Serialize, Deserialize, JsonSchema)]
 pub(crate) struct Content {
     pub(crate) order_number: String,
     pub(crate) seller: Details,
@@ -54,7 +55,7 @@ pub(crate) struct Content {
     pub(crate) time_zone: Option<TimeZone>,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, Serialize, Deserialize, JsonSchema)]
 pub(crate) struct Buyer {
     pub(crate) name: String,
     pub(crate) company: Option<String>,
@@ -65,7 +66,7 @@ pub(crate) struct Buyer {
     pub(crate) country: String,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, Serialize, Deserialize, JsonSchema)]
 pub(crate) struct Line {
     pub(crate) sku: String,
     pub(crate) name: String,

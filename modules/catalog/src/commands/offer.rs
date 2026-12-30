@@ -2,6 +2,7 @@ use std::collections::HashSet;
 
 use ecomminux_kernel::access::Access;
 use ecomminux_kernel::command::{Command, CommandError, Problems, Tx};
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use super::PRODUCT;
@@ -13,7 +14,7 @@ use crate::product::Found;
 const MOST_PRODUCTS: usize = 1000;
 
 /// Does a market or channel offer a product?
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum OfferSetting {
     Yes,
@@ -33,7 +34,7 @@ impl OfferSetting {
 }
 
 /// Offers products in one market or channel, or not. The products themselves do not change.
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, Serialize, Deserialize, JsonSchema)]
 pub struct SetOffers {
     /// Either this or `channel`.
     pub market: Option<i64>,
@@ -44,7 +45,7 @@ pub struct SetOffers {
 }
 
 /// How many products have a different setting now.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct ChangedOffers {
     pub changed: u32,
 }

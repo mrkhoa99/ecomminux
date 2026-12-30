@@ -48,6 +48,12 @@ pub(crate) enum Command {
     Hooks,
     /// Show every service that a module can replace, and which module does. Needs no database
     Services,
+    /// Print the description of the API in the form of OpenAPI, for making a client. Needs no database
+    Api {
+        /// Only what a storefront can use, and nothing for staff
+        #[arg(long)]
+        public: bool,
+    },
 }
 
 #[derive(Args)]

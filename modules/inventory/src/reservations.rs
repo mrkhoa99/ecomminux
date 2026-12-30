@@ -5,6 +5,7 @@ use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use catalog::api::{VariantInfo, delivery_kinds, variants};
 use ecomminux_kernel::access::Access;
 use ecomminux_kernel::command::{Command, CommandError, Database, Tx};
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use crate::allocate::allocate;
@@ -27,7 +28,7 @@ pub struct ReserveStock {
     pub lines: Vec<StockLine>,
 }
 
-#[derive(Clone, Copy, Debug, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, Serialize, Deserialize, JsonSchema)]
 pub struct StockLine {
     pub variant: i64,
     /// Above zero.

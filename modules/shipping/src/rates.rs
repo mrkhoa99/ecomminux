@@ -8,6 +8,7 @@ use catalog::api::{delivery_kinds, markets, variants};
 use ecomminux_kernel::command::{CommandError, Database, Problems, Temporary};
 use ecomminux_kernel::money::{Amount, Currency};
 use ecomminux_kernel::service::Service;
+use schemars::JsonSchema;
 use serde::Serialize;
 
 use crate::check::{Terms, is_code, postcode};
@@ -76,7 +77,7 @@ impl Parcel {
 }
 
 /// A method that a buyer can choose.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, JsonSchema)]
 #[non_exhaustive]
 pub struct Rate {
     /// Names the method in an order.
@@ -103,7 +104,7 @@ impl Rate {
 }
 
 /// A method that does not fit.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, JsonSchema)]
 #[non_exhaustive]
 pub struct NotOffered {
     pub code: String,
@@ -198,7 +199,7 @@ pub(crate) fn price(method: &Terms, parcel: &Parcel) -> Result<Amount, &'static 
 }
 
 /// The methods for goods and an address.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, JsonSchema)]
 #[non_exhaustive]
 pub struct Offer {
     /// `false` if nothing is shipped. Then there are no methods, and the buyer chooses none.

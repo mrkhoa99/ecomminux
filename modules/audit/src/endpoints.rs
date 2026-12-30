@@ -3,6 +3,7 @@
 use ecomminux_kernel::access::Access;
 use ecomminux_kernel::api::{Endpoint, Page, PageRequest, Read, Time};
 use ecomminux_kernel::command::{CommandError, Problems};
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use crate::api::{self, VIEW};
@@ -18,7 +19,7 @@ pub(crate) fn endpoints() -> Vec<Endpoint> {
 }
 
 /// The same filters as in [`api::Search`].
-#[derive(Deserialize)]
+#[derive(Deserialize, JsonSchema)]
 struct Search {
     caller: Option<String>,
     staff: Option<i64>,
@@ -30,7 +31,7 @@ struct Search {
     until: Option<Time>,
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, JsonSchema)]
 struct Entry {
     id: i64,
     ended_at: Time,
@@ -45,7 +46,7 @@ struct Entry {
     change_count: i64,
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, JsonSchema)]
 struct Change {
     kind: String,
     record_id: i64,
@@ -77,7 +78,7 @@ async fn entries(read: Read<Search>, page: PageRequest) -> Result<Page<Entry>, C
     Ok(Page::new(entries, &page, |entry: &Entry| entry.id))
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, JsonSchema)]
 struct Changes {
     entry: i64,
 }

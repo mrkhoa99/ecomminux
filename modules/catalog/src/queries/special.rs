@@ -2,6 +2,7 @@ use std::collections::BTreeMap;
 
 use ecomminux_kernel::api::{Page, PageRequest, Read};
 use ecomminux_kernel::command::{CommandError, Database, Version};
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use super::NoFilters;
@@ -25,7 +26,7 @@ pub(crate) async fn list_languages(
     Ok(Page::new(list, &page, |language| language.id))
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, JsonSchema)]
 pub(crate) struct ReadValues {
     id: i64,
     /// Without it, only values that count everywhere are used.
@@ -35,7 +36,7 @@ pub(crate) struct ReadValues {
 }
 
 /// Everything that a page of a product shows in one language.
-#[derive(Serialize)]
+#[derive(Serialize, JsonSchema)]
 pub(crate) struct ProductForReader {
     #[serde(flatten)]
     values: ValuesForReader,
@@ -101,7 +102,7 @@ pub(crate) async fn values_of_product(
     })
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, JsonSchema)]
 pub(crate) struct ListSpecialValues {
     id: i64,
     market: Option<i64>,
@@ -109,7 +110,7 @@ pub(crate) struct ListSpecialValues {
     language: Option<String>,
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, JsonSchema)]
 pub(crate) struct ListedSpecialValues {
     #[serde(skip)]
     id: i64,

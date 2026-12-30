@@ -9,6 +9,7 @@ use ecomminux_kernel::change::{Change, Follow};
 use ecomminux_kernel::command::{Command, CommandError, Database, Prepare, Temporary, Tx};
 use ecomminux_kernel::job::{Job, Work};
 use payment::api::{Payment, payments};
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use crate::api::{EDIT, ORDER};
@@ -110,7 +111,7 @@ impl Job for WatchJob {
 }
 
 /// Asks for the payment of any order, and finishes the order if there is a result.
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, Serialize, Deserialize, JsonSchema)]
 pub struct RecoverOrder {
     pub order: i64,
 }
@@ -138,7 +139,7 @@ impl Command for RecoverNow {
 }
 
 /// A pending order that is older than an hour. For a transfer, the hour begins at the end of its time.
-#[derive(Serialize)]
+#[derive(Serialize, JsonSchema)]
 pub(crate) struct StuckOrder {
     #[serde(flatten)]
     order: OrderSummary,

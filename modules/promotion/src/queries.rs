@@ -4,6 +4,7 @@ use std::time::SystemTime;
 use ecomminux_kernel::api::{Page, PageRequest, Read, Time};
 use ecomminux_kernel::command::{CommandError, Problems, Version};
 use ecomminux_kernel::money::Amount;
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use crate::calculate::Kind;
@@ -11,7 +12,7 @@ use crate::cart::{self, Discounts};
 use crate::check::{percent_text, time};
 use crate::store::{self, Promotion};
 
-#[derive(Serialize)]
+#[derive(Serialize, JsonSchema)]
 pub(crate) struct ListedPromotion {
     id: i64,
     version: Version,
@@ -29,7 +30,7 @@ pub(crate) struct ListedPromotion {
     needs_code: bool,
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, JsonSchema)]
 pub(crate) struct WholePromotion {
     #[serde(flatten)]
     listed: ListedPromotion,
@@ -69,7 +70,7 @@ impl From<Promotion> for WholePromotion {
     }
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, JsonSchema)]
 pub(crate) struct OnePromotion {
     id: i64,
 }
@@ -80,7 +81,7 @@ pub(crate) async fn promotion(read: Read<OnePromotion>) -> Result<WholePromotion
     Ok(found.into())
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, JsonSchema)]
 pub(crate) struct ListPromotions {
     market: Option<i64>,
 }
@@ -96,7 +97,7 @@ pub(crate) async fn list_promotions(
     Ok(Page::new(found.collect(), &page, |promotion| promotion.id))
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, JsonSchema)]
 pub(crate) struct ListedCoupon {
     id: i64,
     version: Version,
@@ -131,7 +132,7 @@ pub(crate) async fn list_coupons(
 /// The largest cart that staff can try.
 const MOST_LINES: usize = 100;
 
-#[derive(Deserialize)]
+#[derive(Deserialize, JsonSchema)]
 pub(crate) struct TryCart {
     market: i64,
     /// Such as `11:2,12:1`.

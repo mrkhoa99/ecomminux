@@ -7,6 +7,7 @@ use catalog::api::{ChannelCode, MainImage, main_images, tags as catalog_tags};
 use ecomminux_kernel::api::{Page, PageRequest, SharedRead};
 use ecomminux_kernel::command::{CommandError, Problems};
 use ecomminux_kernel::money::UnitPrice;
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use sqlx::{Postgres, QueryBuilder};
 
@@ -14,7 +15,7 @@ use crate::price;
 use crate::tags::{self, Part};
 use crate::wanted::{Fields, Wanted, add_filter, read_alone};
 
-#[derive(Deserialize)]
+#[derive(Deserialize, JsonSchema)]
 pub(crate) struct ListProducts {
     /// Without it, the channel `default`.
     channel: Option<ChannelCode>,
@@ -31,7 +32,7 @@ pub(crate) struct ListProducts {
     sort: Option<Sort>,
 }
 
-#[derive(Clone, Copy, PartialEq, Eq, Deserialize)]
+#[derive(Clone, Copy, PartialEq, Eq, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 enum Sort {
     /// As staff have put them in the category.
@@ -48,7 +49,7 @@ impl Sort {
     }
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, JsonSchema)]
 pub(crate) struct ListedProduct {
     id: i64,
     name: String,

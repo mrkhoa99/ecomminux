@@ -2,19 +2,20 @@
 
 use ecomminux_kernel::api::{Page, PageRequest, Read};
 use ecomminux_kernel::command::{CommandError, Version};
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use sqlx::types::Json;
 
-#[derive(Deserialize)]
+#[derive(Deserialize, JsonSchema)]
 pub(crate) struct NoInput {}
 
-#[derive(Serialize, Deserialize)]
+#[derive(Serialize, Deserialize, JsonSchema)]
 pub(crate) struct NamedRole {
     id: i64,
     name: String,
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, JsonSchema)]
 pub(crate) struct Me {
     staff: i64,
     name: String,
@@ -67,12 +68,12 @@ pub(crate) async fn me(read: Read<NoInput>) -> Result<Me, CommandError> {
     })
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, JsonSchema)]
 pub(crate) struct Permissions {
     items: Vec<ListedPermission>,
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, JsonSchema)]
 struct ListedPermission {
     name: String,
     description: String,
@@ -87,7 +88,7 @@ pub(crate) async fn permissions(read: Read<NoInput>) -> Result<Permissions, Comm
     })
 }
 
-#[derive(Serialize, sqlx::FromRow)]
+#[derive(Serialize, sqlx::FromRow, JsonSchema)]
 pub(crate) struct ListedRole {
     id: i64,
     version: Version,
@@ -109,7 +110,7 @@ pub(crate) async fn roles(
     Ok(Page::new(found.await?, &page, |role: &ListedRole| role.id))
 }
 
-#[derive(Serialize, sqlx::FromRow)]
+#[derive(Serialize, sqlx::FromRow, JsonSchema)]
 pub(crate) struct ListedStaff {
     id: i64,
     name: String,

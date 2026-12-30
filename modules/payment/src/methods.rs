@@ -5,6 +5,7 @@ use std::ops::RangeInclusive;
 use catalog::api::markets;
 use ecomminux_kernel::access::Access;
 use ecomminux_kernel::command::{Command, CommandError, Problems, Tx, Version};
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use crate::api::{EDIT, MARKET};
@@ -13,7 +14,7 @@ use crate::provider::{Providers, providers};
 use crate::store::{self, Methods};
 
 /// Replaces the payment methods of a market, in the order for buyers.
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, Serialize, Deserialize, JsonSchema)]
 pub struct SetMethods {
     pub market: i64,
     /// The version that the caller read, or `None` if there were no methods.
@@ -22,7 +23,7 @@ pub struct SetMethods {
     pub methods: Vec<NewMethod>,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct NewMethod {
     /// The code of a provider in the project.
     pub provider: String,
@@ -34,7 +35,7 @@ pub struct NewMethod {
     pub days: Option<i32>,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct SavedMethods {
     /// Send it with the next change.
     pub version: Version,

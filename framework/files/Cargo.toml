@@ -29,6 +29,7 @@ webp.workspace = true
 [dev-dependencies]
 ecomminux-http.workspace = true
 axum.workspace = true
+schemars.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 sqlx.workspace = true

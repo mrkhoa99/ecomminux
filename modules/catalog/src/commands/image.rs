@@ -2,6 +2,7 @@ use std::collections::BTreeMap;
 
 use ecomminux_kernel::access::Access;
 use ecomminux_kernel::command::{Command, CommandError, Tx, Version};
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use super::PRODUCT;
@@ -13,7 +14,7 @@ use crate::{language, store, tags};
 
 /// Saves all images of a product. The product itself does not change, so staff can edit it at the same
 /// time.
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, Serialize, Deserialize, JsonSchema)]
 pub struct SetImages {
     /// The product.
     pub id: i64,
@@ -24,7 +25,7 @@ pub struct SetImages {
 }
 
 /// An image that the product has, or a new one. Changes only what is given.
-#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, Serialize, Deserialize, JsonSchema)]
 pub struct ImageChange {
     /// An image that the product has.
     pub id: Option<i64>,
@@ -38,7 +39,7 @@ pub struct ImageChange {
     pub translations: Option<BTreeMap<String, Option<String>>>,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct SavedImages {
     /// The product.
     pub id: i64,

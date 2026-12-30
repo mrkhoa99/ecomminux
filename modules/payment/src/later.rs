@@ -3,6 +3,7 @@
 use ecomminux_kernel::access::Access;
 use ecomminux_kernel::command::{Command, CommandError, Database, Problems, Tx};
 use ecomminux_kernel::money::Amount;
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use crate::api::{PAYMENT, RECEIVE};
@@ -11,7 +12,7 @@ use crate::settle::is_reference;
 use crate::store::{self, Payment, State};
 
 /// When the buyer pays.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, sqlx::Type)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, sqlx::Type, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 #[sqlx(type_name = "text", rename_all = "snake_case")]
 pub enum Later {
@@ -69,7 +70,7 @@ impl Provider for Offline {
 }
 
 /// Staff have the money of a payment that comes later.
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, Serialize, Deserialize, JsonSchema)]
 pub struct ReceivePayment {
     pub payment: i64,
     /// What has arrived. It must be the exact amount.
@@ -78,7 +79,7 @@ pub struct ReceivePayment {
     pub reference: Option<String>,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct Received {
     pub id: i64,
 }

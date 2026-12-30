@@ -3,6 +3,7 @@
 use ecomminux_kernel::command::CommandError;
 use ecomminux_kernel::money::{Amount, Currency, MoneyError, Rate};
 use promotion::api::DiscountRecord;
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use shipping::api::ShippingRecord;
 use tax::api::{RateTax, TaxRecord};
@@ -13,7 +14,7 @@ const VERSION: u32 = 1;
 /// The facts of a total. They can be saved as JSON.
 ///
 /// They say how the shop works inside, so they are never for buyers.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct Calculation {
     version: u32,
     market: i64,
@@ -25,7 +26,7 @@ pub struct Calculation {
 }
 
 /// The result of calculating again. It has the same meaning as in the [`Totals`](crate::api::Totals).
-#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, JsonSchema)]
 #[non_exhaustive]
 pub struct TotalsAgain {
     pub lines: Vec<LineAgain>,
@@ -39,7 +40,7 @@ pub struct TotalsAgain {
     pub taxes: Vec<RateTax>,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, JsonSchema)]
 #[non_exhaustive]
 pub struct LineAgain {
     pub total: Amount,
@@ -50,7 +51,7 @@ pub struct LineAgain {
     pub rate: Rate,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, JsonSchema)]
 #[non_exhaustive]
 pub struct DiscountAgain {
     pub name: String,

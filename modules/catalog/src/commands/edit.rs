@@ -2,6 +2,7 @@ use std::collections::BTreeMap;
 
 use ecomminux_kernel::access::Access;
 use ecomminux_kernel::command::{Command, CommandError, Tx, Version};
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
@@ -11,7 +12,7 @@ use crate::product::{Changes, State};
 use crate::store;
 
 /// Changes only what is given.
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, Serialize, Deserialize, JsonSchema)]
 pub struct EditProduct {
     pub id: i64,
     /// The version that the caller read.
@@ -31,7 +32,7 @@ pub struct EditProduct {
     pub variants: Option<Vec<EditVariant>>,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, Serialize, Deserialize, JsonSchema)]
 pub struct EditOption {
     /// `None` for a new option.
     pub id: Option<i64>,
@@ -39,14 +40,14 @@ pub struct EditOption {
     pub values: Vec<EditValue>,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, Serialize, Deserialize, JsonSchema)]
 pub struct EditValue {
     /// `None` for a new value.
     pub id: Option<i64>,
     pub value: String,
 }
 
-#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, Serialize, Deserialize, JsonSchema)]
 pub struct EditVariant {
     /// `None` for a new variant.
     pub id: Option<i64>,

@@ -5,6 +5,7 @@ use std::borrow::Cow;
 use ecomminux_kernel::command::{CommandError, Problems};
 use ecomminux_kernel::hook::{AdjustPlace, Hooks};
 use ecomminux_kernel::money::{Amount, Currency, Rounding, UnitPrice};
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use crate::check::is_allowed;
@@ -59,9 +60,10 @@ impl Calculated {
 }
 
 /// A step of the calculation, with the price after it.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 #[non_exhaustive]
+#[schemars(rename = "PriceReason")]
 pub enum Reason {
     BasePrice {
         price: UnitPrice,

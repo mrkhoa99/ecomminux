@@ -1,6 +1,7 @@
 use ecomminux_kernel::api::{Page, PageRequest, Read, TimeZone};
 use ecomminux_kernel::command::CommandError;
 use ecomminux_kernel::money::Currency;
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use super::image::add_main_images;
@@ -18,7 +19,7 @@ pub(crate) async fn list_markets(
     Ok(Page::new(list, &page, |market| market.id))
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, JsonSchema)]
 pub(crate) struct ListChannels {
     market: Option<i64>,
 }
@@ -32,13 +33,13 @@ pub(crate) async fn list_channels(
     Ok(Page::new(list, &page, |channel| channel.id))
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, JsonSchema)]
 pub(crate) struct OneChannel {
     channel: ChannelCode,
 }
 
 /// What a storefront must know before it shows anything. It has nothing that is only for staff.
-#[derive(Serialize)]
+#[derive(Serialize, JsonSchema)]
 pub(crate) struct ChannelForAll {
     code: ChannelCode,
     name: String,
@@ -48,7 +49,7 @@ pub(crate) struct ChannelForAll {
     time_zone: TimeZone,
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, JsonSchema)]
 struct LanguageForAll {
     code: String,
     main: bool,
@@ -74,7 +75,7 @@ pub(crate) async fn one_open_channel(
     })
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, JsonSchema)]
 pub(crate) struct ListChannelProducts {
     channel: ChannelCode,
     /// Without it, the main one.
@@ -122,19 +123,19 @@ pub(crate) async fn list_channel_products(
     Ok(Page::new(products, &page, |product| product.id))
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, JsonSchema)]
 pub(crate) struct Offers {
     items: Vec<MarketOffer>,
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, JsonSchema)]
 struct MarketOffer {
     market: i64,
     setting: OfferSetting,
     channels: Vec<ChannelOffer>,
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, JsonSchema)]
 struct ChannelOffer {
     channel: ChannelCode,
     setting: OfferSetting,

@@ -4,6 +4,7 @@ use ecomminux_kernel::api::{Page, PageRequest, Read};
 use ecomminux_kernel::command::{CommandError, Version};
 use ecomminux_kernel::money::Amount;
 use pricing::api::current_prices;
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use crate::check::WeightPrice;
@@ -11,7 +12,7 @@ use crate::commands::MOST_WEIGHTS;
 use crate::rates::{self, Address, Goods, Offer, too_large, wrong};
 use crate::store::{self, Method};
 
-#[derive(Serialize)]
+#[derive(Serialize, JsonSchema)]
 pub(crate) struct ListedMethod {
     id: i64,
     version: Version,
@@ -45,7 +46,7 @@ impl From<Method> for ListedMethod {
     }
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, JsonSchema)]
 pub(crate) struct OneMethod {
     id: i64,
 }
@@ -56,7 +57,7 @@ pub(crate) async fn method(read: Read<OneMethod>) -> Result<ListedMethod, Comman
     Ok(found.into())
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, JsonSchema)]
 pub(crate) struct ListMethods {
     market: Option<i64>,
 }
@@ -71,18 +72,18 @@ pub(crate) async fn list_methods(
     Ok(Page::new(found, &page, |method| method.id))
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, JsonSchema)]
 pub(crate) struct SomeVariants {
     /// With commas between them.
     variants: Option<String>,
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, JsonSchema)]
 pub(crate) struct Weights {
     weights: Vec<Weight>,
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, JsonSchema)]
 struct Weight {
     variant: i64,
     grams: u32,
@@ -110,7 +111,7 @@ pub(crate) async fn weights(read: Read<SomeVariants>) -> Result<Weights, Command
 /// The most that staff can try.
 const MOST_LINES: usize = 100;
 
-#[derive(Deserialize)]
+#[derive(Deserialize, JsonSchema)]
 pub(crate) struct TryAddress {
     market: i64,
     /// Such as `11:2,12:1`.

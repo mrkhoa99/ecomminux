@@ -6,6 +6,7 @@ pub(crate) mod store;
 use std::collections::{HashMap, HashSet};
 
 use ecomminux_kernel::command::Version;
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use crate::product::{Found, key};
@@ -15,7 +16,7 @@ use place::{SPACE, between};
 const MOST_LEVELS: usize = 10;
 
 /// Where to put something in an ordered list.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum Position {
     First,

@@ -5,6 +5,7 @@ use ecomminux_kernel::access::{Access, Caller};
 use ecomminux_kernel::command::{Command, CommandError, Database, Prepare, Problems, Tx};
 use ecomminux_kernel::email::read_email;
 use ecomminux_kernel::job::{Job, Work};
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use crate::api::{ACCOUNT, MESSENGER, ResetMessage};
@@ -15,7 +16,7 @@ use crate::{password, store};
 const MOST_IN_AN_HOUR: i64 = 3;
 
 /// Asks for a message with a code. The answer never says whether there is an account.
-#[derive(Serialize, Deserialize)]
+#[derive(Serialize, Deserialize, JsonSchema)]
 pub(crate) struct AskReset {
     email: String,
     channel: ChannelCode,
@@ -92,8 +93,8 @@ impl Command for SaveCode {
     }
 }
 
-/// Not `Debug`, because it has a password.
-#[derive(Deserialize)]
+// Not `Debug`, because it has a password.
+#[derive(Deserialize, JsonSchema)]
 pub(crate) struct ChoosePassword {
     code: String,
     password: String,

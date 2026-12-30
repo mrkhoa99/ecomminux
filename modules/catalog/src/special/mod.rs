@@ -6,6 +6,7 @@ pub(crate) mod store;
 use std::collections::BTreeMap;
 
 use ecomminux_kernel::command::Version;
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use crate::attribute::{AttributeValue, AttributeValues};
@@ -65,7 +66,8 @@ pub(crate) struct ForReader {
 }
 
 /// A value, and where it comes from. Without a place, it counts everywhere.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, JsonSchema)]
+#[schemars(rename = "Sourced_{T}")]
 pub(crate) struct Sourced<T> {
     value: T,
     market: Option<i64>,
@@ -74,7 +76,7 @@ pub(crate) struct Sourced<T> {
     language: Option<String>,
 }
 
-#[derive(Debug, PartialEq, Eq, Serialize)]
+#[derive(Debug, PartialEq, Eq, Serialize, JsonSchema)]
 pub(crate) struct ValuesForReader {
     pub(crate) id: i64,
     name: Sourced<String>,

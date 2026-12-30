@@ -1,10 +1,11 @@
 //! What a credit note takes back of each tax rate. No database here.
 
 use ecomminux_kernel::money::{Amount, Currency, MoneyError};
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 /// The sums of a tax rate. `gross` is `net` with `tax`.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub(crate) struct RateSums {
     /// Without the sign, such as `5.5`.
     pub(crate) percent: String,

@@ -7,10 +7,11 @@ use ecomminux_kernel::access::Access;
 use ecomminux_kernel::api::{Endpoint, Load, LoadResult, Loaded, Method};
 use ecomminux_kernel::command::{Command, CommandError, Database, Tx};
 use ecomminux_kernel::job::{Job, JobKind, Work};
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 /// Three loads that are slow. A line can say how many milliseconds it needs.
-#[derive(Serialize, Deserialize)]
+#[derive(Serialize, Deserialize, JsonSchema)]
 pub(crate) struct Slow<const N: u8> {
     key: String,
     wait: Option<i32>,

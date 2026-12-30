@@ -3,6 +3,7 @@
 use catalog::api::is_country;
 use ecomminux_kernel::access::Access;
 use ecomminux_kernel::command::{Command, CommandError, Problems, Tx, Version};
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use crate::api::ADDRESS;
@@ -14,8 +15,10 @@ const LONGEST_TEXT: usize = 200;
 const LONGEST_PHONE: usize = 50;
 const LONGEST_POSTCODE: usize = 12;
 
-/// The fields have the names that they have in an order. Not `Debug`, because it is about a person.
-#[derive(Clone, PartialEq, Eq, Serialize, Deserialize, sqlx::FromRow)]
+/// The fields have the names that they have in an order.
+
+// Not `Debug`, because it is about a person.
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize, sqlx::FromRow, JsonSchema)]
 pub(crate) struct Address {
     pub(crate) name: String,
     pub(crate) company: Option<String>,
@@ -30,7 +33,7 @@ pub(crate) struct Address {
 }
 
 /// Adds an address of the customer who is signed in.
-#[derive(Clone, Serialize, Deserialize)]
+#[derive(Clone, Serialize, Deserialize, JsonSchema)]
 pub(crate) struct AddAddress {
     address: Address,
     /// The first one always is.
@@ -38,7 +41,7 @@ pub(crate) struct AddAddress {
 }
 
 /// Replaces an address. A field that is missing is taken away.
-#[derive(Clone, Serialize, Deserialize)]
+#[derive(Clone, Serialize, Deserialize, JsonSchema)]
 pub(crate) struct EditAddress {
     id: i64,
     /// The version that the caller read.
@@ -48,12 +51,12 @@ pub(crate) struct EditAddress {
     usual: Option<bool>,
 }
 
-#[derive(Clone, Copy, Serialize, Deserialize)]
+#[derive(Clone, Copy, Serialize, Deserialize, JsonSchema)]
 pub(crate) struct DeleteAddress {
     id: i64,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub(crate) struct ChangedAddress {
     id: i64,
     /// Send it with the next change.

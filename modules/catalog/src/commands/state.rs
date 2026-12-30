@@ -2,6 +2,7 @@ use std::collections::HashMap;
 
 use ecomminux_kernel::access::Access;
 use ecomminux_kernel::command::{Command, CommandError, Tx, Version};
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use super::{PRODUCT, SavedProduct, check_required, finish, type_of};
@@ -10,7 +11,7 @@ use crate::product::{Found, State};
 use crate::store;
 
 /// Puts a product on sale, makes it a draft again, or archives it.
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, Serialize, Deserialize, JsonSchema)]
 pub struct SetProductState {
     pub id: i64,
     /// The version that the caller read. It does not matter if the product already has this state.

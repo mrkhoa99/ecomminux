@@ -20,6 +20,7 @@ use ecomminux_kernel::cache::Cache;
 use ecomminux_kernel::command::{Command, CommandError, Database, Problems, Tx};
 use ecomminux_kernel::record::{Ended, Recorder, Recording};
 use ecomminux_kernel::{Module, Registry, Status, set_up};
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use sqlx::PgConnection;
@@ -100,7 +101,7 @@ impl Module for Club {
     }
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, JsonSchema)]
 struct From {
     from: String,
 }
@@ -124,10 +125,10 @@ async fn take_message(received: Received<From>) -> Result<(), CommandError> {
     received.database.execute(&TEST, &add).await.map(drop)
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, JsonSchema)]
 struct Nothing {}
 
-#[derive(Deserialize)]
+#[derive(Deserialize, JsonSchema)]
 struct Shared {
     id: i64,
     how: Option<How>,
@@ -157,7 +158,7 @@ async fn shared_items(
     Ok(Page::new(names, &page, String::clone))
 }
 
-#[derive(Serialize, Deserialize)]
+#[derive(Serialize, Deserialize, JsonSchema)]
 pub(crate) struct AddItem {
     pub(crate) name: String,
     pub(crate) quantity: Option<u32>,
@@ -186,7 +187,7 @@ impl Command for AddItem {
 }
 
 /// Adds an item for each line of a file. One whose key begins with `known` is there already.
-#[derive(Deserialize)]
+#[derive(Deserialize, JsonSchema)]
 struct LoadItem {
     shelf: String,
     key: String,
@@ -238,7 +239,7 @@ impl Load for LoadItem {
     }
 }
 
-#[derive(Serialize, Deserialize)]
+#[derive(Serialize, Deserialize, JsonSchema)]
 struct RenameItem {
     id: i64,
     name: String,
@@ -263,7 +264,7 @@ impl Command for RenameItem {
 }
 
 /// A public change.
-#[derive(Serialize, Deserialize)]
+#[derive(Serialize, Deserialize, JsonSchema)]
 struct PutInBasket {
     item: String,
 }
@@ -284,7 +285,7 @@ impl Command for PutInBasket {
 }
 
 /// Its answer must not be saved.
-#[derive(Deserialize)]
+#[derive(Deserialize, JsonSchema)]
 struct MakeSecret;
 
 impl Command for MakeSecret {
@@ -297,12 +298,12 @@ impl Command for MakeSecret {
     }
 }
 
-#[derive(Serialize, Deserialize)]
+#[derive(Serialize, Deserialize, JsonSchema)]
 struct Break {
     how: How,
 }
 
-#[derive(Clone, Copy, Serialize, Deserialize)]
+#[derive(Clone, Copy, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 enum How {
     Panic,
@@ -343,13 +344,13 @@ async fn broken_read(read: Read<Break>) -> Result<(), CommandError> {
     Ok(())
 }
 
-#[derive(Serialize, sqlx::FromRow)]
+#[derive(Serialize, sqlx::FromRow, JsonSchema)]
 struct Item {
     id: i64,
     name: String,
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, JsonSchema)]
 struct OneItem {
     id: i64,
 }
@@ -362,7 +363,7 @@ async fn one_item(read: Read<OneItem>) -> Result<Item, CommandError> {
         .ok_or(CommandError::NotFound("item"))
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, JsonSchema)]
 struct ListItems {
     name: Option<String>,
 }
@@ -381,7 +382,7 @@ async fn list_items(read: Read<ListItems>, page: PageRequest) -> Result<Page<Ite
     Ok(Page::new(items, &page, |item| item.id))
 }
 
-#[derive(Serialize, Deserialize)]
+#[derive(Serialize, Deserialize, JsonSchema)]
 struct AddMember {
     name: String,
 }

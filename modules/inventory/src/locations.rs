@@ -2,6 +2,7 @@
 
 use ecomminux_kernel::access::Access;
 use ecomminux_kernel::command::{Command, CommandError, Tx, Version};
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use crate::api::{LOCATION, MANAGE_LOCATIONS};
@@ -9,14 +10,14 @@ use crate::check::Found;
 use crate::store;
 
 /// Adds a place with goods, such as a warehouse or a store.
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, Serialize, Deserialize, JsonSchema)]
 pub struct AddLocation {
     /// Small letters, digits and `_`. Files use it, so it never changes.
     pub code: String,
     pub name: String,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, Serialize, Deserialize, JsonSchema)]
 pub struct EditLocation {
     pub id: i64,
     /// The version that the caller read.
@@ -24,7 +25,7 @@ pub struct EditLocation {
     pub name: String,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct SavedLocation {
     pub id: i64,
     /// Send it with the next edit.

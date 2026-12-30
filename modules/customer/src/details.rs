@@ -7,6 +7,7 @@ use ecomminux_kernel::access::{Access, Caller};
 use ecomminux_kernel::command::{Command, CommandError, Database, Prepare, Problems, Tx};
 use ecomminux_kernel::email::read_email;
 use ecomminux_kernel::job::{Job, Work};
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use crate::api::{ACCOUNT, ConfirmMessage, MESSENGER, WarnMessage};
@@ -18,7 +19,7 @@ use crate::{password, store};
 const MOST_IN_AN_HOUR: i64 = 3;
 
 /// Changes the own name. Orders keep the one that they have.
-#[derive(Serialize, Deserialize)]
+#[derive(Serialize, Deserialize, JsonSchema)]
 pub(crate) struct ChangeName {
     name: String,
 }
@@ -40,8 +41,8 @@ impl Command for ChangeName {
     }
 }
 
-/// Not `Debug`, because it has passwords.
-#[derive(Deserialize)]
+// Not `Debug`, because it has passwords.
+#[derive(Deserialize, JsonSchema)]
 pub(crate) struct ChangePassword {
     /// The one until now.
     password: String,
@@ -87,8 +88,10 @@ impl Command for SaveNewPassword {
     }
 }
 
-/// Asks for a link at the new address. The answer never says whether somebody else has it. Not `Debug`, because it has a password.
-#[derive(Deserialize)]
+/// Asks for a link at the new address. The answer never says whether somebody else has it.
+
+// Not `Debug`, because it has a password.
+#[derive(Deserialize, JsonSchema)]
 pub(crate) struct AskEmailChange {
     email: String,
     password: String,
@@ -233,7 +236,7 @@ impl Job for WarnOldEmail {
 
 /// The customer has opened the link. They must be signed in too. Otherwise a stranger who got it after a typing mistake could have
 /// their own address in the account, and then choose a new password.
-#[derive(Serialize, Deserialize)]
+#[derive(Serialize, Deserialize, JsonSchema)]
 pub(crate) struct ConfirmEmail {
     code: String,
 }

@@ -1,5 +1,6 @@
 //! Everything that the shop has about a customer: giving it to them, and deleting it.
 
+use std::borrow::Cow;
 use std::pin::Pin;
 use std::time::{Duration, SystemTime};
 
@@ -7,6 +8,7 @@ use ecomminux_kernel::access::{Access, Caller};
 use ecomminux_kernel::api::{Read, Time, write_json};
 use ecomminux_kernel::command::{Command, CommandError, Database, Prepare, Tx};
 use ecomminux_kernel::hook::{AdjustPlace, Hook};
+use schemars::{JsonSchema, Schema, SchemaGenerator, json_schema};
 use serde::ser::SerializeMap;
 use serde::{Deserialize, Serialize, Serializer};
 use serde_json::value::RawValue;
@@ -45,6 +47,19 @@ impl Export {
         let part = RawValue::from_string(text).map_err(|_| wrong())?;
         self.0.push((name, part));
         Ok(())
+    }
+}
+
+impl JsonSchema for Export {
+    fn schema_name() -> Cow<'static, str> {
+        "Export".into()
+    }
+    fn json_schema(_: &mut SchemaGenerator) -> Schema {
+        json_schema!({
+            "type": "object",
+            "description": "One part for each kind of data, such as `account` and `orders`. Each module adds its own",
+            "additionalProperties": true,
+        })
     }
 }
 
@@ -180,7 +195,7 @@ pub(crate) async fn own_data(read: Read<NoInput>) -> Result<Export, CommandError
     export(&read.database, customer.ok_or(CommandError::UnknownCaller)?).await
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, JsonSchema)]
 pub(crate) struct OneCustomer {
     id: i64,
 }
@@ -208,8 +223,10 @@ async fn delete(tx: &mut Tx, customer: i64) -> Result<(), CommandError> {
     Ok(())
 }
 
-/// Deletes the account of whoever is signed in. This cannot be undone, so it needs the password again. Not `Debug`, because it has one.
-#[derive(Deserialize)]
+/// Deletes the account of whoever is signed in. This cannot be undone, so it needs the password again.
+
+// Not `Debug`, because it has one.
+#[derive(Deserialize, JsonSchema)]
 pub(crate) struct DeleteOwnAccount {
     password: String,
     /// From an earlier sign-in on this device, so that strangers who guess cannot stop it.
@@ -247,7 +264,7 @@ impl Command for DeleteOwnNow {
 }
 
 /// Deletes the account of a customer, for example after a letter. This cannot be undone.
-#[derive(Clone, Copy, Debug, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, Serialize, Deserialize, JsonSchema)]
 pub struct DeleteCustomer {
     pub id: i64,
 }

@@ -1,0 +1,6 @@
+# Made by `npm run build`. Each shop has its own modules, so each one makes its own.
+/node_modules/
+/dist/
+/api.json
+/src/api.ts
+/test/dist/

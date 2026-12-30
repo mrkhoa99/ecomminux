@@ -8,19 +8,20 @@ use ecomminux_kernel::command::{CommandError, Database};
 use ecomminux_kernel::money::{Amount, UnitPrice};
 use inventory::api::available_stock;
 use pricing::api::{buyer_group, current_prices};
+use schemars::JsonSchema;
 use serde::Serialize;
 
 use crate::store;
 
 /// The cart of a buyer in a channel, as it is now.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, JsonSchema)]
 #[non_exhaustive]
 pub struct CartNow {
     /// In the order in which they were added.
     pub lines: Vec<LineNow>,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, JsonSchema)]
 #[non_exhaustive]
 pub struct LineNow {
     pub variant: i64,
@@ -36,7 +37,7 @@ pub struct LineNow {
 }
 
 /// Why a line cannot be bought now.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 #[non_exhaustive]
 pub enum LineProblem {

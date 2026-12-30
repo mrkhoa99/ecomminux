@@ -23,7 +23,7 @@ use std::time::Duration;
 use axum::Router;
 use clap::{CommandFactory, FromArgMatches};
 use ecomminux_files::{Files, Storage, StorageError};
-use ecomminux_http::{Api, Limits};
+use ecomminux_http::{Api, Audience, Limits};
 use ecomminux_kernel::cache::Cache;
 use ecomminux_kernel::command::{CommandError, Database, Problem};
 use ecomminux_kernel::encryption::new_key;
@@ -135,6 +135,16 @@ pub fn run(modules: Vec<Box<dyn Module>>) -> ExitCode {
         Command::Indexes(command) => command.database(),
         // Done above.
         Command::NewKey => return ExitCode::SUCCESS,
+        Command::Api { public } => {
+            let audience = match public {
+                true => Audience::Public,
+                false => Audience::Everybody,
+            };
+            return match Api::new(&registry) {
+                Ok(api) => printed(writeln!(io::stdout(), "{:#}", api.describe(audience))),
+                Err(error) => fail(&error, MISTAKE),
+            };
+        }
         Command::Hooks => return printed(hooks::print(registry.hooks(), &mut io::stdout())),
         Command::Services => {
             return printed(services::print(registry.services(), &mut io::stdout()));
@@ -212,7 +222,7 @@ pub fn run(modules: Vec<Box<dyn Module>>) -> ExitCode {
                 runtime.block_on(look_after_indexes(command, registry, database))
             }
             // Done above, without a database.
-            Command::Hooks | Command::Services | Command::NewKey => Ok(()),
+            Command::Api { .. } | Command::Hooks | Command::Services | Command::NewKey => Ok(()),
         });
     let code = match result {
         Ok(()) => ExitCode::SUCCESS,

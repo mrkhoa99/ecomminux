@@ -10,6 +10,7 @@ publish.workspace = true
 [dependencies]
 ecomminux-kernel.workspace = true
 humantime.workspace = true
+schemars.workspace = true
 serde.workspace = true
 sqlx.workspace = true
 tokio = { workspace = true, features = ["time"] }

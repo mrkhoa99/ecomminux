@@ -5,13 +5,14 @@ use ecomminux_kernel::api::{Page, PageRequest, Read, Time};
 use ecomminux_kernel::command::{CommandError, Version};
 use ecomminux_kernel::money::Amount;
 use pricing::api::current_prices;
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use crate::commands::{MOST_PRODUCTS, NewTaxRate};
 use crate::store::{self, Country};
 use crate::taxes::{self, Address, Order, OrderTax, TaxLine, percent, too_large, wrong};
 
-#[derive(Serialize)]
+#[derive(Serialize, JsonSchema)]
 pub(crate) struct ListedCountry {
     #[serde(skip)]
     id: i64,
@@ -36,7 +37,7 @@ impl From<Country> for ListedCountry {
     }
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, JsonSchema)]
 pub(crate) struct OneCountry {
     country: String,
 }
@@ -47,7 +48,7 @@ pub(crate) async fn country(read: Read<OneCountry>) -> Result<ListedCountry, Com
     Ok(found.into())
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, JsonSchema)]
 pub(crate) struct ListCountries {}
 
 pub(crate) async fn list_countries(
@@ -60,12 +61,12 @@ pub(crate) async fn list_countries(
     Ok(Page::new(found, &page, |country| country.id))
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, JsonSchema)]
 pub(crate) struct OneMarket {
     market: i64,
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, JsonSchema)]
 pub(crate) struct MarketSettings {
     market: i64,
     version: Version,
@@ -85,18 +86,18 @@ pub(crate) async fn market(read: Read<OneMarket>) -> Result<MarketSettings, Comm
     })
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, JsonSchema)]
 pub(crate) struct SomeProducts {
     /// With commas between them.
     products: Option<String>,
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, JsonSchema)]
 pub(crate) struct Classes {
     products: Vec<ProductClass>,
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, JsonSchema)]
 struct ProductClass {
     product: i64,
     class: String,
@@ -124,7 +125,7 @@ pub(crate) async fn products(read: Read<SomeProducts>) -> Result<Classes, Comman
 /// The most that staff can try.
 const MOST_LINES: usize = 100;
 
-#[derive(Deserialize)]
+#[derive(Deserialize, JsonSchema)]
 pub(crate) struct TryLines {
     market: i64,
     /// Such as `11:2,12:1`.

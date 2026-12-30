@@ -6,6 +6,7 @@ use ecomminux_kernel::hook::CheckPlace;
 use inventory::api::ReleaseStock;
 use payment::api::MoneyBack;
 use promotion::api::GiveBackCoupons;
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use crate::api::{CANCEL, ORDER};
@@ -13,7 +14,7 @@ use crate::number;
 use crate::store::{self, Locked, State};
 
 /// Buyers see it.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum CancelReason {
     CancelledByBuyer,
@@ -50,20 +51,20 @@ pub const BEFORE_CANCEL: CheckPlace<Cancelling> = CheckPlace::new(
 );
 
 /// Cancels an order that is pending or confirmed.
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, Serialize, Deserialize, JsonSchema)]
 pub struct CancelOrder {
     pub order: i64,
     pub reason: CancelReason,
 }
 
 /// Cancels an own order that is still pending. A confirmed one may be on its way.
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, Serialize, Deserialize, JsonSchema)]
 pub struct CancelOwnOrder {
     /// For people, such as `K7M-2QX-94T`.
     pub number: String,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[non_exhaustive]
 pub struct CancelledOrder {
     pub id: i64,

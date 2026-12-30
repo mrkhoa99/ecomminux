@@ -7,6 +7,7 @@ use ecomminux_kernel::command::{Command, CommandError, Database, Prepare, Proble
 use ecomminux_kernel::email::read_email;
 use ecomminux_kernel::job::{Job, Work};
 use ecomminux_kernel::secret::{fingerprint, random_text};
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use sqlx::postgres::{PgConnection, PgExecutor};
 
@@ -19,7 +20,7 @@ use crate::step::{BEFORE_PASSWORD, NewPassword};
 const MOST_IN_AN_HOUR: i64 = 3;
 
 /// Asks for a message with a code. The answer never says whether somebody has this address.
-#[derive(Serialize, Deserialize)]
+#[derive(Serialize, Deserialize, JsonSchema)]
 pub(crate) struct AskReset {
     email: String,
 }
@@ -171,8 +172,8 @@ async fn staff_of_code(
     Ok(row.fetch_optional(db).await?)
 }
 
-/// Not `Debug`, because it has a password.
-#[derive(Deserialize)]
+// Not `Debug`, because it has a password.
+#[derive(Deserialize, JsonSchema)]
 pub(crate) struct ChoosePassword {
     code: String,
     password: String,

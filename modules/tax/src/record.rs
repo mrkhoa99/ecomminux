@@ -3,13 +3,14 @@
 use ecomminux_kernel::api::Time;
 use ecomminux_kernel::command::CommandError;
 use ecomminux_kernel::money::{Amount, Currency, Rate};
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use crate::calculate::{ClassRate, Part, STANDARD, Taxable, TaxableLine, Taxed, calculate};
 use crate::taxes::{Address, OrderTax, add_up, too_large};
 
 /// Orders keep this for ever, so it must always be possible to read an old one. See the samples in the tests of the checkout.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct TaxRecord {
     prices_include_tax: bool,
     country: String,
@@ -20,15 +21,17 @@ pub struct TaxRecord {
     source: Kept,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[schemars(rename = "KeptTaxLine")]
 struct KeptLine {
     variant: i64,
     product: i64,
     class: String,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
+#[schemars(rename = "KeptTax")]
 enum Kept {
     /// The rates of the shop that counted at that moment.
     Rates(Vec<KeptRate>),
@@ -39,14 +42,14 @@ enum Kept {
     },
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 struct KeptRate {
     class: String,
     /// 200,000 is 20%.
     millionths: i64,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 struct KeptPart {
     millionths: i64,
     value: Amount,

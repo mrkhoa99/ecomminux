@@ -1,5 +1,6 @@
 use std::fmt;
 
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 /// How a client names a channel, such as `fr`. A type of its own, so that nobody mixes it up with an ID, because a code can be a number.
@@ -8,6 +9,7 @@ use serde::{Deserialize, Serialize};
 )]
 #[serde(transparent)]
 #[sqlx(transparent)]
+#[derive(JsonSchema)]
 pub struct ChannelCode(String);
 
 impl ChannelCode {

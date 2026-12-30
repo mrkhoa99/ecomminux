@@ -3,6 +3,7 @@
 use ecomminux_kernel::access::Access;
 use ecomminux_kernel::command::{Command, CommandError, Problems, Tx};
 use ecomminux_kernel::job::StartNow;
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use crate::api::{EDIT, FILE, IMPORT};
@@ -12,7 +13,7 @@ use crate::input::{Fields, as_json, caller_for_later, check_address, check_load,
 use crate::run::Load;
 
 /// Loads a file in the background. Give `file` or `address`.
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, Serialize, Deserialize, JsonSchema)]
 pub struct StartImport {
     /// The name of the command that runs for each line, such as `catalog.load_product`.
     pub load: String,
@@ -24,7 +25,7 @@ pub struct StartImport {
     pub address: Option<String>,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct StartedImport {
     pub id: i64,
 }
@@ -97,7 +98,7 @@ pub(crate) async fn save_job(tx: &mut Tx, import: i64, job: i64) -> Result<(), C
 }
 
 /// Stops an import soon. The lines that are done stay.
-#[derive(Clone, Copy, Debug, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, Serialize, Deserialize, JsonSchema)]
 pub struct CancelImport {
     pub id: i64,
 }

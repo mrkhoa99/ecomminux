@@ -17,6 +17,7 @@ getrandom.workspace = true
 inventory.workspace = true
 payment.workspace = true
 promotion.workspace = true
+schemars.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 sqlx.workspace = true

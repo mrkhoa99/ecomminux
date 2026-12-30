@@ -20,6 +20,7 @@ use futures_util::TryStreamExt;
 use object_store::aws::{AmazonS3, AmazonS3Builder};
 use object_store::multipart::MultipartStore;
 use object_store::{ObjectStore, ObjectStoreExt};
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use sqlx::postgres::{PgConnectOptions, PgPool};
@@ -97,7 +98,7 @@ fn kind(name: &str) -> &'static FileKind {
         .unwrap()
 }
 
-#[derive(Serialize, Deserialize)]
+#[derive(Serialize, Deserialize, JsonSchema)]
 struct UseFile {
     kind: String,
     file: i64,
@@ -122,7 +123,7 @@ impl Command for UseFile {
     }
 }
 
-#[derive(Serialize, Deserialize)]
+#[derive(Serialize, Deserialize, JsonSchema)]
 struct ReleaseFile {
     kind: String,
     file: i64,

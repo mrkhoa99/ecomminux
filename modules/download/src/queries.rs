@@ -7,26 +7,27 @@ use ecomminux_kernel::file::File;
 use sales::api::{
     Order, State, order as sales_order, orders_of_customer, own_order as sales_own_order,
 };
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use crate::store::{self, Start};
 
-#[derive(Deserialize)]
+#[derive(Deserialize, JsonSchema)]
 pub(crate) struct OneVariant {
     variant: i64,
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, JsonSchema)]
 pub(crate) struct OneOrder {
     order: i64,
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, JsonSchema)]
 pub(crate) struct OwnOrder {
     number: String,
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, JsonSchema)]
 pub(crate) struct VariantFiles {
     version: Version,
     files: Vec<File>,
@@ -35,7 +36,7 @@ pub(crate) struct VariantFiles {
 }
 
 /// A file that belongs to an order. Its address comes only when a download is started.
-#[derive(Serialize)]
+#[derive(Serialize, JsonSchema)]
 struct FileInfo {
     file: i64,
     variant: i64,
@@ -56,14 +57,14 @@ struct FileInfo {
     open_until_local: Option<LocalTime>,
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, JsonSchema)]
 pub(crate) struct Files {
     files: Vec<FileInfo>,
     /// Of the order.
     time_zone: TimeZone,
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, JsonSchema)]
 pub(crate) struct FilesForStaff {
     files: Vec<FileInfo>,
     /// Also of files that were removed since, the oldest first.
@@ -72,7 +73,7 @@ pub(crate) struct FilesForStaff {
     time_zone: TimeZone,
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, JsonSchema)]
 struct Started {
     file: i64,
     at: Time,

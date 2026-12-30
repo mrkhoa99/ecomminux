@@ -3,6 +3,7 @@ use std::collections::{BTreeMap, HashMap};
 use ecomminux_kernel::api::{Page, PageRequest, Read};
 use ecomminux_kernel::command::{CommandError, Database, Version};
 use ecomminux_kernel::file::{File, FileCopy};
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use super::{ListedProduct, OneRecord};
@@ -11,14 +12,14 @@ use crate::image::{Image, Images};
 use crate::load::image_store::{self as loaded, MissingImage};
 use crate::shop::find_main_images;
 
-#[derive(Serialize)]
+#[derive(Serialize, JsonSchema)]
 pub(crate) struct ShownImages {
     /// Of the images, and not of the product.
     version: Version,
     pub(super) items: Vec<ShownImage>,
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, JsonSchema)]
 pub(crate) struct ShownImage {
     pub(super) id: i64,
     address: String,
@@ -89,13 +90,13 @@ pub(crate) async fn images_of_product(read: Read<OneRecord>) -> Result<ShownImag
     images_of(&read.database, read.input.id, Texts::All).await
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, JsonSchema)]
 pub(crate) struct ListMissing {
     source: String,
     state: Option<MissingState>,
 }
 
-#[derive(Clone, Copy, Deserialize)]
+#[derive(Clone, Copy, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 enum MissingState {
     Waiting,

@@ -2,12 +2,13 @@
 
 use ecomminux_kernel::money::{Amount, Currency, MoneyError, Rounding};
 use pricing::api::Reason;
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use crate::calculate::{Line, Running, calculate};
 
 /// Orders keep this for ever, so it must always be possible to read an old one. See the samples in the tests of the checkout.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct DiscountRecord {
     pub(crate) currency: Currency,
     pub(crate) lines: Vec<KeptLine>,
@@ -15,7 +16,8 @@ pub struct DiscountRecord {
     pub(crate) promotions: Vec<Running>,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[schemars(rename = "KeptDiscountLine")]
 pub(crate) struct KeptLine {
     pub(crate) variant: i64,
     #[serde(flatten)]

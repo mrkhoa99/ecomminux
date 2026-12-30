@@ -9,6 +9,7 @@ use ecomminux_kernel::api::{LocalTime, Read, Time};
 use ecomminux_kernel::command::{Command, CommandError, Database, Problems, Temporary, Tx};
 use ecomminux_kernel::job::{Job, Work};
 use ecomminux_kernel::money::Amount;
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use crate::api::{self, CAPTURE, CAPTURED, EDIT, REFUND, REFUNDED, RELEASED};
@@ -24,7 +25,7 @@ const WITHIN: Duration = Duration::from_secs(20);
 /// Nobody else asks the provider for this time. Longer than `WITHIN`.
 const BUSY: Duration = Duration::from_secs(30);
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, sqlx::Type)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, sqlx::Type, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 #[sqlx(type_name = "text", rename_all = "snake_case")]
 pub enum MoveKind {
@@ -47,7 +48,7 @@ impl MoveKind {
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, sqlx::Type)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, sqlx::Type, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 #[sqlx(type_name = "text", rename_all = "snake_case")]
 pub enum MoveState {
@@ -71,7 +72,7 @@ impl MoveState {
 }
 
 /// Money of a payment that is taken or given back.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, JsonSchema)]
 #[non_exhaustive]
 pub struct Move {
     pub id: i64,
@@ -89,13 +90,13 @@ pub struct Move {
     pub changed_at_local: LocalTime,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct SavedMove {
     pub id: i64,
 }
 
 /// Gives a part of a payment back, or all of it.
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, Serialize, Deserialize, JsonSchema)]
 pub struct NewRefund {
     pub payment: i64,
     pub amount: Amount,
@@ -106,7 +107,7 @@ pub struct NewRefund {
 }
 
 /// Takes money that the provider holds, all or a part. This is possible once.
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, Serialize, Deserialize, JsonSchema)]
 pub struct CapturePayment {
     pub payment: i64,
     pub amount: Amount,
@@ -293,12 +294,12 @@ impl Command for CapturePayment {
     }
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, JsonSchema)]
 pub(crate) struct OnePayment {
     payment: i64,
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, JsonSchema)]
 pub(crate) struct Money {
     /// Can still be taken.
     held: Amount,

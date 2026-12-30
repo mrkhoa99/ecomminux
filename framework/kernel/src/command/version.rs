@@ -1,9 +1,10 @@
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use super::CommandError;
 
 /// Goes up by one with each edit of a record. The column is `version bigint NOT NULL DEFAULT 1`.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, sqlx::Type)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, sqlx::Type, JsonSchema)]
 #[serde(transparent)]
 #[sqlx(transparent)]
 pub struct Version(i64);

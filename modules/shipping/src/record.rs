@@ -2,13 +2,14 @@
 
 use ecomminux_kernel::command::CommandError;
 use ecomminux_kernel::money::{Amount, Currency};
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use crate::check::Terms;
 use crate::rates::{Address, Parcel, ParcelGoods, Rate, price, weigh};
 
 /// Orders keep this for ever, so it must always be possible to read an old one. See the samples in the tests of the checkout.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct ShippingRecord {
     method: String,
     name: String,
@@ -19,7 +20,7 @@ pub struct ShippingRecord {
     price: Kept,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 struct KeptGoods {
     /// The place in the question, from 0.
     line: usize,
@@ -28,8 +29,9 @@ struct KeptGoods {
     grams: Option<u32>,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
+#[schemars(rename = "KeptShipping")]
 enum Kept {
     /// A method of the shop, as it was then.
     Terms(Terms),

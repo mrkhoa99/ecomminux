@@ -8,6 +8,7 @@ use ecomminux_kernel::api::Message;
 use ecomminux_kernel::command::{CommandError, Database};
 use ecomminux_kernel::hook::{AdjustPlace, Hook, Hooks};
 use ecomminux_kernel::money::Amount;
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use crate::later::{Later, OFFLINE};
@@ -23,7 +24,7 @@ pub(crate) const PROVIDERS: AdjustPlace<(), Providers> = AdjustPlace::new(
 );
 
 /// A text from a provider that stands for a card or an account. Only the provider can use it.
-#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(transparent)]
 pub struct Token(String);
 
@@ -103,9 +104,10 @@ pub enum MoveAnswer {
 }
 
 /// Why a payment was declined. A buyer may see it, so a suspicion of fraud is only `Declined`.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, sqlx::Type)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, sqlx::Type, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 #[sqlx(type_name = "text", rename_all = "snake_case")]
+#[schemars(rename = "PaymentReason")]
 pub enum Reason {
     Declined,
     NotEnoughMoney,

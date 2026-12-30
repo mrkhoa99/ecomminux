@@ -3,10 +3,11 @@
 use std::collections::HashSet;
 
 use ecomminux_kernel::money::{Amount, Currency, MoneyError, Rate, Rounding, UnitPrice};
+use schemars::JsonSchema;
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
 /// A line of the cart that has a price.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub(crate) struct Line {
     pub(crate) product: i64,
     /// Also those above.
@@ -18,7 +19,7 @@ pub(crate) struct Line {
 }
 
 /// What a promotion takes off. The order is the one in which they count.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 pub(crate) enum Kind {
     /// Of each `buy` + `free` pieces, `free` cost nothing.
@@ -28,6 +29,7 @@ pub(crate) enum Kind {
     },
     /// Saved in millionths, so 100,000 is 10%.
     #[serde(serialize_with = "to_millionths", deserialize_with = "from_millionths")]
+    #[schemars(with = "i64")]
     Percent(Rate),
     Amount(Amount),
 }
@@ -51,7 +53,7 @@ impl Kind {
 }
 
 /// A promotion that is running.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub(crate) struct Running {
     pub(crate) id: i64,
     pub(crate) name: String,
@@ -77,7 +79,7 @@ impl Running {
 }
 
 /// Why a running promotion does not count.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 #[non_exhaustive]
 pub enum NotUsed {

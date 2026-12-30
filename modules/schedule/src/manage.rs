@@ -5,6 +5,7 @@ use std::collections::HashMap;
 use ecomminux_kernel::access::Access;
 use ecomminux_kernel::api::{Read, Time};
 use ecomminux_kernel::command::{Command, CommandError, Problems, Tx, Version};
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use crate::api::{EDIT, SCHEDULE};
@@ -13,12 +14,12 @@ use crate::log::time;
 use crate::look::Remember;
 use crate::zone::NoInput;
 
-#[derive(Serialize)]
+#[derive(Serialize, JsonSchema)]
 pub(crate) struct Listed {
     schedules: Vec<Shown>,
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, JsonSchema)]
 struct Shown {
     /// The kind of the job.
     name: &'static str,
@@ -38,7 +39,7 @@ struct Shown {
     version: Version,
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, JsonSchema)]
 struct LastRun {
     id: i64,
     state: String,
@@ -99,7 +100,7 @@ pub(crate) async fn list(read: Read<NoInput>) -> Result<Listed, CommandError> {
 }
 
 /// Switches a schedule on or off, and sets the time of a daily one. A job that is already waiting still runs.
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, Serialize, Deserialize, JsonSchema)]
 pub struct SetSchedule {
     /// The kind of the job.
     pub name: String,
@@ -109,7 +110,7 @@ pub struct SetSchedule {
     pub version: Version,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct ChangedSchedule {
     /// Send it with the next change.
     pub version: Version,

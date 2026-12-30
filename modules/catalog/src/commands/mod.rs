@@ -16,6 +16,7 @@ mod state;
 use std::collections::{BTreeSet, HashMap, HashSet};
 
 use ecomminux_kernel::command::{CommandError, Tx, Version};
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use crate::api::BEFORE_SAVE_PRODUCT;
@@ -50,7 +51,7 @@ pub use state::SetProductState;
 pub(crate) const PRODUCT: &str = "catalog.product";
 
 /// The answer of every change.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct SavedProduct {
     pub id: i64,
     /// Send it with the next edit.

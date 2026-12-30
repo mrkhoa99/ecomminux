@@ -5,6 +5,7 @@ use std::collections::HashSet;
 use catalog::api::{delivery_kinds, variants};
 use ecomminux_kernel::access::Access;
 use ecomminux_kernel::command::{Command, CommandError, Problems, Tx, Version};
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use crate::api::{DOWNLOAD, EDIT, PRODUCT_FILE, VARIANT};
@@ -16,7 +17,7 @@ const MOST_DOWNLOADS: i32 = 1000;
 const MOST_DAYS: i32 = 3650;
 
 /// Replaces the files and the limits of a variant.
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, Serialize, Deserialize, JsonSchema)]
 pub struct SetFiles {
     pub variant: i64,
     /// The version that the caller read, or `None` if there was nothing.
@@ -29,7 +30,7 @@ pub struct SetFiles {
     pub days: Option<i32>,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct SavedFiles {
     /// Send it with the next change.
     pub version: Version,

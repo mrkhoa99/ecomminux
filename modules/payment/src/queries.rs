@@ -1,6 +1,7 @@
 use catalog::api::{ChannelCode, open_market};
 use ecomminux_kernel::api::{Page, PageRequest, Read};
 use ecomminux_kernel::command::{CommandError, Version};
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use crate::api;
@@ -9,17 +10,17 @@ use crate::methods::NewMethod;
 use crate::provider::providers;
 use crate::store::{self, Payment};
 
-#[derive(Deserialize)]
+#[derive(Deserialize, JsonSchema)]
 pub(crate) struct OneChannel {
     channel: ChannelCode,
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, JsonSchema)]
 pub(crate) struct ChannelMethods {
     methods: Vec<OfferedMethod>,
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, JsonSchema)]
 struct OfferedMethod {
     provider: String,
     name: String,
@@ -49,15 +50,15 @@ pub(crate) async fn channel(read: Read<OneChannel>) -> Result<ChannelMethods, Co
     Ok(ChannelMethods { methods })
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, JsonSchema)]
 pub(crate) struct NoInput {}
 
-#[derive(Serialize)]
+#[derive(Serialize, JsonSchema)]
 pub(crate) struct AllProviders {
     providers: Vec<KnownProvider>,
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, JsonSchema)]
 struct KnownProvider {
     provider: &'static str,
     description: &'static str,
@@ -75,12 +76,12 @@ pub(crate) async fn list_providers(read: Read<NoInput>) -> Result<AllProviders, 
     Ok(AllProviders { providers })
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, JsonSchema)]
 pub(crate) struct OneMarket {
     market: i64,
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, JsonSchema)]
 pub(crate) struct MarketMethods {
     market: i64,
     version: Version,
@@ -98,7 +99,7 @@ pub(crate) async fn market(read: Read<OneMarket>) -> Result<MarketMethods, Comma
     })
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, JsonSchema)]
 pub(crate) struct OnePayment {
     payment: i64,
 }

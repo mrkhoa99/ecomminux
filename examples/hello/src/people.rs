@@ -7,6 +7,7 @@ use ecomminux_kernel::file::{Accept, File, FileKind, FileType, MB};
 use ecomminux_kernel::hook::{CheckPlace, Place};
 use ecomminux_kernel::service::{Offer, Service};
 use ecomminux_kernel::{Migrator, Module};
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 pub const VIEW: Permission = Permission::new("people.view", "See the list of people");
@@ -80,7 +81,7 @@ impl Module for People {
 }
 
 /// Adds a person, and returns the ID.
-#[derive(Serialize, Deserialize)]
+#[derive(Serialize, Deserialize, JsonSchema)]
 pub struct AddPerson {
     pub name: String,
 }
@@ -107,7 +108,7 @@ impl Command for AddPerson {
 }
 
 /// Gives a person a photo, or takes it away.
-#[derive(Serialize, Deserialize)]
+#[derive(Serialize, Deserialize, JsonSchema)]
 pub struct SetPhoto {
     pub id: i64,
     /// The ID of a file of the kind `people.photo`.
@@ -144,7 +145,7 @@ impl Command for SetPhoto {
 }
 
 /// Adds the contract of a person, and returns its address. It is only added once.
-#[derive(Serialize, Deserialize)]
+#[derive(Serialize, Deserialize, JsonSchema)]
 pub struct SetContract {
     pub id: i64,
     /// The ID of a file of the kind `people.contract`.
@@ -181,12 +182,12 @@ async fn may_read_contract(read: Read<i64>) -> Result<bool, CommandError> {
     Ok(true)
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, JsonSchema)]
 struct OnePerson {
     id: i64,
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, JsonSchema)]
 struct Greeting {
     text: String,
 }
@@ -201,13 +202,13 @@ async fn greeting(read: Read<OnePerson>) -> Result<Greeting, CommandError> {
     Ok(Greeting { text })
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, JsonSchema)]
 struct ListPeople {
     /// Only people with exactly this name.
     name: Option<String>,
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, JsonSchema)]
 struct Person {
     id: i64,
     name: String,

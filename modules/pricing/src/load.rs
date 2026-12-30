@@ -5,6 +5,7 @@ use ecomminux_kernel::access::Access;
 use ecomminux_kernel::api::{Load, LoadResult, Loaded};
 use ecomminux_kernel::command::{Command, CommandError, Database, Temporary, Tx};
 use ecomminux_kernel::money::UnitPrice;
+use schemars::JsonSchema;
 use serde::Deserialize;
 
 use crate::api::{EDIT, VARIANT};
@@ -12,7 +13,7 @@ use crate::check::Found;
 use crate::store;
 
 /// Sets the prices of one variant, from a line of a file. Markets that it does not name stay as they are.
-#[derive(Clone, Debug, Deserialize)]
+#[derive(Clone, Debug, Deserialize, JsonSchema)]
 pub struct LoadBasePrices {
     pub sku: String,
     /// By the code of the market. `None` removes the price.

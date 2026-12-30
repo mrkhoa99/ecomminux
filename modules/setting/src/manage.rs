@@ -1,5 +1,6 @@
 //! Staff see and change the settings.
 
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use ecomminux_kernel::access::{Access, Permission};
@@ -25,7 +26,7 @@ pub(crate) fn endpoints() -> Vec<Endpoint> {
 }
 
 /// Saves another value for the shop, or for one place.
-#[derive(Serialize, Deserialize)]
+#[derive(Serialize, Deserialize, JsonSchema)]
 pub struct SetSetting {
     pub name: String,
     /// Such as `catalog.channel:1`. `None` for the whole shop.
@@ -37,7 +38,7 @@ pub struct SetSetting {
 }
 
 /// Saves a password or a key, encrypted. Nobody can read it afterwards.
-#[derive(Deserialize)]
+#[derive(Deserialize, JsonSchema)]
 pub struct SetSecret {
     pub name: String,
     /// Such as `catalog.channel:1`. `None` for the whole shop.
@@ -48,23 +49,23 @@ pub struct SetSecret {
 }
 
 /// Encrypts all saved secrets with the first key, so that the other ones are not needed any more. Gives how many had another key.
-#[derive(Serialize, Deserialize)]
+#[derive(Serialize, Deserialize, JsonSchema)]
 pub struct EncryptAgain {}
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct EncryptedAgain {
     pub count: u32,
 }
 
 /// Removes a value, so that the one of the shop or the default counts again.
-#[derive(Serialize, Deserialize)]
+#[derive(Serialize, Deserialize, JsonSchema)]
 pub struct ResetSetting {
     pub name: String,
     pub place: Option<String>,
     pub version: Version,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct SavedSetting {
     /// Send it with the next change.
     pub version: Version,
@@ -291,10 +292,10 @@ impl Command for ResetSetting {
     }
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, JsonSchema)]
 struct NoInput {}
 
-#[derive(Serialize)]
+#[derive(Serialize, JsonSchema)]
 struct Shown {
     name: &'static str,
     description: &'static str,
@@ -319,7 +320,7 @@ struct Shown {
     also_needs: Option<&'static str>,
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, JsonSchema)]
 struct Value {
     /// As in the change log.
     id: i64,
@@ -329,7 +330,7 @@ struct Value {
     version: Version,
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, JsonSchema)]
 struct ShownAll {
     settings: Vec<Shown>,
 }
