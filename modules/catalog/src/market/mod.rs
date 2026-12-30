@@ -6,6 +6,7 @@ pub(crate) mod store;
 
 use std::collections::HashSet;
 
+use ecomminux_kernel::api::TimeZone;
 use ecomminux_kernel::command::Version;
 use ecomminux_kernel::money::Currency;
 use serde::Serialize;
@@ -30,6 +31,8 @@ pub(crate) struct Market {
     /// Does it offer products that have no setting?
     pub(crate) offers_all: bool,
     pub(crate) open: bool,
+    /// For showing times.
+    pub(crate) time_zone: TimeZone,
 }
 
 /// What another module needs to know about a market. The code never changes. The currency changes only while no module has an amount
@@ -53,6 +56,17 @@ pub(crate) struct Channel {
     pub(crate) name: String,
     pub(crate) market: i64,
     pub(crate) open: bool,
+    /// `None` for that of the market.
+    pub(crate) time_zone: Option<TimeZone>,
+}
+
+/// What another module needs to show what was bought in a channel.
+#[derive(Clone, Debug, PartialEq, Eq)]
+#[non_exhaustive]
+pub struct ChannelPlace {
+    pub code: ChannelCode,
+    /// The one that counts now: its own, or that of its market.
+    pub time_zone: TimeZone,
 }
 
 /// What a module gets that has amounts for a market.

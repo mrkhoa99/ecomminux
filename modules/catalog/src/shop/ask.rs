@@ -2,6 +2,7 @@
 
 use std::collections::HashMap;
 
+use ecomminux_kernel::api::TimeZone;
 use ecomminux_kernel::command::{CommandError, Database};
 use ecomminux_kernel::file::FileCopy;
 use ecomminux_kernel::money::Currency;
@@ -24,6 +25,8 @@ pub struct OpenChannel {
     pub market: i64,
     /// That of the market.
     pub currency: Currency,
+    /// Its own, or that of the market.
+    pub time_zone: TimeZone,
     /// The code of the language. `None` if the shop has no languages.
     pub language: Option<String>,
     /// `None` for the main one.
@@ -69,11 +72,12 @@ pub async fn open_channel(
     channel: &ChannelCode,
     language: Option<&str>,
 ) -> Result<OpenChannel, CommandError> {
-    let sql = "SELECT c.id, m.id, m.currency FROM catalog.channel c
+    let sql =
+        "SELECT c.id, m.id, m.currency, coalesce(c.time_zone, m.time_zone) FROM catalog.channel c
                JOIN catalog.market m ON m.id = c.market_id WHERE c.code = $1 AND c.open AND m.open";
     let found = sqlx::query_as(sql).bind(channel);
     let found = found.fetch_optional(db.read()).await?;
-    let (id, market, currency) = found.ok_or(NOT_FOUND)?;
+    let (id, market, currency, time_zone) = found.ok_or(NOT_FOUND)?;
     let languages = language::store::all(db.read()).await?;
     let mut found = Found::default();
     let other = languages.other_than_main(language, "language", &mut found);
@@ -83,6 +87,7 @@ pub async fn open_channel(
         code: channel.clone(),
         market,
         currency,
+        time_zone,
         language: other.or(languages.main()).map(|own| own.code.clone()),
         translation: other.map(|own| own.id),
     })

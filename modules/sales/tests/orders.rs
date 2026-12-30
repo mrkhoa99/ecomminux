@@ -36,6 +36,9 @@ async fn an_order_is_saved_with_everything(db: PgPool) {
     assert_eq!(status, 200, "{order}");
     let created = order["created_at"].take();
     assert!(created.as_str().unwrap().starts_with("20"), "{created}");
+    let local = order["created_at_local"].take();
+    let same = local.as_str().unwrap().strip_suffix("+00:00").unwrap();
+    assert!(created.as_str().unwrap().starts_with(same), "{local}");
     let line = |place: usize, quantity: u32, total: &str, discount: &str| {
         let own = &totals["lines"][place];
         assert_eq!(
@@ -60,6 +63,7 @@ async fn an_order_is_saved_with_everything(db: PgPool) {
         },
         "email": "ada@example.com", "payment": "1", "created_at": null,
         "cancel_reason": null, "finished_at": null, "to_pay": null,
+        "created_at_local": null, "finished_at_local": null, "time_zone": "UTC",
     });
     assert_eq!(order, expected);
     assert_eq!(

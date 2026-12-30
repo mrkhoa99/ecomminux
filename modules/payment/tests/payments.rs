@@ -46,6 +46,8 @@ async fn the_token_says_what_the_test_provider_does(db: PgPool) {
             "amount": money("12.00", "EUR"), "state": expected[0], "reference": reference,
             "reason": expected[1], "url": null, "later": null, "instructions": null, "until": null,
             "cancelled_at": null, "created_at": before["created_at"], "changed_at": answer["changed_at"],
+            "until_local": null, "cancelled_at_local": null, "created_at_local": before["created_at_local"],
+            "changed_at_local": answer["changed_at_local"], "time_zone": "UTC",
         });
         assert_eq!(answer, expected);
         assert!(answer["changed_at"].as_str() > before["changed_at"].as_str());

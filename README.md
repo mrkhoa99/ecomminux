@@ -42,6 +42,7 @@ The tests also need an S3 server, see [Test with S3](docs/guides/store-files.md#
 - [Use product types](docs/guides/use-product-types.md): kinds of products with their own fields, such as "Shoes"
 - [Use categories](docs/guides/use-categories.md): build a tree and sort the products in it
 - [Sell in markets](docs/guides/sell-in-markets.md): decide which products are for sale where
+- [Show times](docs/guides/show-times.md): the date that the customer sees, in each time zone
 - [Set prices](docs/guides/set-prices.md): give variants a price in each market, also from a file
 - [Use special values](docs/guides/use-special-values.md): another name for a market, channel or language
 - [Translate labels](docs/guides/translate-labels.md): options, attributes and categories in other languages

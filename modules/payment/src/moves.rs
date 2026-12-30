@@ -5,7 +5,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use ecomminux_kernel::access::{Access, Caller};
-use ecomminux_kernel::api::{Read, Time};
+use ecomminux_kernel::api::{LocalTime, Read, Time};
 use ecomminux_kernel::command::{Command, CommandError, Database, Problems, Temporary, Tx};
 use ecomminux_kernel::job::{Job, Work};
 use ecomminux_kernel::money::Amount;
@@ -83,7 +83,10 @@ pub struct Move {
     /// Why, for staff.
     pub note: Option<String>,
     pub created_at: Time,
+    /// In the time zone of the payment.
+    pub created_at_local: LocalTime,
     pub changed_at: Time,
+    pub changed_at_local: LocalTime,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]

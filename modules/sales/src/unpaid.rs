@@ -1,6 +1,6 @@
 //! Orders that are paid later.
 
-use ecomminux_kernel::api::{Page, PageRequest, Read, Time};
+use ecomminux_kernel::api::{LocalTime, Page, PageRequest, Read, Time, TimeZone};
 use ecomminux_kernel::command::{CommandError, Database};
 use ecomminux_kernel::money::Amount;
 use payment::api::{Later, Payment, payment, unpaid};
@@ -20,15 +20,18 @@ pub struct ToPay {
     pub instructions: Option<String>,
     /// After that, the order is cancelled. Only for a transfer.
     pub until: Option<Time>,
+    /// In the time zone of the order.
+    pub until_local: Option<LocalTime>,
 }
 
 impl ToPay {
-    pub(crate) fn of(payment: &Payment) -> Option<Self> {
+    pub(crate) fn of(payment: &Payment, zone: &TimeZone) -> Option<Self> {
         Some(Self {
             later: payment.later.filter(|_| !payment.state.is_final())?,
             amount: payment.amount,
             instructions: payment.instructions.clone(),
             until: payment.until,
+            until_local: payment.until.map(|until| until.local(zone)),
         })
     }
 }
@@ -46,7 +49,7 @@ pub(crate) async fn with_to_pay(
     order: Order,
 ) -> Result<WithToPay, CommandError> {
     let to_pay = match order.summary.payment {
-        Some(id) => ToPay::of(&payment(database, id).await?),
+        Some(id) => ToPay::of(&payment(database, id).await?, &order.summary.time_zone),
         None => None,
     };
     Ok(WithToPay { order, to_pay })

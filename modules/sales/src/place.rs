@@ -271,6 +271,7 @@ impl Command for SaveOrder {
                 token: choice.token.clone(),
                 amount: self.total,
                 is_shipped: self.is_shipped,
+                time_zone: self.channel.time_zone.clone(),
             };
             let started = start(tx, &new).await;
             let payment =
@@ -304,6 +305,7 @@ impl SaveOrder {
             address: &self.address,
             totals: &self.totals,
             total: self.total,
+            time_zone: &self.channel.time_zone,
         };
         for _ in 0..NUMBER_ATTEMPTS {
             let number = number::new()?;

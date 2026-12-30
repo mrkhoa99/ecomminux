@@ -52,6 +52,8 @@ getrandom = "0.4"
 image = { version = "0.25.10", default-features = false, features = ["gif", "jpeg", "png", "webp"] }
 imagesize = { version = "0.15.0", default-features = false, features = ["jpeg", "png", "gif", "webp", "heif"] }
 kamadak-exif = "0.6.2"
+# The time zones are in the program, so they are the same on each computer, and a small container needs no files.
+jiff = { version = "1.0.3", default-features = false, features = ["std", "tzdb-bundle-always"] }
 humantime = "2"
 # Without `pool`, because each server is a setting. `webpki-roots` has the certificates, because a small container has none.
 lettre = { version = "0.11.27", default-features = false, features = ["builder", "ring", "smtp-transport", "tokio1-rustls", "webpki-roots"] }

@@ -3,7 +3,7 @@
 use std::collections::BTreeMap;
 use std::time::{Duration, SystemTime};
 
-use ecomminux_kernel::api::Time;
+use ecomminux_kernel::api::{Time, TimeZone};
 use ecomminux_kernel::command::{CommandError, Version};
 use ecomminux_kernel::money::Amount;
 use serde::{Deserialize, Serialize};
@@ -48,6 +48,9 @@ pub(crate) struct Content {
     pub(crate) net: Amount,
     pub(crate) tax: Amount,
     pub(crate) total: Amount,
+    /// Of the market when it was written. `None` for a document from before this was saved, which has the day in UTC.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) time_zone: Option<TimeZone>,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]

@@ -1,4 +1,5 @@
 use ecomminux_kernel::access::Access;
+use ecomminux_kernel::api::TimeZone;
 use ecomminux_kernel::command::{Command, CommandError, Tx, Version};
 use ecomminux_kernel::money::Currency;
 use serde::{Deserialize, Serialize};
@@ -33,6 +34,22 @@ fn check_code(code: &str, is_taken: bool, found: &mut Found) {
     }
 }
 
+/// `None` for a wrong name, which is then in `found`.
+async fn read_time_zone(
+    tx: &mut Tx,
+    name: &str,
+    found: &mut Found,
+) -> Result<Option<TimeZone>, CommandError> {
+    if let Some(zone) = TimeZone::find(name.trim())
+        && store::knows_time_zone(tx.db(), &zone).await?
+    {
+        return Ok(Some(zone));
+    }
+    let message = "Enter a time zone, such as Europe/Paris";
+    found.add("time_zone", "unknown", message);
+    Ok(None)
+}
+
 /// Adds a market. It is closed, unless the request says something else.
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct AddMarket {
@@ -48,6 +65,8 @@ pub struct AddMarket {
     /// Does it offer products that have no setting? Without it, yes.
     pub offers_all: Option<bool>,
     pub open: Option<bool>,
+    /// For showing times, such as `Europe/Paris`. Without it, UTC.
+    pub time_zone: Option<String>,
 }
 
 impl Command for AddMarket {
@@ -70,6 +89,10 @@ impl Command for AddMarket {
         let countries = check_countries(countries, &taken, &mut found);
         let rest = self.rest.unwrap_or(false);
         check_rest(tx, (0, rest), &countries, &mut found).await?;
+        let time_zone = match &self.time_zone {
+            Some(name) => read_time_zone(tx, name, &mut found).await?,
+            None => None,
+        };
         found.into_problems().into_result()?;
         let version = Version::new(1);
         let market = Market {
@@ -82,6 +105,7 @@ impl Command for AddMarket {
             rest,
             offers_all: self.offers_all.unwrap_or(true),
             open: self.open.unwrap_or(false),
+            time_zone: time_zone.unwrap_or_default(),
         };
         let id = store::insert_market(tx.db(), &market).await?;
         tx.record(MARKET, id, "created");
@@ -131,6 +155,8 @@ pub struct EditMarket {
     pub rest: Option<bool>,
     pub offers_all: Option<bool>,
     pub open: Option<bool>,
+    /// Orders and invoices that exist keep the old one.
+    pub time_zone: Option<String>,
 }
 
 impl Command for EditMarket {
@@ -156,6 +182,10 @@ impl Command for EditMarket {
         check_rest(tx, (id, after.rest), &after.countries, &mut found).await?;
         after.currency = self.currency.unwrap_or(before.currency);
         after.offers_all = self.offers_all.unwrap_or(before.offers_all);
+        if let Some(name) = &self.time_zone {
+            let zone = read_time_zone(tx, name, &mut found).await?;
+            after.time_zone = zone.unwrap_or(after.time_zone);
+        }
         after.open = self.open.unwrap_or(before.open);
         found.into_problems().into_result()?;
         if after == before {
@@ -196,6 +226,8 @@ pub struct AddChannel {
     /// It never changes.
     pub market: i64,
     pub open: Option<bool>,
+    /// For showing times, such as `Europe/Paris`. Without it, that of the market.
+    pub time_zone: Option<String>,
 }
 
 impl Command for AddChannel {
@@ -219,6 +251,10 @@ impl Command for AddChannel {
             }
             market => drop(market?),
         }
+        let time_zone = match self.time_zone.as_deref() {
+            None | Some("") => None,
+            Some(name) => read_time_zone(tx, name, &mut found).await?,
+        };
         found.into_problems().into_result()?;
         let version = Version::new(1);
         let channel = Channel {
@@ -228,6 +264,7 @@ impl Command for AddChannel {
             name,
             market: self.market,
             open: self.open.unwrap_or(false),
+            time_zone,
         };
         let id = store::insert_channel(tx.db(), &channel).await?;
         tx.record(CHANNEL, id, "created");
@@ -243,6 +280,8 @@ pub struct EditChannel {
     pub version: Version,
     pub name: Option<String>,
     pub open: Option<bool>,
+    /// An empty text means that of the market.
+    pub time_zone: Option<String>,
 }
 
 impl Command for EditChannel {
@@ -259,6 +298,11 @@ impl Command for EditChannel {
         let mut found = Found::default();
         if let Some(name) = &self.name {
             after.name = found.text("name", name, 100);
+        }
+        match self.time_zone.as_deref() {
+            None => {}
+            Some("") => after.time_zone = None,
+            Some(name) => after.time_zone = read_time_zone(tx, name, &mut found).await?,
         }
         after.open = self.open.unwrap_or(before.open);
         found.into_problems().into_result()?;

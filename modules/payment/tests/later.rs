@@ -4,6 +4,7 @@
 
 mod support;
 
+use ecomminux_kernel::api::TimeZone;
 use ecomminux_kernel::command::CommandError;
 use payment::api::{NewPayment, unpaid};
 use serde_json::{Value, json};
@@ -246,6 +247,7 @@ async fn what_does_not_fit(db: PgPool) {
     let shop = shop(&db).await;
     let digital = NewPayment {
         is_shipped: false,
+        time_zone: TimeZone::default(),
         ..later("sales.order/1", CASH)
     };
     let without = NewPayment {
@@ -277,6 +279,7 @@ async fn what_does_not_fit(db: PgPool) {
     // A transfer is fine for everything, and a token that nobody needs is not saved.
     let extra = NewPayment {
         is_shipped: false,
+        time_zone: TimeZone::default(),
         ..new("sales.order/1", "4242424242424242")
     };
     let extra = NewPayment {

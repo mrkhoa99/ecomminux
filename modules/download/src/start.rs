@@ -1,7 +1,7 @@
 //! A buyer downloads a file. Starting is counted, and reading is not, so that a broken download can go on.
 
 use ecomminux_kernel::access::{Access, Caller};
-use ecomminux_kernel::api::{Read, Time};
+use ecomminux_kernel::api::{LocalTime, Read, Time};
 use ecomminux_kernel::command::{Command, CommandError, Database, Prepare, Tx};
 use ecomminux_kernel::file::File;
 use payment::api::{State as Paid, has_money, payment, refunds, take};
@@ -40,6 +40,8 @@ pub struct StartedDownload {
     pub size: i64,
     /// Until then, the buyer can read it again, or go on after a broken connection.
     pub open_until: Time,
+    /// In the time zone of the order.
+    pub open_until_local: LocalTime,
 }
 
 /// The file, if the buyer may download it.
@@ -136,6 +138,7 @@ impl Command for SaveDownload {
             name: file.name.clone(),
             size: file.size,
             open_until,
+            open_until_local: open_until.local(&self.order.summary.time_zone),
         })
     }
 }

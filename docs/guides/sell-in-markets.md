@@ -24,6 +24,9 @@ curl -X PATCH http://127.0.0.1:4000/v1/admin/catalog/channels/default \
 **Choose the currency first.** After the first price, promotion, shipping method or order, it cannot change any more, and the answer is 422
 `in_use`.
 
+**Choose the time zone too**, with `"time_zone": "Europe/Paris"` in the same request. Otherwise orders and invoices show their dates in UTC, and an order keeps the time zone
+of its day, see [Show times](show-times.md).
+
 If your shop has other channels and does not need this one, leave it closed.
 
 ## More markets
@@ -84,7 +87,7 @@ curl http://127.0.0.1:4000/v1/catalog/open-channels/eu_web
 ```
 
 ```json
-{"code": "eu_web", "name": "EU website", "currency": "EUR", "languages": [{"code": "en", "main": true}]}
+{"code": "eu_web", "name": "EU website", "currency": "EUR", "languages": [{"code": "en", "main": true}], "time_zone": "Europe/Paris"}
 ```
 
 ## In a module

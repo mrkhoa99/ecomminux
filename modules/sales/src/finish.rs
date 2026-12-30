@@ -110,7 +110,7 @@ impl Command for FinishOrder {
             url: payment
                 .filter(|_| new != State::Cancelled)
                 .and_then(|payment| payment.url.clone()),
-            to_pay: payment.and_then(ToPay::of),
+            to_pay: payment.and_then(|payment| ToPay::of(payment, &payment.time_zone)),
         })
     }
 }

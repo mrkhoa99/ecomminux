@@ -1,7 +1,7 @@
 use std::collections::HashMap;
 
 use customer::api::{DataOf, Export, Working};
-use ecomminux_kernel::api::{Page, PageRequest, Read, Time};
+use ecomminux_kernel::api::{LocalTime, Page, PageRequest, Read, Time, TimeZone};
 use ecomminux_kernel::command::{CommandError, Database};
 use inventory::api::reserved_stock;
 use sales::api::{
@@ -35,7 +35,11 @@ pub(crate) struct ParcelInfo {
     carrier: Option<String>,
     tracking: Option<String>,
     sent_at: Time,
+    sent_at_local: LocalTime,
     returned_at: Option<Time>,
+    returned_at_local: Option<LocalTime>,
+    /// Of the order.
+    time_zone: TimeZone,
     lines: Vec<Line>,
 }
 
@@ -81,6 +85,7 @@ fn infos(found: Vec<Parcel>, order: &Order, is_staff: bool) -> Vec<ParcelInfo> {
     let names: HashMap<_, _> = names
         .map(|line| (line.variant, (&line.sku, &line.name)))
         .collect();
+    let zone = &order.summary.time_zone;
     let infos = found.into_iter().map(|one| {
         let lines = one.lines.iter().map(|line| {
             let known = names.get(&line.variant);
@@ -102,7 +107,10 @@ fn infos(found: Vec<Parcel>, order: &Order, is_staff: bool) -> Vec<ParcelInfo> {
             carrier: one.carrier,
             tracking: one.tracking,
             sent_at: one.sent_at,
+            sent_at_local: one.sent_at.local(zone),
             returned_at: one.returned_at,
+            returned_at_local: one.returned_at.map(|time| time.local(zone)),
+            time_zone: zone.clone(),
         }
     });
     infos.collect()

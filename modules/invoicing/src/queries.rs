@@ -1,5 +1,5 @@
 use customer::api::{DataOf, Export, Working};
-use ecomminux_kernel::api::{Page, PageRequest, Read, Time};
+use ecomminux_kernel::api::{LocalTime, Page, PageRequest, Read, Time, TimeZone};
 use ecomminux_kernel::command::{CommandError, Database, Version};
 use sales::api::{
     OrderSummary, order as sales_order, orders, orders_of_customer, own_order as sales_own_order,
@@ -35,6 +35,9 @@ pub(crate) struct Shown {
     /// For a credit note, the number of its invoice.
     invoice: Option<String>,
     issued_at: Time,
+    /// The date of the document.
+    issued_at_local: LocalTime,
+    time_zone: TimeZone,
     #[serde(flatten)]
     content: Content,
 }
@@ -56,12 +59,15 @@ pub(crate) struct Documents<T> {
 }
 
 impl From<Document> for Shown {
-    fn from(from: Document) -> Self {
+    fn from(mut from: Document) -> Self {
+        let time_zone = from.content.time_zone.take().unwrap_or_default();
         Self {
             kind: from.kind,
             number: from.number,
             invoice: from.invoice,
             issued_at: from.issued_at,
+            issued_at_local: from.issued_at.local(&time_zone),
+            time_zone,
             content: from.content,
         }
     }

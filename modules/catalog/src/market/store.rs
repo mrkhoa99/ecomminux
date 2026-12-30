@@ -1,10 +1,11 @@
 use std::collections::{HashMap, HashSet};
 
+use ecomminux_kernel::api::TimeZone;
 use ecomminux_kernel::command::CommandError;
 use sqlx::postgres::{PgConnection, PgExecutor};
 
 use super::country::all_countries;
-use super::{Channel, ChannelCode, Market, MarketInfo};
+use super::{Channel, ChannelCode, ChannelPlace, Market, MarketInfo};
 
 /// Waits until nobody else changes a market or channel, and keeps them out. Without it, two markets
 /// could get the same country at the same moment.
@@ -17,7 +18,7 @@ pub(crate) async fn lock(db: &mut PgConnection) -> Result<(), CommandError> {
 
 pub(crate) async fn market(db: impl PgExecutor<'_>, id: i64) -> Result<Market, CommandError> {
     let market = sqlx::query_as(
-        "SELECT id, version, code, name, currency, countries, rest, offers_all, open
+        "SELECT id, version, code, name, currency, countries, rest, offers_all, open, time_zone
          FROM catalog.market WHERE id = $1",
     )
     .bind(id);
@@ -31,7 +32,7 @@ pub(crate) async fn channel(
     code: &ChannelCode,
 ) -> Result<Channel, CommandError> {
     let channel = sqlx::query_as(
-        "SELECT id, version, code, name, market_id AS market, open
+        "SELECT id, version, code, name, market_id AS market, open, time_zone
          FROM catalog.channel WHERE code = $1",
     )
     .bind(code);
@@ -45,7 +46,7 @@ pub(crate) async fn markets(
     limit: i64,
 ) -> Result<Vec<Market>, CommandError> {
     let list = sqlx::query_as(
-        "SELECT id, version, code, name, currency, countries, rest, offers_all, open
+        "SELECT id, version, code, name, currency, countries, rest, offers_all, open, time_zone
          FROM catalog.market WHERE id > coalesce($1::bigint, 0) ORDER BY id LIMIT $2",
     )
     .bind(after)
@@ -83,6 +84,39 @@ pub async fn channel_codes(
     Ok(rows.into_iter().collect())
 }
 
+/// The code and the time zone of some channels, open or not, for a module that has saved their IDs.
+pub async fn channel_places(
+    db: impl PgExecutor<'_>,
+    channels: &[i64],
+) -> Result<HashMap<i64, ChannelPlace>, CommandError> {
+    let sql = "SELECT c.id, c.code, coalesce(c.time_zone, m.time_zone) FROM catalog.channel c
+         JOIN catalog.market m ON m.id = c.market_id WHERE c.id = ANY($1)";
+    let rows: Vec<_> = sqlx::query_as(sql).bind(channels).fetch_all(db).await?;
+    let rows = rows.into_iter();
+    let places = rows.map(|(id, code, time_zone)| (id, ChannelPlace { code, time_zone }));
+    Ok(places.collect())
+}
+
+/// For what belongs to a market and not to a channel, such as an invoice.
+pub async fn market_time_zone(
+    db: impl PgExecutor<'_>,
+    market: i64,
+) -> Result<TimeZone, CommandError> {
+    let sql = "SELECT time_zone FROM catalog.market WHERE id = $1";
+    let found = sqlx::query_scalar(sql).bind(market);
+    let found = found.fetch_optional(db).await?;
+    found.ok_or(CommandError::NotFound("market"))
+}
+
+/// Does the database know this time zone too? It calculates the times of daily jobs.
+pub(crate) async fn knows_time_zone(
+    db: &mut PgConnection,
+    zone: &TimeZone,
+) -> Result<bool, CommandError> {
+    let sql = "SELECT EXISTS (SELECT FROM pg_timezone_names WHERE name = $1)";
+    Ok(sqlx::query_scalar(sql).bind(zone).fetch_one(db).await?)
+}
+
 /// Is there another market for all other countries?
 pub(crate) async fn other_has_rest(
     db: &mut PgConnection,
@@ -111,7 +145,7 @@ pub(crate) async fn channels(
     limit: i64,
 ) -> Result<Vec<Channel>, CommandError> {
     let list = sqlx::query_as(
-        "SELECT id, version, code, name, market_id AS market, open FROM catalog.channel
+        "SELECT id, version, code, name, market_id AS market, open, time_zone FROM catalog.channel
          WHERE ($1::bigint IS NULL OR market_id = $1) AND id > coalesce($2::bigint, 0)
          ORDER BY id LIMIT $3",
     )
@@ -161,8 +195,8 @@ pub(crate) async fn insert_market(
     market: &Market,
 ) -> Result<i64, CommandError> {
     let id = sqlx::query_scalar(
-        "INSERT INTO catalog.market (code, name, currency, countries, offers_all, open, rest)
-         VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING id",
+        "INSERT INTO catalog.market (code, name, currency, countries, offers_all, open, rest, time_zone)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING id",
     )
     .bind(&market.code)
     .bind(&market.name)
@@ -171,6 +205,7 @@ pub(crate) async fn insert_market(
     .bind(market.offers_all)
     .bind(market.open)
     .bind(market.rest)
+    .bind(&market.time_zone)
     .fetch_one(db)
     .await?;
     Ok(id)
@@ -182,7 +217,7 @@ pub(crate) async fn update_market(
 ) -> Result<(), CommandError> {
     sqlx::query(
         "UPDATE catalog.market SET name = $2, countries = $3, offers_all = $4, open = $5, version = $6,
-             currency = $7, rest = $8
+             currency = $7, rest = $8, time_zone = $9
          WHERE id = $1",
     )
     .bind(market.id)
@@ -193,6 +228,7 @@ pub(crate) async fn update_market(
     .bind(market.version)
     .bind(market.currency)
     .bind(market.rest)
+    .bind(&market.time_zone)
     .execute(db)
     .await?;
     Ok(())
@@ -204,13 +240,14 @@ pub(crate) async fn insert_channel(
     channel: &Channel,
 ) -> Result<i64, CommandError> {
     let id = sqlx::query_scalar(
-        "INSERT INTO catalog.channel (market_id, code, name, open) VALUES ($1, $2, $3, $4)
+        "INSERT INTO catalog.channel (market_id, code, name, open, time_zone) VALUES ($1, $2, $3, $4, $5)
          RETURNING id",
     )
     .bind(channel.market)
     .bind(&channel.code)
     .bind(&channel.name)
     .bind(channel.open)
+    .bind(&channel.time_zone)
     .fetch_one(db)
     .await?;
     Ok(id)
@@ -220,11 +257,12 @@ pub(crate) async fn update_channel(
     db: &mut PgConnection,
     channel: &Channel,
 ) -> Result<(), CommandError> {
-    sqlx::query("UPDATE catalog.channel SET name = $2, open = $3, version = $4 WHERE id = $1")
+    sqlx::query("UPDATE catalog.channel SET name = $2, open = $3, version = $4, time_zone = $5 WHERE id = $1")
         .bind(channel.id)
         .bind(&channel.name)
         .bind(channel.open)
         .bind(channel.version)
+        .bind(&channel.time_zone)
         .execute(db)
         .await?;
     Ok(())
