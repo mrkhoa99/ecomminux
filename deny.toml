@@ -1,0 +1,10 @@
+# Is there a known security hole in a library? `cargo deny check advisories sources` answers it.
+
+[advisories]
+ignore = [
+    { id = "RUSTSEC-2026-0542", reason = "humantime has no hole, but nobody works on it any more. It only reads and writes times" },
+]
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"

@@ -39,12 +39,15 @@ impl Module for Checkout {
     fn endpoints(&self) -> Vec<Endpoint> {
         const CHANNEL: &str = "/channels/{channel}";
         const METHOD: &str = "/channels/{channel}/shipping_method";
+        // Nobody should be able to guess many coupon codes.
+        const GUESS: u32 = 50;
         vec![
             Endpoint::read(CHANNEL, Access::Public, read),
             Endpoint::command::<api::ForgetChoices>(Method::Delete, CHANNEL),
             Endpoint::command::<api::SetAddress>(Method::Put, "/channels/{channel}/address"),
             Endpoint::command::<api::SetShippingMethod>(Method::Put, METHOD),
-            Endpoint::command::<api::SetCodes>(Method::Put, "/channels/{channel}/codes"),
+            Endpoint::command::<api::SetCodes>(Method::Put, "/channels/{channel}/codes")
+                .counts_as(GUESS),
         ]
     }
     fn migrations(&self) -> Option<Migrator> {

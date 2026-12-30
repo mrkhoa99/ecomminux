@@ -57,7 +57,12 @@ impl Folder {
                 Err(error) => return Err(error.into()),
             }
         }
-        let file = File::create(&part).await?;
+        let mut options = File::options();
+        options.write(true).create(true).truncate(true);
+        // Only for the user of the program and the group. There are private files, and copies of logs.
+        #[cfg(unix)]
+        options.mode(0o640);
+        let file = options.open(&part).await?;
         Ok(FolderWriter { file, part, path })
     }
 
@@ -145,5 +150,29 @@ impl From<io::Error> for StorageError {
         } else {
             Self::Failed(error.to_string())
         }
+    }
+}
+
+#[cfg(all(test, unix))]
+mod tests {
+    #![allow(clippy::unwrap_used, reason = "a failed unwrap is a failed test")]
+
+    use std::os::unix::fs::PermissionsExt;
+
+    use super::*;
+
+    /// Private files of customers, and copies of logs, are here too.
+    #[tokio::test]
+    async fn other_users_of_the_server_cannot_read_a_file() {
+        let root = std::env::temp_dir().join(format!("ecomminux-modes-{}", std::process::id()));
+        fs::create_dir_all(&root).await.unwrap();
+        for folder in [Folder::new(root.clone()), Folder::flat(root.clone())] {
+            let mut file = folder.write("ab12").await.unwrap();
+            file.write(&Bytes::from_static(b"private")).await.unwrap();
+            file.finish().await.unwrap();
+            let about = fs::metadata(folder.path("ab12")).await.unwrap();
+            assert_eq!(about.permissions().mode() & 0o007, 0);
+        }
+        fs::remove_dir_all(&root).await.unwrap();
     }
 }

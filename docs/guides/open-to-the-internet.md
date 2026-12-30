@@ -7,6 +7,9 @@ This guide is for whoever runs the servers. It says what must be in front of the
 The platform does not encrypt connections. A proxy such as nginx or Caddy, or the load balancer of your provider, must do this. It must also close connections that
 send nothing.
 
+Let the proxy send the header `Strict-Transport-Security: max-age=31536000`, so that browsers never use the shop without encryption. Set it only when everything at this
+address works with `https`, because browsers remember it for a year.
+
 Open only the public address (`ECOMMINUX_LISTEN`). The operator address (`ECOMMINUX_OPS_LISTEN`) must stay private.
 
 ## Close the management
@@ -35,6 +38,18 @@ location / {
   Give each key only what it needs, and an end date.
 - Uploads of large files are below `/v1/admin` as well, so set `client_max_body_size` there.
 
+## Encrypt the connection to the database
+
+If the database is on another machine, say so in `DATABASE_URL`:
+
+```bash
+export DATABASE_URL='postgres://shop:...@db.example.com:5432/shop?sslmode=verify-full'
+```
+
+- **Without `sslmode`, the program also takes a connection without encryption, and does not say so.** Then somebody in the network can read everything.
+- `verify-full` also checks that it is the right server. If your provider has its own certificate authority, add `&sslrootcert=/path/to/ca.pem`.
+- Keep backups of the database encrypted. They have the addresses and orders of all customers.
+
 ## Name your proxies
 
 Behind a proxy, all requests come from one machine. The proxy says in the header `X-Forwarded-For` who has sent them. The platform believes only machines that you name:
@@ -58,7 +73,7 @@ Each network address has two limits. They are on without a setting:
 | `ECOMMINUX_REQUESTS_PER_MINUTE` | 3000, and 500 of them at once | 429 with the header `Retry-After` |
 | `ECOMMINUX_REQUESTS_AT_ONCE` | 8 | The others wait, for up to 10 seconds. Then 429 |
 
-- Registering, signing in (staff too), and asking for or choosing a new password count as 50 requests each. So these are 60 in a minute.
+- Registering, signing in (staff too), asking for or choosing a new password, and entering coupon codes count as 50 requests each. So these are 60 in a minute.
 - 0 switches a limit off, for example for a load test.
 - Each copy of the program counts for itself. With 4 copies, a sender can do up to 4 times as much.
 - A program that loads many products should [send a file](load-products.md), which is one request.

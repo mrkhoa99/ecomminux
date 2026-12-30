@@ -72,6 +72,13 @@ async fn scheduled_jobs_have_a_file_of_their_own(db: PgPool) {
     let log = a_night(&db, &folder, &[], &[("NO_COLOR", "")]).await;
     let text = folder.text();
     assert_eq!(text.matches("job begins").count(), 5, "{text}");
+    // The reason of a failure can have private data.
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let about = std::fs::metadata(folder.file()).unwrap();
+        assert_eq!(about.permissions().mode() & 0o007, 0);
+    }
     assert_eq!(text.matches("result=\"done\"").count(), 4, "{text}");
     assert_eq!(text.matches("result=\"failed\"").count(), 1, "{text}");
     // What the job writes itself, with its name.

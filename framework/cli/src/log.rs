@@ -17,7 +17,7 @@ use tracing_subscriber::registry::LookupSpan;
 use tracing_subscriber::util::SubscriberInitExt;
 use tracing_subscriber::{Layer, fmt};
 
-use crate::log_file::LogFile;
+use crate::log_file::{self, LogFile};
 use crate::own_logs::{IsOwn, Named, NotOwn, OwnLogs, ToOwn};
 use crate::report::{Reports, reports};
 
@@ -55,7 +55,7 @@ pub(crate) fn open_file(path: &Path) -> io::Result<File> {
         std::fs::create_dir_all(folder)?;
     }
     // Each line is written at once, so several copies of the program can share the file.
-    File::options().create(true).append(true).open(path)
+    log_file::open(path)
 }
 
 /// The log of the running shop.

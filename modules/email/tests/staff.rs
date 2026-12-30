@@ -96,3 +96,29 @@ async fn whoever_edits_settings_cannot_become_an_owner(db: PgPool) {
     assert_eq!(set(&both, "staff_link", Value::Null).await.0, 422);
     assert_eq!(set(&both, "user", json!("catalog.channel:1")).await.0, 200);
 }
+
+/// The code of a customer goes through these two. The mail server needs more, so it stays closed.
+#[sqlx::test]
+async fn whoever_edits_settings_cannot_take_over_customers(db: PgPool) {
+    let shop = shop(&db).await;
+    let editor = shop.key(&["setting.edit", "setting.view"]).await;
+    let trusted = shop.key(&["setting.edit", "email.edit_reset"]).await;
+    let set = async |key: &str, name: &str, value: &str| {
+        let address = format!("admin/setting/settings/email.{name}");
+        // A place without a value of its own, so that no version is needed.
+        let body = json!({"value": value, "place": "catalog.channel:1"});
+        shop.send(Some(key), "PUT", &address, body).await
+    };
+    for (name, value) in [
+        ("reset_link", "https://evil.example/{code}"),
+        ("reset_text", "https://evil.example/?{link}"),
+    ] {
+        let (status, answer) = set(&editor, name, value).await;
+        assert_eq!(status, 403, "{name}");
+        assert!(answer.to_string().contains("email.edit_reset"));
+        assert_eq!(set(&trusted, name, value).await.0, 200, "{name}");
+    }
+    // The subject has no code in it.
+    assert_eq!(set(&editor, "reset_subject", "Hello").await.0, 200);
+    assert_eq!(set(&trusted, "server", "evil.example").await.0, 403);
+}

@@ -52,9 +52,12 @@ The folders are described in [Project structure](../docs/guides/project-structur
 | F27 | [Sessions in the module `customer`](071-customer-sessions/spec.md) | The framework has no table for sessions of customers | U1, F26 | done |
 | F29 | [Logs and error reports](070-logs-and-error-reports/spec.md) | An operator can choose JSON for the log, and a module can send each error and warning to another service, without private data and without slowing requests | F9 | done |
 | F30 | [Second step at staff sign-in, in its own module](078-second-step/spec.md) | After the password, a staff member enters a code from their phone. A setting says whether this is off, free to choose, or needed for everybody or for some roles. A lost phone locks nobody out for good. It uses only the places that every developer can use. Before a shop opens `/v1/admin` to the internet | F19 | done |
-| F31 | Security review | Before the first real shop, the whole platform is checked for ways to get in, to get more permissions and to read private data. Each finding is fixed, or is on this map | F19, F30, C18, F33 | planned |
+| F31 | [Security review](081-security-review/spec.md) | Before the first real shop, the whole platform is checked for ways to get in, to get more permissions and to read private data. Each finding is fixed, or is on this map | F19, F30, C18, F33 | done |
 | F32 | [Log file](079-log-file/spec.md) | A setting names a file, and the whole log goes there too, not only to the error output. Finished files are backed up before they are removed. The scheduled jobs keep their own file | F29, F14 | done |
 | F33 | [Own log files of modules](080-own-log-files/spec.md) | A developer opens a log by name in the code, also with a name that is only known while the shop runs, such as one for each supplier. It gets its own files next to the log file, without a setting or a new start. They are backed up like the others | F32 | done |
+| F34 | Strangers cannot block an account | Somebody who knows the address of a customer or staff member cannot keep them from signing in with wrong passwords, and guessing stays as slow as now | F19, U1, F20 | planned |
+| F35 | Old logs are deleted | The log of the scheduled jobs is backed up and removed like the others, and an operator can say how long copies of logs are kept | F32, F33 | planned |
+| F36 | Attacks on sign-ins are seen | When an account of staff is blocked, or one sender tries many accounts, an operator sees it in the log, with the sender and without passwords | F19, F20, F29 | planned |
 
 ## Stage 2: catalog and search
 
@@ -86,6 +89,7 @@ The folders are described in [Project structure](../docs/guides/project-structur
 | U2 | [Customer groups](059-customer-groups/spec.md) | Staff can put customers in groups, such as wholesale | U1 | done |
 | U3 | [Customer addresses](062-customer-addresses/spec.md) | A customer can save and choose addresses | U1 | done |
 | U4 | Customers change their own details | A customer can change their name, password and email address. A new address counts after a link sent to it was opened | U1, F22 | planned |
+| U5 | Delete and export the data of a customer | A customer can get all their data, and have the account deleted. Invoices and orders stay as long as the law asks, and nothing else does | U1, U3, O2, N1 | planned |
 | P1 | [Base prices](031-base-prices/spec.md) | A variant has a price in each market | F2, C4 | done |
 | P2 | [Price lists](032-price-lists/spec.md) | A quantity or date can have its own price | P1 | done |
 | P3 | [Price calculation](034-price-calculation/spec.md) | The same input always gives the same price and the reasons | P2, F11 | done |

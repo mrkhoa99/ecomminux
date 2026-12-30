@@ -4,7 +4,7 @@ use ecomminux_kernel::command::{CommandError, Database};
 use lettre::Address;
 use setting::api::{Declared, PlaceOf, Secret, SecretText, Setting};
 
-use crate::api::EDIT_SERVER;
+use crate::api::{EDIT_RESET, EDIT_SERVER};
 use crate::send::Failure;
 
 const PLACES: &[&str] = &["catalog.channel", "catalog.market"];
@@ -84,7 +84,8 @@ const RESET_LINK: Setting<String> = Setting::text(
     is_link,
     "Enter an address with https and one {code}, such as https://example.com/password#{code}",
 )
-.also_for(PLACES);
+.also_for(PLACES)
+.also_needs(&EDIT_RESET);
 
 const RESET_SUBJECT: Setting<String> = Setting::text(
     "email.reset_subject",
@@ -104,7 +105,9 @@ const RESET_TEXT: Setting<String> = Setting::text(
     is_text,
     "Enter a text with {link} in it",
 )
-.also_for(PLACES);
+.also_for(PLACES)
+// The link can become a part of the address of another server.
+.also_needs(&EDIT_RESET);
 
 const STAFF_LINK: Setting<String> = Setting::text(
     "email.staff_link",
