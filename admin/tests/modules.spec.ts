@@ -7,7 +7,7 @@ test.use({ baseURL: "http://127.0.0.1:4101", expected: "a mistake on purpose" })
 test("a module has its own page, for people with its permission", async ({ page, browser }) => {
   await signIn(page, await owner());
   const menu = page.getByRole("navigation").getByRole("link");
-  await expect(menu).toHaveText(["Start", "Gift cards", "Staff"]);
+  await expect(menu).toHaveText(["Start", "Products", "Gift cards", "Staff"]);
   await page.getByRole("link", { name: "Gift cards" }).click();
   await expect(page.getByRole("cell", { name: "MUG-1234" })).toBeVisible();
   await isUsable(page);
@@ -24,7 +24,7 @@ test("without the module, nothing of it is there", async ({ page }) => {
   await page.goto("http://127.0.0.1:4100/gift_cards");
   await expect(page.getByRole("heading", { name: "There is no such page" })).toBeVisible();
   await page.goto("http://127.0.0.1:4100/");
-  await expect(page.getByRole("navigation").getByRole("link")).toHaveText(["Start", "Staff"]);
+  await expect(page.getByRole("navigation").getByRole("link")).toHaveText(["Start", "Products", "Staff"]);
 });
 
 test("panels get the record, are in order, and a broken one breaks nothing", async ({ page }) => {
