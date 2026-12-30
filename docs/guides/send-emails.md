@@ -5,7 +5,7 @@ this (SMTP).
 
 ## Set it up
 
-You need a key or a sign-in with `setting.edit` and `email.edit_server`, and `ECOMMINUX_ENCRYPTION_KEYS` for the password, see [Encrypt a secret](encrypt-a-secret.md).
+You need a key or a sign-in with `setting.edit`, `email.edit_server` and `email.edit_reset`, and `ECOMMINUX_ENCRYPTION_KEYS` for the password, see [Encrypt a secret](encrypt-a-secret.md).
 
 ```bash
 set_it() {
@@ -66,7 +66,8 @@ Try it with `{"channel": "fr"}`, the code of the channel.
 
 - **`email.edit_server` is as strong as being an owner.** The server, its user and password, and all settings for staff need it besides `setting.edit`. Whoever
   changes them could get the code for the password of an owner. Only owners have it at first. Who could change these settings before this version needs it now.
-- **Whoever can change `email.reset_link` or `email.reset_text` can take over accounts of customers.** Give `setting.edit` only to people whom you trust.
+- **`email.edit_reset` opens the accounts of customers.** `email.reset_link` and `email.reset_text` need it besides `setting.edit`, because the code for a new
+  password goes through them. Only owners have it at first. Who could change these two before this version needs it now.
 - Emails are plain text.
 - The email does not have the name of the customer, because anybody can register an address that is not theirs with any name.
 - Ask your company for emails how to set SPF, DKIM and DMARC for your domain. Without them, many emails become spam.

@@ -345,7 +345,7 @@ fn complain(format: LogFormat, error: &io::Error) {
 }
 
 /// New files are only for the user of the program and the group, because a log can have private data.
-fn open(path: &Path) -> io::Result<File> {
+pub(crate) fn open(path: &Path) -> io::Result<File> {
     let mut options = File::options();
     options.create(true).append(true);
     #[cfg(unix)]

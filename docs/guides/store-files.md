@@ -87,6 +87,8 @@ A project whose modules accept files does not start without `ECOMMINUX_FILES`:
 | Good for | One server | One or more servers |
 
 - The folder must exist, and must be kept. In a container, mount a volume.
+- In a folder, only the user of the shop and its group can read new files. So run `ecomminux files copy` as the user of the shop, and put a backup program that has
+  another user into the group. Files from before this version keep their rights. To change them: `chmod -R o-rwx /var/lib/ecomminux/files`.
 - Keep the bucket private. The shop gives out the files, also the public ones.
 - Make backups of the files and of the database. Back up the database first, so that it knows no file that the other
   backup does not have.

@@ -40,6 +40,7 @@ The files have everything that the error output has. Modules can have [logs of t
 - Only then may the file go: after 14 days (`ECOMMINUX_LOG_DAYS`), or earlier if all files together have more than 1,000 MB (`ECOMMINUX_LOG_MB`).
 - If the backup does not work, the files stay, and the log has an error each hour.
 - **Without `ECOMMINUX_LOG_BACKUP`, nothing is ever removed.** The log warns once a day when there is too much. A full disk stops the shop, so set it on a real server.
+- In a folder, only the user of the shop and its group can read new files. Older ones, and an older file of the scheduled jobs, keep their rights until you run `chmod o-rwx` on them.
 - The program never deletes or replaces anything in the backup. How long it is kept is your decision, for example with a rule of S3.
 
 A folder for backups must exist. The program does not create it, because it may be a disk that is not connected. S3 uses the same `AWS_` variables as the

@@ -27,7 +27,7 @@ impl Module for Emails {
         &["access", "catalog", "customer", "setting"]
     }
     fn permissions(&self) -> &'static [Permission] {
-        &[api::EDIT_SERVER, api::SEND_TRIAL]
+        &[api::EDIT_SERVER, api::EDIT_RESET, api::SEND_TRIAL]
     }
     fn endpoints(&self) -> Vec<Endpoint> {
         vec![Endpoint::prepared::<trial::SendTrial>(

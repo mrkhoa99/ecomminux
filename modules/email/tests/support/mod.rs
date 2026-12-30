@@ -337,7 +337,7 @@ impl Shop {
 
     /// The key of an app with these permissions.
     pub(crate) async fn key(&self, permissions: &[&str]) -> String {
-        let name = format!("Role {}", permissions.len());
+        let name = format!("Role for {}", permissions.join(", "));
         let app = AddApp { name: name.clone() };
         let caller = self.database.execute(&TEST, &app).await.unwrap();
         let permissions = permissions.iter().map(|&one| one.to_owned()).collect();
