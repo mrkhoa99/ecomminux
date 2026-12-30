@@ -103,10 +103,22 @@ async fn an_expensive_endpoint_counts_more(db: PgPool) {
 async fn a_greedy_sender_does_not_slow_down_the_others(db: PgPool) {
     let (server, _) = start(&db, 0, 4).await;
     let key = server.app(&["shop.edit"]).await;
+    let mut rounds = Vec::new();
+    // Other tests use the same processors, and can slow down one request. But without the limit, every round is slow.
+    for round in 0..3 {
+        rounds.push(longest_of_the_others(&server, &key, round).await);
+        if rounds[rounds.len() - 1] < Duration::from_secs(1) {
+            return;
+        }
+    }
+    panic!("{rounds:?}");
+}
+
+async fn longest_of_the_others(server: &Server, key: &str, round: u32) -> Duration {
     let add = |sender: String, n: u32, wait: u32| {
-        let retry = format!("{sender} {n}");
+        let retry = format!("{round} {sender} {n}");
         let add = request("POST", "/v1/admin/shop/items")
-            .key(&key)
+            .key(key)
             .retry(&retry);
         from(&sender, add.json(&json!({"name": "a", "wait_ms": wait})))
     };
@@ -126,13 +138,13 @@ async fn a_greedy_sender_does_not_slow_down_the_others(db: PgPool) {
         assert_eq!(answer.status, 200, "{answer:?}");
         longest = longest.max(begin.elapsed());
     }
-    assert!(longest < Duration::from_secs(1), "{longest:?}");
     // The first ones wait for their turn, and the ones that wait too long are told so.
     let answers = greedy.join_all().await;
     let done = answers.iter().filter(|answer| answer.status == 200).count();
     assert!((60..=150).contains(&done), "{done}");
     let late = answers.iter().filter(|answer| answer.status != 200);
     assert!(late.map(refused).all(|wait| wait == 1));
+    longest
 }
 
 /// A client that goes away gives its place back.

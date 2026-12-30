@@ -157,8 +157,8 @@ fn the_same_error_is_sent_once_with_its_count() {
 fn a_later_one_is_sent_after_the_pause() {
     let service = Arc::<Service>::default();
     let pause = Duration::from_millis(300);
+    let begin = Instant::now();
     reported(&service, pause, || {
-        let begin = Instant::now();
         while begin.elapsed() < pause * 4 {
             tracing::warn!("again and again");
             thread::sleep(Duration::from_millis(5));
@@ -166,9 +166,11 @@ fn a_later_one_is_sent_after_the_pause() {
     });
     let calls = service.calls.lock().unwrap().clone();
     assert!((3..=6).contains(&calls.len()), "{}", calls.len());
-    // The last one is sent when the program stops, without a pause.
-    for pair in calls[..calls.len() - 1].windows(2) {
-        assert!(pair[1] - pair[0] >= pause);
+    // The last one is sent when the program stops, without a pause. The pause begins a moment before the service is called, so two
+    // calls can be a little closer. But after each pause, at most one more can have come.
+    for (pauses, call) in (0..).zip(&calls[..calls.len() - 1]) {
+        let after = *call - begin;
+        assert!(after >= pause * pauses, "{pauses} pauses, {after:?}");
     }
 }
 
