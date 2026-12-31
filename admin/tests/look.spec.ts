@@ -3,7 +3,7 @@ import { expect, test } from "@playwright/test";
 import { existsSync } from "node:fs";
 import { lookAt, type State } from "../look-at.ts";
 import { owner, signIn } from "./people.ts";
-import { buy, sell } from "./selling.ts";
+import { buy, idOf, sell } from "./selling.ts";
 
 test.use({ baseURL: "http://127.0.0.1:4101" });
 test.setTimeout(60_000);
@@ -42,16 +42,28 @@ for (const address of ["/ten_mistakes/good", "/", "/access/staff", "/catalog/pro
   });
 }
 
-test("nothing is wrong with the orders", async ({ page, context }, info) => {
-  const olga = await owner();
-  const number = await buy([{ variant: await sell(olga.shop, "Blue mug", "12.50"), quantity: 2 }], { email: "look@example.com" });
-  const { data } = await olga.shop.GET("/v1/admin/sales/orders", { params: { query: { find: number } } });
-  await signIn(page, olga);
-  for (const address of ["/sales/orders", `/sales/orders/${data?.items[0]?.id}`]) {
-    const { findings } = await lookAt(context, { address, folder: info.outputPath("look") });
+type AboutOrder = [name: string, address: (order: string, document: string) => string];
+const aboutOrders: AboutOrder[] = [
+  ["the list of orders", () => "/sales/orders"],
+  ["an order", (order) => `/sales/orders/${order}`],
+  ["the orders to send", () => "/fulfilment/open-orders"],
+  ["sending a parcel", (order) => `/fulfilment/orders/${order}/send`],
+  ["an invoice", (order, document) => `/invoicing/orders/${order}/documents/${document}`],
+];
+
+for (const [name, address] of aboutOrders) {
+  test(`nothing is wrong with ${name}`, async ({ page, context }, info) => {
+    const olga = await owner();
+    const number = await buy([{ variant: await sell(olga.shop, "Blue mug", "12.50"), quantity: 2 }], { email: "look@example.com" });
+    const order = await idOf(olga.shop, number);
+    const documents = async () => (await olga.shop.GET("/v1/admin/invoicing/orders/{order}/documents", { params: { path: { order } } })).data?.documents ?? [];
+    // The shop writes the invoice a moment later.
+    await expect.poll(async () => (await documents()).length, { timeout: 15_000 }).toBe(1);
+    await signIn(page, olga);
+    const { findings } = await lookAt(context, { address: address(order, (await documents())[0]?.id ?? ""), folder: info.outputPath("look") });
     expect(findings.filter(isNotOnPurpose)).toEqual([]);
-  }
-});
+  });
+}
 
 test("a dialog is opened first, and it changes nothing in the shop by itself", async ({ page, context }, info) => {
   const olga = await owner();

@@ -2,6 +2,8 @@
 
 This guide is for staff who pack and send orders, and for people who build a storefront. An order can leave in one parcel or in several.
 
+**In the [admin](run-the-admin.md)**, "To send" lists the orders that wait. Open one, and choose "Send a parcel". The rest of this guide does the same with the API.
+
 ## Send an order
 
 **1. See what waits**, the oldest order first. The key needs `fulfilment.view`:

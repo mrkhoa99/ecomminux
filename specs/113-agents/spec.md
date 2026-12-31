@@ -4,7 +4,7 @@
 
 **Status**: Building
 
-**Map code**: A1. **Needs**: O10 (sums), D7 (one product for shoppers), W2
+**Map code**: G1. **Needs**: O10 (sums), D7 (one product for shoppers), W2
 
 **Input**: "Admin talks to agent about the today orders, weekly orders and monthly order. A user will chat with our agent, and place an order with our agent." And: "Our agent will be able to get the live data and generate the reports automatically, not hard code. It's only for the report."
 

@@ -4,7 +4,7 @@
 
 **Status**: Building
 
-**Map code**: A2. **Needs**: A1, D7
+**Map code**: G2. **Needs**: G1, D7
 
 **Input**: "I want to build a storefront. A user will chat with our agent, and place an order with our agent." This is the smallest one that shows this.
 

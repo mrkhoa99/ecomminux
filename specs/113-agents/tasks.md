@@ -6,4 +6,4 @@
 - [x] T004 Prepared answers, and a test of the connection with a server in the place of Claude
 - [x] T005 A trial with the real model: both conversations of the demo, three times
 - [x] T006 [US3] Speech to text in both pages
-- [ ] T007 [US3] A test in a browser that runs in CI
+- [x] T007 [US1] [US3] Tests of the assistant and of speaking in a browser, that run in CI. Only the model for speech is replaced there

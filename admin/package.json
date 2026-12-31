@@ -20,7 +20,8 @@
     "skills": "node skills.ts",
     "look": "node look.ts",
     "build": "node modules.ts --check && tsc && vite build",
-    "test": "node --test \"tests/*.unit.ts\" \"modules/*/tests/*.unit.ts\" && playwright test"
+    "test": "node --test \"tests/*.unit.ts\" \"modules/*/tests/*.unit.ts\" && playwright test",
+    "test:agents": "playwright test --config tests/agents/playwright.config.ts"
   },
   "dependencies": {
     "@ecomminux/client": "file:../clients/typescript",

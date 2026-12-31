@@ -101,7 +101,7 @@ with the next upgrade.
 | Change something with more than one field | A page with `useShopForm` and `ShopForm` |
 | Ask one question, such as "Remove this product?" | `Dialog`, with a way back. Never a long form |
 | Say that something is done or did not work | `Message`, where people are looking |
-| Show an error of the shop or the network | `Trouble`, with `again` if trying again can help |
+| Show an error of the shop or the network | `Trouble`, with `again` if trying again can help, and `withReasons` outside of a form |
 | Let people choose one of up to about 10 things | `ChoiceField` |
 | Let people choose several of them | `ChoicesField` |
 | Ask for more than one line of text | `LongTextField` |
