@@ -128,8 +128,8 @@ async function useKeyboard(page: Page): Promise<{ reached: string[]; wrong: stri
       if (looked.last && looked.last !== one && looked.last.isConnected && looked.look(looked.last) === looked.before) unseen.push(looked.name(looked.last));
       if (!one || one === document.body) return { end: "all" as const, unseen };
       // A dialog with only one button keeps the focus there, and may.
-      // A date has several parts, and the tab key goes through them.
-      if (one === looked.last && one.matches("input[type=date], input[type=time], input[type=datetime-local]") && ++looked.parts < 6) return { end: undefined, unseen };
+      // A date has several parts, and the tab key goes through them: at most day, month, year, hour, minute, AM or PM, and the calendar.
+      if (one === looked.last && one.matches("input[type=date], input[type=time], input[type=datetime-local]") && ++looked.parts < 7) return { end: undefined, unseen };
       looked.parts = one === looked.last ? looked.parts : 0;
       if (one === looked.last) return { end: one.closest("dialog") ? ("all" as const) : ("stuck" as const), unseen, name: looked.name(one) };
       if (looked.all.has(one)) return { end: "all" as const, unseen };
