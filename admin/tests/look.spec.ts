@@ -65,8 +65,8 @@ for (const [name, address] of aboutOrders) {
   });
 }
 
-for (const [name, end] of [["a location", "stock"], ["a variant", "variant"], ["counting", "count"]] as const) {
-  test(`nothing is wrong with the stock of ${name}`, async ({ page, context }, info) => {
+for (const [name, end] of [["stock of a location", "stock"], ["stock of a variant", "variant"], ["counting", "count"], ["prices", "prices"], ["missing prices", "missing"]] as const) {
+  test(`nothing is wrong with the ${name}`, async ({ page, context }, info) => {
     const olga = await owner();
     const variant = await sell(olga.shop, "Blue mug", "12.50", ["Blue", "Red"]);
     await buy([{ variant, quantity: 2 }], { email: "look@example.com" });
@@ -74,7 +74,7 @@ for (const [name, end] of [["a location", "stock"], ["a variant", "variant"], ["
     const products = await Promise.all((data?.items ?? []).map(({ id }) => olga.shop.GET("/v1/admin/catalog/products/{id}", { params: { path: { id } } })));
     const product = products.find((one) => one.data?.variants.some((other) => other.id === variant))?.data?.id ?? "";
     await signIn(page, olga);
-    const address = { stock: "/inventory/stock", variant: `/inventory/products/${product}/variants/${variant}`, count: `/inventory/products/${product}/count` }[end];
+    const address = { stock: "/inventory/stock", variant: `/inventory/products/${product}/variants/${variant}`, count: `/inventory/products/${product}/count`, prices: `/pricing/products/${product}`, missing: "/pricing/missing" }[end];
     const { findings } = await lookAt(context, { address, folder: info.outputPath("look") });
     expect(findings.filter(isNotOnPurpose)).toEqual([]);
   });

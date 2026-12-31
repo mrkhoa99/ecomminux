@@ -1,0 +1,36 @@
+import { choose } from "@ecomminux/admin";
+
+export const texts = choose({
+  en: {
+    title: "Prices",
+    of: (name: string) => `Prices of ${name}`,
+    variant: "Variant",
+    sku: "SKU",
+    noPrice: "No price",
+    noVariants: "Save a variant first. Then you can set its price.",
+    noMarket: "There is no market yet. Somebody must add one with the API first.",
+    set: "Set prices",
+    market: "Market",
+    show: "Show",
+    now: "Now",
+    price: (currency: string) => `Price in ${currency}`,
+    priceOf: (name: string) => `Price: ${name}`,
+    all: "One price for all variants",
+    allHint: "It is only written into the fields. You can still change single ones.",
+    useForAll: "Write it into all fields",
+    hint: "For one piece. Enter 0 if it is free. Without a price, nobody can buy the variant in this market. A price list can make it lower.",
+    withTax: "The prices of this market include the tax.",
+    withoutTax: "The prices of this market are without tax. It is added at the checkout.",
+    example: "Enter a price such as 12.50, with a point and at most 6 decimals",
+    save: "Save the prices",
+    saved: (number: number) => (number === 0 ? "Nothing was different, so nothing was saved." : number === 1 ? "One price is saved." : `${number} prices are saved.`),
+    removes: (number: number) =>
+      number === 1 ? "One variant loses its price. Then nobody can buy it in this market." : `${number} variants lose their price. Then nobody can buy them in this market.`,
+    changed: "Somebody has changed a price since you opened this page, and nothing was saved. Load the prices again.",
+    load: "Load the prices again",
+    toProduct: "To the product",
+    missing: "Missing prices",
+    missingHint: "These variants could be sold here if they had a price.",
+    nothingMissing: "Everything that this market sells has a price.",
+  },
+});

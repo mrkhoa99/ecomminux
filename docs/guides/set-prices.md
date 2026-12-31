@@ -3,6 +3,9 @@
 A variant has a **base price** in each [market](sell-in-markets.md), in the currency of that market. This guide is for developers of clients, and of
 modules that need prices.
 
+**In the [admin](run-the-admin.md)**, the page of a product shows its prices, and "Set prices" changes them for one market. "Missing prices" in the menu
+lists what a market could sell if it had a price. Price lists still need the API.
+
 You need a key with the permissions `pricing.view` and `pricing.edit`, see [Control access](control-access.md).
 
 **1. Set prices** of up to 1,000 variants in one market. Either all are saved or none:
