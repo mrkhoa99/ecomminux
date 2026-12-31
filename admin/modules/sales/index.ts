@@ -22,6 +22,7 @@ export default {
     { address: "/sales/orders", title, permission, menu: 5, content: () => import("./orders.tsx") },
     { address: "/sales/orders/$id", title, permission, menu: false, content: () => import("./order/order.tsx") },
   ],
+  parts: [{ place: "sales.order.actions", permission: "sales.cancel", order: 90, content: () => import("./order/cancel.tsx") }],
   places: {
     "sales.orders.columns": { kind: "columns", about: "The list of orders. Gives the listed order" },
     "sales.orders.filters": { kind: "filters", about: "The list of orders. Changes what it asks the API for" },

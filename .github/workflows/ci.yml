@@ -97,11 +97,12 @@ jobs:
           DATABASE_URL: postgres://postgres:postgres@127.0.0.1:5432/agents
       - run: npm ci --ignore-scripts
         working-directory: storefront
-      # Checks the types too.
-      - run: npm run build
-        working-directory: storefront
+      - run: psql "$DATABASE_URL" -c "CREATE DATABASE agent_pages"
+      # Builds the storefront too, which checks its types.
+      - run: npm run test:agents
+        working-directory: admin
         env:
-          NEXT_TELEMETRY_DISABLED: 1
+          DATABASE_URL: postgres://postgres:postgres@127.0.0.1:5432/agent_pages
       # Here, because this job has the program already. The new module changes the lock file.
       - name: Create a module and test it
         if: needs.changes.outputs.rust == 'true'

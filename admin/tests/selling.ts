@@ -30,26 +30,37 @@ export async function openShop(shop: Shop): Promise<string> {
   await done(shop.POST("/v1/admin/shipping/methods", { body: { market: market.id, code: "standard", name: "Standard", active: true, rates: [{ price: usd("5.00") }] } }));
   const methods = [{ provider: "test", name: "Card" }, { provider: "cash_on_delivery", name: "Pay at the door" }];
   await done(shop.PUT("/v1/admin/payment/markets/{market}", { params: { path: at }, body: { methods } }));
+  const seller = { name: "Mugs Ltd", street: "2 Port Street", city: "New York", postcode: "10002", country: "US", tax_number: "US123456", invoice_prefix: "INV-", credit_prefix: "CN-" };
+  await done(shop.PUT("/v1/admin/invoicing/markets/{market}/seller", { params: { path: at }, body: seller }));
   await done(shop.PATCH("/v1/admin/catalog/markets/{id}", { params: { path: { id: market.id } }, body: { version: market.version, open: true } }));
   await done(shop.PATCH("/v1/admin/catalog/channels/{channel}", { params: { path }, body: { version: known.version, open: true } }));
   return place.id;
 }
 
-/** A product that can be bought, with a hundred pieces. Gives the ID of its variant. */
-export async function sell(shop: Shop, name: string, price: string): Promise<string> {
-  const body = { name, options: [], variants: [{ sku: randomUUID().slice(0, 12), values: {} }] };
+/** A product that can be bought, with a hundred pieces of each colour. Gives the ID of its first variant. */
+export async function sell(shop: Shop, name: string, price: string, colours: string[] = []): Promise<string> {
+  const sku = () => randomUUID().slice(0, 12);
+  const options = colours.length > 0 ? [{ name: "Colour", values: colours }] : [];
+  const variants = colours.length > 0 ? colours.map((one) => ({ sku: sku(), values: { Colour: one } })) : [{ sku: sku(), values: {} }];
+  const body = { name, options, variants };
   const { id } = await done(shop.POST("/v1/admin/catalog/products", { body }));
   const product = await done(shop.GET("/v1/admin/catalog/products/{id}", { params: { path: { id } } }));
-  const variant = product.variants[0]?.id ?? "";
+  const all = product.variants.map((one) => one.id);
   await done(shop.PUT("/v1/admin/catalog/products/{id}/state", { params: { path: { id } }, body: { version: product.version, state: "active" } }));
   const [market] = (await done(shop.GET("/v1/admin/catalog/markets"))).items;
   const at = { market: market?.id ?? "" };
-  await done(shop.PUT("/v1/admin/pricing/markets/{market}/base-prices", { params: { path: at }, body: { prices: [{ variant, price: usd(price) }] } }));
-  await done(shop.PUT("/v1/admin/shipping/weights", { body: { weights: [{ variant, grams: 300 }] } }));
+  await done(shop.PUT("/v1/admin/pricing/markets/{market}/base-prices", { params: { path: at }, body: { prices: all.map((variant) => ({ variant, price: usd(price) })) } }));
+  await done(shop.PUT("/v1/admin/shipping/weights", { body: { weights: all.map((variant) => ({ variant, grams: 300 })) } }));
   const [location = ""] = (await done(shop.GET("/v1/admin/inventory/markets/{market}/locations", { params: { path: at } }))).locations;
-  const changes = [{ variant, change: 100 }];
+  const changes = all.map((variant) => ({ variant, change: 100 }));
   await done(shop.POST("/v1/admin/inventory/locations/{id}/changes", { params: { path: { id: location } }, body: { changes, reason: "other" } }));
-  return variant;
+  return all[0] ?? "";
+}
+
+/** For the address of its page. */
+export async function idOf(shop: Shop, number: string): Promise<string> {
+  const { items } = await done(shop.GET("/v1/admin/sales/orders", { params: { query: { find: number } } }));
+  return items[0]?.id ?? "";
 }
 
 export interface Buyer {

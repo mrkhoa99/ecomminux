@@ -2,6 +2,8 @@
 
 This guide is for staff who look after invoices, and for people who build a storefront or a module. The shop writes invoices and credit notes by itself.
 
+**In the [admin](run-the-admin.md)**, the page of an order shows its invoices and credit notes. Open one to print it, or to save it as a PDF from the browser.
+
 ## Set your company
 
 Until then, buyers can order, but their orders wait for an invoice. The key needs `invoicing.edit`:

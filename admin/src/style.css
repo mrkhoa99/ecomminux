@@ -37,10 +37,12 @@ form > div:focus {
 h2 {
   margin: 2rem 0 0.75rem;
   font-size: 1.25rem;
+  overflow-wrap: anywhere;
 }
 h3 {
   margin: 1.5rem 0 0.5rem;
   font-size: 1rem;
+  overflow-wrap: anywhere;
 }
 a {
   color: var(--main);
@@ -485,4 +487,23 @@ td:has(> .picture) {
 address {
   font-style: normal;
   overflow-wrap: anywhere;
+}
+
+/* Invoices are printed from the browser, and always dark on white. */
+@media print {
+  :root {
+    color-scheme: light;
+  }
+  .frame > header,
+  .skip,
+  .on-screen {
+    display: none;
+  }
+  .frame > main {
+    max-width: none;
+    padding: 0;
+  }
+  .table {
+    overflow: visible;
+  }
 }

@@ -47,12 +47,13 @@ function explain(error: unknown): string {
 /** What is wrong with a question, such as a day in the address of a page. */
 const reasons = (error: unknown) => (error instanceof Refused ? [...new Set((error.problem.problems ?? []).map((one) => one.message))] : []);
 
-/** Says what went wrong, for every kind of error. With `again`, something could not be read. A form shows its problems beside the fields. */
-export function Trouble({ error, again }: { error: unknown; again?: () => void }) {
+/** Says what went wrong, for every kind of error. With `again`, something could not be read. A form shows its problems beside the fields.
+ * With `withReasons`, there is no field for them, and all of them are listed. */
+export function Trouble({ error, again, withReasons = !!again }: { error: unknown; again?: () => void; withReasons?: boolean }) {
   return (
     <Message kind="bad">
       <p>{explain(error)}</p>
-      {(again ? reasons(error) : []).map((reason) => (
+      {(withReasons ? reasons(error) : []).map((reason) => (
         <p key={reason}>{reason}</p>
       ))}
       {error instanceof Refused && error.problem.status >= 500 ? (

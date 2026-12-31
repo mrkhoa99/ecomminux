@@ -14,10 +14,12 @@ test("only the files of the list are given out", async () => {
 
 test("the pages hear that there is no microphone before the model is there", async () => {
   assert.equal(hasVoice(), existsSync(join(folder, "files/en.tzf.gz")));
-  if (!hasVoice()) assert.equal(await voiceFile("voice.js"), undefined);
+  if (!hasVoice()) assert.equal(await voiceFile("en.tzf"), undefined);
+  // The rest works without it. A browser asks the server for the microphone itself, so tests of the pages cannot answer in its place.
+  assert.ok(await voiceFile("microphone.js"));
 });
 
-test("the worker may run WebAssembly, and the pages do not have to", { skip: !hasVoice() }, async () => {
+test("the worker may run WebAssembly, and the pages do not have to", async () => {
   const { headers } = (await voiceFile("worker.js")) ?? {};
   assert.match(headers?.["Content-Security-Policy"] ?? "", /'wasm-unsafe-eval'/);
   assert.match(headers?.["Content-Type"] ?? "", /javascript/);

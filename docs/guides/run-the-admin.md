@@ -77,3 +77,6 @@ DATABASE_URL=postgres://postgres:postgres@127.0.0.1:54320/admin_test npm test
 ```
 
 The database must exist and be empty. The tests start a real shop, and use the admin in Google Chrome.
+
+`npm run test:agents` tests the [agents](use-the-agents.md) and the storefront in the same way, with prepared answers instead of a model. It needs an empty database of its own,
+and `npm ci` in `agents/` and `storefront/` before.

@@ -288,7 +288,7 @@ export function ShopForm({ of: { form, error, saves }, children, isLocked = fals
       }}
     >
       <div ref={top} tabIndex={-1}>
-        {error && (!isAtFields || error instanceof PartsNotSaved) ? <Trouble error={error} /> : null}
+        {error && (!isAtFields || error instanceof PartsNotSaved) ? <Trouble error={error} withReasons /> : null}
       </div>
       <Problems.Provider value={error}>
         <Saves.Provider value={saves}>

@@ -159,8 +159,9 @@ A separate app in the folder `admin/`. It is a client of the API like any other.
 | W4 | [Skills for changing the admin](107-admin-skills/spec.md) | An AI tool adds a page or a panel in the right way, and an agent finds mistakes | W2, W3 | building |
 | W5 | [Skills for a new admin UI](108-admin-ui-skills/spec.md) | The same for whole new pages, and for a shop with its own admin | W1, W4 | building |
 | W6 | [Orders in the admin](111-admin-orders/spec.md) | Staff find and read orders, on pages that other modules can add to | W1, W2, O10 | building |
-| A1 | [Agents for staff and shoppers](113-agents/spec.md) | Staff get reports by asking, and shoppers order by talking | O10, D7, W2 | building |
-| A2 | [A small storefront](114-storefront/spec.md) | A shopper sees the products, and talks to the agent beside them | A1, D7 | building |
+| W7 | [Send and cancel orders in the admin](115-send-orders/spec.md) | Staff send an order in parcels, cancel it, and read its invoices | W6, O5, O6, N1 | building |
+| G1 | [Agents for staff and shoppers](113-agents/spec.md) | Staff get reports by asking, and shoppers order by talking | O10, D7, W2 | building |
+| G2 | [A small storefront](114-storefront/spec.md) | A shopper sees the products, and talks to the agent beside them | G1, D7 | building |
 
 ## Later
 

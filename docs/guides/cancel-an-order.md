@@ -4,6 +4,8 @@ This guide is for staff who cancel orders, and for people who build a storefront
 
 **It cannot be undone.** The buyer can order again.
 
+**In the [admin](run-the-admin.md)**, open the order and choose "Cancel the order". It says afterwards if you must give money back yourself.
+
 ## As staff
 
 **1. Look whether somebody is packing it.** If a parcel has left, the shop refuses. Wait until it is back, and [mark it](send-parcels.md#a-parcel-comes-back).
