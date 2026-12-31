@@ -3,6 +3,9 @@
 A **market** is where a shop sells, such as "Europe" with the euro. A **channel** is how it sells there, such as the
 website or an app. This guide is for developers of clients.
 
+**In the [admin](run-the-admin.md)**, "Markets" has all markets. The page of a market has its settings, its channels and the locations that send its orders, and
+opens or closes it. Which products a market offers still needs the API.
+
 You need a key with the permissions `catalog.manage_markets` and `catalog.edit`, see
 [Control access](control-access.md).
 

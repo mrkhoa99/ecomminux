@@ -8,7 +8,7 @@ export const texts = choose({
     sku: "SKU",
     noPrice: "No price",
     noVariants: "Save a variant first. Then you can set its price.",
-    noMarket: "There is no market yet. Somebody must add one with the API first.",
+    noMarket: "There is no market yet. Add one under “Markets” first.",
     set: "Set prices",
     market: "Market",
     show: "Show",
@@ -31,6 +31,8 @@ export const texts = choose({
     toProduct: "To the product",
     missing: "Missing prices",
     missingHint: "These variants could be sold here if they had a price.",
+    someMissing: "Some variants have no price here, so nobody can buy them.",
+    showMissing: "Show the missing prices",
     nothingMissing: "Everything that this market sells has a price.",
   },
 });

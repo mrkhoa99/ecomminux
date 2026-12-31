@@ -163,6 +163,7 @@ A separate app in the folder `admin/`. It is a client of the API like any other.
 | W8 | [Stock in the admin](116-admin-stock/spec.md) | Staff see the stock, correct it with a reason, count a shelf, and see what has happened | W3, W7, I1, I2 | building |
 | W9 | [Customers in the admin](117-admin-customers/spec.md) | Staff find a customer, see the orders and addresses, change the group, and export or delete the data | W6, U1 | building |
 | W10 | [Prices in the admin](118-admin-prices/spec.md) | Staff set the price of each variant in each market, and find the variants without one | W3, P1, T1 | building |
+| W11 | [Markets, channels and locations in the admin](119-admin-markets/spec.md) | Staff set up where the shop sells, and from where it sends | W8, W10, C4, I1 | building |
 | G1 | [Agents for staff and shoppers](113-agents/spec.md) | Staff get reports by asking, and shoppers order by talking | O10, D7, W2 | building |
 | G2 | [A small storefront](114-storefront/spec.md) | A shopper sees the products, and talks to the agent beside them | G1, D7 | building |
 
