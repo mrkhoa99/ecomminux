@@ -8,7 +8,7 @@ permissions:
 env:
   CARGO_TERM_COLOR: always
 jobs:
-  # A change of only the admin or a text does not need the Rust jobs. They are skipped then.
+  # A change of only the admin, the agents, the storefront or a text does not need the Rust jobs. They are skipped then.
   changes:
     runs-on: ubuntu-latest
     outputs:
@@ -40,7 +40,7 @@ jobs:
       - uses: actions/checkout@v7
       - run: rustup toolchain install 1.94 --profile minimal
       - run: cargo +1.94 check --workspace --all-targets --locked
-  # Makes the client from the description of the shop, and uses it with a real one. It always runs, because the admin is tested here.
+  # Makes the client from the description of the shop, and uses it with a real one. It always runs, because the admin, the agents and the storefront are tested here.
   client:
     needs: changes
     runs-on: ubuntu-latest
@@ -85,6 +85,23 @@ jobs:
         working-directory: admin
         env:
           DATABASE_URL: postgres://postgres:postgres@127.0.0.1:5432/admin
+      # With prepared answers in place of Claude, so nothing here needs a key or costs money.
+      - run: npm ci --ignore-scripts
+        working-directory: agents
+      - run: npm run check
+        working-directory: agents
+      - run: psql "$DATABASE_URL" -c "CREATE DATABASE agents"
+      - run: npm test
+        working-directory: agents
+        env:
+          DATABASE_URL: postgres://postgres:postgres@127.0.0.1:5432/agents
+      - run: npm ci --ignore-scripts
+        working-directory: storefront
+      # Checks the types too.
+      - run: npm run build
+        working-directory: storefront
+        env:
+          NEXT_TELEMETRY_DISABLED: 1
       # Here, because this job has the program already. The new module changes the lock file.
       - name: Create a module and test it
         if: needs.changes.outputs.rust == 'true'
