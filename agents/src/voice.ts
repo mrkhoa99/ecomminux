@@ -19,7 +19,8 @@ export const hasVoice = () => Object.values(files).every(({ file }) => existsSyn
 
 export async function voiceFile(name: string): Promise<{ headers: Record<string, string>; body: Buffer } | undefined> {
   const found = Object.hasOwn(files, name) ? files[name] : undefined;
-  if (!found || !hasVoice()) return undefined;
+  // Each file by itself. The pages do not ask for any before `hasVoice` is true, and tests need the small ones without the model.
+  if (!found || !existsSync(join(folder, found.file))) return undefined;
   const headers = {
     "Content-Type": found.type,
     "X-Content-Type-Options": "nosniff",
