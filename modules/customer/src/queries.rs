@@ -68,6 +68,19 @@ pub(crate) struct ShownCustomer {
     created_at: Time,
 }
 
+impl From<ListedCustomer> for ShownCustomer {
+    fn from(one: ListedCustomer) -> Self {
+        let created = Duration::from_micros(one.created.unsigned_abs());
+        Self {
+            id: one.id,
+            email: one.email,
+            name: one.name,
+            group: one.group_id,
+            created_at: Time(SystemTime::UNIX_EPOCH + created),
+        }
+    }
+}
+
 pub(crate) async fn list_customers(
     read: Read<Search>,
     page: PageRequest,
@@ -77,16 +90,15 @@ pub(crate) async fn list_customers(
     let search = (email.as_deref(), read.input.group);
     let (after, limit) = (page.after()?, page.one_more());
     let found = store::customers(read.database.read(), search, after, limit).await?;
-    let shown = found.into_iter().map(|one| ShownCustomer {
-        id: one.id,
-        email: one.email,
-        name: one.name,
-        group: one.group_id,
-        created_at: Time(
-            SystemTime::UNIX_EPOCH + Duration::from_micros(one.created.unsigned_abs()),
-        ),
-    });
+    let shown = found.into_iter().map(ShownCustomer::from);
     Ok(Page::new(shown.collect(), &page, |customer| customer.id))
+}
+
+/// For staff.
+pub(crate) async fn one_customer(read: Read<OneCustomer>) -> Result<ShownCustomer, CommandError> {
+    let found = store::customer(read.database.read(), read.input.id).await?;
+    let found = found.ok_or(CommandError::NotFound("customer"))?;
+    Ok(found.into())
 }
 
 #[derive(Serialize, JsonSchema)]

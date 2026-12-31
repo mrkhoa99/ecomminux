@@ -1,5 +1,5 @@
 /** One order, as it was bought. */
-import { ask, type Column, Facts, Loading, Place, shop, showMoney, showTime, Table, Title, Trouble } from "@ecomminux/admin";
+import { ask, type Column, Facts, Loading, Place, shop, showMoney, showTime, Table, Title, Trouble, useMe } from "@ecomminux/admin";
 import { useQuery } from "@tanstack/react-query";
 import { Link, useParams } from "@tanstack/react-router";
 import type { Order } from "../index.ts";
@@ -44,10 +44,11 @@ export default function OrderPage() {
 
 function Shown({ order }: { order: Order }) {
   const { address } = order;
+  const { data: me } = useMe();
   const place = [address.postcode, address.city, address.region].filter(Boolean).join(" ");
   const facts = [
     { name: texts.time, value: showTime(order.created_at, order.time_zone) },
-    { name: texts.kind, value: order.guest ? texts.guest : texts.customer },
+    { name: texts.kind, value: order.guest ? texts.guest : order.customer && me?.permissions.includes("customer.view") ? <Link to="/customer/accounts/$id" params={{ id: order.customer }}>{texts.customer}</Link> : texts.customer },
     { name: texts.email, value: order.email },
     { name: texts.channel, value: order.channel },
   ];

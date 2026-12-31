@@ -25,6 +25,7 @@ pub(crate) struct Wanted {
     /// As it is saved.
     pub(crate) number: Option<String>,
     pub(crate) email: Option<String>,
+    pub(crate) customer: Option<i64>,
 }
 
 #[derive(Deserialize, JsonSchema)]
@@ -38,6 +39,8 @@ pub(crate) struct Filter {
     until: Option<String>,
     /// A complete number of an order, or a complete email address.
     find: Option<String>,
+    /// The ID of a customer. Unlike the email address, it finds only what this account has ordered, also before a change of the address.
+    customer: Option<i64>,
 }
 
 /// The number of a day, to compare it. A text that is not a day adds a problem.
@@ -93,6 +96,7 @@ pub(crate) async fn list_orders(
         until: input.until,
         number,
         email,
+        customer: input.customer,
     };
     let (before, limit) = (page.after()?, page.one_more());
     let found = store::newest(read.database.read(), before, &wanted, limit).await?;

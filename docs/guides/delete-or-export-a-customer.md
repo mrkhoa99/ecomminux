@@ -30,6 +30,8 @@ curl -X DELETE http://127.0.0.1:4000/v1/customer/me -H "Authorization: Bearer $S
 
 ## For staff
 
+**In the [admin](run-the-admin.md)**, open the customer under "Customers". "Export the data" saves a file, and "Delete the customer" asks first. With the API:
+
 A key with `customer.export` exports a customer, and one with `customer.delete` deletes one. **Check first who is asking**, because an email can come from anybody.
 
 ```bash

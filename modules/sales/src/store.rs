@@ -619,7 +619,7 @@ async fn old_zones(db: &PgPool) -> Result<OldZones, CommandError> {
 /// The day that an order shows. `$1` and `$2` are the old zones.
 const DAY: &str = "(p.created_at AT TIME ZONE coalesce(p.time_zone, ($2::text[])[array_position($1::bigint[], p.channel_id)], 'UTC'))::date";
 
-/// The conditions for `$1` to `$8`. An index finds the times, a day more at each end, and then the local day decides.
+/// The conditions for `$1` to `$9`. An index finds the times, a day more at each end, and then the local day decides.
 fn conditions(wanted: &Wanted) -> String {
     let either = |is_wanted: bool, condition: &str, unused: &str| match is_wanted {
         true => condition.to_owned(),
@@ -640,11 +640,12 @@ fn conditions(wanted: &Wanted) -> String {
         ),
         either(wanted.number.is_some(), "p.number = $7", "$7::text"),
         either(wanted.email.is_some(), "lower(p.email) = lower($8)", "$8::text"),
+        either(wanted.customer.is_some(), "p.customer_id = $9", "$9::bigint"),
     ]
     .join(" AND ")
 }
 
-/// Binds `$1` to `$8`.
+/// Binds `$1` to `$9`.
 macro_rules! bind_wanted {
     ($query:expr, $old:expr, $wanted:expr) => {
         $query
@@ -656,6 +657,7 @@ macro_rules! bind_wanted {
             .bind($wanted.until.as_deref())
             .bind($wanted.number.as_deref())
             .bind($wanted.email.as_deref())
+            .bind($wanted.customer)
     };
 }
 
@@ -668,7 +670,7 @@ pub(crate) async fn newest(
 ) -> Result<Vec<OrderSummary>, CommandError> {
     let old = old_zones(db).await?;
     let sql = format!(
-        "{SELECT} WHERE {} AND ($9::bigint IS NULL OR p.id < $9) ORDER BY p.id DESC LIMIT $10",
+        "{SELECT} WHERE {} AND ($10::bigint IS NULL OR p.id < $10) ORDER BY p.id DESC LIMIT $11",
         conditions(wanted)
     );
     let rows = bind_wanted!(sqlx::query_as(sqlx::AssertSqlSafe(sql)), old, wanted);
@@ -731,7 +733,7 @@ pub(crate) async fn sums(
         "SELECT currency, groups, name, orders, quantity, total FROM (
              SELECT p.currency, {groups} AS groups, {what} FROM {from}
              WHERE {} GROUP BY 1, 2
-         ) AS found ORDER BY currency, {order}total DESC, groups LIMIT $9",
+         ) AS found ORDER BY currency, {order}total DESC, groups LIMIT $10",
         conditions(wanted)
     );
     let rows = bind_wanted!(sqlx::query_as(sqlx::AssertSqlSafe(sql)), old, wanted);

@@ -3,7 +3,7 @@ import { expect, test } from "@playwright/test";
 import { existsSync } from "node:fs";
 import { lookAt, type State } from "../look-at.ts";
 import { owner, signIn } from "./people.ts";
-import { buy, idOf, sell } from "./selling.ts";
+import { buy, idOf, register, sell } from "./selling.ts";
 
 test.use({ baseURL: "http://127.0.0.1:4101" });
 test.setTimeout(60_000);
@@ -75,6 +75,20 @@ for (const [name, end] of [["a location", "stock"], ["a variant", "variant"], ["
     const product = products.find((one) => one.data?.variants.some((other) => other.id === variant))?.data?.id ?? "";
     await signIn(page, olga);
     const address = { stock: "/inventory/stock", variant: `/inventory/products/${product}/variants/${variant}`, count: `/inventory/products/${product}/count` }[end];
+    const { findings } = await lookAt(context, { address, folder: info.outputPath("look") });
+    expect(findings.filter(isNotOnPurpose)).toEqual([]);
+  });
+}
+
+for (const name of ["the list of customers", "a customer"]) {
+  test(`nothing is wrong with ${name}`, async ({ page, context }, info) => {
+    const olga = await owner();
+    const email = `look-${Date.now()}@example.com`;
+    const { id, session, shop } = await register("Ada Example", email);
+    await shop.POST("/v1/customer/addresses", { body: { address: { name: "Ada Example", street: "1 Long Road", city: "New York", postcode: "10001", country: "US" } } });
+    await buy([{ variant: await sell(olga.shop, "Blue mug", "12.50"), quantity: 2 }], { email, session });
+    await signIn(page, olga);
+    const address = name === "a customer" ? `/customer/accounts/${id}` : "/customer/accounts";
     const { findings } = await lookAt(context, { address, folder: info.outputPath("look") });
     expect(findings.filter(isNotOnPurpose)).toEqual([]);
   });

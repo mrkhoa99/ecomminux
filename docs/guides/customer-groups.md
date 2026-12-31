@@ -27,6 +27,8 @@ curl -X POST http://127.0.0.1:4000/v1/admin/customer/groups -H "Authorization: B
 curl "http://127.0.0.1:4000/v1/admin/customer/accounts?email=anna@example.com" -H "Authorization: Bearer $KEY"
 ```
 
+One customer by the ID is at `/v1/admin/customer/accounts/12`. In the [admin](run-the-admin.md), "Customers" finds them too, and the page of a customer has "Change the group".
+
 **Put up to 1,000 customers in a group.** They leave the one before:
 
 ```bash

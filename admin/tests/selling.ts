@@ -63,17 +63,26 @@ export async function idOf(shop: Shop, number: string): Promise<string> {
   return items[0]?.id ?? "";
 }
 
+/** Somebody with an account. `shop` is the shop as this customer. */
+export async function register(name: string, email: string): Promise<{ id: string; session: string; shop: Shop }> {
+  const { customer, session } = await done(connect({ address: address() }).POST("/v1/customer/accounts", { body: { name, email, password: "a horse and a mug" } }));
+  return { id: customer, session, shop: connect({ address: address(), key: session }) };
+}
+
 export interface Buyer {
   name?: string;
   email: string;
   /** `decline` for a payment that does not work. */
   token?: string;
+  /** Of a customer. Without it, a guest buys. */
+  session?: string;
 }
 
-/** A guest buys. Gives the number of the order. */
-export async function buy(lines: readonly { variant: string; quantity: number }[], { name = "Ada Example", email, token = "approve" }: Buyer): Promise<string> {
-  const { visitor } = await done(connect({ address: address() }).POST("/v1/kernel/visitors"));
-  const guest = connect({ address: address(), visitor });
+/** A guest or a customer buys. Gives the number of the order. */
+export async function buy(lines: readonly { variant: string; quantity: number }[], { name = "Ada Example", email, token = "approve", session }: Buyer): Promise<string> {
+  const guest = session
+    ? connect({ address: address(), key: session })
+    : connect({ address: address(), visitor: (await done(connect({ address: address() }).POST("/v1/kernel/visitors"))).visitor });
   for (const body of lines) await done(guest.POST("/v1/cart/channels/{channel}/lines", { params: { path }, body }));
   await done(guest.PUT("/v1/checkout/channels/{channel}/address", { params: { path }, body: { country: "US", postcode: "10001" } }));
   await done(guest.PUT("/v1/checkout/channels/{channel}/shipping_method", { params: { path }, body: { method: "standard" } }));

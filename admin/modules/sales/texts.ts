@@ -20,6 +20,7 @@ export const texts = choose({
     all: "All days",
     days: "Days",
     empty: "No order fits.",
+    noneOfCustomer: "This account has ordered nothing. Orders as a guest are not here, also with the same email address.",
     confirmed: (orders: number, total: string) => `${orders === 1 ? "1 confirmed order" : `${orders} confirmed orders`} for ${total}`,
     noneConfirmed: "There are no confirmed orders on these days.",
     noSum: "Choose the first and the last day to see their sum.",
