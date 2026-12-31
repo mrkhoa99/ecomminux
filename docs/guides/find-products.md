@@ -56,6 +56,14 @@ This finds products in leather **or** cotton, **and** up to 200 wide, which have
 All fields, limits and errors are in the contracts for [filters](../../specs/027-search-filters/contracts/http.md) and
 [prices](../../specs/033-prices-in-index/contracts/http.md).
 
+## Open one product
+
+```bash
+curl "http://127.0.0.1:4000/v1/search/products/9?channel=eu_web"
+```
+
+The answer has the name, the image, the public attributes, and each variant with its `id`, options and price for one piece. The cart needs the `id` of a variant.
+
 ## Show prices on a product page
 
 Ask for up to 100 variants of a channel. Nobody has to sign in:

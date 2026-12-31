@@ -15,7 +15,7 @@ use crate::tags::{self, Part};
 
 const LONGEST_SEARCH: usize = 100;
 /// Since this version, the index has prices.
-const VERSION: i32 = 3;
+pub(crate) const VERSION: i32 = 3;
 
 /// The fields of a request.
 pub(crate) struct Fields {

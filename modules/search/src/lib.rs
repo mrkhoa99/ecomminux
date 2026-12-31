@@ -6,6 +6,7 @@ mod filter;
 mod index;
 mod list;
 mod price;
+mod product;
 mod queries;
 mod tags;
 mod wanted;
@@ -34,6 +35,7 @@ impl Module for Search {
         vec![
             Endpoint::shared_list("/products", list::list_products),
             Endpoint::shared_read("/filters", count::filters_of_list),
+            Endpoint::read("/products/{id}", Access::Public, product::open_product),
             Endpoint::read(
                 "/products/{id}",
                 Access::Needs(&catalog::api::VIEW),
