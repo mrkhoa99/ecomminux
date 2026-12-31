@@ -6,7 +6,7 @@ This guide is for staff who look after invoices, and for people who build a stor
 
 ## Set your company
 
-Until then, buyers can order, but their orders wait for an invoice. The key needs `invoicing.edit`:
+Until then, buyers can order, but their orders wait for an invoice. In the admin, the page of a market has "Enter the seller". With the API, the key needs `invoicing.edit`:
 
 ```bash
 curl -X PUT http://127.0.0.1:4000/v1/admin/invoicing/markets/2/seller \

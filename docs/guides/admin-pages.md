@@ -85,7 +85,9 @@ with the next upgrade.
 - **A button needs the permission of its request.** `useMe().data?.permissions` has those of the person. Do not show a button that would always be refused.
 - **Read with TanStack Query** (`useQuery`, `useInfiniteQuery`). It keeps answers for a short time and asks again.
 - **Words of a module:** `choose({ en: {...}, de: {...} })`, as in `admin/modules/access/texts.ts`. Those of the admin itself are in `src/texts/en.ts`.
-- **Times and money:** only `showTime` and `showMoney`.
+- **Times, money and countries:** only `showTime`, `showMoney` and `showCountry`.
+- **Settings that nobody may have set yet** are a 404. Read them with `askIfThere`, which gives `null` then.
+- **After a conflict in a form,** `Changed` says that somebody else was faster, and loads what is there now.
 - **No styles in a page.** If something is missing, [make a component](new-admin-ui.md#make-a-component), with all its states on the page `/components`.
 - **Everything has a name and works with the keyboard.** The components do this by themselves. So use them, and never a `div` with a click. A picture without
   a text beside it needs a text of its own.

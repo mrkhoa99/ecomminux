@@ -54,6 +54,16 @@ export async function ask<T>(asked: Promise<Answer<T>>): Promise<Exclude<T, unde
   throw new Refused(error as Problem, wait > 0 ? wait : undefined);
 }
 
+/** For settings that nobody may have set yet: gives `null` if there are none. */
+export async function askIfThere<T>(asked: Promise<Answer<T>>): Promise<Exclude<T, undefined> | null> {
+  try {
+    return await ask(asked);
+  } catch (error) {
+    if (error instanceof Refused && error.problem.status === 404) return null;
+    throw error;
+  }
+}
+
 interface Pages<Item> {
   items: Item[];
   next: string | null;

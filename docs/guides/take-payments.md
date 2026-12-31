@@ -5,6 +5,8 @@ This guide is for people who set up a shop. It shows how to choose payment metho
 For cash on delivery and bank transfers, read [Pay later](pay-later.md). There is only a test provider for cards now, which takes no money. A real one comes as a module, see
 [Add a payment provider](add-a-payment-provider.md). Buyers pay when they [place an order](place-an-order.md).
 
+**In the [admin](run-the-admin.md)**, the page of a market has its payment methods, also for [paying later](pay-later.md). Trying a payment needs the API.
+
 You need a key with `payment.view` and `payment.edit`, and a market.
 
 **1. See which providers the shop has:**

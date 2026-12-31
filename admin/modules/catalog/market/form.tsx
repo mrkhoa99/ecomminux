@@ -1,11 +1,11 @@
 /** The settings of a market, for a new one and one that exists. */
-import { ask, AskBeforeLeaving, Button, Message, Refused, shop, ShopForm, useChange, useShopForm } from "@ecomminux/admin";
+import { ask, AskBeforeLeaving, Button, Message, Refused, shop, ShopForm, showCountry, useChange, useShopForm } from "@ecomminux/admin";
 import { useStore } from "@tanstack/react-form";
 import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import type { Market } from "../index.ts";
 import { begin, changes, codes, type Draft, onPage, toBody, versionFor } from "./draft.ts";
-import { countryName, ownZone, zones } from "./names.ts";
+import { ownZone, zones } from "./names.ts";
 import { texts } from "./texts.ts";
 
 interface Props {
@@ -66,7 +66,7 @@ export function MarketForm({ market, isLocked = false, done, again }: Props) {
         {rest ? null : (
           <>
             <AppField name="countries">{(field) => <field.TextField label={texts.countries} hint={texts.countriesHint} autoComplete="off" spellCheck={false} />}</AppField>
-            {codes(countries).length > 0 ? <p>{codes(countries).map(countryName).join(", ")}</p> : null}
+            {codes(countries).length > 0 ? <p>{codes(countries).map(showCountry).join(", ")}</p> : null}
           </>
         )}
         <AppField name="time_zone">{(field) => <field.ChoiceField label={texts.zone} hint={texts.zoneHint} choices={allZones} />}</AppField>

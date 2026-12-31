@@ -27,7 +27,7 @@ All paths begin at the folder of the project. You need the list of changed files
 | Keyboard and screen reader | Everything has a name and works with the keyboard. |
 | | One `<Title>` on each page. |
 | Texts | Words of a module: |
-| | Times and money: |
+| | Times, money and countries: |
 | Look | No styles in a page. |
 | Tests | Each page has a test. |
 

@@ -19,6 +19,8 @@ export const en = {
   permissionMissing: (name: string) => `It needs the permission ${name}. Ask somebody who manages the staff.`,
   close: "Close",
   showMore: "Show more",
+  changed: "Somebody has changed it since you opened this page, and nothing was saved. Load it again.",
+  load: "Load it again",
   yes: "Yes",
   no: "No",
   leave: {
