@@ -33,7 +33,7 @@ for (const [name, state, what] of mistakes) {
   });
 }
 
-for (const address of ["/ten_mistakes/good", "/", "/access/staff", "/catalog/products", "/catalog/products/new", "/catalog/markets", "/catalog/markets/new", "/catalog/markets/1", "/inventory/locations", "/gift_cards"]) {
+for (const address of ["/ten_mistakes/good", "/", "/access/staff", "/catalog/products", "/catalog/products/new", "/catalog/markets", "/catalog/markets/new", "/catalog/markets/1", "/inventory/locations", "/tax/countries", "/tax/countries/US", "/shipping/markets/1/new", "/payment/markets/1", "/gift_cards"]) {
   test(`nothing is wrong with ${address}`, async ({ page, context }, info) => {
     await signIn(page, await owner());
     const { findings, pictures } = await lookAt(context, { address, folder: info.outputPath("look") });

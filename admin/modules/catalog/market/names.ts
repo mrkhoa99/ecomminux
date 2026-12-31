@@ -1,9 +1,4 @@
-/** The browser knows the names of countries and the time zones. */
-const shown = new Intl.DisplayNames(document.documentElement.lang || "en", { type: "region", fallback: "none" });
-
-/** The code itself if there is no such country. */
-export const countryName = (code: string) => (/^[A-Z]{2}$/.test(code) ? shown.of(code) : undefined) ?? code;
-
+/** The browser knows the time zones. */
 export const ownZone = () => Intl.DateTimeFormat().resolvedOptions().timeZone;
 
 /** `also` is there even if this browser does not know it. */

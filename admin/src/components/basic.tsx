@@ -64,6 +64,17 @@ export function Trouble({ error, again, withReasons = !!again }: { error: unknow
   );
 }
 
+/** After a conflict in a form: somebody else has saved something meanwhile. `load` shows what is there now. */
+export function Changed({ error, load }: { error: unknown; load: () => void }) {
+  if (!(error instanceof Refused) || error.problem.code !== "conflict") return null;
+  return (
+    <Message kind="bad">
+      <p>{texts.changed}</p>
+      <Button onClick={load}>{texts.load}</Button>
+    </Message>
+  );
+}
+
 /** Names with their values, such as the amounts of an order. */
 export function Facts({ all }: { all: readonly { name: string; value: ReactNode }[] }) {
   return (

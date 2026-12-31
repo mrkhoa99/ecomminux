@@ -4,6 +4,6 @@ export type { components, paths } from "@ecomminux/client";
 export * from "./components/index.ts";
 export { Place, useColumns } from "./parts.tsx";
 export * from "./places.ts";
-export { ask, askAll, Refused, sendTo, shop, useChange, useMe } from "./shop.ts";
-export { showMoney, showTime } from "./show.ts";
+export { ask, askAll, askIfThere, Refused, sendTo, shop, useChange, useMe } from "./shop.ts";
+export { showCountry, showMoney, showTime } from "./show.ts";
 export { choose } from "./texts/index.ts";

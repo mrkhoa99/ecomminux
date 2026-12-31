@@ -1,9 +1,8 @@
 /** Where the shop sells. */
-import { askAll, type Column, shop, Table, Title, useMe } from "@ecomminux/admin";
+import { askAll, type Column, shop, showCountry, Table, Title, useMe } from "@ecomminux/admin";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import type { Market } from "../index.ts";
-import { countryName } from "./names.ts";
 import { texts } from "./texts.ts";
 
 export const useMarkets = () =>
@@ -24,7 +23,7 @@ const columns: Column<Market>[] = [
   },
   { id: "code", title: texts.code, cell: (one) => one.code },
   { id: "currency", title: texts.currency, cell: (one) => one.currency },
-  { id: "countries", title: texts.countries, cell: (one) => (one.rest ? texts.rest : one.countries.map(countryName).join(", ") || texts.noCountry) },
+  { id: "countries", title: texts.countries, cell: (one) => (one.rest ? texts.rest : one.countries.map(showCountry).join(", ") || texts.noCountry) },
   { id: "state", title: texts.state, cell: (one) => (one.open ? texts.open : texts.closed) },
 ];
 
