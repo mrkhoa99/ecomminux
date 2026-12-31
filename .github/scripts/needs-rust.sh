@@ -6,7 +6,7 @@ files=$(cat)
 if [ -z "$files" ]; then
     echo true
 elif printf '%s\n' "$files" | grep -v '^specs/002-money/' |
-    grep -cE '^(admin|clients|docs|specs)/|^[^/]+\.md$|^(Dockerfile|\.dockerignore|compose\.yaml)$' |
+    grep -cE '^(admin|agents|clients|docs|specs|storefront)/|^[^/]+\.md$|^(Dockerfile|\.dockerignore|compose\.yaml)$' |
     grep -qx "$(printf '%s\n' "$files" | wc -l | tr -d ' ')"; then
     echo false
 else
