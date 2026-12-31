@@ -16,6 +16,7 @@ use sqlx::postgres::{PgConnection, PgExecutor, PgPool};
 use sqlx::types::Json;
 
 use crate::data::Tracked;
+use crate::find::{Group, Sum, Wanted};
 use crate::number;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, sqlx::Type, JsonSchema)]
@@ -597,26 +598,174 @@ pub(crate) async fn clean(db: &mut PgConnection, orders: &[i64]) -> Result<(), C
     Ok(())
 }
 
-/// The newest first, below the ID `before`. With `guest`, only those of guests (1) or customers (0).
+/// The time zones for orders from before it was saved: those that their channels have now.
+struct OldZones {
+    channels: Vec<i64>,
+    zones: Vec<TimeZone>,
+}
+
+async fn old_zones(db: &PgPool) -> Result<OldZones, CommandError> {
+    let sql = "SELECT DISTINCT channel_id FROM sales.purchase WHERE time_zone IS NULL";
+    let channels: Vec<i64> = sqlx::query_scalar(sql).fetch_all(db).await?;
+    if channels.is_empty() {
+        let zones = Vec::new();
+        return Ok(OldZones { channels, zones });
+    }
+    let places = channel_places(db, &channels).await?.into_iter();
+    let (channels, zones) = places.map(|(id, place)| (id, place.time_zone)).unzip();
+    Ok(OldZones { channels, zones })
+}
+
+/// The day that an order shows. `$1` and `$2` are the old zones.
+const DAY: &str = "(p.created_at AT TIME ZONE coalesce(p.time_zone, ($2::text[])[array_position($1::bigint[], p.channel_id)], 'UTC'))::date";
+
+/// The conditions for `$1` to `$8`. An index finds the times, a day more at each end, and then the local day decides.
+fn conditions(wanted: &Wanted) -> String {
+    let either = |is_wanted: bool, condition: &str, unused: &str| match is_wanted {
+        true => condition.to_owned(),
+        false => format!("{unused} IS NULL"),
+    };
+    [
+        either(wanted.guest.is_some(), "p.guest = $3", "$3::smallint"),
+        either(wanted.state.is_some(), "p.state = $4", "$4::text"),
+        either(
+            wanted.from.is_some(),
+            &format!("(p.created_at >= ($5::text::date - 1)::timestamp AT TIME ZONE 'UTC' AND {DAY} >= $5::text::date)"),
+            "$5::text",
+        ),
+        either(
+            wanted.until.is_some(),
+            &format!("(p.created_at < ($6::text::date + 2)::timestamp AT TIME ZONE 'UTC' AND {DAY} <= $6::text::date)"),
+            "$6::text",
+        ),
+        either(wanted.number.is_some(), "p.number = $7", "$7::text"),
+        either(wanted.email.is_some(), "lower(p.email) = lower($8)", "$8::text"),
+    ]
+    .join(" AND ")
+}
+
+/// Binds `$1` to `$8`.
+macro_rules! bind_wanted {
+    ($query:expr, $old:expr, $wanted:expr) => {
+        $query
+            .bind(&$old.channels)
+            .bind($old.zones.iter().map(TimeZone::name).collect::<Vec<_>>())
+            .bind($wanted.guest.map(i16::from))
+            .bind($wanted.state.map(State::word))
+            .bind($wanted.from.as_deref())
+            .bind($wanted.until.as_deref())
+            .bind($wanted.number.as_deref())
+            .bind($wanted.email.as_deref())
+    };
+}
+
+/// The newest first, below the ID `before`.
 pub(crate) async fn newest(
     db: &PgPool,
     before: Option<i64>,
-    guest: Option<u8>,
+    wanted: &Wanted,
     limit: i64,
 ) -> Result<Vec<OrderSummary>, CommandError> {
-    let kind = match guest {
-        Some(_) => "p.guest = $3",
-        None => "$3::smallint IS NULL",
+    let old = old_zones(db).await?;
+    let sql = format!(
+        "{SELECT} WHERE {} AND ($9::bigint IS NULL OR p.id < $9) ORDER BY p.id DESC LIMIT $10",
+        conditions(wanted)
+    );
+    let rows = bind_wanted!(sqlx::query_as(sqlx::AssertSqlSafe(sql)), old, wanted);
+    let rows: Vec<Row> = rows.bind(before).bind(limit).fetch_all(db).await?;
+    summaries(db, &rows).await
+}
+
+#[derive(sqlx::FromRow)]
+struct SumRow {
+    currency: String,
+    /// In the order of the question.
+    groups: Vec<String>,
+    name: Option<String>,
+    orders: i64,
+    quantity: Option<i64>,
+    total: i64,
+}
+
+/// All texts in the SQL are from here, and none from the question.
+fn expression(group: Group) -> String {
+    match group {
+        Group::Day => format!("to_char({DAY}, 'YYYY-MM-DD')"),
+        Group::Week => format!("to_char(date_trunc('week', {DAY}::timestamp), 'YYYY-MM-DD')"),
+        Group::Month => format!("to_char({DAY}, 'YYYY-MM')"),
+        Group::State => "p.state".to_owned(),
+        Group::Channel => "p.channel_id::text".to_owned(),
+        Group::Country => "p.country".to_owned(),
+        Group::Guest => "p.guest::text".to_owned(),
+        Group::Product => "l.product_id::text".to_owned(),
+    }
+}
+
+pub(crate) async fn sums(
+    db: &PgPool,
+    wanted: &Wanted,
+    by: &[Group],
+    limit: i64,
+) -> Result<Vec<Sum>, CommandError> {
+    let old = old_zones(db).await?;
+    let groups: Vec<_> = by.iter().map(|&group| expression(group)).collect();
+    // Arrays begin with 1.
+    let times = (1..).zip(by).filter(|(_, group)| group.is_time());
+    let order: String = times
+        .map(|(place, _)| format!("groups[{place}], "))
+        .collect();
+    let groups = format!("ARRAY[{}]::text[]", groups.join(", "));
+    // An order with several lines must not count several times.
+    let (from, what) = match by.contains(&Group::Product) {
+        true => (
+            "sales.purchase p JOIN sales.line l ON l.purchase_id = p.id",
+            "(array_agg(l.name ORDER BY p.id DESC))[1] AS name, count(DISTINCT p.id) AS orders,
+                sum(l.quantity)::bigint AS quantity, sum(l.total - l.discount)::bigint AS total",
+        ),
+        false => (
+            "sales.purchase p",
+            "NULL::text AS name, count(*) AS orders, NULL::bigint AS quantity, sum(p.total)::bigint AS total",
+        ),
     };
     let sql = format!(
-        "{SELECT} WHERE ($1::bigint IS NULL OR p.id < $1) AND {kind} ORDER BY p.id DESC LIMIT $2"
+        "SELECT currency, groups, name, orders, quantity, total FROM (
+             SELECT p.currency, {groups} AS groups, {what} FROM {from}
+             WHERE {} GROUP BY 1, 2
+         ) AS found ORDER BY currency, {order}total DESC, groups LIMIT $9",
+        conditions(wanted)
     );
-    let rows = sqlx::query_as(sqlx::AssertSqlSafe(sql))
-        .bind(before)
-        .bind(limit)
-        .bind(guest.map(i16::from));
-    let rows: Vec<Row> = rows.fetch_all(db).await?;
-    summaries(db, &rows).await
+    let rows = bind_wanted!(sqlx::query_as(sqlx::AssertSqlSafe(sql)), old, wanted);
+    let rows: Vec<SumRow> = rows.bind(limit).fetch_all(db).await?;
+    let channels = rows.iter().flat_map(|row| row.groups.iter().zip(by));
+    let channels = channels.filter(|(_, group)| **group == Group::Channel);
+    let channels: Vec<i64> = channels.filter_map(|(id, _)| id.parse().ok()).collect();
+    let places = match channels.is_empty() {
+        true => HashMap::new(),
+        false => channel_places(db, &channels).await?,
+    };
+    let lines = rows.into_iter().map(|row| {
+        let currency: Result<Currency, _> = row.currency.parse();
+        let currency = currency.map_err(|_| CommandError::internal("an unknown currency"))?;
+        let named = by.iter().zip(row.groups).map(|(&group, value)| {
+            let place = value.parse().ok().and_then(|id: i64| places.get(&id));
+            let value = match (group, place) {
+                (Group::Channel, Some(place)) => place.code.to_string(),
+                _ => value,
+            };
+            (group.word(), value)
+        });
+        Ok(Sum {
+            currency,
+            by: named.collect(),
+            name: row.name,
+            orders: u32::try_from(row.orders).unwrap_or(u32::MAX),
+            quantity: row
+                .quantity
+                .map(|sold| u32::try_from(sold).unwrap_or(u32::MAX)),
+            total: Amount::from_minor(row.total, currency),
+        })
+    });
+    lines.collect()
 }
 
 pub(crate) async fn add_calculation(

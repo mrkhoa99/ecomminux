@@ -6,6 +6,7 @@ mod cancel;
 mod clean;
 mod currency;
 mod data;
+mod find;
 mod finish;
 mod number;
 mod place;
@@ -69,7 +70,8 @@ impl Module for Sales {
                 view,
                 calculation::calculation,
             ),
-            Endpoint::list("/orders", view, queries::list_orders),
+            Endpoint::list("/orders", view, find::list_orders),
+            Endpoint::read("/sums", view, find::sums),
             Endpoint::list("/orders-of-deleted-customers", view, data::list_tracked),
             Endpoint::read("/orders-of-deleted-customers/old", view, clean::preview),
             Endpoint::command::<api::CleanOldOrders>(

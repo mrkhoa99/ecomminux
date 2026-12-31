@@ -3,6 +3,7 @@ import { expect, test } from "@playwright/test";
 import { existsSync } from "node:fs";
 import { lookAt, type State } from "../look-at.ts";
 import { owner, signIn } from "./people.ts";
+import { buy, sell } from "./selling.ts";
 
 test.use({ baseURL: "http://127.0.0.1:4101" });
 test.setTimeout(60_000);
@@ -40,6 +41,17 @@ for (const address of ["/ten_mistakes/good", "/", "/access/staff", "/catalog/pro
     expect(pictures.length).toBeGreaterThanOrEqual(5);
   });
 }
+
+test("nothing is wrong with the orders", async ({ page, context }, info) => {
+  const olga = await owner();
+  const number = await buy([{ variant: await sell(olga.shop, "Blue mug", "12.50"), quantity: 2 }], { email: "look@example.com" });
+  const { data } = await olga.shop.GET("/v1/admin/sales/orders", { params: { query: { find: number } } });
+  await signIn(page, olga);
+  for (const address of ["/sales/orders", `/sales/orders/${data?.items[0]?.id}`]) {
+    const { findings } = await lookAt(context, { address, folder: info.outputPath("look") });
+    expect(findings.filter(isNotOnPurpose)).toEqual([]);
+  }
+});
 
 test("a dialog is opened first, and it changes nothing in the shop by itself", async ({ page, context }, info) => {
   const olga = await owner();

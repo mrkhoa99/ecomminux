@@ -49,5 +49,5 @@ test("only modules in the shop count", async () => {
   const cargo = '[package]\nname = "shop"\n\n[dependencies]\naccess.workspace = true\n# tax.workspace = true\nsales = { path = "x" }\n\n[dev-dependencies]\ntokio = "1"\n';
   assert.deepEqual(namesInShop(cargo), ["access", "sales"]);
   const names = (await find("tests/modules/broken_parts,examples/gift_cards")).map(({ name }) => name);
-  assert.deepEqual(names, ["admin", "access", "broken_parts", "catalog", "gift_cards"]);
+  assert.deepEqual(names, ["admin", "access", "broken_parts", "catalog", "gift_cards", "payment", "sales"]);
 });

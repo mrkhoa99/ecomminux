@@ -95,10 +95,11 @@ async function useKeyboard(page: Page): Promise<{ reached: string[]; wrong: stri
   const wrong = new Set<string>();
   const reached: string[] = [];
   await page.evaluate(() => {
-    const own = window as unknown as { looked: { all: Set<Element>; last: Element | null; before: string; look: (one: Element) => string; name: (one: Element) => string } };
+    const own = window as unknown as { looked: { all: Set<Element>; last: Element | null; parts: number; before: string; look: (one: Element) => string; name: (one: Element) => string } };
     own.looked = {
       all: new Set(),
       last: null,
+      parts: 0,
       before: "",
       // How it looks, to compare it with and without the focus.
       look: (one) => {
@@ -120,13 +121,16 @@ async function useKeyboard(page: Page): Promise<{ reached: string[]; wrong: stri
   for (let presses = 0; presses < 300; presses++) {
     await page.keyboard.press("Tab");
     const now = await page.evaluate(() => {
-      const { looked } = window as unknown as { looked: { all: Set<Element>; last: Element | null; before: string; look: (one: Element) => string; name: (one: Element) => string } };
+      const { looked } = window as unknown as { looked: { all: Set<Element>; last: Element | null; parts: number; before: string; look: (one: Element) => string; name: (one: Element) => string } };
       const one = document.activeElement;
       const unseen: string[] = [];
       // Now that the focus has gone on, the one before looks as it does without it.
       if (looked.last && looked.last !== one && looked.last.isConnected && looked.look(looked.last) === looked.before) unseen.push(looked.name(looked.last));
       if (!one || one === document.body) return { end: "all" as const, unseen };
       // A dialog with only one button keeps the focus there, and may.
+      // A date has several parts, and the tab key goes through them.
+      if (one === looked.last && one.matches("input[type=date], input[type=time], input[type=datetime-local]") && ++looked.parts < 6) return { end: undefined, unseen };
+      looked.parts = one === looked.last ? looked.parts : 0;
       if (one === looked.last) return { end: one.closest("dialog") ? ("all" as const) : ("stuck" as const), unseen, name: looked.name(one) };
       if (looked.all.has(one)) return { end: "all" as const, unseen };
       looked.all.add(one);
@@ -137,7 +141,7 @@ async function useKeyboard(page: Page): Promise<{ reached: string[]; wrong: stri
     for (const name of now.unseen) wrong.add(`nobody can see that ${name} has the focus`);
     if (now.end === "stuck") wrong.add(`the tab key does not leave ${now.name}`);
     if (now.end) break;
-    reached.push(now.name ?? "");
+    if (now.name) reached.push(now.name);
   }
   const others = await page.evaluate(() => {
     const { looked } = window as unknown as { looked: { all: Set<Element>; name: (one: Element) => string } };

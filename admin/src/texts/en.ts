@@ -106,6 +106,7 @@ export const en = {
     product: "Product",
     price: "Price",
     changed: "Changed",
+    facts: "Names with values",
     dialogs: "Dialogs",
     open: "Open the dialog",
     question: "Remove this product?",
