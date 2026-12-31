@@ -70,8 +70,14 @@ test("a phone or a spare code is the second step", async ({ page }) => {
   await enterPassword(page, olga);
   const code = page.getByLabel("Code from your phone");
   await code.fill("000000");
+  // A message above the form must not be there for a moment either, because a screen reader reads it at once.
+  await page.evaluate(() => {
+    const look = () => document.querySelector("[role=alert]") && document.body.setAttribute("data-alerted", "");
+    new MutationObserver(look).observe(document.body, { childList: true, subtree: true });
+  });
   await page.getByRole("button", { name: "Continue" }).click();
-  await expect(page.getByRole("alert").or(page.locator(".problem"))).toBeVisible();
+  await expect(page.locator(".problem")).toBeVisible();
+  await expect(page.locator("body[data-alerted]")).toHaveCount(0);
   await isUsable(page);
   await code.fill(setup.spare_codes[0] ?? "");
   await page.getByRole("button", { name: "Continue" }).click();
