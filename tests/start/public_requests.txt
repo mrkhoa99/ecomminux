@@ -46,6 +46,7 @@ POST /v1/sales/my-orders/{number}/cancel
 POST /v1/sales/my-orders/{number}/payment
 GET /v1/search/filters
 GET /v1/search/products
+GET /v1/search/products/{id}
 GET /v1/admin/second_step/phone
 PUT /v1/admin/second_step/phone
 DELETE /v1/admin/second_step/phone
