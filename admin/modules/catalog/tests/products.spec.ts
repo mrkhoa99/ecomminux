@@ -269,6 +269,25 @@ test("1,000 variants stay fast, and a problem far below is shown", async ({ page
   await expect(last).toHaveAttribute("aria-invalid", "true");
 });
 
+test("a text in the address that looks like a number stays as it is", async ({ page }) => {
+  const olga = await owner();
+  // Reads as 2.3723e+62, and other texts lose a zero or digits at the end.
+  const number = `${Math.floor(Math.random() * 90_000) + 10_000}e58`;
+  await add(olga, `Mug ${number}`);
+  await signIn(page, olga, `/catalog/products?find=${number}`);
+  await expect(page.getByRole("link", { name: `Mug ${number}` })).toBeVisible();
+  for (const text of ["1.10", "007", "12345678901234567890", "42", "true"]) {
+    await page.goto(`/catalog/products?find=${text}`);
+    await expect(page.getByLabel("Name", { exact: true })).toHaveValue(text);
+  }
+  // The admin writes such a text with quotes into the address.
+  await page.getByLabel("Name", { exact: true }).fill(number);
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("link", { name: `Mug ${number}` })).toBeVisible();
+  await page.reload();
+  await expect(page.getByLabel("Name", { exact: true })).toHaveValue(number);
+});
+
 test.describe("with the example module", () => {
   test.use({ baseURL: "http://127.0.0.1:4101", expected: "a mistake on purpose" });
 
