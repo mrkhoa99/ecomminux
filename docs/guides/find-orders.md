@@ -15,6 +15,7 @@ curl -H "Authorization: Bearer $KEY" \
 | `state` | `pending`, `confirmed` or `cancelled` |
 | `from`, `until` | The orders of these days. Both days count |
 | `guest` | `1` for guests, `0` for customers |
+| `customer` | All orders of this account, by its ID. An email address also finds orders that somebody else has placed with it |
 
 All filters work together.
 

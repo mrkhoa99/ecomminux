@@ -188,6 +188,16 @@ async fn nobody_else_has_the_address(db: PgPool) {
     assert_eq!(read(&key, 2).await.1, json!({"addresses": []}));
     assert_eq!(read(&key, 9).await.0, 404);
     assert_eq!(read(&ben, 1).await.0, 403);
+    let one = async |who: &str, id: i64| {
+        let address = format!("admin/customer/accounts/{id}");
+        shop.send(Some(who), "GET", &address, Value::Null).await
+    };
+    let all = shop
+        .send(Some(&key), "GET", "admin/customer/accounts", Value::Null)
+        .await;
+    assert_eq!(one(&key, 2).await, (200, all.1["items"][1].clone()));
+    assert_eq!(one(&key, 9).await.0, 404);
+    assert_eq!(one(&ben, 2).await.0, 403);
     assert_eq!(list(&shop, &anna).await, "1 Long Road *");
     // The change log and the audit record name only the ID.
     let sql = "SELECT count(*) FROM audit.entry a WHERE a::text LIKE '%Long Road%'";

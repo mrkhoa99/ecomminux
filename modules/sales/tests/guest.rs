@@ -73,6 +73,10 @@ async fn staff_see_who_has_ordered(db: PgPool) {
     assert_eq!(list("").await.0, json!([three, two, one]));
     assert_eq!(list("guest=0").await.0, json!([three]));
     assert_eq!(list("guest=1").await.0, json!([two, one]));
+    // Only what the account has ordered, and not what somebody else ordered with any address.
+    assert_eq!(list("customer=1").await.0, json!([three]));
+    assert_eq!(list("customer=1&guest=1").await.0, json!([]));
+    assert_eq!(list("customer=2").await.0, json!([]));
     // Pages keep the filter.
     let (page, next) = list("guest=1&limit=1").await;
     assert_eq!(page, json!([two]));

@@ -100,6 +100,7 @@ impl Module for Customers {
             )
             .counts_as(PASSWORD),
             Endpoint::list("/accounts", view, queries::list_customers),
+            Endpoint::read("/accounts/{id}", view, queries::one_customer),
             Endpoint::read(
                 "/accounts/{id}/data",
                 Access::Needs(&api::EXPORT),

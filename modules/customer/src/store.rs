@@ -527,6 +527,15 @@ pub(crate) async fn groups(
     Ok(list.fetch_all(db).await?)
 }
 
+pub(crate) async fn customer(
+    db: impl PgExecutor<'_>,
+    id: i64,
+) -> Result<Option<ListedCustomer>, CommandError> {
+    let sql = "SELECT id, email, name, group_id, (extract(epoch FROM created_at) * 1000000)::bigint AS created
+         FROM customer.account WHERE id = $1";
+    Ok(sqlx::query_as(sql).bind(id).fetch_optional(db).await?)
+}
+
 pub(crate) async fn customers(
     db: impl PgExecutor<'_>,
     (email, group): (Option<&str>, Option<i64>),
