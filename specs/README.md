@@ -160,6 +160,7 @@ A separate app in the folder `admin/`. It is a client of the API like any other.
 | W5 | [Skills for a new admin UI](108-admin-ui-skills/spec.md) | The same for whole new pages, and for a shop with its own admin | W1, W4 | building |
 | W6 | [Orders in the admin](111-admin-orders/spec.md) | Staff find and read orders, on pages that other modules can add to | W1, W2, O10 | building |
 | W7 | [Send and cancel orders in the admin](115-send-orders/spec.md) | Staff send an order in parcels, cancel it, and read its invoices | W6, O5, O6, N1 | building |
+| W8 | [Stock in the admin](116-admin-stock/spec.md) | Staff see the stock, correct it with a reason, count a shelf, and see what has happened | W3, W7, I1, I2 | building |
 | G1 | [Agents for staff and shoppers](113-agents/spec.md) | Staff get reports by asking, and shoppers order by talking | O10, D7, W2 | building |
 | G2 | [A small storefront](114-storefront/spec.md) | A shopper sees the products, and talks to the agent beside them | G1, D7 | building |
 

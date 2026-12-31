@@ -73,7 +73,7 @@ curl -H "Visitor: $GUEST" http://127.0.0.1:4000/v1/fulfilment/my-orders/K7M-2QX-
 | 409 `the shop does not have the money of this order, so look at its payment` | The provider has refused, or does not answer. Look at the [payment](refund-a-payment.md#give-money-back), and try again with a new key |
 | 422 `lines` `nothing_left` | Everything from this location has left. Look at `to_send` |
 | 422 `not_reserved` | The order has fewer pieces here |
-| 422 `not_enough` | The shelf has fewer pieces than you send. Count them, and [correct the stock](count-stock.md) |
+| 422 `not_enough` | The shelf has fewer pieces than you send. Count them, and [correct the stock](count-stock.md), in the admin or with the API |
 
 ## For modules
 
