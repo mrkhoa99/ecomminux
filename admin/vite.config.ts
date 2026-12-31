@@ -6,7 +6,12 @@ import { ready } from "./modules.ts";
 
 /** The program of the shop. Browsers see one address for the admin and the API, as behind the proxy of a real shop. */
 const shop = process.env["SHOP_ADDRESS"] ?? "http://127.0.0.1:4000";
-export const proxy = { "/v1": { target: shop }, "/files": { target: shop } };
+export const proxy = {
+  "/v1": { target: shop },
+  "/files": { target: shop },
+  // Only for the module `assistant`.
+  "/agent/": { target: process.env["AGENT_ADDRESS"] ?? "http://127.0.0.1:4200" },
+};
 
 /** The same rules as in the guide for a real shop. The tests use them, so a page that breaks one is found. */
 export const headers = {

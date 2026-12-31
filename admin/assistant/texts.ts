@@ -1,0 +1,37 @@
+import { choose } from "@ecomminux/admin";
+
+export const texts = choose({
+  en: {
+    title: "Assistant",
+    hello: "What do you want to know about your orders?",
+    how: "I read your shop as it is now, and make the report while you wait. I cannot change anything.",
+    ideas: ["How are the orders today?", "Show me the orders of this week", "What about this month?"],
+    question: "Your question",
+    send: "Send",
+    stop: "Stop",
+    speak: "Speak",
+    /** Speech is heard better with words that are likely. */
+    likely: "today, this week, this month",
+    listening: "Listening…",
+    loading: "One moment…",
+    refused: "The browser does not give the microphone.",
+    noVoice: "Speaking does not work here. Please type.",
+    again: "New conversation",
+    you: "You",
+    assistant: "Assistant",
+    preview: "Scripted preview: the sentences are prepared, and no AI model is used. The numbers are live from the shop.",
+    ai: "An AI model writes the sentences and can be wrong. The numbers in the tables come from the shop.",
+    broken: "The assistant does not answer. Try again later.",
+    orders: (n: number) => (n === 1 ? "1 order" : `${n} orders`),
+    pieces: "Pieces",
+    count: "Orders",
+    total: "Total",
+    groups: { day: "Day", week: "Week from", month: "Month", state: "State", channel: "Channel", country: "Country", guest: "Guest", product: "Product" } as Record<string, string>,
+    states: { pending: "Waiting for payment", confirmed: "Confirmed", cancelled: "Cancelled" } as Record<string, string>,
+    guests: { "0": "With an account", "1": "Guest" } as Record<string, string>,
+    number: "Number",
+    time: "Ordered",
+    state: "State",
+    none: "There are no orders.",
+  },
+});
