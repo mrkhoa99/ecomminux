@@ -3,6 +3,9 @@
 A **location** is a place with goods, such as a warehouse or a store. The **stock level** is how many pieces of a variant are there. This guide is for developers of clients, and of
 modules that need stock.
 
+**In the [admin](run-the-admin.md)**, the page of a product shows its stock. Open a variant to correct it, and to see what has happened and which orders hold it. "Count" is for all
+variants of the product at one location, and "Stock" in the menu lists what was counted at a location. Locations are added with the API, as below.
+
 You need a key with the permissions `inventory.view`, `inventory.edit` and `inventory.manage_locations`, see [Control access](control-access.md).
 
 **1. Add a location.** Its code never changes, because files use it:

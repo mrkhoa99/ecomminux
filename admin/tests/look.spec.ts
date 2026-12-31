@@ -65,6 +65,21 @@ for (const [name, address] of aboutOrders) {
   });
 }
 
+for (const [name, end] of [["a location", "stock"], ["a variant", "variant"], ["counting", "count"]] as const) {
+  test(`nothing is wrong with the stock of ${name}`, async ({ page, context }, info) => {
+    const olga = await owner();
+    const variant = await sell(olga.shop, "Blue mug", "12.50", ["Blue", "Red"]);
+    await buy([{ variant, quantity: 2 }], { email: "look@example.com" });
+    const { data } = await olga.shop.GET("/v1/admin/catalog/products", { params: { query: { find: "Blue mug", limit: 100 } } });
+    const products = await Promise.all((data?.items ?? []).map(({ id }) => olga.shop.GET("/v1/admin/catalog/products/{id}", { params: { path: { id } } })));
+    const product = products.find((one) => one.data?.variants.some((other) => other.id === variant))?.data?.id ?? "";
+    await signIn(page, olga);
+    const address = { stock: "/inventory/stock", variant: `/inventory/products/${product}/variants/${variant}`, count: `/inventory/products/${product}/count` }[end];
+    const { findings } = await lookAt(context, { address, folder: info.outputPath("look") });
+    expect(findings.filter(isNotOnPurpose)).toEqual([]);
+  });
+}
+
 test("a dialog is opened first, and it changes nothing in the shop by itself", async ({ page, context }, info) => {
   const olga = await owner();
   await signIn(page, olga);

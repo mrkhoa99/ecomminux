@@ -224,9 +224,10 @@ test("a phone is wide enough for products", async ({ page }) => {
   const olga = await owner();
   const id = await add(olga, "Shirt", [own(), own()]);
   await signIn(page, olga);
-  for (const path of ["/catalog/products", "/catalog/products/new", `/catalog/products/${id}`]) {
+  // A saved product has its stock too.
+  for (const [path, tables] of [["/catalog/products", 1], ["/catalog/products/new", 1], [`/catalog/products/${id}`, 2]] as const) {
     await page.goto(path);
-    await expect(page.getByRole("table")).toBeVisible();
+    await expect(page.getByRole("table")).toHaveCount(tables);
     const tooWide = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
     expect(tooWide, path).toBeLessThanOrEqual(0);
   }

@@ -28,6 +28,7 @@ h1 {
   margin: 0 0 1rem;
   font-size: 1.625rem;
   line-height: 1.25;
+  overflow-wrap: anywhere;
 }
 h1:focus,
 main:focus,
