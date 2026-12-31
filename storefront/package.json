@@ -1,0 +1,30 @@
+{
+  "name": "@ecomminux/storefront",
+  "version": "0.1.0",
+  "description": "A small website for the shoppers of an ecomminux shop, with an agent",
+  "license": "Apache-2.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22.18"
+  },
+  "scripts": {
+    "dev": "next dev --hostname 127.0.0.1 --port 4300",
+    "build": "next build",
+    "start": "next start --hostname 127.0.0.1 --port 4300",
+    "check": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@ecomminux/client": "file:../clients/typescript",
+    "@tanstack/react-query": "5.109.0",
+    "next": "16.5.3",
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
+  },
+  "devDependencies": {
+    "@types/node": "22.19.1",
+    "@types/react": "19.3.4",
+    "@types/react-dom": "19.3.0",
+    "typescript": "5.9.3"
+  }
+}

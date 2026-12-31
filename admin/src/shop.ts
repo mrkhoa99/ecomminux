@@ -15,6 +15,17 @@ export const shop = connect({
   },
 });
 
+/** Sends JSON to another server behind the address of the admin, as the person who is signed in. It must ask the shop who that is. */
+export async function sendTo(path: `/${string}`, body: unknown, signal?: AbortSignal): Promise<Response> {
+  const key = current()?.key;
+  // `//another.example` would be another address.
+  if (path.startsWith("//") || !key) throw new Error("only for this address, and with a session");
+  const headers = { Authorization: `Bearer ${key}`, "Content-Type": "application/json" };
+  const answer = await fetch(path, { method: "POST", headers, body: JSON.stringify(body), ...(signal ? { signal } : {}) });
+  if (answer.status === 401) sessionEnded(key);
+  return answer;
+}
+
 /** The shop has answered, and says no. */
 export class Refused extends Error {
   readonly problem: Problem;

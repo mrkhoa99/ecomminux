@@ -1,0 +1,99 @@
+:root {
+  --ink: #16241f;
+  --quiet: #55645e;
+  --page: #ffffff;
+  --tint: #e6eeea;
+  --line: #7d8c86;
+  --soft: #d5dfda;
+  --main: #0d5c4a;
+  --bad: #a3241b;
+  --chat: 25rem;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--page); color: var(--ink); font: 1rem/1.5 "Avenir Next", Avenir, "Segoe UI", system-ui, sans-serif; }
+img { display: block; max-width: 100%; }
+a { color: inherit; }
+button, input, select { font: inherit; color: inherit; }
+button { min-height: 2.75rem; padding: 0.5rem 1rem; border: 1px solid var(--line); border-radius: 0.5rem; background: var(--page); cursor: pointer; }
+button.main { border-color: var(--main); background: var(--main); color: #fff; font-weight: 600; }
+button:disabled { opacity: 0.6; cursor: default; }
+input, select { width: 100%; min-height: 2.75rem; padding: 0.5rem 0.75rem; border: 1px solid var(--line); border-radius: 0.5rem; background: var(--page); }
+:focus-visible { outline: 3px solid var(--main); outline-offset: 2px; }
+.small { color: var(--quiet); font-size: 0.875rem; }
+.bad { color: var(--bad); }
+.price { font-variant-numeric: tabular-nums; }
+
+.top { display: flex; justify-content: space-between; align-items: center; gap: 1rem; padding: 1.25rem 2rem; }
+.top a { font-size: 1.25rem; font-weight: 700; text-decoration: none; }
+main { padding: 1rem 2rem 6rem; }
+h1 { max-width: 20ch; margin: 1rem 0 2rem; font-size: clamp(1.75rem, 3vw, 2.5rem); line-height: 1.15; text-wrap: balance; }
+.products { display: grid; grid-template-columns: repeat(auto-fill, minmax(12rem, 1fr)); gap: 2rem 1.25rem; }
+.product { display: grid; align-content: start; min-width: 0; text-decoration: none; }
+.product img, .no-picture { width: 100%; aspect-ratio: 1; border-radius: 0.75rem; background: var(--tint); object-fit: cover; }
+.product .name { margin-top: 0.625rem; font-weight: 600; overflow-wrap: anywhere; }
+.product:hover .name { text-decoration: underline; }
+.one { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(18rem, 100%), 1fr)); gap: 2.5rem; max-width: 60rem; }
+.one > img { width: 100%; border-radius: 0.75rem; }
+.buy .large { font-size: 1.5rem; }
+.buy fieldset { display: flex; flex-wrap: wrap; gap: 0.5rem; margin: 0 0 1.25rem; padding: 0; border: 0; }
+.buy legend { margin-bottom: 0.5rem; font-weight: 600; }
+.buy label { position: relative; }
+.buy input { position: absolute; inset: 0; min-height: 0; opacity: 0; }
+.buy label span { display: block; padding: 0.625rem 1rem; border: 1px solid var(--line); border-radius: 0.5rem; }
+.buy :checked + span { border-color: var(--main); box-shadow: inset 0 0 0 1px var(--main); }
+.buy :focus-visible + span { outline: 3px solid var(--main); outline-offset: 2px; }
+
+.chat { position: fixed; inset: 0 0 0 auto; z-index: 1; display: flex; flex-direction: column; width: var(--chat); background: var(--tint); }
+.chat header { padding: 1.25rem 1.25rem 0.75rem; }
+.chat h2 { margin: 0; font-size: 1.125rem; }
+.chat header p { margin: 0.375rem 0 0; }
+.preview { padding: 0.5rem 0.625rem; border: 1px dashed var(--line); border-radius: 0.5rem; font-size: 0.875rem; }
+.chat ol { flex: 1; display: flex; flex-direction: column; gap: 1.5rem; margin: 0; padding: 0.5rem 1.25rem 1.25rem; overflow-y: auto; list-style: none; }
+.chat ol > li > p { margin: 0.625rem 0; overflow-wrap: anywhere; }
+.hello { display: grid; gap: 0.5rem; justify-items: start; }
+.chat .question, .chat .hearing { width: fit-content; max-width: 85%; margin-left: auto !important; padding: 0.5rem 0.875rem; border-radius: 0.875rem 0.875rem 0.125rem 0.875rem; background: var(--main); color: #fff; }
+.found { display: grid; grid-auto-flow: column; grid-auto-columns: 8.5rem; gap: 0.75rem; padding-bottom: 0.5rem; overflow-x: auto; }
+.found .product { font-size: 0.875rem; }
+.totals { margin: 0.625rem 0; padding: 1rem; border-radius: 0.75rem; background: var(--page); }
+.totals ul { display: grid; gap: 0.75rem; margin: 0; padding: 0; list-style: none; }
+.totals li { display: flex; gap: 0.75rem; align-items: center; }
+.totals li img { width: 3.25rem; aspect-ratio: 1; border-radius: 0.5rem; object-fit: cover; }
+.totals li > span:not(.amount) { flex: 1; min-width: 0; }
+.totals li span span { display: block; }
+.amount, .totals dd { font-variant-numeric: tabular-nums; }
+.totals dl { margin: 1rem 0 0; padding-top: 0.75rem; border-top: 1px solid var(--soft); }
+.totals dl div { display: flex; justify-content: space-between; gap: 1rem; }
+.totals dd { margin: 0; }
+.totals .sum { margin-top: 0.375rem; font-size: 1.125rem; font-weight: 700; }
+.contact { display: grid; gap: 0.625rem; margin-top: 1rem; }
+.contact p { margin: 0; }
+.contact label { display: grid; gap: 0.125rem; font-size: 0.875rem; font-weight: 600; }
+.thanks { margin: 1rem 0 0; padding: 0.875rem; border-radius: 0.5rem; background: var(--tint); }
+.ask { display: flex; gap: 0.5rem; padding: 0.75rem 1.25rem 1.25rem; }
+.ask input { flex: 1; min-width: 0; }
+.open-chat { position: fixed; right: 1rem; bottom: 1rem; z-index: 2; }
+@media (min-width: 64rem) {
+  .top, main { margin-right: var(--chat); }
+  .open-chat { display: none; }
+}
+@media (max-width: 63.99rem) {
+  .top, main { padding-inline: 1rem; }
+  .products { grid-template-columns: repeat(auto-fill, minmax(9rem, 1fr)); }
+  .chat { width: min(100%, 30rem); padding-bottom: 4.25rem; }
+  .chat[data-open="false"] { display: none; }
+}
+
+/* The words below the card were about filling it in. */
+.totals:has(.thanks) ~ p {
+  display: none;
+}
+
+.speak[data-on="true"] {
+  border-color: #a3271c;
+  background: #a3271c;
+  color: #fff;
+}
+.chat .hearing {
+  outline: 2px dashed var(--main);
+  outline-offset: 2px;
+}

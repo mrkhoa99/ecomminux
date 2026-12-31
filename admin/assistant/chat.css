@@ -1,0 +1,140 @@
+/* Each name begins with the module, because the styles of all modules are on one page. */
+.assistant {
+  max-width: 52rem;
+  margin: 0 auto;
+}
+.assistant-preview {
+  /* It stays in sight, also in a picture or a video of a long conversation. */
+  position: sticky;
+  top: 0.5rem;
+  z-index: 1;
+  background: var(--page);
+  padding: 0.5rem 0.75rem;
+  border: 1px dashed var(--line);
+  border-radius: var(--round);
+}
+.assistant-hello {
+  padding: 3rem 0 1rem;
+}
+.assistant-hello .row {
+  flex-wrap: wrap;
+}
+.assistant-turns {
+  display: grid;
+  gap: 2rem;
+  margin: 1.5rem 0;
+  padding: 0;
+  list-style: none;
+}
+.assistant-turns > li {
+  display: grid;
+  min-width: 0;
+}
+.assistant-question {
+  justify-self: end;
+  max-width: 85%;
+  margin: 0 0 1rem;
+  padding: 0.625rem 0.875rem;
+  border-radius: 0.875rem 0.875rem 0.125rem 0.875rem;
+  background: var(--main);
+  color: var(--on-main);
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+.assistant-answer {
+  min-width: 0;
+}
+.assistant-answer > p {
+  margin: 0.75rem 0;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+.assistant-doing {
+  color: var(--quiet);
+}
+.assistant-report {
+  margin: 0.75rem 0;
+  padding: 1rem;
+  border: 1px solid var(--soft);
+  border-radius: 0.625rem;
+  background: var(--paper);
+  overflow-x: auto;
+}
+.assistant-report h3 {
+  margin: 0 0 0.75rem;
+  overflow-wrap: anywhere;
+}
+.assistant-numbers {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1rem 2.5rem;
+}
+.assistant-numbers p {
+  display: grid;
+  margin: 0;
+}
+.assistant-numbers strong {
+  font-size: 2rem;
+  line-height: 1.2;
+  font-variant-numeric: tabular-nums;
+}
+.assistant-numbers span {
+  color: var(--quiet);
+}
+.assistant-bars {
+  display: flex;
+  gap: 0.5rem;
+  align-items: end;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.assistant-bars li {
+  display: grid;
+  flex: 1 0 4.75rem;
+  max-width: 9rem;
+  justify-items: center;
+  text-align: center;
+}
+.assistant-amount {
+  font-size: 0.875rem;
+  font-variant-numeric: tabular-nums;
+}
+.assistant-bar {
+  width: 70%;
+  min-height: 2px;
+  margin: 0.25rem 0;
+  border-radius: 0.25rem 0.25rem 0 0;
+  background: var(--main);
+}
+.assistant-ask {
+  position: sticky;
+  bottom: 0;
+  display: flex;
+  gap: var(--space);
+  align-items: end;
+  padding: 1rem 0;
+  background: var(--page);
+}
+.assistant-end {
+  /* The question field is over the end of the page. */
+  scroll-margin-bottom: 6rem;
+}
+.assistant-ask textarea {
+  flex: 1;
+  min-height: 2.5rem;
+  padding: 0.4375rem 0.75rem;
+  border: 1px solid var(--line);
+  border-radius: var(--round);
+  background: var(--paper);
+  color: var(--text);
+  font: inherit;
+  min-width: 0;
+  field-sizing: content;
+  max-height: 10rem;
+  resize: none;
+}
+.assistant-ask [data-on="true"] {
+  border-color: var(--bad);
+  color: var(--bad);
+}

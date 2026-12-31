@@ -1,0 +1,25 @@
+{
+  "name": "@ecomminux/agents",
+  "version": "0.1.0",
+  "description": "Agents for the staff and the shoppers of an ecomminux shop",
+  "license": "Apache-2.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22.18"
+  },
+  "scripts": {
+    "start": "node src/server.ts",
+    "voice": "node voice/get.ts",
+    "check": "tsc",
+    "test": "node --test \"tests/*.test.ts\""
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "1.25.0",
+    "@ecomminux/client": "file:../clients/typescript"
+  },
+  "devDependencies": {
+    "@types/node": "22.19.1",
+    "typescript": "5.9.3"
+  }
+}

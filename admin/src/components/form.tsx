@@ -9,6 +9,7 @@ import {
   useContext,
   useEffect,
   useId,
+  useLayoutEffect,
   useRef,
   useState,
 } from "react";
@@ -262,8 +263,8 @@ export function ShopForm({ of: { form, error, saves }, children, isLocked = fals
   const own = useRef<HTMLFormElement>(null);
   const top = useRef<HTMLDivElement>(null);
   const [isAtFields, setAtFields] = useState(false);
-  // Whoever cannot see the page is told where the problem is.
-  useEffect(() => {
+  // Whoever cannot see the page is told where the problem is. Before the browser draws, so that the message above the fields never flashes.
+  useLayoutEffect(() => {
     const look = () => own.current?.querySelector<HTMLElement>("[aria-invalid=true]");
     const show = (wrong: HTMLElement | null | undefined) => {
       setAtFields(!!wrong);
