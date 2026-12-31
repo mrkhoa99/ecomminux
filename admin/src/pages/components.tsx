@@ -1,6 +1,6 @@
 /** Every component in each state, for developers. */
 import { useMemo, useState } from "react";
-import { Button, type Column, Dialog, Loading, Message, ShopForm, Table, Title, Trouble, useShopForm } from "../components/index.ts";
+import { Button, type Column, Dialog, Facts, Loading, Message, ShopForm, Table, Title, Trouble, useShopForm } from "../components/index.ts";
 import { Place, useColumns } from "../parts.tsx";
 import type { ExampleProduct } from "../places.ts";
 import { showMoney, showTime } from "../show.ts";
@@ -81,6 +81,8 @@ export default function ComponentsPage() {
       <Table name={own.full} columns={all} lines={found} empty={own.emptyWhy} />
       <h3>{own.empty}</h3>
       <Table name={own.empty} columns={columns} lines={[]} empty={own.emptyWhy} />
+      <h2>{own.facts}</h2>
+      <Facts all={[{ name: own.product, value: mug.name }, { name: own.price, value: showMoney(mug.price) }]} />
       <h2>{own.states}</h2>
       <Loading />
       <Trouble error={new Error()} again={() => undefined} />

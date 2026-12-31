@@ -97,6 +97,7 @@ with the next upgrade.
 | You want to | Use |
 |---|---|
 | Show many things of the same kind | `Table`. It has the states loading, empty and error |
+| Show names with their values, such as the amounts of an order | `Facts` |
 | Change something with more than one field | A page with `useShopForm` and `ShopForm` |
 | Ask one question, such as "Remove this product?" | `Dialog`, with a way back. Never a long form |
 | Say that something is done or did not work | `Message`, where people are looking |

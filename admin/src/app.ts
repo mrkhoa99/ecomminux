@@ -8,6 +8,7 @@ export {
   Button,
   type Column,
   Dialog,
+  Facts,
   FileButton,
   Loading,
   LongTable,

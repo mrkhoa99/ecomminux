@@ -134,6 +134,7 @@ The folders are described in [Project structure](../docs/guides/project-structur
 | A5 | [Totals with bundles](098-bundle-totals/spec.md) | Discounts, tax and shipping of a bundle always add up | A4, A3, M1, S1, T1, O4 | draft |
 | O8 | [Order a bundle](099-order-bundles/spec.md) | An order reserves the parts, and keeps what was in the bundle | A5, O1, O2, O5, I2 | draft |
 | O9 | [Send a bundle](100-send-bundles/spec.md) | A bundle is sent together or in parts, as staff have decided | O8, O6 | draft |
+| O10 | [Find orders and their sums](110-find-orders/spec.md) | Staff and agents find orders, and get the sums of any days from the orders of now | O1, C16 | building |
 | N2 | [Bundles on invoices](101-bundles-on-invoices/spec.md) | An invoice shows a bundle, its parts and the right tax of each rate | O8, N1 | draft |
 | C15 | [Imports in the background](074-background-imports/spec.md), in their own module `import` | A worker loads a file that staff upload or that the shop fetches at a fixed time, and staff see the progress and the refused lines | C7, F6, F14 | done |
 | C17 | [Channels by their code](075-channel-codes/spec.md) | Every request of a client names a channel by its code, such as `fr`, and never by its ID. A new shop has the channel `default`, which counts if a request names none. Anybody can look up an open channel | C4, O2 | done |
@@ -156,6 +157,7 @@ A separate app in the folder `admin/`. It is a client of the API like any other.
 | W3 | [Products in the admin](106-admin-products/spec.md) | Staff find, add and edit products, on pages that other modules can add to | W1, W2, C1, C2, C6 | done |
 | W4 | [Skills for changing the admin](107-admin-skills/spec.md) | An AI tool adds a page or a panel in the right way, and an agent finds mistakes | W2, W3 | building |
 | W5 | [Skills for a new admin UI](108-admin-ui-skills/spec.md) | The same for whole new pages, and for a shop with its own admin | W1, W4 | building |
+| W6 | [Orders in the admin](111-admin-orders/spec.md) | Staff find and read orders, on pages that other modules can add to | W1, W2, O10 | building |
 
 ## Later
 

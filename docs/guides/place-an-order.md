@@ -87,7 +87,7 @@ A key with `sales.view` reads all orders, the newest first:
 curl -H "Authorization: Bearer $KEY" http://127.0.0.1:4000/v1/admin/sales/orders
 ```
 
-`/v1/admin/sales/orders/1` has everything about one of them.
+`/v1/admin/sales/orders/1` has everything about one of them. To look for orders, and to add them up, see [Find orders](find-orders.md).
 
 `guest` is `1` if a guest has ordered, and `0` if it was a customer. Then `customer` has the number of the customer. For only one kind, add `?guest=1` or `?guest=0`.
 `guest` is a number, while other flags such as `prices_include_tax` are `true` or `false`. It never changes, also if the guest registers later.

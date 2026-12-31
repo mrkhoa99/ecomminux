@@ -44,16 +44,36 @@ function explain(error: unknown): string {
   return error.problem.status === 429 && error.wait ? texts.tooMany(error.wait) : error.problem.detail;
 }
 
-/** Says what went wrong, for every kind of error. */
+/** What is wrong with a question, such as a day in the address of a page. */
+const reasons = (error: unknown) => (error instanceof Refused ? [...new Set((error.problem.problems ?? []).map((one) => one.message))] : []);
+
+/** Says what went wrong, for every kind of error. With `again`, something could not be read. A form shows its problems beside the fields. */
 export function Trouble({ error, again }: { error: unknown; again?: () => void }) {
   return (
     <Message kind="bad">
       <p>{explain(error)}</p>
+      {(again ? reasons(error) : []).map((reason) => (
+        <p key={reason}>{reason}</p>
+      ))}
       {error instanceof Refused && error.problem.status >= 500 ? (
         <p className="small">{texts.requestNumber(error.problem.request_id)}</p>
       ) : null}
       {again ? <Button onClick={again}>{texts.tryAgain}</Button> : null}
     </Message>
+  );
+}
+
+/** Names with their values, such as the amounts of an order. */
+export function Facts({ all }: { all: readonly { name: string; value: ReactNode }[] }) {
+  return (
+    <dl className="facts">
+      {all.map(({ name, value }) => (
+        <div key={name}>
+          <dt>{name}</dt>
+          <dd>{value}</dd>
+        </div>
+      ))}
+    </dl>
   );
 }
 
