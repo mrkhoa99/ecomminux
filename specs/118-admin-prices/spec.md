@@ -2,7 +2,7 @@
 
 **Created**: 2026-12-31
 
-**Status**: Building
+**Status**: Built
 
 **Map code**: W10. **Needs**: W3 (products in the admin), P1 (base prices), T1 (tax)
 

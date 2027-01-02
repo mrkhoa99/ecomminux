@@ -2,7 +2,7 @@
 
 **Created**: 2026-12-31
 
-**Status**: Building
+**Status**: Built
 
 **Map code**: W12. **Needs**: W11 (markets in the admin), T1 (tax), S1 (shipping), Y1 and Y4 (payment), N1 (invoices)
 

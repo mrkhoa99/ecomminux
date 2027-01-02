@@ -2,7 +2,7 @@
 
 **Created**: 2026-12-31
 
-**Status**: Building
+**Status**: Built
 
 **Map code**: W11. **Needs**: W8 (stock), W10 (prices), C4 (markets and channels), I1 (stock and locations)
 

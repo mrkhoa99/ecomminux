@@ -2,7 +2,7 @@
 
 **Created**: 2027-01-02
 
-**Status**: Building
+**Status**: Built
 
 **Map code**: W13. **Needs**: W3 (products in the admin), W12 (tax and shipping in the admin), T1 (tax), S1 (shipping)
 

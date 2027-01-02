@@ -2,7 +2,7 @@
 
 **Created**: 2026-12-31
 
-**Status**: Building
+**Status**: Built
 
 **Map code**: W8. **Needs**: W3 (products in the admin), W7 (send and cancel orders), I1 (stock levels), I2 (reservations)
 
