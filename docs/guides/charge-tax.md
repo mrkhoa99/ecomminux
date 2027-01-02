@@ -4,8 +4,8 @@ This guide is for people who set up a shop, and for developers who want the tax 
 
 The platform does not know any tax rates. You enter them, and you are responsible for them. Ask a tax adviser if you are not sure.
 
-**In the [admin](run-the-admin.md)**, "Tax" has the rates of each country, and the page of a market says if its prices include the tax. The class of a product still needs the API, and
-so does trying it.
+**In the [admin](run-the-admin.md)**, "Tax" has the rates of each country. The page of a market says if its prices include the tax, and the page of a product has its
+class. Trying it still needs the API, and so do the classes of many products at once.
 
 You need a key with `tax.view` and `tax.edit`, and a market.
 

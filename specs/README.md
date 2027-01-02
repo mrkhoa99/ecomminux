@@ -165,6 +165,7 @@ A separate app in the folder `admin/`. It is a client of the API like any other.
 | W10 | [Prices in the admin](118-admin-prices/spec.md) | Staff set the price of each variant in each market, and find the variants without one | W3, P1, T1 | building |
 | W11 | [Markets, channels and locations in the admin](119-admin-markets/spec.md) | Staff set up where the shop sells, and from where it sends | W8, W10, C4, I1 | building |
 | W12 | [Tax, shipping, payment and the seller in the admin](120-admin-charges/spec.md) | Staff set up how the shop charges and sends, so a new shop needs no API | W11, T1, S1, Y1, Y4, N1 | building |
+| W13 | [Weight and tax class of a product in the admin](121-admin-weight-tax/spec.md) | Staff set the weight and tax class of a product, and a test goes from an empty shop to the first order with the admin only | W3, W12, T1, S1 | building |
 | G1 | [Agents for staff and shoppers](113-agents/spec.md) | Staff get reports by asking, and shoppers order by talking | O10, D7, W2 | building |
 | G2 | [A small storefront](114-storefront/spec.md) | A shopper sees the products, and talks to the agent beside them | G1, D7 | building |
 

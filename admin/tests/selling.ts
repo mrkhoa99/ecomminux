@@ -74,12 +74,14 @@ export interface Buyer {
   email: string;
   /** `decline` for a payment that does not work. */
   token?: string;
+  /** Another way to pay, which needs no token, such as `cash_on_delivery`. */
+  provider?: string;
   /** Of a customer. Without it, a guest buys. */
   session?: string;
 }
 
 /** A guest or a customer buys. Gives the number of the order. */
-export async function buy(lines: readonly { variant: string; quantity: number }[], { name = "Ada Example", email, token = "approve", session }: Buyer): Promise<string> {
+export async function buy(lines: readonly { variant: string; quantity: number }[], { name = "Ada Example", email, token = "approve", provider, session }: Buyer): Promise<string> {
   const guest = session
     ? connect({ address: address(), key: session })
     : connect({ address: address(), visitor: (await done(connect({ address: address() }).POST("/v1/kernel/visitors"))).visitor });
@@ -88,7 +90,7 @@ export async function buy(lines: readonly { variant: string; quantity: number }[
   await done(guest.PUT("/v1/checkout/channels/{channel}/shipping_method", { params: { path }, body: { method: "standard" } }));
   const totals = await done(guest.GET("/v1/checkout/channels/{channel}", { params: { path } }));
   if (!totals.total) throw new Error(`the cart is not complete: ${totals.missing.join(", ")}`);
-  const body = { total: totals.total, email, name, street: "1 Long Road", city: "New York", payment: { provider: "test", token } };
+  const body = { total: totals.total, email, name, street: "1 Long Road", city: "New York", payment: provider ? { provider } : { provider: "test", token } };
   const { number } = await done(guest.POST("/v1/sales/channels/{channel}/orders", { params: { path }, body }));
   await done(guest.POST("/v1/sales/my-orders/{number}/payment", { params: { path: { number } }, body: {} }));
   return number;

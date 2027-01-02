@@ -21,6 +21,7 @@
     "look": "node look.ts",
     "build": "node modules.ts --check && tsc && vite build",
     "test": "node --test \"tests/*.unit.ts\" \"modules/*/tests/*.unit.ts\" && playwright test",
+    "test:first-order": "playwright test --config tests/first-order/playwright.config.ts",
     "test:agents": "playwright test --config tests/agents/playwright.config.ts"
   },
   "dependencies": {
