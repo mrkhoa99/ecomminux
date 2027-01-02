@@ -191,6 +191,8 @@ async fn wrong_days_are_refused(db: PgPool) {
         ("sums?from=2025-01-01&until=2026-01-02", "until"),
         ("sums?from=2026-12-01", "until"),
         ("sums?from=2026-12-1&until=2026-12-02", "from"),
+        ("sums?from=2026-12-01&until=2026-12-01&limit=0", "limit"),
+        ("sums?from=2026-12-01&until=2026-12-01&limit=1001", "limit"),
     ] {
         let (status, answer) = get(&shop, &key, address).await;
         assert!([400, 422].contains(&status), "{address}: {status} {answer}");
@@ -245,6 +247,10 @@ async fn sums_in_many_ways(db: PgPool) {
                 ["EUR", {"state": "confirmed"}, none, 2, none, "30.50"],
                 ["EUR", {"state": "pending"}, none, 1, none, "7.00"],
             ]),
+        ),
+        (
+            "&by=state&state=pending",
+            json!([["EUR", {"state": "pending"}, none, 1, none, "7.00"]]),
         ),
         (
             "&by=day",
@@ -331,6 +337,62 @@ async fn sums_are_live_and_have_an_order(db: PgPool) {
         (countries.len(), &countries[0][1]["country"]),
         (1, &json!("FR"))
     );
+}
+
+/// Days come in their order, also if a later one has sold more, and if the day is the second group.
+#[sqlx::test]
+async fn sums_of_days_are_in_their_order(db: PgPool) {
+    let shop = shop(&db).await;
+    six(&db).await;
+    let key = viewer(&shop).await;
+    for by in ["day", "country,day"] {
+        let question = format!("sums?from=2026-12-01&until=2026-12-03&by={by}");
+        let (_, sums) = get(&shop, &key, &question).await;
+        let lines = lines(&sums);
+        let euros = lines.iter().filter(|line| line[0] == "EUR");
+        let days: Vec<_> = euros.map(|line| (&line[1]["day"], &line[5])).collect();
+        let first = (&json!("2026-12-01"), &json!("30.50"));
+        let second = (&json!("2026-12-03"), &json!("40.00"));
+        assert_eq!(days, [first, second], "{by}");
+    }
+}
+
+/// The same product twice, such as in two sizes, is still one order.
+#[sqlx::test]
+async fn an_order_with_two_lines_counts_once(db: PgPool) {
+    let shop = shop(&db).await;
+    six(&db).await;
+    let line = "INSERT INTO sales.line (purchase_id, place, product_id, variant_id, sku, name, options, quantity, total, discount, tax)
+        VALUES (2, 1, 7, 8, 'MUG-L', 'Mug of 222222222', '{}', 3, 500, 0, 0)";
+    sqlx::raw_sql(line).execute(&db).await.unwrap();
+    let key = viewer(&shop).await;
+    let question = "sums?from=2026-12-01&until=2026-12-01&by=product";
+    let (_, sums) = get(&shop, &key, question).await;
+    let expected = json!([["EUR", {"product": "7"}, "Mug of 222222222", 2, 7, "35.50"]]);
+    assert_eq!(json!(lines(&sums)), expected);
+}
+
+/// Late in the evening in America, it is already the next day in UTC.
+#[sqlx::test]
+async fn the_last_day_ends_in_the_time_zone_of_the_order(db: PgPool) {
+    let shop = shop(&db).await;
+    let zone = Some("America/New_York");
+    let late = "2026-12-02T04:30:00Z";
+    let next = "2026-12-02T05:30:00Z";
+    add(
+        &db,
+        &[
+            ("222222221", 1, "confirmed", "EUR", 1000, ADA, late, zone),
+            ("222222222", 1, "confirmed", "EUR", 2000, ADA, next, zone),
+        ],
+    )
+    .await;
+    let key = viewer(&shop).await;
+    let days = "from=2026-12-01&until=2026-12-01";
+    let (_, list) = get(&shop, &key, &format!("orders?{days}")).await;
+    assert_eq!(ids(&list), ["1"]);
+    let (_, sums) = get(&shop, &key, &format!("sums?{days}")).await;
+    assert_eq!(lines(&sums)[0][5], "10.00");
 }
 
 /// The time zone of the channel counts, as when the order is shown.

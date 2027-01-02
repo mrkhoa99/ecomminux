@@ -14,3 +14,5 @@
 
 - The measurement stays in the tests: `cargo test -p sales --test find -- --ignored --nocapture`.
 - **No table with prepared sums.** They would have to follow each cancelled order, and the time is good enough without.
+- **22 deliberate mistakes**: 16 were noticed at once. 6 were not, and have tests now: an order with two lines of a product counted twice, days not in their order, the last day cut off in
+  time zones west of UTC, `state` ignored with `by=state`, and a `limit` of 0 or 1001 accepted.
