@@ -36,14 +36,50 @@ impl Module for Promotions {
     fn endpoints(&self) -> Vec<Endpoint> {
         let view = Access::Needs(&api::VIEW);
         vec![
-            Endpoint::command::<api::AddPromotion>(Method::Post, "/promotions"),
-            Endpoint::command::<api::EditPromotion>(Method::Put, "/promotions/{id}"),
-            Endpoint::read("/promotions/{id}", view, queries::promotion),
-            Endpoint::list("/promotions", view, queries::list_promotions),
-            Endpoint::command::<api::AddCoupons>(Method::Post, "/promotions/{id}/coupons"),
-            Endpoint::list("/promotions/{id}/coupons", view, queries::list_coupons),
-            Endpoint::command::<api::EditCoupon>(Method::Put, "/coupons/{id}"),
-            Endpoint::read("/markets/{market}/discounts", view, queries::try_cart),
+            Endpoint::command::<api::AddPromotion>(
+                Method::Post,
+                "/promotions",
+                "Adds a promotion to a market, such as 10 percent off",
+            ),
+            Endpoint::command::<api::EditPromotion>(
+                Method::Put,
+                "/promotions/{id}",
+                "Changes a promotion",
+            ),
+            Endpoint::read(
+                "/promotions/{id}",
+                "Shows one promotion with its rules",
+                view,
+                queries::promotion,
+            ),
+            Endpoint::list(
+                "/promotions",
+                "Lists the promotions",
+                view,
+                queries::list_promotions,
+            ),
+            Endpoint::command::<api::AddCoupons>(
+                Method::Post,
+                "/promotions/{id}/coupons",
+                "Adds coupon codes to a promotion",
+            ),
+            Endpoint::list(
+                "/promotions/{id}/coupons",
+                "Lists the coupon codes of a promotion, and how often they were used",
+                view,
+                queries::list_coupons,
+            ),
+            Endpoint::command::<api::EditCoupon>(
+                Method::Put,
+                "/coupons/{id}",
+                "Changes the limit of a coupon code, or stops it",
+            ),
+            Endpoint::read(
+                "/markets/{market}/discounts",
+                "Tries which discounts a cart would get in a market",
+                view,
+                queries::try_cart,
+            ),
         ]
     }
     fn migrations(&self) -> Option<Migrator> {

@@ -12,8 +12,10 @@ use crate::rates::{Address, Parcel, ParcelGoods, Rate, price, weigh};
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct ShippingRecord {
     method: String,
+    #[schemars(extend("x-personal" = false))]
     name: String,
     country: String,
+    #[schemars(extend("x-personal" = true))]
     postcode: Option<String>,
     /// Only what is shipped.
     goods: Vec<KeptGoods>,

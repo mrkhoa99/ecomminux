@@ -14,6 +14,7 @@ use crate::taxes::{Address, OrderTax, add_up, too_large};
 pub struct TaxRecord {
     prices_include_tax: bool,
     country: String,
+    #[schemars(extend("x-personal" = true))]
     postcode: Option<String>,
     at: Time,
     lines: Vec<KeptLine>,

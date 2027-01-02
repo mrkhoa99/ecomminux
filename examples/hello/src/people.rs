@@ -56,11 +56,29 @@ impl Module for People {
     }
     fn endpoints(&self) -> Vec<Endpoint> {
         vec![
-            Endpoint::command::<AddPerson>(Method::Post, "/people"),
-            Endpoint::command::<SetPhoto>(Method::Put, "/people/{id}/photo"),
-            Endpoint::command::<SetContract>(Method::Put, "/people/{id}/contract"),
-            Endpoint::list("/people", Access::Needs(&VIEW), list_people),
-            Endpoint::read("/people/{id}/greeting", Access::Needs(&VIEW), greeting),
+            Endpoint::command::<AddPerson>(Method::Post, "/people", "Adds a person"),
+            Endpoint::command::<SetPhoto>(
+                Method::Put,
+                "/people/{id}/photo",
+                "Sets the photo of a person",
+            ),
+            Endpoint::command::<SetContract>(
+                Method::Put,
+                "/people/{id}/contract",
+                "Sets the contract of a person",
+            ),
+            Endpoint::list(
+                "/people",
+                "Lists the people",
+                Access::Needs(&VIEW),
+                list_people,
+            ),
+            Endpoint::read(
+                "/people/{id}/greeting",
+                "Says hello to a person",
+                Access::Needs(&VIEW),
+                greeting,
+            ),
         ]
     }
     fn places(&self) -> Vec<Place> {

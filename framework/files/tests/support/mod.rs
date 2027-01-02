@@ -69,8 +69,8 @@ impl Module for Shop {
     }
     fn endpoints(&self) -> Vec<Endpoint> {
         vec![
-            Endpoint::command::<UseFile>(Method::Post, "/uses"),
-            Endpoint::command::<ReleaseFile>(Method::Post, "/releases"),
+            Endpoint::command::<UseFile>(Method::Post, "/uses", "Is only for tests"),
+            Endpoint::command::<ReleaseFile>(Method::Post, "/releases", "Is only for tests"),
         ]
     }
     fn file_kinds(&self) -> Vec<Accept> {

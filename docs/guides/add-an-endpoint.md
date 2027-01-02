@@ -15,8 +15,10 @@ retry key and the input, so you write only what is special. This guide continues
 **2. Add the endpoint** to the list in `endpoints`:
 
 ```rust
-Endpoint::command::<RenamePerson>(Method::Patch, "/people/{id}"),
+Endpoint::command::<RenamePerson>(Method::Patch, "/people/{id}", "Changes the name of a person"),
 ```
+
+The sentence says what somebody gets. It is in the [description of the API](use-the-api.md), and agents and developers choose the right request by it. So do not write how it works, and leave out the full stop.
 
 The address is `/v1/admin/people/people/{id}`: the version, the module, and your text. `{id}` fills the field `id`, and the
 body has the other fields. The permission comes from the command. Because there is one, the platform adds `/admin`. A public
@@ -50,7 +52,7 @@ The test `a_person_is_added_and_listed_over_http` shows a complete request with 
 `list_people` in the same file is a list. Use `Endpoint::read` for one record:
 
 ```rust
-Endpoint::read("/people/{id}", Access::Needs(&VIEW), one_person),
+Endpoint::read("/people/{id}", "Shows a person", Access::Needs(&VIEW), one_person),
 ```
 
 - The function gets a `Read` with `database`, `caller` and `input`. Use `read.database.read()` for the query.
@@ -68,6 +70,25 @@ A list also gets a `PageRequest`:
 - The order must never change for a record. The ID is a good one.
 
 The input cannot have fields with the names `limit` and `after`.
+
+## Names that everybody knows
+
+Who knows one list can guess the others, also an AI agent. So use these names for the fields of a read. For the modules of the platform, a test refuses others.
+
+| Name | For |
+|---|---|
+| `find` | A text that somebody looks for, such as a name or a number |
+| `from`, `until` | Days, such as `2026-12-31`. The last one counts too. Add `#[schemars(extend("format" = "date"))]` |
+| `from_time`, `until_time` | Exact times |
+| `at` | One moment |
+| `state` | How far something is |
+| `by` | What to group by |
+| `sort` | The order |
+| `limit`, `after` | Pages. Lists have them already |
+
+- The comment of a field explains it in the description, so write one: `/// The ID of a market. Only its channels.` An ID inside an address, such as `{id}`, is explained by itself.
+- A field with fixed words is an enum. For a number, say the limits: `#[schemars(range(min = 1, max = 100))]`. The command or read still checks them.
+- **Mark what is about a person** in an answer, such as a name, an email address, a phone number or a street: `#[schemars(extend("x-personal" = true))]`. So a program can take it out before an AI model gets the answer. A field that can have anything, such as a `Value`, needs the mark too, with `false` if nothing in it is about a person.
 
 ## Input and output
 
@@ -92,7 +113,7 @@ impl Prepare for PlaceOrder {
     }
 }
 
-Endpoint::prepared::<PlaceOrder>(Method::Post, "/channels/{channel}/orders"),
+Endpoint::prepared::<PlaceOrder>(Method::Post, "/channels/{channel}/orders", "Orders the cart of the caller"),
 ```
 
 - `prepare` runs without a transaction and has 30 seconds. It can run twice, so it must be safe to repeat.
@@ -105,7 +126,7 @@ Endpoint::prepared::<PlaceOrder>(Method::Post, "/channels/{channel}/orders"),
 The answer of a command is saved for a day, so that a repeat gets it again. If it has a secret, use this, with a reason:
 
 ```rust
-Endpoint::command_without_retry_key::<MakeSecret>(Method::Post, "/secrets", "the answer is a secret"),
+Endpoint::command_without_retry_key::<MakeSecret>(Method::Post, "/secrets", "Makes a secret", "the answer is a secret"),
 ```
 
 If the client sends such a request twice, it is done twice. `Endpoint::prepared_without_retry_key` does the same for a command that must be prepared.
@@ -115,7 +136,7 @@ If the client sends such a request twice, it is done twice. `Endpoint::prepared_
 A company that sends something by itself has its own form, and does not know our headers. Use this for it:
 
 ```rust
-Endpoint::message("/notices/{provider}", take),
+Endpoint::message("/notices/{provider}", "Takes a message of a payment company", take),
 
 async fn take(received: Received<OneProvider>) -> Result<(), CommandError> { /* ... */ }
 ```
@@ -131,8 +152,8 @@ Adding a field to the answer, or an `Option` to the input, is safe. Anything els
 endpoint and add a new one:
 
 ```rust
-Endpoint::command::<RenamePerson>(Method::Patch, "/people/{id}").until(1, "2027-06-01"),
-Endpoint::command::<EditPerson>(Method::Patch, "/people/{id}").since(2),
+Endpoint::command::<RenamePerson>(Method::Patch, "/people/{id}", "Changes the name of a person").until(1, "2027-06-01"),
+Endpoint::command::<EditPerson>(Method::Patch, "/people/{id}", "Changes the details of a person").since(2),
 ```
 
 This works when the platform has version 2 of the API. Until then, the start fails with a message. The old endpoint must

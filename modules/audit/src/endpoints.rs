@@ -13,22 +13,38 @@ use crate::read::{find_changes, find_entries};
 pub(crate) fn endpoints() -> Vec<Endpoint> {
     let access = Access::Needs(&VIEW);
     vec![
-        Endpoint::list("/entries", access, entries),
-        Endpoint::list("/entries/{entry}/changes", access, changes),
+        Endpoint::list(
+            "/entries",
+            "Finds out who did what and when in the audit record, the newest first",
+            access,
+            entries,
+        ),
+        Endpoint::list(
+            "/entries/{entry}/changes",
+            "Lists everything that one entry of the audit record has changed",
+            access,
+            changes,
+        ),
     ]
 }
 
-/// The same filters as in [`api::Search`].
+/// The same filters as in [`api::Search`]. There are exact times here, and not days.
 #[derive(Deserialize, JsonSchema)]
 struct Search {
+    /// Who did it: a kind and an ID, such as `staff:3`.
     caller: Option<String>,
+    /// The ID of a staff member. It also finds what their agents did.
     staff: Option<i64>,
+    /// The name of a change, such as `catalog.edit_product`.
     command: Option<String>,
     /// Such as `catalog.product:12`.
     record: Option<String>,
+    /// `saved`, or why it was refused, such as `not_allowed`.
     result: Option<String>,
-    since: Option<Time>,
-    until: Option<Time>,
+    /// From this moment on.
+    from_time: Option<Time>,
+    /// Before this moment.
+    until_time: Option<Time>,
 }
 
 #[derive(Serialize, JsonSchema)]
@@ -37,8 +53,10 @@ struct Entry {
     ended_at: Time,
     command: String,
     caller: String,
+    #[schemars(extend("x-personal" = true))]
     caller_name: Option<String>,
     staff: Option<i64>,
+    #[schemars(extend("x-personal" = true))]
     staff_name: Option<String>,
     result: String,
     missing: Option<String>,
@@ -68,8 +86,8 @@ async fn entries(read: Read<Search>, page: PageRequest) -> Result<Page<Entry>, C
         command: input.command,
         record,
         result: input.result,
-        since: input.since.map(|time| time.0),
-        until: input.until.map(|time| time.0),
+        since: input.from_time.map(|time| time.0),
+        until: input.until_time.map(|time| time.0),
         before: page.after()?,
         limit: page.limit() + 1,
     };

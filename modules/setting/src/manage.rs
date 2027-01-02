@@ -13,13 +13,31 @@ use crate::read::{from_environment, purpose};
 
 pub(crate) fn endpoints() -> Vec<Endpoint> {
     vec![
-        Endpoint::read("/settings", Access::Needs(&VIEW), list),
-        Endpoint::command::<SetSetting>(Method::Put, "/settings/{name}"),
-        Endpoint::command::<ResetSetting>(Method::Delete, "/settings/{name}"),
-        Endpoint::command::<EncryptAgain>(Method::Post, "/secrets/encrypt-again"),
+        Endpoint::read(
+            "/settings",
+            "Lists the settings with their values",
+            Access::Needs(&VIEW),
+            list,
+        ),
+        Endpoint::command::<SetSetting>(
+            Method::Put,
+            "/settings/{name}",
+            "Changes a setting, for the whole shop or for one place",
+        ),
+        Endpoint::command::<ResetSetting>(
+            Method::Delete,
+            "/settings/{name}",
+            "Removes the value of a setting, so that the one of the shop or the default counts again",
+        ),
+        Endpoint::command::<EncryptAgain>(
+            Method::Post,
+            "/secrets/encrypt-again",
+            "Encrypts all saved secrets with the newest key",
+        ),
         Endpoint::command_without_retry_key::<SetSecret>(
             Method::Put,
             "/secrets/{name}",
+            "Saves a password or key of another service, which nobody can read afterwards",
             "the record of a retry key has a fingerprint of the input, from which a short password could be guessed",
         ),
     ]

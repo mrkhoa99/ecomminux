@@ -39,6 +39,7 @@ impl From<Country> for ListedCountry {
 
 #[derive(Deserialize, JsonSchema)]
 pub(crate) struct OneCountry {
+    /// Two letters, such as `FR`.
     country: String,
 }
 
@@ -130,6 +131,7 @@ pub(crate) struct TryLines {
     market: i64,
     /// Such as `11:2,12:1`.
     lines: Option<String>,
+    /// Where the goods go: two letters, such as `FR`.
     country: Option<String>,
     /// What it costs, in the currency of the market.
     shipping: Option<String>,

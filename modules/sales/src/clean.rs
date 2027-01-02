@@ -89,6 +89,8 @@ async fn find(
 
 #[derive(Deserialize, JsonSchema)]
 pub(crate) struct Age {
+    /// Only orders that are older than this.
+    #[schemars(range(min = 1, max = 100))]
     years: u32,
 }
 

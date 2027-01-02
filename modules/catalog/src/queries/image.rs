@@ -92,7 +92,9 @@ pub(crate) async fn images_of_product(read: Read<OneRecord>) -> Result<ShownImag
 
 #[derive(Deserialize, JsonSchema)]
 pub(crate) struct ListMissing {
+    /// The name of the other program.
     source: String,
+    /// Only those that wait, have failed, or were removed.
     state: Option<MissingState>,
 }
 

@@ -48,13 +48,20 @@ impl State {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, JsonSchema)]
 #[non_exhaustive]
 pub struct Address {
+    #[schemars(extend("x-personal" = true))]
     pub name: String,
+    #[schemars(extend("x-personal" = true))]
     pub company: Option<String>,
+    #[schemars(extend("x-personal" = true))]
     pub street: String,
+    #[schemars(extend("x-personal" = true))]
     pub city: String,
+    #[schemars(extend("x-personal" = true))]
     pub region: Option<String>,
+    #[schemars(extend("x-personal" = true))]
     pub postcode: Option<String>,
     pub country: String,
+    #[schemars(extend("x-personal" = true))]
     pub phone: Option<String>,
 }
 
@@ -83,6 +90,7 @@ pub struct OrderSummary {
     /// What the buyer pays.
     pub total: Amount,
     pub prices_include_tax: bool,
+    #[schemars(extend("x-personal" = true))]
     pub email: String,
     /// `None` if it costs nothing.
     pub payment: Option<i64>,
@@ -104,7 +112,9 @@ pub struct Order {
     pub summary: OrderSummary,
     pub lines: Vec<OrderLine>,
     /// For showing them, as in the totals of the checkout. The same for `taxes`.
+    #[schemars(extend("x-personal" = false))]
     pub discounts: Value,
+    #[schemars(extend("x-personal" = false))]
     pub taxes: Value,
     /// `None` if nothing is shipped.
     pub shipping_method: Option<String>,

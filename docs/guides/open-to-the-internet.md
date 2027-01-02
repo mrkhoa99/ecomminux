@@ -113,5 +113,5 @@ An attack from many thousands of machines needs a service in front of the shop, 
 An endpoint that needs much work, or where somebody could guess a secret, can count as several requests:
 
 ```rust
-Endpoint::command::<AskReset>(Method::Post, "/password-resets").counts_as(50)
+Endpoint::command::<AskReset>(Method::Post, "/password-resets", "Sends a message with a code for a new password").counts_as(50)
 ```

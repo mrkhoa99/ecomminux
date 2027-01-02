@@ -147,8 +147,25 @@ fn without_null(schema: &Value) -> Value {
     if let Some(Value::Array(forms)) = schema.get_mut("anyOf") {
         forms.retain(|form| form.get("type").is_none_or(|kind| kind != "null"));
         if let [only] = &forms[..] {
-            return only.clone();
+            let mut only = only.clone();
+            // What is said about the field is better than what is said about its type.
+            if let Some(description) = schema.get("description") {
+                only["description"] = description.clone();
+            }
+            return only;
         }
+    }
+    schema
+}
+
+/// Most fields inside an address are the ID of what comes before them, such as `/orders/{order}`. So nobody has to write it.
+fn explained(mut schema: Value, name: &str, address: &str) -> Value {
+    let is_id = schema.get("format").is_some_and(|format| format == "int64");
+    if is_id && schema.get("description").is_none() {
+        let before = address.split(&format!("/{{{name}}}")).next();
+        let kind = before.and_then(|before| before.rsplit('/').next());
+        let kind = kind.unwrap_or_default().replace('-', " ");
+        schema["description"] = json!(format!("The ID of one of the {kind}"));
     }
     schema
 }
@@ -168,6 +185,7 @@ fn operation(one: &Served, described: Described) -> Value {
             let schema = all
                 .remove(*name)
                 .unwrap_or_else(|| json!({"type": "string"}));
+            let schema = explained(schema, name, &one.address);
             parameters.push(field("path", name, true, &schema));
         }
         fields.clone_from(all);
@@ -193,7 +211,8 @@ fn operation(one: &Served, described: Described) -> Value {
                 parameters.push(field("query", name, is_required, &without_null(schema)));
             }
             if is_list {
-                let limit = json!({"type": "integer", "minimum": 1, "maximum": 100, "default": 50});
+                let limit = json!({"type": "integer", "minimum": 1, "maximum": 100, "default": 50,
+                    "description": "How many at once"});
                 parameters.push(field("query", "limit", false, &limit));
                 let mut after = field("query", "after", false, &json!({"type": "string"}));
                 after["description"] = json!("The text in `next` of the page before");
@@ -223,7 +242,7 @@ fn operation(one: &Served, described: Described) -> Value {
         parameters.push(header("Idempotency-Key", true, &key, description));
     }
     let responses = match kind {
-        Kind::Message => answer(JSON, &json!({"type": "object"})),
+        Kind::Message => answer(JSON, &json!({"type": "object", "x-personal": false})),
         Kind::Load => answer(
             LINES,
             &json!({"type": "string", "description": "One result as JSON on each line"}),
@@ -238,6 +257,7 @@ fn operation(one: &Served, described: Described) -> Value {
         _ => json!([{"key": []}]),
     };
     operation.insert("operationId".to_owned(), json!(name(method, &one.address)));
+    operation.insert("summary".to_owned(), json!(endpoint.does()));
     operation.insert("tags".to_owned(), json!([one.module]));
     operation.insert("parameters".to_owned(), json!(parameters));
     operation.insert("responses".to_owned(), responses);
@@ -268,12 +288,14 @@ fn sent_file(address: &str, access: Access) -> Value {
             "width": size, "height": size},
     });
     let bytes = json!({"schema": {"type": "string", "format": "binary"}});
+    let kind = address.rsplit('/').next().unwrap_or_default();
     let permission = match access {
         Access::Needs(permission) => json!(permission.name()),
         Access::Public => Value::Null,
     };
     json!({
         "operationId": name(Method::Post, address),
+        "summary": format!("Sends a file of the kind `{kind}`, so that a change can use it by its ID"),
         "tags": ["files"],
         "parameters": [header("File-Name", true, &json!({"type": "string"}), "The name with percent-encoding")],
         "requestBody": {"required": true, "content": {"application/octet-stream": bytes}},
@@ -286,6 +308,7 @@ fn sent_file(address: &str, access: Access) -> Value {
 fn read_file() -> Value {
     json!({
         "operationId": "get_file",
+        "summary": "Gives a file, such as an image of a product",
         "tags": ["files"],
         "parameters": [field("path", "key", true, &json!({"type": "string"}))],
         "responses": answer("application/octet-stream", &json!({"type": "string", "format": "binary"})),
@@ -298,7 +321,7 @@ fn visitor(version: u16) -> Value {
     json!({
         "operationId": name(Method::Post, &format!("/v{version}/kernel/visitors")),
         "tags": ["kernel"],
-        "description": "A new text for the header `Visitor`. It changes nothing",
+        "summary": "Gives a new text for the header `Visitor`, for somebody who is not signed in",
         "parameters": [],
         "responses": answer(JSON, &schema),
         "security": [],
@@ -309,9 +332,9 @@ fn own_description(address: &str) -> Value {
     json!({
         "operationId": name(Method::Get, address),
         "tags": ["kernel"],
-        "description": "This description, without what only staff can use",
+        "summary": "Gives this description, without what only staff can use",
         "parameters": [],
-        "responses": answer(JSON, &json!({"type": "object"})),
+        "responses": answer(JSON, &json!({"type": "object", "x-personal": false})),
         "security": [],
     })
 }

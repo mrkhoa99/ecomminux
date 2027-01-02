@@ -14,7 +14,9 @@ pub(crate) struct NoInput {}
 #[derive(Serialize, sqlx::FromRow, JsonSchema)]
 pub(crate) struct Me {
     customer: i64,
+    #[schemars(extend("x-personal" = true))]
     name: String,
+    #[schemars(extend("x-personal" = true))]
     email: String,
 }
 
@@ -46,6 +48,7 @@ pub(crate) async fn list_groups(
 pub(crate) struct Search {
     /// The whole address.
     email: Option<String>,
+    /// The ID of a group. Only its customers.
     group: Option<i64>,
 }
 
@@ -62,7 +65,9 @@ pub(crate) struct ListedCustomer {
 #[derive(Serialize, JsonSchema)]
 pub(crate) struct ShownCustomer {
     id: i64,
+    #[schemars(extend("x-personal" = true))]
     email: String,
+    #[schemars(extend("x-personal" = true))]
     name: String,
     group: i64,
     created_at: Time,

@@ -20,15 +20,22 @@ const LONGEST_POSTCODE: usize = 12;
 // Not `Debug`, because it is about a person.
 #[derive(Clone, PartialEq, Eq, Serialize, Deserialize, sqlx::FromRow, JsonSchema)]
 pub(crate) struct Address {
+    #[schemars(extend("x-personal" = true))]
     pub(crate) name: String,
+    #[schemars(extend("x-personal" = true))]
     pub(crate) company: Option<String>,
+    #[schemars(extend("x-personal" = true))]
     pub(crate) street: String,
+    #[schemars(extend("x-personal" = true))]
     pub(crate) city: String,
+    #[schemars(extend("x-personal" = true))]
     pub(crate) region: Option<String>,
     /// Up to 12 letters and digits, with spaces and hyphens. Not every country has them.
+    #[schemars(extend("x-personal" = true))]
     pub(crate) postcode: Option<String>,
     /// Such as `FR`.
     pub(crate) country: String,
+    #[schemars(extend("x-personal" = true))]
     pub(crate) phone: Option<String>,
 }
 

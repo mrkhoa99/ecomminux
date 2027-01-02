@@ -40,21 +40,21 @@ impl Module for SecondStep {
         const PHONE: &str = "/phone";
         let once = "a code works only once";
         vec![
-            Endpoint::read(PHONE, Access::Public, phone::state).for_staff(),
+            Endpoint::read(PHONE, "Shows whether the staff member of this session needs a phone to sign in, and how many spare codes are left", Access::Public, phone::state).for_staff(),
             Endpoint::prepared_without_retry_key::<phone::BeginSetup>(
                 Method::Post,
-                "/setups",
+                "/setups", "Begins to set up a phone for signing in",
                 "the answer has a secret",
             )
             .for_staff()
             .counts_as(GUESS),
-            Endpoint::command_without_retry_key::<phone::FinishSetup>(Method::Put, PHONE, once)
+            Endpoint::command_without_retry_key::<phone::FinishSetup>(Method::Put, PHONE, "Finishes setting up a phone with its first code", once)
                 .for_staff()
                 .counts_as(GUESS),
-            Endpoint::prepared_without_retry_key::<phone::RemoveOwn>(Method::Delete, PHONE, once)
+            Endpoint::prepared_without_retry_key::<phone::RemoveOwn>(Method::Delete, PHONE, "Removes the phone of the staff member of this session", once)
                 .for_staff()
                 .counts_as(GUESS),
-            Endpoint::command::<phone::RemovePhone>(Method::Delete, "/staff/{staff}/phone"),
+            Endpoint::command::<phone::RemovePhone>(Method::Delete, "/staff/{staff}/phone", "Removes the phone of a staff member who has lost it"),
         ]
     }
     fn operator_commands(&self) -> Vec<OperatorCommand> {

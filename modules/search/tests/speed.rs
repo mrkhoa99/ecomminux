@@ -282,13 +282,13 @@ async fn lists_are_fast(db: PgPool) {
             "a category with half, newest",
             "&category=1&sort=newest",
         ),
-        (true, "a rare word", "&words=word77"),
-        (true, "a rare word by name", "&words=word77&sort=name"),
-        (true, "two words", "&words=red%20word12"),
-        (true, "an SKU", "&words=S4711-2"),
-        (true, "a common word", "&words=red"),
-        (true, "one letter", "&words=w"),
-        (true, "a word that nothing has", "&words=nothing"),
+        (true, "a rare word", "&find=word77"),
+        (true, "a rare word by name", "&find=word77&sort=name"),
+        (true, "two words", "&find=red%20word12"),
+        (true, "an SKU", "&find=S4711-2"),
+        (true, "a common word", "&find=red"),
+        (true, "one letter", "&find=w"),
+        (true, "a word that nothing has", "&find=nothing"),
         (true, "a choice", "&attributes=a1:c5"),
         (true, "a choice by name", "&attributes=a1:c5&sort=name"),
         (true, "a size", "&options=Size:M"),
@@ -307,7 +307,7 @@ async fn lists_are_fast(db: PgPool) {
         (
             true,
             "a word with filters",
-            "&words=red&attributes=a1:c4;a2:..500",
+            "&find=red&attributes=a1:c4;a2:..500",
         ),
         (true, "the lowest price", "&sort=lowest_price"),
         (true, "the highest price", "&sort=highest_price"),
@@ -324,7 +324,7 @@ async fn lists_are_fast(db: PgPool) {
         (
             true,
             "a rare word by price",
-            "&words=word77&sort=lowest_price",
+            "&find=word77&sort=lowest_price",
         ),
         (true, "a range of prices", "&price=100..200"),
         (
@@ -369,7 +369,7 @@ async fn lists_are_fast(db: PgPool) {
         (
             false,
             "a date that nothing has, and all else",
-            "&category=500&words=w&attributes=a3:2030-01-01..;a2:0..;a4:true,false&options=Size:S,M,L&sort=name",
+            "&category=500&find=w&attributes=a3:2030-01-01..;a2:0..;a4:true,false&options=Size:S,M,L&sort=name",
         ),
         (
             false,
@@ -434,7 +434,7 @@ async fn counts_are_fast(db: PgPool) {
         .map(|n| format!("20{n}-01-01..20{n}-02-01"))
         .collect();
     let many = format!(
-        "&category=500&words=w&attributes=a2:0..,{};a3:2000-01-01..,{};a4:true,false&options=Size:S,M,L",
+        "&category=500&find=w&attributes=a2:0..,{};a3:2000-01-01..,{};a4:true,false&options=Size:S,M,L",
         ranges.join(","),
         dates.join(",")
     );
@@ -459,9 +459,9 @@ async fn counts_are_fast(db: PgPool) {
             "everything with a price and a size",
             "&price=20..200&options=Size:M",
         ),
-        (true, "a rare word", "&words=word77"),
-        (true, "nothing", "&words=nothing"),
-        (false, "a common word", "&words=red"),
+        (true, "a rare word", "&find=word77"),
+        (true, "nothing", "&find=nothing"),
+        (false, "a common word", "&find=red"),
         (false, "a category with half", "&category=1"),
         (
             false,
@@ -473,7 +473,7 @@ async fn counts_are_fast(db: PgPool) {
         (
             false,
             "everything in all sizes, and all else",
-            "&category=500&words=w&attributes=a2:0..;a3:2000-01-01..;a4:true,false&options=Size:S,M,L",
+            "&category=500&find=w&attributes=a2:0..;a3:2000-01-01..;a4:true,false&options=Size:S,M,L",
         ),
     ] {
         let mut times = Vec::new();

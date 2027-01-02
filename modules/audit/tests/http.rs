@@ -182,11 +182,11 @@ async fn every_filter_finds_the_same_as_in_code(db: PgPool) {
             search(&|s| s.record = Some(("access.caller".to_owned(), bo))),
         ),
         (
-            format!("since={time}"),
+            format!("from_time={time}"),
             search(&|s| s.since = Some(middle.ended_at)),
         ),
         (
-            format!("until={time}"),
+            format!("until_time={time}"),
             search(&|s| s.until = Some(middle.ended_at)),
         ),
     ] {
@@ -232,8 +232,8 @@ async fn wrong_input_and_missing_rights_are_refused(db: PgPool) {
         ("/entries?record=x".to_owned(), "record"),
         ("/entries?record=x:y".to_owned(), "record"),
         ("/entries?staff=x".to_owned(), "staff"),
-        ("/entries?since=yesterday".to_owned(), "since"),
-        ("/entries?until=x".to_owned(), "until"),
+        ("/entries?from_time=yesterday".to_owned(), "from_time"),
+        ("/entries?until_time=x".to_owned(), "until_time"),
         ("/entries?limit=101".to_owned(), "limit"),
         // The place belongs to another list, or to other filters.
         (format!("/entries?staff=1&after={next}"), "after"),

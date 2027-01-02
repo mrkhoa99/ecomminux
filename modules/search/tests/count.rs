@@ -341,12 +341,12 @@ async fn words_and_categories_limit_what_is_counted(db: PgPool) {
     let home = category(&shop, "Home", None, &[red]).await;
     ready(&shop).await;
     for (more, expected) in [
-        ("&words=sof", vec!["material: wood 1, steel 1"]),
-        ("&words=blue%20sofa", vec!["material: steel 1"]),
+        ("&find=sof", vec!["material: wood 1, steel 1"]),
+        ("&find=blue%20sofa", vec!["material: steel 1"]),
         (&format!("&category={home}"), vec!["material: wood 1"]),
-        (&format!("&category={home}&words=blue"), vec![]),
-        ("&words=--", vec![]),
-        ("&words=", vec!["material: wood 1, steel 1"]),
+        (&format!("&category={home}&find=blue"), vec![]),
+        ("&find=--", vec![]),
+        ("&find=", vec!["material: wood 1, steel 1"]),
     ] {
         let answer = filters(&shop, more).await;
         assert_eq!(short(&answer), expected, "{more}");

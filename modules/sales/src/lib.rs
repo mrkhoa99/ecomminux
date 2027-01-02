@@ -59,28 +59,90 @@ impl Module for Sales {
         const ORDERS: &str = "/channels/{channel}/orders";
         let view = Access::Needs(&api::VIEW);
         vec![
-            Endpoint::prepared::<api::PlaceOrder>(Method::Post, ORDERS),
-            Endpoint::prepared::<api::PayOrder>(Method::Post, "/my-orders/{number}/payment"),
-            Endpoint::command::<api::CancelOwnOrder>(Method::Post, "/my-orders/{number}/cancel"),
-            Endpoint::command::<api::CancelOrder>(Method::Post, "/orders/{order}/cancel"),
-            Endpoint::read("/my-orders/{number}", Access::Public, queries::own_order),
-            Endpoint::read("/orders/{order}", view, queries::order),
+            Endpoint::prepared::<api::PlaceOrder>(
+                Method::Post,
+                ORDERS,
+                "Orders the cart of the caller",
+            ),
+            Endpoint::prepared::<api::PayOrder>(
+                Method::Post,
+                "/my-orders/{number}/payment",
+                "Asks for the payment of an order of the caller, and finishes the order if there is a result",
+            ),
+            Endpoint::command::<api::CancelOwnOrder>(
+                Method::Post,
+                "/my-orders/{number}/cancel",
+                "Cancels an order of the caller that is still pending",
+            ),
+            Endpoint::command::<api::CancelOrder>(
+                Method::Post,
+                "/orders/{order}/cancel",
+                "Cancels an order that is pending or confirmed",
+            ),
+            Endpoint::read(
+                "/my-orders/{number}",
+                "Shows buyers one of their orders with its lines and state",
+                Access::Public,
+                queries::own_order,
+            ),
+            Endpoint::read(
+                "/orders/{order}",
+                "Shows an order with its lines, address, totals and state",
+                view,
+                queries::order,
+            ),
             Endpoint::read(
                 "/orders/{order}/calculation",
+                "Explains how the totals of an order were calculated",
                 view,
                 calculation::calculation,
             ),
-            Endpoint::list("/orders", view, find::list_orders),
-            Endpoint::read("/sums", view, find::sums),
-            Endpoint::list("/orders-of-deleted-customers", view, data::list_tracked),
-            Endpoint::read("/orders-of-deleted-customers/old", view, clean::preview),
+            Endpoint::list(
+                "/orders",
+                "Finds orders by number, email address, state, days or customer, the newest first",
+                view,
+                find::list_orders,
+            ),
+            Endpoint::read(
+                "/sums",
+                "Adds up the orders of some days: how many there are and what they cost, also grouped, such as by week and product",
+                view,
+                find::sums,
+            ),
+            Endpoint::list(
+                "/orders-of-deleted-customers",
+                "Lists the orders of deleted customers, the oldest first",
+                view,
+                data::list_tracked,
+            ),
+            Endpoint::read(
+                "/orders-of-deleted-customers/old",
+                "Shows how many old orders of deleted customers could be cleaned, and changes nothing",
+                view,
+                clean::preview,
+            ),
             Endpoint::command::<api::CleanOldOrders>(
                 Method::Post,
                 "/orders-of-deleted-customers/clean",
+                "Removes names and addresses from old orders of deleted customers",
             ),
-            Endpoint::list("/unpaid-orders", view, unpaid::list_unpaid),
-            Endpoint::list("/stuck-orders", view, recover::list_stuck),
-            Endpoint::prepared::<api::RecoverOrder>(Method::Post, "/orders/{order}/recover"),
+            Endpoint::list(
+                "/unpaid-orders",
+                "Lists the orders that wait for their money, the oldest first",
+                view,
+                unpaid::list_unpaid,
+            ),
+            Endpoint::list(
+                "/stuck-orders",
+                "Lists the orders whose payment got stuck",
+                view,
+                recover::list_stuck,
+            ),
+            Endpoint::prepared::<api::RecoverOrder>(
+                Method::Post,
+                "/orders/{order}/recover",
+                "Asks for the payment of a stuck order again, and finishes the order if there is a result",
+            ),
         ]
     }
     fn followers(&self) -> Vec<Follower> {

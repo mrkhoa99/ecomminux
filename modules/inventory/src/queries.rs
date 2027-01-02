@@ -134,6 +134,7 @@ pub(crate) async fn list_levels(
 #[derive(Deserialize, JsonSchema)]
 pub(crate) struct OneVariant {
     variant: i64,
+    /// The ID of a location. Only the changes there.
     location: Option<i64>,
 }
 

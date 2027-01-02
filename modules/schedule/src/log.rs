@@ -55,6 +55,8 @@ impl JobFollower for Log {
 pub(crate) struct Search {
     /// The kind of the job.
     name: Option<String>,
+    /// How far it is.
+    #[schemars(extend("enum" = STATES))]
     state: Option<String>,
 }
 

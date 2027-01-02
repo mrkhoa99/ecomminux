@@ -59,6 +59,7 @@ pub(crate) async fn method(read: Read<OneMethod>) -> Result<ListedMethod, Comman
 
 #[derive(Deserialize, JsonSchema)]
 pub(crate) struct ListMethods {
+    /// The ID of a market. Only its shipping methods.
     market: Option<i64>,
 }
 
@@ -116,7 +117,9 @@ pub(crate) struct TryAddress {
     market: i64,
     /// Such as `11:2,12:1`.
     lines: Option<String>,
+    /// Two letters, such as `FR`.
     country: Option<String>,
+    /// Some methods go only to some postcodes.
     postcode: Option<String>,
 }
 

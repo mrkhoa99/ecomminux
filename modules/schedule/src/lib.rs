@@ -38,12 +38,39 @@ impl Module for Schedules {
     fn endpoints(&self) -> Vec<Endpoint> {
         let view = Access::Needs(&api::VIEW);
         vec![
-            Endpoint::read("/schedules", view, manage::list),
-            Endpoint::command::<api::SetSchedule>(Method::Put, "/schedules/{name}"),
-            Endpoint::command::<api::RunNow>(Method::Post, "/schedules/{name}/run"),
-            Endpoint::list("/runs", view, log::list),
-            Endpoint::read("/time-zone", view, zone::show),
-            Endpoint::command::<api::SetTimeZone>(Method::Put, "/time-zone"),
+            Endpoint::read(
+                "/schedules",
+                "Lists the jobs that run at a fixed time, and when they run next",
+                view,
+                manage::list,
+            ),
+            Endpoint::command::<api::SetSchedule>(
+                Method::Put,
+                "/schedules/{name}",
+                "Switches a scheduled job on or off, and sets its time",
+            ),
+            Endpoint::command::<api::RunNow>(
+                Method::Post,
+                "/schedules/{name}/run",
+                "Starts a scheduled job now",
+            ),
+            Endpoint::list(
+                "/runs",
+                "Lists when scheduled jobs have run, and how it went",
+                view,
+                log::list,
+            ),
+            Endpoint::read(
+                "/time-zone",
+                "Shows the time zone of the scheduled jobs",
+                view,
+                zone::show,
+            ),
+            Endpoint::command::<api::SetTimeZone>(
+                Method::Put,
+                "/time-zone",
+                "Sets the time zone of the scheduled jobs",
+            ),
         ]
     }
     fn places(&self) -> Vec<Place> {

@@ -42,7 +42,7 @@ const PAGES: [(&str, &str); 16] = [
     ("all, one", "products?channel=web&limit=1"),
     ("all by name", "products?channel=web&sort=name"),
     ("all, filters", "filters?channel=web"),
-    ("words", "products?channel=web&words=pan"),
+    ("words", "products?channel=web&find=pan"),
     ("app", "products?channel=app"),
     ("app, filters", "filters?channel=app"),
 ];

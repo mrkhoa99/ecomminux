@@ -53,10 +53,14 @@ pub enum Method {
 ///
 /// It is below the version and the name of the module. `/products/{id}` in the module `catalog` is
 /// `/v1/admin/catalog/products/{id}`, and `{id}` fills the input field `id`. Without `/admin`, if it is public.
+///
+/// After the address comes one sentence that says what it does, such as "Shows a product with its variants". Agents choose the
+/// right request by it, so write what somebody gets, and not how it works.
 #[derive(Clone)]
 pub struct Endpoint {
     method: Method,
     address: &'static str,
+    does: &'static str,
     access: Access,
     kind: Kind,
     since: u16,
@@ -132,7 +136,7 @@ pub struct Read<I> {
 impl Endpoint {
     /// A change. The caller needs [`Command::ACCESS`]. The answer is saved for a day, so that a
     /// repeat gets it again. Clients can ask what it would do, see [`Database::dry_run`].
-    pub fn command<C>(method: Method, address: &'static str) -> Self
+    pub fn command<C>(method: Method, address: &'static str, does: &'static str) -> Self
     where
         C: Command + Serialize + DeserializeOwned + JsonSchema + 'static,
         C::Output: Serialize + DeserializeOwned + JsonSchema,
@@ -150,13 +154,14 @@ impl Endpoint {
         };
         Self {
             can_dry_run: true,
-            ..Self::new(method, address, C::ACCESS, Kind::Change, run).shaped::<C, C::Output>()
+            ..Self::new(method, address, does, C::ACCESS, Kind::Change, run)
+                .shaped::<C, C::Output>()
         }
     }
 
     /// Like [`command`](Self::command), but something is looked up or asked before the transaction. The caller needs the
     /// [`Command::ACCESS`] of the command that comes from it.
-    pub fn prepared<P>(method: Method, address: &'static str) -> Self
+    pub fn prepared<P>(method: Method, address: &'static str, does: &'static str) -> Self
     where
         P: Prepare + Serialize + DeserializeOwned + JsonSchema + 'static,
         <P::Command as Command>::Output: Serialize + DeserializeOwned + JsonSchema,
@@ -169,7 +174,7 @@ impl Endpoint {
             let answer = run.await?;
             reply_once(&answer)
         };
-        Self::new(method, address, P::Command::ACCESS, Kind::Change, run)
+        Self::new(method, address, does, P::Command::ACCESS, Kind::Change, run)
             .shaped::<P, <P::Command as Command>::Output>()
     }
 
@@ -178,6 +183,7 @@ impl Endpoint {
     pub fn command_without_retry_key<C>(
         method: Method,
         address: &'static str,
+        does: &'static str,
         reason: &'static str,
     ) -> Self
     where
@@ -189,8 +195,15 @@ impl Endpoint {
             let output = request.database.execute(&request.caller, &command).await?;
             reply(&output)
         };
-        Self::new(method, address, C::ACCESS, Kind::ChangeOnce(reason), run)
-            .shaped::<C, C::Output>()
+        Self::new(
+            method,
+            address,
+            does,
+            C::ACCESS,
+            Kind::ChangeOnce(reason),
+            run,
+        )
+        .shaped::<C, C::Output>()
     }
 
     /// Like [`prepared`](Self::prepared), for an answer that must not be saved. If a client sends it twice, it is done twice.
@@ -198,6 +211,7 @@ impl Endpoint {
     pub fn prepared_without_retry_key<P>(
         method: Method,
         address: &'static str,
+        does: &'static str,
         reason: &'static str,
     ) -> Self
     where
@@ -211,13 +225,18 @@ impl Endpoint {
             reply(&output.await?)
         };
         let kind = Kind::ChangeOnce(reason);
-        Self::new(method, address, P::Command::ACCESS, kind, run)
+        Self::new(method, address, does, P::Command::ACCESS, kind, run)
             .shaped::<P, <P::Command as Command>::Output>()
     }
 
     /// One record, or anything else that is not a list. `access` has no default on purpose, so a read
     /// cannot be public by mistake.
-    pub fn read<I, O, F, W>(address: &'static str, access: Access, read: F) -> Self
+    pub fn read<I, O, F, W>(
+        address: &'static str,
+        does: &'static str,
+        access: Access,
+        read: F,
+    ) -> Self
     where
         I: DeserializeOwned + JsonSchema + Send + 'static,
         O: Serialize + JsonSchema + Send,
@@ -229,11 +248,16 @@ impl Endpoint {
             let read = Arc::clone(&read);
             async move { reply(&read(allowed(request, access).await?).await?) }
         };
-        Self::new(Method::Get, address, access, Kind::Read, run).shaped::<I, O>()
+        Self::new(Method::Get, address, does, access, Kind::Read, run).shaped::<I, O>()
     }
 
     /// Records in pages. The input cannot have the fields `limit` and `after`.
-    pub fn list<I, O, F, W>(address: &'static str, access: Access, read: F) -> Self
+    pub fn list<I, O, F, W>(
+        address: &'static str,
+        does: &'static str,
+        access: Access,
+        read: F,
+    ) -> Self
     where
         I: DeserializeOwned + JsonSchema + Send + 'static,
         O: Serialize + JsonSchema + Send,
@@ -252,12 +276,13 @@ impl Endpoint {
                 reply(&page)
             }
         };
-        Self::new(Method::Get, address, access, Kind::Read, run).list_of::<I, O>()
+        Self::new(Method::Get, address, does, access, Kind::Read, run).list_of::<I, O>()
     }
 
     fn new<W>(
         method: Method,
         address: &'static str,
+        does: &'static str,
         access: Access,
         kind: Kind,
         run: impl Fn(Request) -> W + Send + Sync + 'static,
@@ -268,6 +293,7 @@ impl Endpoint {
         Self {
             method,
             address,
+            does,
             access,
             kind,
             since: 1,
@@ -294,12 +320,12 @@ impl Endpoint {
     }
 
     /// A command that runs for each line of a file, see [`Load`].
-    pub fn file<C: Load>(method: Method, address: &'static str) -> Self {
+    pub fn file<C: Load>(method: Method, address: &'static str, does: &'static str) -> Self {
         let run = |_| async { Err(CommandError::internal("a load has no single answer")) };
         Self {
             begin: Some(load::begin::<C>()),
             load: Some(LoadKind::of::<C>(address)),
-            ..Self::new(method, address, C::ACCESS, Kind::Load, run).shaped::<C, Loaded>()
+            ..Self::new(method, address, does, C::ACCESS, Kind::Load, run).shaped::<C, Loaded>()
         }
     }
 
@@ -345,6 +371,11 @@ impl Endpoint {
 
     pub fn address(&self) -> &'static str {
         self.address
+    }
+
+    /// One sentence for people and agents who look for the right request.
+    pub fn does(&self) -> &'static str {
+        self.does
     }
 
     pub fn access(&self) -> Access {

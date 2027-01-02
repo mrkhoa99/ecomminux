@@ -40,18 +40,38 @@ impl Module for Downloads {
         const VARIANT: &str = "/variants/{variant}";
         let view = Access::Needs(&api::VIEW);
         vec![
-            Endpoint::command::<api::SetFiles>(Method::Put, VARIANT),
-            Endpoint::read(VARIANT, view, queries::variant),
-            Endpoint::read("/orders/{order}/files", view, queries::order),
-            Endpoint::command::<api::RenewDownloads>(Method::Post, "/orders/{order}/renewal"),
+            Endpoint::command::<api::SetFiles>(
+                Method::Put,
+                VARIANT,
+                "Replaces the files that buyers of a variant can download, and their limits",
+            ),
+            Endpoint::read(
+                VARIANT,
+                "Shows the files that buyers of a variant can download, and their limits",
+                view,
+                queries::variant,
+            ),
+            Endpoint::read(
+                "/orders/{order}/files",
+                "Shows the files of an order, and how often each can still be downloaded",
+                view,
+                queries::order,
+            ),
+            Endpoint::command::<api::RenewDownloads>(
+                Method::Post,
+                "/orders/{order}/renewal",
+                "Lets the limits for the downloads of an order begin again",
+            ),
             Endpoint::read(
                 "/my-orders/{number}/files",
+                "Shows the files that the buyer of an order can download",
                 Access::Public,
                 queries::own_order,
             ),
             Endpoint::prepared::<api::StartDownload>(
                 Method::Post,
                 "/my-orders/{number}/files/{file}/download",
+                "Starts the download of a file, or goes on with one",
             ),
         ]
     }

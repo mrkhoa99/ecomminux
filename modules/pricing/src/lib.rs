@@ -40,30 +40,64 @@ impl Module for Pricing {
     fn endpoints(&self) -> Vec<Endpoint> {
         let view = Access::Needs(&api::VIEW);
         vec![
-            Endpoint::command::<api::SetBasePrices>(Method::Put, "/markets/{market}/base-prices"),
-            Endpoint::file::<api::LoadBasePrices>(Method::Post, "/base-prices"),
+            Endpoint::command::<api::SetBasePrices>(
+                Method::Put,
+                "/markets/{market}/base-prices",
+                "Sets or removes the base prices of variants in a market",
+            ),
+            Endpoint::file::<api::LoadBasePrices>(
+                Method::Post,
+                "/base-prices",
+                "Sets the base prices of many variants from a file",
+            ),
             Endpoint::read(
                 "/products/{id}/base-prices",
+                "Shows the base prices of all variants of a product, in each market",
                 view,
                 queries::prices_of_product,
             ),
             Endpoint::list(
                 "/markets/{market}/missing-prices",
+                "Lists the variants that cannot be sold in a market because they have no price",
                 view,
                 queries::list_missing_prices,
             ),
-            Endpoint::command::<api::AddPriceList>(Method::Post, "/price-lists"),
-            Endpoint::command::<api::EditPriceList>(Method::Put, "/price-lists/{id}"),
-            Endpoint::list("/price-lists", view, queries::list_price_lists),
-            Endpoint::command::<api::SetListPrices>(Method::Put, "/price-lists/{id}/prices"),
-            Endpoint::list("/price-lists/{id}/prices", view, queries::list_list_prices),
+            Endpoint::command::<api::AddPriceList>(
+                Method::Post,
+                "/price-lists",
+                "Adds a price list to a market, such as for a sale or a group of customers",
+            ),
+            Endpoint::command::<api::EditPriceList>(
+                Method::Put,
+                "/price-lists/{id}",
+                "Changes the name and the period of a price list",
+            ),
+            Endpoint::list(
+                "/price-lists",
+                "Lists the price lists with their period and group of customers",
+                view,
+                queries::list_price_lists,
+            ),
+            Endpoint::command::<api::SetListPrices>(
+                Method::Put,
+                "/price-lists/{id}/prices",
+                "Sets or removes the prices of a price list",
+            ),
+            Endpoint::list(
+                "/price-lists/{id}/prices",
+                "Lists the prices of a price list",
+                view,
+                queries::list_list_prices,
+            ),
             Endpoint::read(
                 "/markets/{market}/variants/{variant}/price",
+                "Shows what a variant costs in a market, at any time and for any group of customers and quantity",
                 view,
                 queries::current_price,
             ),
             Endpoint::read(
                 "/channels/{channel}/prices",
+                "Shows what variants cost for the caller in a channel",
                 Access::Public,
                 queries::prices_for_shoppers,
             ),
