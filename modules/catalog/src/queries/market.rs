@@ -21,6 +21,7 @@ pub(crate) async fn list_markets(
 
 #[derive(Deserialize, JsonSchema)]
 pub(crate) struct ListChannels {
+    /// The ID of a market. Only its channels.
     market: Option<i64>,
 }
 
@@ -35,6 +36,7 @@ pub(crate) async fn list_channels(
 
 #[derive(Deserialize, JsonSchema)]
 pub(crate) struct OneChannel {
+    /// The code of a channel, such as `eu_web`.
     channel: ChannelCode,
 }
 
@@ -77,6 +79,7 @@ pub(crate) async fn one_open_channel(
 
 #[derive(Deserialize, JsonSchema)]
 pub(crate) struct ListChannelProducts {
+    /// The code of a channel, such as `eu_web`.
     channel: ChannelCode,
     /// Without it, the main one.
     language: Option<String>,

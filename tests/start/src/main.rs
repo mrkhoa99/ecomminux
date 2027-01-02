@@ -136,8 +136,8 @@ impl Module for Pictures {
     }
     fn endpoints(&self) -> Vec<Endpoint> {
         vec![
-            Endpoint::command::<Hang>(Method::Post, "/hang"),
-            Endpoint::command::<TakeDown>(Method::Post, "/take-down"),
+            Endpoint::command::<Hang>(Method::Post, "/hang", "Is only for tests"),
+            Endpoint::command::<TakeDown>(Method::Post, "/take-down", "Is only for tests"),
         ]
     }
     fn file_kinds(&self) -> Vec<Accept> {
@@ -187,7 +187,11 @@ impl Module for Background {
         "background"
     }
     fn endpoints(&self) -> Vec<Endpoint> {
-        vec![Endpoint::command::<AddItem>(Method::Post, "/items")]
+        vec![Endpoint::command::<AddItem>(
+            Method::Post,
+            "/items",
+            "Is only for tests",
+        )]
     }
     fn jobs(&self) -> Vec<JobKind> {
         vec![JobKind::of::<MakeResult>()]
@@ -320,7 +324,12 @@ impl Module for Board {
         "board"
     }
     fn endpoints(&self) -> Vec<Endpoint> {
-        vec![Endpoint::read("/text", Access::Public, board_text)]
+        vec![Endpoint::read(
+            "/text",
+            "Is only for tests",
+            Access::Public,
+            board_text,
+        )]
     }
     fn migrations(&self) -> Option<Migrator> {
         let sql = "CREATE TABLE board (text text); INSERT INTO board VALUES ('old')";
@@ -339,9 +348,14 @@ impl Module for Trouble {
     }
     fn endpoints(&self) -> Vec<Endpoint> {
         vec![
-            Endpoint::read("/error", Access::Public, broken),
-            Endpoint::read("/panic", Access::Public, panics),
-            Endpoint::read("/own-log", Access::Public, writes_own_log),
+            Endpoint::read("/error", "Is only for tests", Access::Public, broken),
+            Endpoint::read("/panic", "Is only for tests", Access::Public, panics),
+            Endpoint::read(
+                "/own-log",
+                "Is only for tests",
+                Access::Public,
+                writes_own_log,
+            ),
         ]
     }
     fn reporter(&self) -> Option<Arc<dyn Reporter>> {
@@ -584,12 +598,19 @@ fn main() -> ExitCode {
         Ok("missing") => vec![second],
         Ok("failing") => vec![first("CREATE TABLE item (id bigint); SELECT 1 / 0;")],
         Ok("http") => vec![Sample {
-            endpoints: || vec![Endpoint::command::<Note>(Method::Post, "/notes")],
+            endpoints: || {
+                vec![Endpoint::command::<Note>(
+                    Method::Post,
+                    "/notes",
+                    "Is only for tests",
+                )]
+            },
             ..first("CREATE TABLE note (id bigint GENERATED ALWAYS AS IDENTITY, text text)")
         }],
         Ok("same address") => vec![Sample {
             endpoints: || {
-                let note = || Endpoint::command::<Note>(Method::Post, "/notes");
+                let note =
+                    || Endpoint::command::<Note>(Method::Post, "/notes", "Is only for tests");
                 vec![note(), note()]
             },
             ..first(fast)

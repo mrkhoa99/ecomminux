@@ -117,7 +117,7 @@ async fn only_products_that_the_channel_sells_are_there(db: PgPool) {
     assert_eq!(names(&shop, "").await, ["Sofa"]);
     for word in ["lamp", "draft", "old"] {
         let none: [&str; 0] = [];
-        assert_eq!(names(&shop, &format!("&words={word}")).await, none);
+        assert_eq!(names(&shop, &format!("&find={word}")).await, none);
     }
 }
 
@@ -253,7 +253,7 @@ async fn words_find_the_beginning_of_words(db: PgPool) {
         ("can:* | den", ""),
         ("' & '", ""),
     ] {
-        let more = format!("&words={}", encode(words));
+        let more = format!("&find={}", encode(words));
         let list = names(&shop, &more).await;
         match found {
             "" => assert!(list.is_empty(), "{words}: {list:?}"),
@@ -264,16 +264,16 @@ async fn words_find_the_beginning_of_words(db: PgPool) {
         }
     }
     for empty in ["", "%20%20"] {
-        let list = names(&shop, &format!("&words={empty}")).await;
+        let list = names(&shop, &format!("&find={empty}")).await;
         assert_eq!(list.len(), 3, "{empty}");
     }
     assert_eq!(
-        mistakes(&shop, &format!("&words={}", "a".repeat(101))).await,
-        mistake("words", "too_long")
+        mistakes(&shop, &format!("&find={}", "a".repeat(101))).await,
+        mistake("find", "too_long")
     );
     // Only the first ten count.
     let many = "canape%20".repeat(10) + "nothing";
-    assert_eq!(names(&shop, &format!("&words={many}")).await.len(), 1);
+    assert_eq!(names(&shop, &format!("&find={many}")).await.len(), 1);
 }
 
 #[sqlx::test]
@@ -285,10 +285,10 @@ async fn a_very_long_word_stops_nothing(db: PgPool) {
     let json = json!({"name": long, "variants": [{"sku": "LONG"}]});
     active(&shop, json).await;
     ready(&shop).await;
-    let name = &names(&shop, "&words=long").await[0];
+    let name = &names(&shop, "&find=long").await[0];
     assert_eq!(name, &long);
     let words = encode(&"\u{3316}".repeat(100));
-    assert_eq!(names(&shop, &format!("&words={words}")).await.len(), 1);
+    assert_eq!(names(&shop, &format!("&find={words}")).await.len(), 1);
     assert_eq!(names(&shop, "&sort=name").await.len(), 2);
 }
 

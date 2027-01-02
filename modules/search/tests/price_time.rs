@@ -110,7 +110,7 @@ async fn changes_of_lists_reach_the_index(db: PgPool) {
     let mut indexer = ready(&shop).await;
     let price = async |shop: &Shop| {
         let (_, answer) = shop
-            .get(None, "/search/products?channel=web&words=pan")
+            .get(None, "/search/products?channel=web&find=pan")
             .await;
         answer["items"][0]["price"]["amount"]
             .as_str()

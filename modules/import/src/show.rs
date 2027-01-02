@@ -55,7 +55,10 @@ pub(crate) async fn loads(read: Read<NoInput>) -> Result<Loads, CommandError> {
 
 #[derive(Deserialize, JsonSchema)]
 pub(crate) struct Search {
+    /// How far it is.
+    #[schemars(extend("enum" = STATES))]
     state: Option<String>,
+    /// The name of a kind of file, such as `catalog.load_product`.
     load: Option<String>,
     /// The ID of a saved import.
     saved: Option<i64>,
@@ -83,6 +86,7 @@ pub(crate) struct Import {
     #[serde(skip_serializing_if = "Option::is_none")]
     reason: Option<String>,
     started_by: String,
+    #[schemars(extend("x-personal" = true))]
     #[serde(skip_serializing_if = "Option::is_none")]
     started_by_name: Option<String>,
     created_at: Time,
@@ -210,6 +214,7 @@ pub(crate) struct Refused {
     key: Option<String>,
     code: String,
     detail: String,
+    #[schemars(extend("x-personal" = false))]
     #[serde(skip_serializing_if = "Option::is_none")]
     problems: Option<Value>,
 }

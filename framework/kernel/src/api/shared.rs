@@ -51,7 +51,7 @@ impl<I> SharedRead<I> {
 impl Endpoint {
     /// Like [`read`](Self::read), but public, and with answers that are kept. An answer can be one second
     /// old, so it is not for a cart, for stock, or for a price in the checkout.
-    pub fn shared_read<I, O, F, W>(address: &'static str, read: F) -> Self
+    pub fn shared_read<I, O, F, W>(address: &'static str, does: &'static str, read: F) -> Self
     where
         I: DeserializeOwned + JsonSchema + Send + 'static,
         O: Serialize + JsonSchema + Send,
@@ -69,12 +69,12 @@ impl Endpoint {
                 .await
             }
         };
-        Self::new(Method::Get, address, Access::Public, Kind::Read, run).shaped::<I, O>()
+        Self::new(Method::Get, address, does, Access::Public, Kind::Read, run).shaped::<I, O>()
     }
 
     /// Like [`list`](Self::list), but public, and with answers that are kept, see
     /// [`shared_read`](Self::shared_read).
-    pub fn shared_list<I, O, F, W>(address: &'static str, read: F) -> Self
+    pub fn shared_list<I, O, F, W>(address: &'static str, does: &'static str, read: F) -> Self
     where
         I: DeserializeOwned + JsonSchema + Send + 'static,
         O: Serialize + JsonSchema + Send,
@@ -95,7 +95,7 @@ impl Endpoint {
                 .await
             }
         };
-        Self::new(Method::Get, address, Access::Public, Kind::Read, run).list_of::<I, O>()
+        Self::new(Method::Get, address, does, Access::Public, Kind::Read, run).list_of::<I, O>()
     }
 }
 

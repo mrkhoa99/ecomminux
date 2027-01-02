@@ -16,7 +16,7 @@ struct Nothing;
 
 fn endpoint(address: &'static str, answer: &'static str) -> Endpoint {
     let read = move |_: Read<Nothing>| async move { Ok::<_, CommandError>(answer) };
-    Endpoint::read(address, Access::Public, read)
+    Endpoint::read(address, "Is only for tests", Access::Public, read)
 }
 
 fn check(endpoints: Vec<(&'static str, Endpoint)>, newest: u16) -> Result<(), ApiError> {
@@ -135,7 +135,7 @@ const PHOTO: FileKind = FileKind::new("shop.photo", &VIEW, &[FileType::Any], MB)
 fn the_permission_decides_about_the_address() {
     let staff = |address| {
         let read = |_: Read<Nothing>| async { Ok::<_, CommandError>(1) };
-        Endpoint::read(address, Access::Needs(&VIEW), read)
+        Endpoint::read(address, "Is only for tests", Access::Needs(&VIEW), read)
     };
     // The same words for both groups are two addresses.
     let both = vec![

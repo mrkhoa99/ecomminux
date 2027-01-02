@@ -44,20 +44,83 @@ impl Module for Payments {
     fn endpoints(&self) -> Vec<Endpoint> {
         let view = Access::Needs(&api::VIEW);
         vec![
-            Endpoint::read("/channels/{channel}", Access::Public, queries::channel),
-            Endpoint::read("/providers", view, queries::list_providers),
-            Endpoint::command::<api::SetMethods>(Method::Put, "/markets/{market}"),
-            Endpoint::read("/markets/{market}", view, queries::market),
-            Endpoint::message("/notices/{provider}", notice::take),
-            Endpoint::command::<api::TryPayment>(Method::Post, "/trials"),
-            Endpoint::read("/payments/{payment}", view, queries::payment),
-            Endpoint::command::<api::ReceivePayment>(Method::Post, "/payments/{payment}/receive"),
-            Endpoint::command::<api::CapturePayment>(Method::Post, "/payments/{payment}/capture"),
-            Endpoint::command::<api::NewRefund>(Method::Post, "/payments/{payment}/refunds"),
-            Endpoint::command::<api::ReleasePayment>(Method::Post, "/payments/{payment}/release"),
-            Endpoint::read("/payments/{payment}/money", view, moves::money),
-            Endpoint::list("/owed-payments", view, cancel::list_owed),
-            Endpoint::list("/payments", view, queries::list_payments),
+            Endpoint::read(
+                "/channels/{channel}",
+                "Shows the payment methods that a buyer can choose in a channel",
+                Access::Public,
+                queries::channel,
+            ),
+            Endpoint::read(
+                "/providers",
+                "Lists the payment companies that the shop can use",
+                view,
+                queries::list_providers,
+            ),
+            Endpoint::command::<api::SetMethods>(
+                Method::Put,
+                "/markets/{market}",
+                "Replaces the payment methods of a market",
+            ),
+            Endpoint::read(
+                "/markets/{market}",
+                "Shows the payment methods of a market",
+                view,
+                queries::market,
+            ),
+            Endpoint::message(
+                "/notices/{provider}",
+                "Takes a message of a payment company",
+                notice::take,
+            ),
+            Endpoint::command::<api::TryPayment>(
+                Method::Post,
+                "/trials",
+                "Tries a payment without an order, and without real money",
+            ),
+            Endpoint::read(
+                "/payments/{payment}",
+                "Shows one payment with its state",
+                view,
+                queries::payment,
+            ),
+            Endpoint::command::<api::ReceivePayment>(
+                Method::Post,
+                "/payments/{payment}/receive",
+                "Says that the money of a payment that comes later has arrived",
+            ),
+            Endpoint::command::<api::CapturePayment>(
+                Method::Post,
+                "/payments/{payment}/capture",
+                "Takes money that the payment company holds",
+            ),
+            Endpoint::command::<api::NewRefund>(
+                Method::Post,
+                "/payments/{payment}/refunds",
+                "Gives back a part of a payment, or all of it",
+            ),
+            Endpoint::command::<api::ReleasePayment>(
+                Method::Post,
+                "/payments/{payment}/release",
+                "Tries again to release the held money of a cancelled payment",
+            ),
+            Endpoint::read(
+                "/payments/{payment}/money",
+                "Shows what was taken from a payment, and what was given back",
+                view,
+                moves::money,
+            ),
+            Endpoint::list(
+                "/owed-payments",
+                "Lists the payments whose money must still be taken, given back or released, the oldest first",
+                view,
+                cancel::list_owed,
+            ),
+            Endpoint::list(
+                "/payments",
+                "Lists the payments",
+                view,
+                queries::list_payments,
+            ),
         ]
     }
     fn jobs(&self) -> Vec<JobKind> {

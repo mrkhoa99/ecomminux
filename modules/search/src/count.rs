@@ -30,11 +30,17 @@ const MOST_VALUES: usize = 100;
 pub(crate) struct ReadFilters {
     /// Without it, the channel `default`.
     channel: Option<ChannelCode>,
+    /// Without it, the main one.
     language: Option<String>,
+    /// The ID of a category. Products of categories inside it count too.
     category: Option<i64>,
-    words: Option<String>,
+    /// Words of the name or the SKU, or how they begin. All of them must fit.
+    find: Option<String>,
+    /// Such as `material:leather,wood;width:10..20`.
     attributes: Option<String>,
+    /// Such as `Size:M,L`.
     options: Option<String>,
+    /// Such as `10..20`, in the currency of the market.
     price: Option<String>,
 }
 
@@ -139,7 +145,7 @@ pub(crate) async fn filters_of_list(
         channel: input.channel.clone().unwrap_or_default(),
         language: input.language.clone(),
         category: input.category,
-        words: input.words.clone(),
+        words: input.find.clone(),
         attributes: input.attributes.clone(),
         options: input.options.clone(),
         price: input.price.clone(),

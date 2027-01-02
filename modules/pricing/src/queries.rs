@@ -124,6 +124,7 @@ pub(crate) async fn list_missing_prices(
 
 #[derive(Deserialize, JsonSchema)]
 pub(crate) struct ListPriceLists {
+    /// The ID of a market. Only its price lists.
     market: Option<i64>,
 }
 
@@ -208,6 +209,8 @@ pub(crate) async fn list_list_prices(
 pub(crate) struct OnePrice {
     market: i64,
     variant: i64,
+    /// How many pieces, because more can be cheaper. Without it, 1.
+    #[schemars(range(min = 1))]
     quantity: Option<u32>,
     /// As a customer in this group. Without it, as a guest.
     group: Option<i64>,
@@ -267,9 +270,12 @@ const MOST_VARIANTS: usize = 100;
 
 #[derive(Deserialize, JsonSchema)]
 pub(crate) struct ManyPrices {
+    /// The code of a channel, such as `eu_web`.
     channel: ChannelCode,
     /// IDs with commas between them.
     variants: Option<String>,
+    /// How many pieces of each, because more can be cheaper. Without it, 1.
+    #[schemars(range(min = 1))]
     quantity: Option<u32>,
 }
 

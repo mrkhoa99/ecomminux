@@ -18,7 +18,9 @@ pub(crate) struct NamedRole {
 #[derive(Serialize, JsonSchema)]
 pub(crate) struct Me {
     staff: i64,
+    #[schemars(extend("x-personal" = true))]
     name: String,
+    #[schemars(extend("x-personal" = true))]
     email: Option<String>,
     /// May do everything.
     owner: bool,
@@ -113,8 +115,10 @@ pub(crate) async fn roles(
 #[derive(Serialize, sqlx::FromRow, JsonSchema)]
 pub(crate) struct ListedStaff {
     id: i64,
+    #[schemars(extend("x-personal" = true))]
     name: String,
     /// Somebody without an address cannot sign in.
+    #[schemars(extend("x-personal" = true))]
     email: Option<String>,
     active: bool,
     /// False until the invitation was used.

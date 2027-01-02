@@ -151,6 +151,7 @@ pub(crate) async fn list_product_types(
 
 #[derive(Deserialize, JsonSchema)]
 pub(crate) struct ListAttributes {
+    /// Only those of products, or only those of variants.
     owner: Option<AttributeOwner>,
     /// Finds one attribute, also an archived one.
     code: Option<String>,
@@ -197,6 +198,7 @@ pub(crate) struct ListProducts {
     without_image_text_in: Option<String>,
     /// Finds one product by its key in this source, also an archived one.
     source: Option<String>,
+    /// The key of a product in `source`.
     key: Option<String>,
 }
 

@@ -14,6 +14,7 @@ use crate::store::{self, OrderSummary, State};
 /// The most days for sums, a whole year.
 const MOST_DAYS: u64 = 366;
 const MOST_LINES: u16 = 1000;
+const USUAL_LINES: u16 = 100;
 
 /// Which orders. Everything that is not `None` must fit.
 #[derive(Default)]
@@ -31,11 +32,15 @@ pub(crate) struct Wanted {
 #[derive(Deserialize, JsonSchema)]
 pub(crate) struct Filter {
     /// 1 for guests, 0 for customers.
+    #[schemars(range(max = 1))]
     guest: Option<u8>,
+    /// Only the orders in this state.
     state: Option<State>,
     /// The first day, such as `2026-12-01`. It is the day that the order shows, in its own time zone.
+    #[schemars(extend("format" = "date"))]
     from: Option<String>,
     /// The last day, which counts too.
+    #[schemars(extend("format" = "date"))]
     until: Option<String>,
     /// A complete number of an order, or a complete email address.
     find: Option<String>,
@@ -147,15 +152,19 @@ impl Group {
 #[derive(Deserialize, JsonSchema)]
 pub(crate) struct Question {
     /// The first day, such as `2026-12-01`. It is the day that the order shows, in its own time zone.
+    #[schemars(extend("format" = "date"))]
     from: String,
     /// The last day, which counts too. At most 366 days.
+    #[schemars(extend("format" = "date"))]
     until: String,
     /// Without it, only confirmed orders count, or all of them with `by=state`.
     state: Option<State>,
     /// One or two of `day`, `week`, `month`, `state`, `channel`, `country`, `guest` and `product`, with a comma. A week has the
     /// date of its Monday.
+    #[schemars(extend("pattern" = pattern_of_groups()))]
     by: Option<String>,
     /// 1 to 1000 lines, and 100 without it.
+    #[schemars(range(min = 1, max = MOST_LINES), extend("default" = USUAL_LINES))]
     limit: Option<u16>,
 }
 
@@ -182,6 +191,12 @@ pub(crate) struct Sum {
     pub(crate) total: Amount,
 }
 
+/// For programs that read the description of the API: one or two words with a comma.
+fn pattern_of_groups() -> String {
+    let words = Group::ALL.map(|(word, _)| word).join("|");
+    format!("^({words})(,({words}))?$")
+}
+
 fn groups(by: Option<&str>, problems: &mut Problems) -> Vec<Group> {
     let Some(by) = by else { return Vec::new() };
     let found: Vec<_> = by.split(',').filter_map(Group::find).collect();
@@ -202,7 +217,7 @@ pub(crate) async fn sums(read: Read<Question>) -> Result<Sums, CommandError> {
     let is_short = days.is_none_or(|days| days <= MOST_DAYS);
     problems.check(is_short, "until", "too_long", "Ask for at most 366 days");
     let by = groups(input.by.as_deref(), &mut problems);
-    let limit = input.limit.unwrap_or(100);
+    let limit = input.limit.unwrap_or(USUAL_LINES);
     let is_allowed = (1..=MOST_LINES).contains(&limit);
     problems.check(is_allowed, "limit", "invalid", "Use 1 to 1000");
     refuse_if_any(problems)?;
@@ -218,4 +233,22 @@ pub(crate) async fn sums(read: Read<Question>) -> Result<Sums, CommandError> {
     let more = lines.len() > usize::from(limit);
     lines.truncate(usize::from(limit));
     Ok(Sums { lines, more })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A program that reads the description knows all groups, and no others.
+    #[test]
+    fn the_pattern_has_all_groups() {
+        let pattern = pattern_of_groups();
+        let words = "day|week|month|state|channel|country|guest|product";
+        assert_eq!(pattern, format!("^({words})(,({words}))?$"));
+        for (word, _) in Group::ALL {
+            let mut problems = Problems::default();
+            assert_eq!(groups(Some(word), &mut problems).len(), 1);
+            assert!(refuse_if_any(problems).is_ok(), "{word}");
+        }
+    }
 }

@@ -198,6 +198,7 @@ pub(crate) struct Shown {
     nightly: bool,
     /// Whose permissions it has, such as `app 12`.
     runs_as: String,
+    #[schemars(extend("x-personal" = true))]
     #[serde(skip_serializing_if = "Option::is_none")]
     runs_as_name: Option<String>,
     /// Its newest import, if it is still in the list.

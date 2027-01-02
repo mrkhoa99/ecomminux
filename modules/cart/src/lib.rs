@@ -38,11 +38,32 @@ impl Module for Carts {
         const LINES: &str = "/channels/{channel}/lines";
         const LINE: &str = "/channels/{channel}/lines/{variant}";
         vec![
-            Endpoint::read("/channels/{channel}", Access::Public, queries::cart),
-            Endpoint::command::<api::AddLine>(Method::Post, LINES),
-            Endpoint::command::<api::EmptyCart>(Method::Delete, LINES),
-            Endpoint::command::<api::SetLine>(Method::Put, LINE),
-            Endpoint::command::<api::RemoveLine>(Method::Delete, LINE),
+            Endpoint::read(
+                "/channels/{channel}",
+                "Shows the cart of the caller in a channel, with the IDs of its variants",
+                Access::Public,
+                queries::cart,
+            ),
+            Endpoint::command::<api::AddLine>(
+                Method::Post,
+                LINES,
+                "Adds pieces of a variant to the cart",
+            ),
+            Endpoint::command::<api::EmptyCart>(
+                Method::Delete,
+                LINES,
+                "Removes everything from the cart",
+            ),
+            Endpoint::command::<api::SetLine>(
+                Method::Put,
+                LINE,
+                "Sets how many pieces of a variant are in the cart",
+            ),
+            Endpoint::command::<api::RemoveLine>(
+                Method::Delete,
+                LINE,
+                "Removes a variant from the cart",
+            ),
         ]
     }
     fn migrations(&self) -> Option<Migrator> {

@@ -48,21 +48,40 @@ impl Module for Shop {
         let view = Access::Needs(&VIEW);
         let reason = "the answer is a secret";
         vec![
-            Endpoint::command::<AddItem>(Method::Post, "/items"),
-            Endpoint::command::<RenameItem>(Method::Patch, "/items/{id}"),
-            Endpoint::file::<LoadItem>(Method::Post, "/shelves/{shelf}/items"),
-            Endpoint::list("/items", view, list_items),
-            Endpoint::read("/items/{id}", view, one_item),
-            Endpoint::read("/public/{id}", Access::Public, one_item),
-            Endpoint::command::<PutInBasket>(Method::Post, "/baskets"),
-            Endpoint::command_without_retry_key::<MakeSecret>(Method::Post, "/secrets", reason)
-                .counts_as(5),
-            Endpoint::message("/messages/{from}", take_message),
-            Endpoint::command::<Break>(Method::Put, "/broken"),
-            Endpoint::read("/broken/{how}", Access::Public, broken_read),
-            Endpoint::shared_read("/shared/{id}", shared_item),
-            Endpoint::shared_list("/shared", shared_items),
-            Endpoint::shared_read("/forgotten", async |_: SharedRead<Nothing>| Ok(1)),
+            Endpoint::command::<AddItem>(Method::Post, "/items", "Is only for tests"),
+            Endpoint::command::<RenameItem>(Method::Patch, "/items/{id}", "Is only for tests"),
+            Endpoint::file::<LoadItem>(Method::Post, "/shelves/{shelf}/items", "Is only for tests"),
+            Endpoint::list("/items", "Is only for tests", view, list_items),
+            Endpoint::read("/items/{id}", "Is only for tests", view, one_item),
+            Endpoint::read(
+                "/public/{id}",
+                "Is only for tests",
+                Access::Public,
+                one_item,
+            ),
+            Endpoint::command::<PutInBasket>(Method::Post, "/baskets", "Is only for tests"),
+            Endpoint::command_without_retry_key::<MakeSecret>(
+                Method::Post,
+                "/secrets",
+                "Is only for tests",
+                reason,
+            )
+            .counts_as(5),
+            Endpoint::message("/messages/{from}", "Is only for tests", take_message),
+            Endpoint::command::<Break>(Method::Put, "/broken", "Is only for tests"),
+            Endpoint::read(
+                "/broken/{how}",
+                "Is only for tests",
+                Access::Public,
+                broken_read,
+            ),
+            Endpoint::shared_read("/shared/{id}", "Is only for tests", shared_item),
+            Endpoint::shared_list("/shared", "Is only for tests", shared_items),
+            Endpoint::shared_read(
+                "/forgotten",
+                "Is only for tests",
+                async |_: SharedRead<Nothing>| Ok(1),
+            ),
         ]
     }
 }
@@ -92,11 +111,15 @@ impl Module for Club {
     }
     fn endpoints(&self) -> Vec<Endpoint> {
         vec![
-            Endpoint::command::<AddMember>(Method::Post, "/members"),
-            Endpoint::shared_read("/shared/{id}", async |read: SharedRead<Shared>| {
-                read.depends_on("club");
-                Ok(read.input.id)
-            }),
+            Endpoint::command::<AddMember>(Method::Post, "/members", "Is only for tests"),
+            Endpoint::shared_read(
+                "/shared/{id}",
+                "Is only for tests",
+                async |read: SharedRead<Shared>| {
+                    read.depends_on("club");
+                    Ok(read.input.id)
+                },
+            ),
         ]
     }
 }

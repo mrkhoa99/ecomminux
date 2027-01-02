@@ -105,8 +105,11 @@ pub(crate) async fn values_of_product(
 #[derive(Deserialize, JsonSchema)]
 pub(crate) struct ListSpecialValues {
     id: i64,
+    /// The ID of a market. Only what is different there.
     market: Option<i64>,
+    /// The code of a channel. Only what is different there.
     channel: Option<ChannelCode>,
+    /// The code of a language. Only what is different in it.
     language: Option<String>,
 }
 

@@ -31,29 +31,72 @@ impl Module for Inventory {
     fn endpoints(&self) -> Vec<Endpoint> {
         let view = Access::Needs(&api::VIEW);
         vec![
-            Endpoint::command::<api::AddLocation>(Method::Post, "/locations"),
-            Endpoint::command::<api::EditLocation>(Method::Put, "/locations/{id}"),
-            Endpoint::list("/locations", view, queries::list_locations),
-            Endpoint::command::<api::CountStock>(Method::Put, "/locations/{id}/levels"),
-            Endpoint::command::<api::CorrectStock>(Method::Post, "/locations/{id}/changes"),
-            Endpoint::list("/locations/{id}/levels", view, queries::list_levels),
+            Endpoint::command::<api::AddLocation>(
+                Method::Post,
+                "/locations",
+                "Adds a location with goods, such as a warehouse or a store",
+            ),
+            Endpoint::command::<api::EditLocation>(
+                Method::Put,
+                "/locations/{id}",
+                "Changes the name of a location",
+            ),
+            Endpoint::list(
+                "/locations",
+                "Lists the locations with goods, such as warehouses and stores",
+                view,
+                queries::list_locations,
+            ),
+            Endpoint::command::<api::CountStock>(
+                Method::Put,
+                "/locations/{id}/levels",
+                "Saves how many pieces were counted at a location",
+            ),
+            Endpoint::command::<api::CorrectStock>(
+                Method::Post,
+                "/locations/{id}/changes",
+                "Adds pieces to the stock of a location, or takes them away",
+            ),
+            Endpoint::list(
+                "/locations/{id}/levels",
+                "Lists how many pieces of each variant are at a location",
+                view,
+                queries::list_levels,
+            ),
             Endpoint::command::<api::SetMarketLocations>(
                 Method::Put,
                 "/markets/{market}/locations",
+                "Sets from which locations the orders of a market are sent",
             ),
             Endpoint::read(
                 "/markets/{market}/locations",
+                "Shows from which locations the orders of a market are sent",
                 view,
                 queries::market_locations,
             ),
             Endpoint::list(
                 "/locations/{id}/variants/{variant}/reservations",
+                "Lists the orders that hold pieces of a variant at a location",
                 view,
                 queries::list_reservations,
             ),
-            Endpoint::read("/products/{id}/levels", view, queries::levels_of_product),
-            Endpoint::list("/variants/{variant}/changes", view, queries::list_changes),
-            Endpoint::file::<api::LoadStock>(Method::Post, "/levels"),
+            Endpoint::read(
+                "/products/{id}/levels",
+                "Shows how many pieces of each variant of a product are at each location",
+                view,
+                queries::levels_of_product,
+            ),
+            Endpoint::list(
+                "/variants/{variant}/changes",
+                "Lists what has changed the stock of a variant, such as orders and counts",
+                view,
+                queries::list_changes,
+            ),
+            Endpoint::file::<api::LoadStock>(
+                Method::Post,
+                "/levels",
+                "Sets the stock of many variants from a file",
+            ),
         ]
     }
     fn migrations(&self) -> Option<Migrator> {

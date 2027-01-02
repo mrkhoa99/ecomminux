@@ -467,7 +467,7 @@ fn request(random: &mut Random, all: &[Known], hour: i64) -> Request {
             plain[..length].to_owned()
         });
         let words: Vec<_> = words.collect();
-        address += &format!("&words={}", encode(&words.join(" ").to_uppercase()));
+        address += &format!("&find={}", encode(&words.join(" ").to_uppercase()));
         checks.push(Box::new(move |own| {
             let own = &own.names[language];
             let has = |word: &String| {

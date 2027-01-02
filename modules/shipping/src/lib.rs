@@ -37,13 +37,45 @@ impl Module for Shipping {
     fn endpoints(&self) -> Vec<Endpoint> {
         let view = Access::Needs(&api::VIEW);
         vec![
-            Endpoint::command::<api::AddMethod>(Method::Post, "/methods"),
-            Endpoint::command::<api::EditMethod>(Method::Put, "/methods/{id}"),
-            Endpoint::read("/methods/{id}", view, queries::method),
-            Endpoint::list("/methods", view, queries::list_methods),
-            Endpoint::command::<api::SetWeights>(Method::Put, "/weights"),
-            Endpoint::read("/weights", view, queries::weights),
-            Endpoint::read("/markets/{market}/rates", view, queries::try_address),
+            Endpoint::command::<api::AddMethod>(
+                Method::Post,
+                "/methods",
+                "Adds a shipping method to a market",
+            ),
+            Endpoint::command::<api::EditMethod>(
+                Method::Put,
+                "/methods/{id}",
+                "Changes a shipping method",
+            ),
+            Endpoint::read(
+                "/methods/{id}",
+                "Shows one shipping method with its rates",
+                view,
+                queries::method,
+            ),
+            Endpoint::list(
+                "/methods",
+                "Lists the shipping methods with their rates",
+                view,
+                queries::list_methods,
+            ),
+            Endpoint::command::<api::SetWeights>(
+                Method::Put,
+                "/weights",
+                "Sets the weights of variants",
+            ),
+            Endpoint::read(
+                "/weights",
+                "Shows the weights of variants in grams",
+                view,
+                queries::weights,
+            ),
+            Endpoint::read(
+                "/markets/{market}/rates",
+                "Tries which shipping methods some variants would get in a country, and what they would cost",
+                view,
+                queries::try_address,
+            ),
         ]
     }
     fn services(&self) -> Vec<service::Offer> {

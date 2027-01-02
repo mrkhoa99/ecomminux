@@ -33,11 +33,25 @@ impl Module for Search {
     }
     fn endpoints(&self) -> Vec<Endpoint> {
         vec![
-            Endpoint::shared_list("/products", list::list_products),
-            Endpoint::shared_read("/filters", count::filters_of_list),
-            Endpoint::read("/products/{id}", Access::Public, product::open_product),
+            Endpoint::shared_list(
+                "/products",
+                "Finds products on sale by name, category, price, attributes and options",
+                list::list_products,
+            ),
+            Endpoint::shared_read(
+                "/filters",
+                "Shows the filters that fit a list of products, and how many products each one leaves",
+                count::filters_of_list,
+            ),
             Endpoint::read(
                 "/products/{id}",
+                "Shows a product on sale with its variants, images and prices",
+                Access::Public,
+                product::open_product,
+            ),
+            Endpoint::read(
+                "/products/{id}",
+                "Shows how shoppers find a product: its names, attributes and prices in each channel and language",
                 Access::Needs(&catalog::api::VIEW),
                 queries::one_product,
             ),

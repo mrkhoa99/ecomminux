@@ -25,6 +25,7 @@ pub(crate) struct OneOrder {
 
 #[derive(Deserialize, JsonSchema)]
 pub(crate) struct OwnOrder {
+    /// The number of an order, as the buyer has it.
     number: String,
 }
 

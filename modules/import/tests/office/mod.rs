@@ -90,9 +90,9 @@ impl Module for Office {
     }
     fn endpoints(&self) -> Vec<Endpoint> {
         vec![
-            Endpoint::file::<Slow<0>>(Method::Post, "/a"),
-            Endpoint::file::<Slow<1>>(Method::Post, "/b"),
-            Endpoint::file::<Slow<2>>(Method::Post, "/c"),
+            Endpoint::file::<Slow<0>>(Method::Post, "/a", "Is only for tests"),
+            Endpoint::file::<Slow<1>>(Method::Post, "/b", "Is only for tests"),
+            Endpoint::file::<Slow<2>>(Method::Post, "/c", "Is only for tests"),
         ]
     }
     fn jobs(&self) -> Vec<JobKind> {

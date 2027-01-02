@@ -15,8 +15,10 @@ A running shop gives the public part to everybody, at `GET /v1/kernel/descriptio
 
 | Word | Meaning |
 |---|---|
+| `summary` | What the request does, in one sentence |
 | `x-permission` | What the key needs, such as `sales.view` |
 | `x-dry-run` | You can [ask what would happen](try-a-change.md) |
+| `x-personal` | A field of an answer that is about a person, such as a name or a street. Take it out before you give the answer to an AI model |
 | `x-line` | The form of one line in a [file with lines](load-products.md) |
 
 **Every 64-bit number, such as an ID, is text,** because JavaScript rounds large numbers.

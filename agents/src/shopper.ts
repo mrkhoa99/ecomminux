@@ -61,7 +61,7 @@ export const shopperTools: Tool<ShopperContext>[] = [
       const query = {
         channel,
         limit: 8,
-        ...(words ? { words } : {}),
+        ...(words ? { find: words } : {}),
         ...(price ? { price } : {}),
         ...(input["sort"] ? { sort: input["sort"] as "name" } : {}),
       };

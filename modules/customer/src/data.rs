@@ -57,6 +57,7 @@ impl JsonSchema for Export {
     fn json_schema(_: &mut SchemaGenerator) -> Schema {
         json_schema!({
             "type": "object",
+            "x-personal": true,
             "description": "One part for each kind of data, such as `account` and `orders`. Each module adds its own",
             "additionalProperties": true,
         })

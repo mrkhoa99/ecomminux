@@ -31,14 +31,51 @@ impl Module for Taxes {
     fn endpoints(&self) -> Vec<Endpoint> {
         let view = Access::Needs(&api::VIEW);
         vec![
-            Endpoint::command::<api::SetTaxRates>(Method::Put, "/countries/{country}"),
-            Endpoint::read("/countries/{country}", view, queries::country),
-            Endpoint::list("/countries", view, queries::list_countries),
-            Endpoint::command::<api::SetTaxSettings>(Method::Put, "/markets/{market}"),
-            Endpoint::read("/markets/{market}", view, queries::market),
-            Endpoint::command::<api::SetProductTaxClass>(Method::Put, "/products"),
-            Endpoint::read("/products", view, queries::products),
-            Endpoint::read("/markets/{market}/tax", view, queries::try_lines),
+            Endpoint::command::<api::SetTaxRates>(
+                Method::Put,
+                "/countries/{country}",
+                "Replaces the tax rates of a country",
+            ),
+            Endpoint::read(
+                "/countries/{country}",
+                "Shows the tax rates of a country",
+                view,
+                queries::country,
+            ),
+            Endpoint::list(
+                "/countries",
+                "Lists the countries that have tax rates",
+                view,
+                queries::list_countries,
+            ),
+            Endpoint::command::<api::SetTaxSettings>(
+                Method::Put,
+                "/markets/{market}",
+                "Sets how a market charges tax",
+            ),
+            Endpoint::read(
+                "/markets/{market}",
+                "Shows how a market charges tax",
+                view,
+                queries::market,
+            ),
+            Endpoint::command::<api::SetProductTaxClass>(
+                Method::Put,
+                "/products",
+                "Gives products a tax class",
+            ),
+            Endpoint::read(
+                "/products",
+                "Shows the tax classes of products",
+                view,
+                queries::products,
+            ),
+            Endpoint::read(
+                "/markets/{market}/tax",
+                "Tries how much tax some variants would have in a market and country",
+                view,
+                queries::try_lines,
+            ),
         ]
     }
     fn services(&self) -> Vec<Offer> {

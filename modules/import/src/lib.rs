@@ -42,17 +42,66 @@ impl Module for Imports {
     fn endpoints(&self) -> Vec<Endpoint> {
         let view = Access::Needs(&api::VIEW);
         vec![
-            Endpoint::read("/loads", view, show::loads),
-            Endpoint::command::<api::StartImport>(Method::Post, "/imports"),
-            Endpoint::list("/imports", view, show::list),
-            Endpoint::read("/imports/{id}", view, show::one),
-            Endpoint::list("/imports/{id}/refused", view, show::refused),
-            Endpoint::command::<api::CancelImport>(Method::Post, "/imports/{id}/cancel"),
-            Endpoint::list("/saved", view, saved::list),
-            Endpoint::command::<api::AddSaved>(Method::Post, "/saved"),
-            Endpoint::command::<api::EditSaved>(Method::Put, "/saved/{id}"),
-            Endpoint::command::<api::RemoveSaved>(Method::Delete, "/saved/{id}"),
-            Endpoint::command::<api::RunSaved>(Method::Post, "/saved/{id}/run"),
+            Endpoint::read(
+                "/loads",
+                "Lists the kinds of files that can be imported",
+                view,
+                show::loads,
+            ),
+            Endpoint::command::<api::StartImport>(
+                Method::Post,
+                "/imports",
+                "Begins to import a file in the background",
+            ),
+            Endpoint::list(
+                "/imports",
+                "Lists the imports with their progress, the newest first",
+                view,
+                show::list,
+            ),
+            Endpoint::read(
+                "/imports/{id}",
+                "Shows one import with its progress",
+                view,
+                show::one,
+            ),
+            Endpoint::list(
+                "/imports/{id}/refused",
+                "Lists the lines of an import that were refused, and why",
+                view,
+                show::refused,
+            ),
+            Endpoint::command::<api::CancelImport>(
+                Method::Post,
+                "/imports/{id}/cancel",
+                "Stops an import, and keeps what is done",
+            ),
+            Endpoint::list(
+                "/saved",
+                "Lists the saved imports, such as one that runs every night",
+                view,
+                saved::list,
+            ),
+            Endpoint::command::<api::AddSaved>(
+                Method::Post,
+                "/saved",
+                "Saves an import, which can run every night",
+            ),
+            Endpoint::command::<api::EditSaved>(
+                Method::Put,
+                "/saved/{id}",
+                "Changes a saved import",
+            ),
+            Endpoint::command::<api::RemoveSaved>(
+                Method::Delete,
+                "/saved/{id}",
+                "Removes a saved import",
+            ),
+            Endpoint::command::<api::RunSaved>(
+                Method::Post,
+                "/saved/{id}/run",
+                "Starts a saved import now",
+            ),
         ]
     }
     fn file_kinds(&self) -> Vec<Accept> {

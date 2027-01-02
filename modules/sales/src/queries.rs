@@ -9,6 +9,7 @@ use crate::unpaid::{WithToPay, with_to_pay};
 
 #[derive(Deserialize, JsonSchema)]
 pub(crate) struct OwnOrder {
+    /// The number of an order, as the buyer has it.
     number: String,
 }
 

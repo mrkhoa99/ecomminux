@@ -21,8 +21,8 @@ impl Module for NewModule {
     fn endpoints(&self) -> Vec<Endpoint> {
         let view = Access::Needs(&api::VIEW);
         vec![
-            Endpoint::command::<api::AddItem>(Method::Post, "/items"),
-            Endpoint::list("/items", view, queries::list_items),
+            Endpoint::command::<api::AddItem>(Method::Post, "/items", "Adds an item"),
+            Endpoint::list("/items", "Lists the items", view, queries::list_items),
         ]
     }
     fn migrations(&self) -> Option<Migrator> {

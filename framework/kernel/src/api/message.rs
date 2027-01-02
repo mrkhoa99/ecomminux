@@ -63,7 +63,7 @@ impl Endpoint {
     /// An address for messages of a company, for the method POST. Everybody can call it, in any
     /// form, without a retry key. So `take` must check who has sent the message, and must be safe
     /// to repeat. The answer is always an empty object.
-    pub fn message<I, F, W>(address: &'static str, take: F) -> Self
+    pub fn message<I, F, W>(address: &'static str, does: &'static str, take: F) -> Self
     where
         I: DeserializeOwned + JsonSchema + Send + 'static,
         F: Fn(Received<I>) -> W + Send + Sync + 'static,
@@ -88,6 +88,14 @@ impl Endpoint {
                 reply(&nothing) as Result<Reply, CommandError>
             }
         };
-        Self::new(Method::Post, address, Access::Public, Kind::Message, run).shaped::<I, NoShape>()
+        Self::new(
+            Method::Post,
+            address,
+            does,
+            Access::Public,
+            Kind::Message,
+            run,
+        )
+        .shaped::<I, NoShape>()
     }
 }

@@ -58,6 +58,7 @@ The folders are described in [Project structure](../docs/guides/project-structur
 | F34 | [Strangers cannot block an account](084-known-devices/spec.md) | Somebody who knows the address of a customer or staff member cannot keep them from signing in with wrong passwords, and guessing stays as slow as now | F19, U1, F20 | done |
 | F35 | [The log of the scheduled jobs is backed up](086-schedule-log-backup/spec.md) | It is copied to the backup like the others. No log is ever lost: a file leaves the server only when its copy was checked, and the backup keeps everything | F32, F33 | done |
 | F36 | [Attacks on sign-ins are seen](083-attacks-are-seen/spec.md) | When an account of staff is blocked, or one sender tries many accounts, an operator sees it in the log, without passwords and addresses. The ID of the request leads to the sender in the log of the proxy | F19, F20, F29 | done |
+| F37 | [The API explains itself](122-explained-api/spec.md) | Each request says what it does, the same idea has the same name everywhere, and fields about a person are marked, so that agents and developers need not guess | F21, F9 | done |
 
 ## Stage 2: catalog and search
 

@@ -57,7 +57,7 @@ impl Wanted {
         let words = words.filter(|words| !words.is_empty());
         let length = words.map_or(0, |words| words.chars().count());
         let message = "Enter at most 100 characters";
-        problems.check(length <= LONGEST_SEARCH, "words", "too_long", message);
+        problems.check(length <= LONGEST_SEARCH, "find", "too_long", message);
         // Not from the index, because a private one must soon not be a filter any more.
         let known = public_attributes(database.read()).await?;
         let mut filters = Filters::default();

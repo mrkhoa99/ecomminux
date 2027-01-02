@@ -35,7 +35,7 @@ fn random_page(random: &mut Random) -> String {
     }
     if random.chance(4) {
         page += &format!(
-            "&words={}",
+            "&find={}",
             random.one_of(&["n", "p", "special", "n1", "p1", "!"])
         );
     }

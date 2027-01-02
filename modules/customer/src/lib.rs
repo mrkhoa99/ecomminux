@@ -57,66 +57,66 @@ impl Module for Customers {
         vec![
             Endpoint::prepared_without_retry_key::<register::Register>(
                 Method::Post,
-                "/accounts",
+                "/accounts", "Makes an account for a customer",
                 secret,
             )
             .counts_as(PASSWORD),
-            Endpoint::prepared_without_retry_key::<sign_in::SignIn>(Method::Post, SESSIONS, secret)
+            Endpoint::prepared_without_retry_key::<sign_in::SignIn>(Method::Post, SESSIONS, "Signs a customer in with email address and password, and gives a session", secret)
                 .counts_as(PASSWORD),
             Endpoint::command_without_retry_key::<sign_in::SignOut>(
                 Method::Delete,
-                SESSIONS,
+                SESSIONS, "Signs the customer of this session out",
                 ended,
             ),
-            Endpoint::command::<reset::AskReset>(Method::Post, "/password-resets")
+            Endpoint::command::<reset::AskReset>(Method::Post, "/password-resets", "Sends a customer a message with a code for a new password, and never says whether the address is known")
                 .counts_as(PASSWORD),
             Endpoint::prepared_without_retry_key::<reset::ChoosePassword>(
                 Method::Put,
-                "/password",
+                "/password", "Sets a new password with the code from a message",
                 secret,
             )
             .counts_as(PASSWORD),
-            Endpoint::read("/me", Access::Public, queries::me),
-            Endpoint::command::<details::ChangeName>(Method::Put, "/me"),
+            Endpoint::read("/me", "Shows the customer who is signed in", Access::Public, queries::me),
+            Endpoint::command::<details::ChangeName>(Method::Put, "/me", "Changes the name of the customer who is signed in"),
             Endpoint::prepared_without_retry_key::<details::ChangePassword>(
                 Method::Put,
-                "/me/password",
+                "/me/password", "Changes the password of the customer who is signed in",
                 secret,
             )
             .counts_as(PASSWORD),
             Endpoint::prepared_without_retry_key::<details::AskEmailChange>(
                 Method::Post,
-                "/me/email-changes",
+                "/me/email-changes", "Sends a message to a new email address of the customer who is signed in, to confirm it",
                 "the request has a password, and nothing of it is saved",
             )
             .counts_as(PASSWORD),
-            Endpoint::command::<details::ConfirmEmail>(Method::Put, "/me/email"),
+            Endpoint::command::<details::ConfirmEmail>(Method::Put, "/me/email", "Changes the email address of the customer who is signed in, with the code from a message"),
             // Reads many tables.
-            Endpoint::read("/me/data", Access::Public, data::own_data).counts_as(PASSWORD),
+            Endpoint::read("/me/data", "Gives customers a copy of everything that the shop knows about them", Access::Public, data::own_data).counts_as(PASSWORD),
             Endpoint::prepared_without_retry_key::<data::DeleteOwnAccount>(
                 Method::Delete,
-                "/me",
+                "/me", "Deletes the account of the customer who is signed in",
                 "a repeat has no customer any more",
             )
             .counts_as(PASSWORD),
-            Endpoint::list("/accounts", view, queries::list_customers),
-            Endpoint::read("/accounts/{id}", view, queries::one_customer),
+            Endpoint::list("/accounts", "Finds customers by email address or group", view, queries::list_customers),
+            Endpoint::read("/accounts/{id}", "Shows one customer", view, queries::one_customer),
             Endpoint::read(
-                "/accounts/{id}/data",
+                "/accounts/{id}/data", "Gives a copy of everything that the shop knows about a customer",
                 Access::Needs(&api::EXPORT),
                 data::data_of,
             ),
-            Endpoint::command::<api::DeleteCustomer>(Method::Delete, "/accounts/{id}"),
-            Endpoint::read("/accounts/{id}/addresses", view, queries::addresses_of),
-            Endpoint::read("/addresses", Access::Public, queries::own_addresses),
-            Endpoint::command::<address::AddAddress>(Method::Post, "/addresses"),
-            Endpoint::command::<address::EditAddress>(Method::Put, "/addresses/{id}"),
-            Endpoint::command::<address::DeleteAddress>(Method::Delete, "/addresses/{id}"),
-            Endpoint::list("/groups", view, queries::list_groups),
-            Endpoint::command::<api::AddGroup>(Method::Post, "/groups"),
-            Endpoint::command::<api::EditGroup>(Method::Put, "/groups/{id}"),
-            Endpoint::command::<api::DeleteGroup>(Method::Delete, "/groups/{id}"),
-            Endpoint::command::<api::SetGroup>(Method::Put, "/group-members"),
+            Endpoint::command::<api::DeleteCustomer>(Method::Delete, "/accounts/{id}", "Deletes the account of a customer, which cannot be undone"),
+            Endpoint::read("/accounts/{id}/addresses", "Shows the saved addresses of a customer", view, queries::addresses_of),
+            Endpoint::read("/addresses", "Shows the saved addresses of the customer who is signed in", Access::Public, queries::own_addresses),
+            Endpoint::command::<address::AddAddress>(Method::Post, "/addresses", "Saves an address of the customer who is signed in"),
+            Endpoint::command::<address::EditAddress>(Method::Put, "/addresses/{id}", "Replaces a saved address of the customer who is signed in"),
+            Endpoint::command::<address::DeleteAddress>(Method::Delete, "/addresses/{id}", "Deletes a saved address of the customer who is signed in"),
+            Endpoint::list("/groups", "Lists the groups of customers", view, queries::list_groups),
+            Endpoint::command::<api::AddGroup>(Method::Post, "/groups", "Adds a group of customers"),
+            Endpoint::command::<api::EditGroup>(Method::Put, "/groups/{id}", "Changes the name of a group of customers"),
+            Endpoint::command::<api::DeleteGroup>(Method::Delete, "/groups/{id}", "Deletes a group that has no customers"),
+            Endpoint::command::<api::SetGroup>(Method::Put, "/group-members", "Puts customers in a group, and takes them out of the one before"),
         ]
     }
     fn jobs(&self) -> Vec<JobKind> {

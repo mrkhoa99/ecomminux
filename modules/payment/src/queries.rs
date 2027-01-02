@@ -12,6 +12,7 @@ use crate::store::{self, Payment};
 
 #[derive(Deserialize, JsonSchema)]
 pub(crate) struct OneChannel {
+    /// The code of a channel, such as `eu_web`.
     channel: ChannelCode,
 }
 

@@ -99,6 +99,7 @@ pub struct Code {
 #[non_exhaustive]
 pub struct Destination {
     pub country: String,
+    #[schemars(extend("x-personal" = true))]
     pub postcode: Option<String>,
 }
 

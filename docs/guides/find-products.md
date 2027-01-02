@@ -9,7 +9,7 @@ is not in a shop.
 Everybody can read the products of an open channel, without a key:
 
 ```bash
-curl "http://127.0.0.1:4000/v1/search/products?channel=eu_web&language=fr&category=5&words=canape&limit=24"
+curl "http://127.0.0.1:4000/v1/search/products?channel=eu_web&language=fr&category=5&find=canape&limit=24"
 ```
 
 ```json
@@ -31,7 +31,7 @@ For the next page, send the same request with `after` and the text in `next`. Al
 there, and a wrong code is answered with 404.
 
 - **`category`** also finds the products of the categories inside it.
-- **`words`** finds the beginning of words in names and SKUs: `can rou` finds "Canapé rouge". All words must match.
+- **`find`** finds the beginning of words in names and SKUs: `can rou` finds "Canapé rouge". All words must match.
 - **`sort`** is `place` (the order of staff in a category), `name`, `newest`, `lowest_price` or `highest_price`.
 - **`price`** in the answer is the lowest price for one piece among the variants for sale, in the market of the channel. If
   `price_varies` is true, another variant costs more, so write "from EUR 499.00". If `price` is `null`, nobody can buy the product.

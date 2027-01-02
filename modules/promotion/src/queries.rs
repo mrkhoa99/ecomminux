@@ -83,6 +83,7 @@ pub(crate) async fn promotion(read: Read<OnePromotion>) -> Result<WholePromotion
 
 #[derive(Deserialize, JsonSchema)]
 pub(crate) struct ListPromotions {
+    /// The ID of a market. Only its promotions.
     market: Option<i64>,
 }
 

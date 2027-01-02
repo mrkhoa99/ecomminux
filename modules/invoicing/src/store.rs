@@ -57,11 +57,17 @@ pub(crate) struct Content {
 
 #[derive(Clone, Debug, Serialize, Deserialize, JsonSchema)]
 pub(crate) struct Buyer {
+    #[schemars(extend("x-personal" = true))]
     pub(crate) name: String,
+    #[schemars(extend("x-personal" = true))]
     pub(crate) company: Option<String>,
+    #[schemars(extend("x-personal" = true))]
     pub(crate) street: String,
+    #[schemars(extend("x-personal" = true))]
     pub(crate) city: String,
+    #[schemars(extend("x-personal" = true))]
     pub(crate) region: Option<String>,
+    #[schemars(extend("x-personal" = true))]
     pub(crate) postcode: Option<String>,
     pub(crate) country: String,
 }

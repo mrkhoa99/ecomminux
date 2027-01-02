@@ -125,7 +125,7 @@ async fn a_product_has_its_lowest_price_in_the_market(db: PgPool) {
     shop.run::<EditProduct>(archive).await.unwrap();
     shop.price(1, "CAP-L", Some("6")).await;
     work(&mut indexer).await;
-    let words = async |word: &str| list(&shop, &format!("channel=web&words={word}")).await;
+    let words = async |word: &str| list(&shop, &format!("channel=web&find={word}")).await;
     assert_eq!(words("shirt").await, ["Shirt 19.90 EUR+"]);
     assert_eq!(words("cap").await, ["Cap 6.00 EUR"]);
 
@@ -244,8 +244,8 @@ async fn the_filters_have_the_range_of_prices(db: PgPool) {
         ("", "2 from 12.00 to 30.00"),
         ("&category=1", "1 from 12.00 to 18.00"),
         ("&options=Size:L", "2 from 15.50 to 18.00"),
-        ("&words=jug", "none"),
-        ("&words=nothing", "none"),
+        ("&find=jug", "none"),
+        ("&find=nothing", "none"),
         // Its own filter does not count.
         ("&price=16..20", "2 from 12.00 to 30.00"),
         ("&price=16..20&options=Size:L", "2 from 15.50 to 18.00"),

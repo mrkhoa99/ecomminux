@@ -7,7 +7,7 @@ Some answers take long to make and are asked for all the time. A module can keep
 This is the usual way. Write `Endpoint::shared_read` instead of `Endpoint::read`, or `shared_list` instead of `list`:
 
 ```rust
-Endpoint::shared_read("/count", count_people),
+Endpoint::shared_read("/count", "Counts the people", count_people),
 ```
 
 ```rust

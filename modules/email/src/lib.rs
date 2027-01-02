@@ -33,6 +33,7 @@ impl Module for Emails {
         vec![Endpoint::prepared::<trial::SendTrial>(
             Method::Post,
             "/trials",
+            "Sends an email to the staff member of this session, to see whether the mail server works",
         )]
     }
     fn hooks(&self) -> Vec<Hook> {

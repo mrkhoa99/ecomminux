@@ -48,12 +48,33 @@ impl Module for Checkout {
         // Nobody should be able to guess many coupon codes.
         const GUESS: u32 = 50;
         vec![
-            Endpoint::read(CHANNEL, Access::Public, read),
-            Endpoint::command::<api::ForgetChoices>(Method::Delete, CHANNEL),
-            Endpoint::command::<api::SetAddress>(Method::Put, "/channels/{channel}/address"),
-            Endpoint::command::<api::SetShippingMethod>(Method::Put, METHOD),
-            Endpoint::command::<api::SetCodes>(Method::Put, "/channels/{channel}/codes")
-                .counts_as(GUESS),
+            Endpoint::read(
+                CHANNEL,
+                "Shows the totals of the cart with discounts, shipping and tax, and what is missing for an order",
+                Access::Public,
+                read,
+            ),
+            Endpoint::command::<api::ForgetChoices>(
+                Method::Delete,
+                CHANNEL,
+                "Forgets the address, the shipping method and the codes that the buyer has chosen, and keeps the cart",
+            ),
+            Endpoint::command::<api::SetAddress>(
+                Method::Put,
+                "/channels/{channel}/address",
+                "Sets the country and postcode that the goods go to",
+            ),
+            Endpoint::command::<api::SetShippingMethod>(
+                Method::Put,
+                METHOD,
+                "Chooses the shipping method",
+            ),
+            Endpoint::command::<api::SetCodes>(
+                Method::Put,
+                "/channels/{channel}/codes",
+                "Replaces the coupon codes",
+            )
+            .counts_as(GUESS),
         ]
     }
     fn migrations(&self) -> Option<Migrator> {
@@ -63,6 +84,7 @@ impl Module for Checkout {
 
 #[derive(Deserialize, JsonSchema)]
 struct OneChannel {
+    /// The code of a channel, such as `eu_web`.
     channel: catalog::api::ChannelCode,
 }
 

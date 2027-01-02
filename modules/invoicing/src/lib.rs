@@ -39,16 +39,41 @@ impl Module for Invoicing {
         const SELLER: &str = "/markets/{market}/seller";
         let view = Access::Needs(&api::VIEW);
         vec![
-            Endpoint::command::<api::SetSeller>(Method::Put, SELLER),
-            Endpoint::read(SELLER, view, queries::seller),
-            Endpoint::list("/documents", view, queries::list_documents),
-            Endpoint::read("/orders/{order}/documents", view, queries::order),
+            Endpoint::command::<api::SetSeller>(
+                Method::Put,
+                SELLER,
+                "Sets the seller who is on the invoices of a market",
+            ),
+            Endpoint::read(
+                SELLER,
+                "Shows the seller who is on the invoices of a market",
+                view,
+                queries::seller,
+            ),
+            Endpoint::list(
+                "/documents",
+                "Lists all invoices and credit notes",
+                view,
+                queries::list_documents,
+            ),
+            Endpoint::read(
+                "/orders/{order}/documents",
+                "Shows the invoices and credit notes of an order",
+                view,
+                queries::order,
+            ),
             Endpoint::read(
                 "/my-orders/{number}/documents",
+                "Shows buyers the invoices and credit notes of their order",
                 Access::Public,
                 queries::own_order,
             ),
-            Endpoint::list("/waiting-orders", view, queries::list_waiting),
+            Endpoint::list(
+                "/waiting-orders",
+                "Lists the orders that wait for an invoice, the oldest first",
+                view,
+                queries::list_waiting,
+            ),
         ]
     }
     fn followers(&self) -> Vec<Follower> {

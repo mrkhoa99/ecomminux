@@ -39,16 +39,39 @@ impl Module for Fulfilment {
         const PARCELS: &str = "/orders/{order}/parcels";
         let view = Access::Needs(&api::VIEW);
         vec![
-            Endpoint::prepared::<api::SendParcel>(Method::Post, PARCELS),
-            Endpoint::command::<api::EditParcel>(Method::Put, "/parcels/{parcel}"),
-            Endpoint::command::<api::ReturnParcel>(Method::Post, "/parcels/{parcel}/return"),
-            Endpoint::read(PARCELS, view, queries::order),
+            Endpoint::prepared::<api::SendParcel>(
+                Method::Post,
+                PARCELS,
+                "Sends pieces of an order as a parcel from a location",
+            ),
+            Endpoint::command::<api::EditParcel>(
+                Method::Put,
+                "/parcels/{parcel}",
+                "Changes who brings a parcel, and its tracking number",
+            ),
+            Endpoint::command::<api::ReturnParcel>(
+                Method::Post,
+                "/parcels/{parcel}/return",
+                "Takes a parcel back that has come back",
+            ),
+            Endpoint::read(
+                PARCELS,
+                "Shows the parcels of an order, and what was not sent yet",
+                view,
+                queries::order,
+            ),
             Endpoint::read(
                 "/my-orders/{number}/parcels",
+                "Shows buyers the parcels of their order, and what was not sent yet",
                 Access::Public,
                 queries::own_order,
             ),
-            Endpoint::list("/open-orders", view, queries::list_open),
+            Endpoint::list(
+                "/open-orders",
+                "Lists the orders that are not sent completely, the oldest first",
+                view,
+                queries::list_open,
+            ),
         ]
     }
     fn followers(&self) -> Vec<Follower> {

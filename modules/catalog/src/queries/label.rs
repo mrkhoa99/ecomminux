@@ -37,6 +37,7 @@ pub(crate) async fn translations_of_attribute(
 
 #[derive(Deserialize, JsonSchema)]
 pub(crate) struct ListWords {
+    /// The code of a language, such as `fr`.
     language: String,
     /// Only the name and the values of this option.
     option: Option<String>,
@@ -59,6 +60,7 @@ pub(crate) async fn one_word(read: Read<OneRecord>) -> Result<Word, CommandError
 
 #[derive(Deserialize, JsonSchema)]
 pub(crate) struct ListUntranslated {
+    /// The code of a language, such as `fr`.
     language: String,
 }
 
