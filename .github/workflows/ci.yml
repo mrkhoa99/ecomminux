@@ -85,6 +85,12 @@ jobs:
         working-directory: admin
         env:
           DATABASE_URL: postgres://postgres:postgres@127.0.0.1:5432/admin
+      # From an empty shop to the first order, so it needs a database without the shop of the tests above.
+      - run: psql "$DATABASE_URL" -c "CREATE DATABASE first_order"
+      - run: npm run test:first-order
+        working-directory: admin
+        env:
+          DATABASE_URL: postgres://postgres:postgres@127.0.0.1:5432/first_order
       # With prepared answers in place of Claude, so nothing here needs a key or costs money.
       - run: npm ci --ignore-scripts
         working-directory: agents

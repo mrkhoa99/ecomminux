@@ -40,5 +40,12 @@ export const texts = choose({
     change: "Change the tax settings",
     changeWhy: "The numbers of the prices stay as they are, so buyers will pay another total if you change this.",
     cancel: "Go back",
+    product: {
+      class: "Tax class",
+      change: "Change the tax class",
+      changeWhy: "It counts for all variants, from the next order on. Ask a tax adviser if you are not sure.",
+      asStandard: (name: string, countries: string) => `These countries have no rate for “${name}” now, so their standard rate counts: ${countries}`,
+      onlyStandard: "There is only the class “standard”. Other classes come from the tax rates of the countries.",
+    },
   },
 });

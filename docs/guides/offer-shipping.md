@@ -3,7 +3,8 @@
 A **shipping method** is a way to send an order, such as "Standard". This guide is for people who set up a shop, and for developers who want
 the prices of a shipping company.
 
-**In the [admin](run-the-admin.md)**, the page of a market has its shipping methods. Weights still need the API, and so does trying an address.
+**In the [admin](run-the-admin.md)**, the page of a market has its shipping methods, and the page of a product has the weight of each variant. Trying an address
+still needs the API, and so do the weights of many products at once.
 
 You need a key with `shipping.view` and `shipping.edit`, and a market with countries.
 

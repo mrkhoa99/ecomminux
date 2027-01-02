@@ -64,6 +64,6 @@
 
 ## Assumptions
 
-- The tax class and the weight of a product belong to its page, and get their own spec. Until then, prices by weight need weights from the API.
+- The tax class and the weight of a product belong to its page, and are in [W13](../121-admin-weight-tax/spec.md).
 - Trying tax, shipping rates and test payments stays in the API.
 - The platform knows no tax rates. Staff are responsible for them.

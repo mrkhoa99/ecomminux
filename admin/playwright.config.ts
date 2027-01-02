@@ -13,8 +13,8 @@ export default defineConfig<{ site: Site }>({
   use: { baseURL: "http://127.0.0.1:4100", locale: "en-GB", trace: "retain-on-failure" },
   // The Chrome of the computer, so that no other browser is downloaded.
   projects: [
-    // Those of the agents need more servers, and have a configuration of their own.
-    { name: "admin", testDir: "tests", testMatch: "*.spec.ts", testIgnore: "agents/**" },
+    // Those of the agents need more servers, and the first order needs an empty shop. Both have a configuration of their own.
+    { name: "admin", testDir: "tests", testMatch: "*.spec.ts", testIgnore: ["agents/**", "first-order/**"] },
     // An app of one's own must pass the same tests for signing in.
     // After ours, because both change the same settings of the shop.
     { name: "own app", dependencies: ["admin"], testDir: "tests", testMatch: "sign-in.spec.ts", use: { baseURL: "http://127.0.0.1:4102", site: ownApp } },
