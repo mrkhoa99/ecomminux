@@ -2,7 +2,7 @@
 
 **Created**: 2026-12-31
 
-**Status**: Building
+**Status**: Built
 
 **Map code**: W9. **Needs**: W6 (orders in the admin), U1 (accounts), and the specs for addresses (062), groups (059) and the data of a customer (088)
 

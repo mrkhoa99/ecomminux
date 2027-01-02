@@ -2,7 +2,7 @@
 
 **Created**: 2026-12-31
 
-**Status**: Building
+**Status**: Built
 
 **Map code**: W7. **Needs**: W6 (orders in the admin), O5 (cancel), O6 (parcels), N1 (invoices)
 

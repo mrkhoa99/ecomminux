@@ -156,16 +156,16 @@ A separate app in the folder `admin/`. It is a client of the API like any other.
 | W1 | [Basic admin](104-admin-base/spec.md) | Staff sign in with all steps, and see only what they may do | F19, F30, F21 | done |
 | W2 | [Places for modules](105-admin-places/spec.md) | A module adds pages and panels without a change of the admin | W1, F18 | done |
 | W3 | [Products in the admin](106-admin-products/spec.md) | Staff find, add and edit products, on pages that other modules can add to | W1, W2, C1, C2, C6 | done |
-| W4 | [Skills for changing the admin](107-admin-skills/spec.md) | An AI tool adds a page or a panel in the right way, and an agent finds mistakes | W2, W3 | building |
-| W5 | [Skills for a new admin UI](108-admin-ui-skills/spec.md) | The same for whole new pages, and for a shop with its own admin | W1, W4 | building |
-| W6 | [Orders in the admin](111-admin-orders/spec.md) | Staff find and read orders, on pages that other modules can add to | W1, W2, O10 | building |
-| W7 | [Send and cancel orders in the admin](115-send-orders/spec.md) | Staff send an order in parcels, cancel it, and read its invoices | W6, O5, O6, N1 | building |
-| W8 | [Stock in the admin](116-admin-stock/spec.md) | Staff see the stock, correct it with a reason, count a shelf, and see what has happened | W3, W7, I1, I2 | building |
-| W9 | [Customers in the admin](117-admin-customers/spec.md) | Staff find a customer, see the orders and addresses, change the group, and export or delete the data | W6, U1 | building |
-| W10 | [Prices in the admin](118-admin-prices/spec.md) | Staff set the price of each variant in each market, and find the variants without one | W3, P1, T1 | building |
-| W11 | [Markets, channels and locations in the admin](119-admin-markets/spec.md) | Staff set up where the shop sells, and from where it sends | W8, W10, C4, I1 | building |
-| W12 | [Tax, shipping, payment and the seller in the admin](120-admin-charges/spec.md) | Staff set up how the shop charges and sends, so a new shop needs no API | W11, T1, S1, Y1, Y4, N1 | building |
-| W13 | [Weight and tax class of a product in the admin](121-admin-weight-tax/spec.md) | Staff set the weight and tax class of a product, and a test goes from an empty shop to the first order with the admin only | W3, W12, T1, S1 | building |
+| W4 | [Skills for changing the admin](107-admin-skills/spec.md) | An AI tool adds a page or a panel in the right way, and an agent finds mistakes | W2, W3 | done |
+| W5 | [Skills for a new admin UI](108-admin-ui-skills/spec.md) | The same for whole new pages, and for a shop with its own admin | W1, W4 | done |
+| W6 | [Orders in the admin](111-admin-orders/spec.md) | Staff find and read orders, on pages that other modules can add to | W1, W2, O10 | done |
+| W7 | [Send and cancel orders in the admin](115-send-orders/spec.md) | Staff send an order in parcels, cancel it, and read its invoices | W6, O5, O6, N1 | done |
+| W8 | [Stock in the admin](116-admin-stock/spec.md) | Staff see the stock, correct it with a reason, count a shelf, and see what has happened | W3, W7, I1, I2 | done |
+| W9 | [Customers in the admin](117-admin-customers/spec.md) | Staff find a customer, see the orders and addresses, change the group, and export or delete the data | W6, U1 | done |
+| W10 | [Prices in the admin](118-admin-prices/spec.md) | Staff set the price of each variant in each market, and find the variants without one | W3, P1, T1 | done |
+| W11 | [Markets, channels and locations in the admin](119-admin-markets/spec.md) | Staff set up where the shop sells, and from where it sends | W8, W10, C4, I1 | done |
+| W12 | [Tax, shipping, payment and the seller in the admin](120-admin-charges/spec.md) | Staff set up how the shop charges and sends, so a new shop needs no API | W11, T1, S1, Y1, Y4, N1 | done |
+| W13 | [Weight and tax class of a product in the admin](121-admin-weight-tax/spec.md) | Staff set the weight and tax class of a product, and a test goes from an empty shop to the first order with the admin only | W3, W12, T1, S1 | done |
 | G1 | [Agents for staff and shoppers](113-agents/spec.md) | Staff get reports by asking, and shoppers order by talking | O10, D7, W2 | building |
 | G2 | [A small storefront](114-storefront/spec.md) | A shopper sees the products, and talks to the agent beside them | G1, D7 | building |
 
